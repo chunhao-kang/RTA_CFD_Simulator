@@ -184,9 +184,15 @@
         maxVal = Math.max(0.06, m.maxSpeed * 0.92);
       } else if (mode === 'temperature') {
         minVal = Math.max(20, s.params.windowTempC - 10);
-        // Mid-plane gas temp spans from inlet/window up to ~0.60*Tw + 0.40*Twin
-        const topT = 0.58 * s.params.waferTempC + 0.42 * s.params.windowTempC;
-        maxVal = Math.max(minVal + 50, topT);
+        if (s.isLaserDsa && s.dsaThermalModel) {
+          const dsa = s.dsaThermalModel.getState();
+          const topT = 0.56 * (dsa.preheatTempC + 0.85 * dsa.jumpTempC) + 0.44 * s.params.windowTempC;
+          maxVal = Math.max(minVal + 80, topT);
+        } else {
+          // Mid-plane gas temp spans from inlet/window up to ~0.60*Tw + 0.40*Twin
+          const topT = 0.58 * s.params.waferTempC + 0.42 * s.params.windowTempC;
+          maxVal = Math.max(minVal + 50, topT);
+        }
       } else if (mode === 'pressure') {
         const span = Math.max(0.01, Math.max(Math.abs(m.minPPa), Math.abs(m.maxPPa)));
         minVal = -span;
@@ -600,7 +606,135 @@
       const baffleOutR = c.rad; // Concentric Rotor Cover (Radiance) extends 360° to chamber wall!
 
       const chCfgIn = s.getChamber();
+      const isLaserDsaTop = chCfgIn.chamberArch === 'laser_dsa';
       const isNestedTop = chCfgIn.chamberArch === 'nested_backside';
+
+      if (isLaserDsaTop) {
+        // =========================================================================
+        // AMAT VANTAGE® ASTRA™ DSA TOP-DOWN OVERLAY:
+        //   - Heated Chuck outer ring supporting stationary 300 mm wafer (0 RPM)
+        //   - Multi-pass Raster Scan lanes
+        //   - Bright Laser Line Beam (display band width ~12 mm; physical dwell uses beamWidthUm)
+        //     sweeping across wafer with decaying glowing high-temp trailing wake
+        //   - ZERO Edge Ring / Support Ring / Rotor Cover / 7 Pyrometers / He1-He2 / MWBC
+        // =========================================================================
+        const chuckR = c.rad * ((s.Rchuck || (s.Rwafer + 0.012)) / s.R);
+        const pxPerM = c.rad / s.R;
+        const dsa = s.dsaThermalModel ? s.dsaThermalModel.getState() : null;
+
+        ctx.save();
+        // Heated Chuck collar ring outside 300 mm wafer
+        ctx.beginPath();
+        ctx.arc(c.cx, c.cy, chuckR, 0, Math.PI * 2);
+        ctx.arc(c.cx, c.cy, waferR, 0, Math.PI * 2, true);
+        ctx.fillStyle = 'rgba(180, 83, 9, 0.24)';
+        ctx.fill('evenodd');
+        ctx.strokeStyle = 'rgba(251, 146, 60, 0.78)';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.arc(c.cx, c.cy, chuckR, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Clip raster lanes, glowing thermal wake & line beam cleanly inside 300 mm wafer disk
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(c.cx, c.cy, waferR - 0.5, 0, Math.PI * 2);
+        ctx.clip();
+
+        if (dsa) {
+          // Faint dashed multi-pass Raster Scan guide tracks
+          const lanes = dsa.rasterLanesZMm || [];
+          ctx.strokeStyle = 'rgba(226, 232, 240, 0.22)';
+          ctx.setLineDash([3, 4]);
+          ctx.lineWidth = 0.85;
+          for (const zLaneMm of lanes) {
+            const ly = c.cy - (zLaneMm * 1e-3) * pxPerM;
+            ctx.beginPath();
+            ctx.moveTo(c.cx - waferR, ly);
+            ctx.lineTo(c.cx + waferR, ly);
+            ctx.stroke();
+          }
+          ctx.setLineDash([]);
+
+          // Active line-beam geometry (visual display strip width ~12 mm; physical dwell still uses beamWidthUm!)
+          const beamVisWidthPx = Math.max(5.5, 0.012 * pxPerM); // ~12 mm display strip width
+          const beamLenPx = Math.max(14, (dsa.beamLengthMm * 1e-3) * pxPerM);
+          const bx = c.cx + (dsa.scanXMm * 1e-3) * pxPerM;
+          const by = c.cy - (dsa.scanZMm * 1e-3) * pxPerM;
+          const dir = dsa.scanDirection || 1; // +1: moving right, -1: moving left
+
+          // Trailing decaying high-temperature wake behind the moving laser line beam
+          const wakeLenPx = Math.max(36, 0.095 * pxPerM);
+          const wakeX0 = bx;
+          const wakeX1 = bx - dir * wakeLenPx;
+          const wakeGrad = ctx.createLinearGradient(wakeX0, by, wakeX1, by);
+          wakeGrad.addColorStop(0.0, 'rgba(254, 215, 170, 0.72)');
+          wakeGrad.addColorStop(0.22, 'rgba(249, 115, 22, 0.54)');
+          wakeGrad.addColorStop(0.58, 'rgba(220, 38, 38, 0.26)');
+          wakeGrad.addColorStop(1.0, 'rgba(185, 28, 28, 0.0)');
+          ctx.fillStyle = wakeGrad;
+          const rectLeft = Math.min(wakeX0, wakeX1);
+          ctx.fillRect(rectLeft, by - beamLenPx * 0.5, Math.abs(wakeX1 - wakeX0), beamLenPx);
+
+          // Outer crimson-orange optical glow halo around the line beam
+          const haloGrad = ctx.createLinearGradient(bx - beamVisWidthPx * 1.4, by, bx + beamVisWidthPx * 1.4, by);
+          haloGrad.addColorStop(0.0, 'rgba(239, 68, 68, 0)');
+          haloGrad.addColorStop(0.28, 'rgba(249, 115, 22, 0.65)');
+          haloGrad.addColorStop(0.5, 'rgba(255, 255, 255, 0.98)');
+          haloGrad.addColorStop(0.72, 'rgba(249, 115, 22, 0.65)');
+          haloGrad.addColorStop(1.0, 'rgba(239, 68, 68, 0)');
+          ctx.fillStyle = haloGrad;
+          ctx.fillRect(bx - beamVisWidthPx * 1.4, by - beamLenPx * 0.54, beamVisWidthPx * 2.8, beamLenPx * 1.08);
+
+          // Crisp bright incandescent white-gold line-beam core
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(bx - beamVisWidthPx * 0.26, by - beamLenPx * 0.5, beamVisWidthPx * 0.52, beamLenPx);
+          ctx.strokeStyle = '#fde047';
+          ctx.lineWidth = 1.1;
+          ctx.strokeRect(bx - beamVisWidthPx * 0.5, by - beamLenPx * 0.5, beamVisWidthPx, beamLenPx);
+
+          // Directional scan vector cue beside active line beam
+          this.drawFlowArrow(ctx, bx + dir * (beamVisWidthPx * 0.65), by, bx + dir * (beamVisWidthPx * 0.65 + 13), by, '#fef08a', 1.6);
+        }
+        ctx.restore();
+
+        // Stationary 300 mm Silicon Wafer perimeter & static orientation notch (0 RPM)
+        ctx.strokeStyle = 'rgba(253, 230, 138, 0.92)';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.arc(c.cx, c.cy, waferR, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.fillStyle = '#fde68a';
+        ctx.beginPath();
+        ctx.arc(c.cx, c.cy + waferR - 4, 3.3, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+
+        // Straight Gas Insert bar & right Exhaust arc
+        const hasInsertDsa = s.params.insertType && s.params.insertType !== 'none';
+        const insXDsa = this.physToCanvas(s.xInsert || (s.cx - s.R - s.D * 0.022), s.cz).cx;
+        const insTopYDsa = this.physToCanvas(s.xInsert || 0, s.cz + (s.insertHalfZ || s.R * 0.6)).cy;
+        const insBotYDsa = this.physToCanvas(s.xInsert || 0, s.cz - (s.insertHalfZ || s.R * 0.6)).cy;
+        if (hasInsertDsa && s.insertOrifices && s.insertOrifices.length > 0) {
+          ctx.fillStyle = '#0c4a6e';
+          ctx.strokeStyle = '#bae6fd';
+          ctx.lineWidth = 1.2;
+          ctx.fillRect(insXDsa - 3.1, insTopYDsa - 4, 6.2, (insBotYDsa - insTopYDsa) + 8);
+          ctx.strokeRect(insXDsa - 3.1, insTopYDsa - 4, 6.2, (insBotYDsa - insTopYDsa) + 8);
+        }
+        const exArcDsa = (s.exhaustArcDeg || 16) * (Math.PI / 180);
+        ctx.strokeStyle = '#a78bfa';
+        ctx.lineWidth = 3.8;
+        ctx.beginPath();
+        ctx.arc(c.cx, c.cy, c.rad, -exArcDsa, exArcDsa);
+        ctx.stroke();
+
+        ctx.restore();
+        return;
+      }
 
       if (isNestedTop) {
         // Vulcan Architecture B (4-layer stack: Enlarged Rotor -> Support Cylinder -> Extended stepped Support Ring -> Uni Ring; NO stationary outer baffle):
@@ -1527,6 +1661,24 @@
       const titleX = Math.max(ib.x + ib.w + 70, Math.min(cw - 68, c.cx));
       ctx.fillText('Fig. 1(b)  Top View', titleX, 14);
 
+      // Active Astra DSA live Raster Scan pill in top-right of Top View
+      const isLaserDsaAnn = chCfg.chamberArch === 'laser_dsa';
+      if (isLaserDsaAnn && s.dsaThermalModel) {
+        const dsa = s.dsaThermalModel.getState();
+        const dsaTxt = `Pass #${dsa.passIndex} · ${dsa.dwellTimeMs.toFixed(2)}ms · ${Math.round(dsa.peakTempC)}°C`;
+        ctx.font = '700 8.5px "SF Mono", "JetBrains Mono", monospace';
+        const dw = ctx.measureText(dsaTxt).width + 10;
+        ctx.fillStyle = '#fff7ed';
+        ctx.strokeStyle = '#ea580c';
+        ctx.lineWidth = 1;
+        this.roundRect(ctx, cw - dw - 6, 5, dw, 17, 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#c2410c';
+        ctx.textAlign = 'right';
+        ctx.fillText(dsaTxt, cw - 11, 14);
+      }
+
       // Active Vulcan Upper Reflector 2-Hole Micro-He Quench status pill in top-right of Top View
       if (chCfg.heatingSide === 'bottom' && (s.heQuenchSccm || 0) > 0.5) {
         const heTxt = `He ${Math.round(s.heQuenchSccm)} sccm (2孔)`;
@@ -1587,27 +1739,38 @@
       ctx.fillStyle = '#111827';
       ctx.fillText(`${s.params.pressureTorr} Torr`, c.cx + c.rad + 24, c.cy + exhHalfH + 11);
 
-      // Top-arc annular ring label (Extended Support Ring on Vulcan vs Rotor Cover on Radiance)
+      // Top-arc annular ring label (Heated Chuck on Astra DSA, Extended Support Ring on Vulcan, Rotor Cover on Radiance)
       const isNestedAnn = chCfg.chamberArch === 'nested_backside';
-      const rcMidR = isNestedAnn
-        ? c.rad * (0.5 * (s.Redge + (s.RsuppRingOut || s.R)) / s.R)
-        : c.rad * (0.5 * ((s.RbaffleIn || s.RrcIn || s.Redge) + (s.RrcOut || s.R)) / s.R);
-      ctx.font = '700 8.8px "SF Mono", "JetBrains Mono", monospace';
-      ctx.textAlign = 'center';
-      ctx.fillStyle = '#ffffff';
-      ctx.fillText(isNestedAnn ? 'SUPPORT RING' : 'ROTOR COVER', c.cx, c.cy - rcMidR);
+      if (isLaserDsaAnn) {
+        const chuckMidR = c.rad * (0.5 * (s.Rwafer + (s.Rchuck || s.R)) / s.R);
+        ctx.font = '700 8.4px "SF Mono", "JetBrains Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#fef3c7';
+        ctx.fillText('HEATED CHUCK (0 RPM)', c.cx, c.cy - chuckMidR);
+      } else {
+        const rcMidR = isNestedAnn
+          ? c.rad * (0.5 * (s.Redge + (s.RsuppRingOut || s.R)) / s.R)
+          : c.rad * (0.5 * ((s.RbaffleIn || s.RrcIn || s.Redge) + (s.RrcOut || s.R)) / s.R);
+        ctx.font = '700 8.8px "SF Mono", "JetBrains Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#ffffff';
+        ctx.fillText(isNestedAnn ? 'SUPPORT RING' : 'ROTOR COVER', c.cx, c.cy - rcMidR);
+      }
 
       // Bottom legend line strictly below outer chamber ring (guaranteed zero overlap with circle!)
       ctx.textAlign = 'center';
       ctx.fillStyle = '#4b5563';
       ctx.font = '500 9.0px "Helvetica Neue", "Inter", sans-serif';
-      const botTxt = isNestedAnn
-        ? (s.hasMwbc
-          ? `晶圓 · Uni Ring · Support Ring(外延·3mm隙) · Support Cyl/Rotor · MWBC 蓋板 · P1–P7`
-          : `晶圓 · Uni Ring · Support Ring(外延·3mm隙) · Support Cyl/Rotor · 3×頂針 · P1–P7`)
-        : (s.hasMwbc
-          ? `晶圓 · 單片 Edge Ring/支撐筒 · Rotor Cover · MWBC 石英蓋板 · P1–P7`
-          : `晶圓與定位缺口 · 支撐筒(肩部內) · Rotor Cover · 7× 高溫計`);
+      const dsaSt = isLaserDsaAnn && s.dsaThermalModel ? s.dsaThermalModel.getState() : null;
+      const botTxt = isLaserDsaAnn
+        ? `300mm 晶圓 (平放 0 RPM) · Heated Chuck · 雷射線光束 Raster Scan（顯示帶寬 ~12mm · 物理寬 ${dsaSt ? Math.round(dsaSt.beamWidthUm) : 75}µm）`
+        : (isNestedAnn
+          ? (s.hasMwbc
+            ? `晶圓 · Uni Ring · Support Ring(外延·3mm隙) · Support Cyl/Rotor · MWBC 蓋板 · P1–P7`
+            : `晶圓 · Uni Ring · Support Ring(外延·3mm隙) · Support Cyl/Rotor · 3×頂針 · P1–P7`)
+          : (s.hasMwbc
+            ? `晶圓 · 單片 Edge Ring/支撐筒 · Rotor Cover · MWBC 石英蓋板 · P1–P7`
+            : `晶圓與定位缺口 · 支撐筒(肩部內) · Rotor Cover · 7× 高溫計`));
       const botY = Math.min(ch - 8, c.cy + c.rad + 18);
       ctx.fillText(botTxt, c.cx, botY);
 

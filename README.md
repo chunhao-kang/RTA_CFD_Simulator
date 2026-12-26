@@ -1,8 +1,8 @@
-# AMAT Vantage® Vulcan® / Radiance® RTP — 2D Coupled CFD Workbench
+# AMAT Vantage® Vulcan® / Radiance® RTP & Astra™ DSA — 2D Coupled CFD Workbench
 
 [![Live Demo (GitHub Pages)](https://img.shields.io/badge/Live_Demo-GitHub_Pages-1d4ed8?style=flat-square)](https://chunhao-kang.github.io/amat-rtp-cfd-simulator/)
 
-零外部相依（Zero-Dependency）純瀏覽器即時 2D 耦合計算流體力學（CFD）與多區輻射熱控模擬平台，針對 **Applied Materials (AMAT) 300 mm Vantage® Vulcan®（常壓背照內嵌式）** 與 **Radiance®（真空／全壓正照式）** 快速熱製程（RTP）反應腔建置，支援同步剖面（`x–y`）與上視（`x–z`）流場求解、7 區輻射熱平衡與多區 PID 閉迴路控溫、真實切向旋流（`u_θ`）與下腔 Purge 防倒灌、統一物理時間軸、14 組原廠專利製程配方、自訂多步驟 Recipe 編輯器與 RCA 異常／故障注入分析。
+零外部相依（Zero-Dependency）純瀏覽器即時 2D 耦合計算流體力學（CFD）與多區輻射／毫秒雷射熱控模擬平台，針對 **Applied Materials (AMAT) 300 mm Vantage® Vulcan®（常壓背照內嵌式 RTP）**、**Radiance®（真空／全壓正照式 RTP）** 與 **Vantage® Astra™ DSA（毫秒級連續波雷射動態表面退火）** 反應腔建置，支援同步剖面（`x–y`）與上視（`x–z`）流場求解、7 區 RTP 輻射熱平衡與多區 PID 閉迴路控溫、1D 深度解析毫秒雷射熱傳導與多道次 Raster Scan 掃描、真實切向旋流（`u_θ`）與下腔 Purge 防倒灌、統一物理時間軸、18 組原廠專利／文獻製程配方、自訂多步驟 Recipe 編輯器與 RCA 異常／故障注入分析。
 
 👉 **線上直接開啟模擬器**：https://chunhao-kang.github.io/amat-rtp-cfd-simulator/
 
@@ -18,18 +18,20 @@
 
 ## 支援 300 mm 腔體架構與機台圖庫切換介面
 
-側欄「1. 腔體幾何 · Geometry」採 **目前機台小卡（Active Tool Card）＋彈出式機台圖庫（Tool Gallery Modal）** 設計，點擊小卡、「切換機台」按鈕或頂部平台標籤（`#platformBadge`）即可開啟機台圖庫，支援關鍵字即時搜尋（型號／廠牌／規格／說明）與篩選標籤列（`全部`、依 `CHAMBERS` 自動產生之廠牌標籤如 `AMAT`，以及 `背照`、`正照`、`常壓`、`真空`），點擊機台卡片即可直接切換腔體幾何、預設專利配方與熱模型設定（支援點擊背景或按 `Esc` 關閉）。
+側欄「1. 腔體幾何 · Geometry」採 **目前機台小卡（Active Tool Card）＋彈出式機台圖庫（Tool Gallery Modal）** 設計，點擊小卡、「切換機台」按鈕或頂部平台標籤（`#platformBadge`）即可開啟機台圖庫，支援關鍵字即時搜尋（型號／廠牌／規格／說明）與篩選標籤列（`全部`，以及由 `CHAMBERS` 自動產生之類別 `RTP` / `DSA`、廠牌 `AMAT` 與加熱／壓力架構標籤 `背照`、`正照`、`雷射掃描`、`常壓`、`真空`），點擊機台卡片即可直接切換腔體幾何、預設配方與熱模型設定（支援點擊背景或按 `Esc` 關閉）。
 
-* **資料驅動擴充架構（`js/constants.js`）**：圖庫內容與廠牌篩選完全由 `CHAMBERS` 中繼資料（`vendor`、`category`、`heatingTag`、`pressureTag`、`image`、`shortSpecs`、`summary`）動態生成；未來新增機台與圖片路徑至 `CHAMBERS` 即可自動顯示於圖庫，且會自動去重以排除相容別名（如 `mozart_300`）。
+* **資料驅動擴充架構（`js/constants.js`）**：圖庫內容、類別與架構篩選標籤完全由 `CHAMBERS` 中繼資料（`vendor`、`category`、`heatingTag`、`pressureTag`、`image`、`shortSpecs`、`summary`）動態生成；未來新增機台與圖片路徑至 `CHAMBERS` 即可自動顯示於圖庫，且會自動去重以排除相容別名（如 `mozart_300`）。
 * **原廠機台照片路徑（`assets/tools/`）**：
   * Vantage® Vulcan®：`assets/tools/vulcan.jpg`
   * Radiance®：`assets/tools/radiance.jpg`
+  * Vantage® Astra™ DSA：`assets/tools/astra_dsa.jpg`
   * 圖片載入失敗時皆具備 `onerror` 優雅降級佔位圖。
 
 | 腔體構型 | 操作壓力區間 | 加熱、支撐結構與測溫架構 | 進／排氣、Gas Insert 與傳片閥 | MWBC 套件 (`US9449858B2`) |
 | :--- | :---: | :--- | :--- | :--- |
 | **Vantage® Vulcan® (300 mm 常壓背照內嵌式)** | `700 – 800 Torr`（預設 `760 Torr`） | 下置內嵌式蜂巢燈頭（`106`）＋下石英窗／3 頂針（`114/144`）置於**四層旋轉支撐結構**內徑中央——由下而上依序為 **Rotor（寬環磁浮轉子）→ Support Cylinder（旋轉石英支撐筒）→ Support Ring（階梯式外延支撐環，承載 Uni Ring 並向外延伸覆蓋整個外側區域至距腔壁 `3.0 mm` 旋轉間隙，無固定式外側遮板，且具向下遮光肩部套於支撐筒外緣）→ Uni Ring（均勻環，內側 `2.0 mm` 承載台階托住晶圓且上表面與晶圓齊平）**；上置全寬平齊水冷反射急冷板（`180`）含 7 點上視光管高溫計（`P1–P7`）與 **2 孔微量 He 急冷（`50–500 sccm`）**（參考 `US7414224B2`、`US6280183B1`、`US10128144B2`、`US8939760B2`、`US8980767B2`） | 左側多孔 Gas Insert（固定 30 孔、Ø1.0 mm、單端進氣）＋ L-Motion 獨立傳片閥箱（SVB）；右側對向 `Port 166` 接常壓節流閥；下腔底部設惰氣 Purge 進氣口 | 全寬平齊透明石英反射防護蓋板（`28`）＋陶瓷支撐柱間隙（`33/44`）＋背面介電反射膜（`35`）（**無 MWBC 排氣 Liner**） |
 | **Radiance® (300 mm 真空正照式)** | `1 – 900 Torr`（主力 `4 – 100 Torr`） | 上置蜂巢燈頭與水冷石英窗；下置反射板與 7 點下視光管高溫計（`P1–P7`）；**單片階梯式 Edge Ring** 具內側 `2.0 mm` 承載台階與外側 `2.21 mm` 向下遮光肩部，套合 `4.0 mm` 旋轉石英支撐筒外側並與同心對稱 **Rotor Cover** 保留 `3.0 mm` 窄間隙（參考 `US6897131B2`、`US6280183B1`、`US10128144B2`、`US5226632A`） | 左側多孔 Gas Insert（固定 30 孔、Ø1.0 mm、單端進氣）＋ Centura 45° 斜向閥座與波紋管推桿；右側 `Port 32` 下接 PCV 84 蝶閥與乾式真空幫浦；下腔轉子井底部設惰氣 Purge 進氣口 | 下反射板上方透明石英反射防護蓋板（`28`）＋`P1–P7` 盲孔設計（**無 MWBC 排氣 Liner**） |
+| **Vantage® Astra™ DSA (300 mm 毫秒雷射退火)** | `700 – 800 Torr`（預設 `760 Torr`） | 頂部 **Laser Optics Head & Window**（連續波二極體線光束掃描，`<1 ms` Dwell）；300 mm 晶圓平放於 **Heated Chuck（100–500°C 預熱承載台）** 與 **X-Y Scanning Stage** 上（`0 RPM` 不旋轉，無 Rotor / 支撐環 / 7 區燈頭 / 高溫計）（參考 `US7494272B2`、Sharma et al. 2018、`US20230411183A1`；未公開細部尺寸為文獻／工程可調參數） | 左側多孔 Gas Insert 進氣、右側排氣，搭配頂部 **Window Purge 氣幕**保護雷射光學視窗 | 不適用（自動隱藏） |
 
 ## 物理與數值求解模型
 
@@ -39,6 +41,11 @@
 * **近紅外光學高溫計（`P1–P7`）與虛擬黑體腔**：採 $\lambda = 0.95\ \mu\text{m}$ Planck 光譜輻亮度反演，支援獨立調整晶圓真實放射率 $\varepsilon_{\text{wafer}}$、高溫計補償放射率 $\varepsilon_{\text{pyro}}$ 與反射板反射率 $R_{\text{refl}}$，真實重現放射率失配偏移與虛擬黑體抑偏效應。
 * **7 區獨立閉迴路 PID 與滑移線（Slip）風險監測**：內建物理前饋、量測微分（Derivative-on-Measurement）、抗積分飽和與 `0–100%` 飽和限制；可一鍵切換「閉迴路 PID」與「固定晶圓 T」，並依徑向最大溫差 $\Delta T$ 標示滑移線工程參考風險（`< 15°C` 低、`15–35°C` 注意、`> 35°C` 高風險）。
 
+### 1b. 毫秒級雷射動態表面退火 1D 深度熱模型（`js/dsaThermalModel.js`）
+* **非均勻深度網格隱式求解**：在 `0–775 µm` 矽晶圓厚度上建立非均勻有限體積網格（表層 `0–150 µm` 高解析 46 格、底層 `150–775 µm` 延伸 26 格，底面耦合 Heated Chuck 預熱邊界 $T_{\text{preheat}}$），採無條件穩定隱式 Backward Euler 與 Thomas 三對角消去法求解溫度相依 $c_p(T)$、$k_{\text{Si}}(T)$ 非線性熱傳導方程。
+* **即時雷射與掃描指標**：可調 Heated Chuck 預熱溫度（`100–500°C`）、線光束功率密度（`50–350 kW/cm²`）、掃描速度（`30–500 mm/s`）、光束寬度（`30–200 µm`）與表層吸收率（`0.20–0.90`，文獻／工程可調參數），即時計算駐留時間 `dwellTimeMs`、表層峰溫 `peakTempC`、溫升 `jumpTempC`、最高升溫速率 `maxRampRateCPerS`（`~10⁵–2×10⁶ °C/s`）、50% 溫升熱擴散深度 `thermalDepthUm`（及 10% 輔助指標）與熱衝擊風險分級。
+* **多道次 Raster Scan 與雙視角 CFD 耦合**：追蹤線光束於 300 mm 晶圓上的即時位置（`scanXMm`、`scanZMm`、`passIndex`），於剖面圖驅動跟隨焦點移動的高斯高溫熱羽流，於上視圖呈現亮光掃描帶與漸暗尾跡，並於下方圖表區同步繪製毫秒級表層 $T(t)$ 尖峰曲線（ms）與尖峰瞬間深度溫度剖面 $T(z)$（µm）。
+
 ### 2. 雙視角 MAC 流場、真實切向流 `u_θ` 與下腔 Purge（`js/solver.js`、`js/topSolver.js`）
 * **剖面視角 Side (`x–y`)（`492 × 74` 高解析網格，`dx = 1.00 mm`、`dy = 0.68–0.79 mm`，含傳片閥死區）**：於固體遮罩中直接解析 Vulcan 四層旋轉支撐結構（無固定式外側遮板、無 MWBC Liner）與 Radiance 單片 Edge Ring／同心 Rotor Cover 窄間隙；採 RK2 半拉格朗日對流、隱式紅黑高斯–賽德爾黏性擴散、各向異性壓力泊松投影（Red-Black SOR）、理想氣體 Boussinesq 熱浮力 $f_y = g (T - T_{\text{ref}})/T$、渦度約束（Vorticity Confinement）、熱傳與 $O_2$ 濃度／局部滯留時間傳輸。
 * **真實切向速度場 $u_\theta$ 與離心體積力**：於剖面求解器對流體格點求解切向速度 $w = u_\theta$ 對流–擴散方程（所有旋轉固體施加無滑移邊界 $u_\theta = \omega r$，靜止壁面 $u_\theta = 0$），並將真實離心體積力 $F_r = +\operatorname{sign}(x - x_c)\,\rho u_\theta^2 / \max(r, r_{\min})$ 耦合回水平動量方程，同時以真實切向剪率與晶圓熱慣性推導物理基準旋轉熱通量均勻性（1σ WIWNU）。
@@ -47,7 +54,7 @@
 * **統一物理時間軸（`1× / 2× / 5×`）**：CFD 剖面、上視流場、切向流、7 區熱控模型、$O_2$ 吹掃與 Recipe 溫度曲線共用同一條物理時間步進 `dt`，倍率按鈕僅調整物理時間播放倍率，無任何失真獨立加速。
 
 ### 3. 製程配方、自訂 Recipe 編輯器與故障注入（RCA）
-* **14 組 AMAT 原廠專利配方（`js/constants.js`、`js/charts.js`）**：依腔體壓力等級自動篩選 6 組 Vulcan 常壓專利（`US7414224B2`、`US8939760B2`、`US8222574B2`、`US6828234B2`、`US6215106B1`、`US7700376B2`）與 8 組 Radiance 真空專利（`US6897131B2`、`US6803297B2`、`US6927169B2`、`US9117661B2`、`US7112763B2`、`US7972441B2`、`US20230115130A1`、`US20230178365A1`）。
+* **18 組 AMAT 原廠專利與文獻配方（`js/constants.js`、`js/charts.js`）**：依腔體架構自動篩選 6 組 Vulcan 常壓專利（`US7414224B2`、`US8939760B2`、`US8222574B2`、`US6828234B2`、`US6215106B1`、`US7700376B2`）、8 組 Radiance 真空專利（`US6897131B2`、`US6803297B2`、`US6927169B2`、`US9117661B2`、`US7112763B2`、`US7972441B2`、`US20230115130A1`、`US20230178365A1`），以及 4 組 Astra™ DSA 毫秒雷射配方（`dsa_nisi` NiSi 矽化物、`dsa_hkmg_nh3` Sharma et al. 2018 HKMG NH₃ 氮化、`dsa_usj_spike` US7494272B2 USJ 活化、`dsa_oxy_dopant` US20230411183A1 含氧毫秒退火）。
 * **自訂 Recipe 步驟編輯器（Custom Recipe Editor）**：可於下方 Table 1 卡片一鍵展開／切換，編輯多步驟清單（步驟名稱、持續時間 `s`、目標溫度 `°C`、載氣流量 `SLM`、轉速 `RPM`、He 急冷 `sccm`），支援新增／刪除步驟、由目前預設載入範本、即時預覽 `T(t)` 曲線，並於統一物理時間軸下同步驅動閉迴路熱模型與流場致動器。
 * **異常／故障注入面板（Fault Injection，RCA 分析用）**：側欄可收合面板（預設全關），支援一鍵「清除所有故障」與頂部醒目「故障注入中（Fault Active）」提示標籤，包含 5 項獨立物理故障：
   1. **單區燈管衰退／斷絲**：設定 `Zone 1–7` 輸出效率 `0%–100%`（`0%` 代表斷絲），直接乘於 `thermalModel.js` 燈管輻射輸出與外環耦合項，可重現邊緣失溫與 PID 飽和。

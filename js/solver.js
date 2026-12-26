@@ -31,6 +31,9 @@
   const CELL_MWBC_COVER = 9;    // AMAT MWBC Kit (US9449858B2 Fig. 4): transparent quartz reflector cover (28) on standoffs (33)
   const CELL_UNI_RING = 10;     // Vulcan 4-layer stack (top): Uniformity Ring (Uni Ring) with inner wafer bearing ledge
   const CELL_SUPPORT_RING = 11; // Vulcan 4-layer stack (3rd): Extended stepped Support Ring carrying Uni Ring, covering outer annulus to 3 mm wall gap + downward light-seal shoulder
+  const CELL_HEATED_CHUCK = 12; // Astra DSA: Heated Chuck supporting entire 300 mm wafer bottom (100–500°C preheat)
+  const CELL_XY_STAGE = 13;     // Astra DSA: Precision X-Y Scanning Stage base beneath Heated Chuck
+  const CELL_LASER_WINDOW = 14; // Astra DSA: Top Laser Optics Window (diode line-beam entry)
 
   // Face boundary flags
   const FACE_INTERIOR = 0;
@@ -39,7 +42,8 @@
   const FACE_OUTLET_TOP = 3;
   const FACE_INLET_PURGE = 4;
   const FACE_OUTLET_PURGE = 5;
-  const FACE_INLET_HE_QUENCH = 6; // Vulcan upper reflector 2-hole micro-He quench ports (sccm scale, US8980767B2)
+  const FACE_INLET_HE_QUENCH = 6;    // Vulcan upper reflector 2-hole micro-He quench ports (sccm scale, US8980767B2)
+  const FACE_INLET_WINDOW_PURGE = 7; // Astra DSA top Laser Optics Window protective gas curtain purge ports
 
   /**
    * 判斷格點是否屬於隨磁浮轉子同步旋轉之固體構件：
@@ -70,6 +74,8 @@
 
       // Optional coupled 7-zone thermal radiation + PID model & radial wafer temperature profile
       this.thermalModel = (options && options.thermalModel) || (params && params.thermalModel) || null;
+      this.dsaThermalModel = (options && options.dsaThermalModel) || (params && params.dsaThermalModel) || null;
+      this.dsaState = null;
       this.waferTempProfileC = null; // Optional length-7 radial wafer temperature array [°C] (P1..P7)
       this.ringTempOverrideC = null;
       this.zoneConvFluxWm2 = new Float64Array(7);
@@ -140,6 +146,7 @@
       this.params.chamberId = C.normalizeChamberId(this.params.chamberId);
       this.params.slitValveType = C.normalizeSlitValveType(this.params.slitValveType, initCh.slitValveType);
       if (this.params.thermalModel) delete this.params.thermalModel;
+      if (this.params.dsaThermalModel) delete this.params.dsaThermalModel;
 
       // Dynamic chamber pressure state (used when Fault 5: Stuck PCV is active; equals setpoint when off)
       this.actualPressureTorr = this.params.pressureTorr;
@@ -208,11 +215,32 @@
     }
 
     /**
+     * Attach or detach a DSAThermalModel instance for Astra DSA moving millisecond laser thermal coupling.
+     */
+    attachDSAThermalModel(dsaModel) {
+      this.dsaThermalModel = dsaModel || null;
+      this.dsaState = this.dsaThermalModel ? this.dsaThermalModel.getState() : null;
+      if (this.geom && this.geom.isLaserDsa) {
+        this.applyScalarBC();
+        this.computeDerivedAndMetrics();
+      }
+    }
+
+    /**
      * Evaluate local wafer boundary temperature [K] at grid column i (interpolated from 7 zones if active,
+     * or moving Gaussian laser focus + preheat when chamberArch === 'laser_dsa',
      * falling back cleanly to uniform this.params.waferTempC for full backward compatibility).
      */
     getWaferTempKAtCol(i) {
-      const rAbsMm = Math.abs((i + 0.5) * this.dx - this.xCenter) * 1000.0;
+      const xRelMm = ((i + 0.5) * this.dx - this.xCenter) * 1000.0;
+      if (this.geom && this.geom.isLaserDsa) {
+        if (this.dsaThermalModel && typeof this.dsaThermalModel.sampleCrossSectionSurfaceTempC === 'function') {
+          return this.dsaThermalModel.sampleCrossSectionSurfaceTempC(xRelMm) + 273.15;
+        }
+        const tPre = Number.isFinite(this.params.preheatTempC) ? this.params.preheatTempC : this.params.waferTempC;
+        return tPre + 273.15;
+      }
+      const rAbsMm = Math.abs(xRelMm);
       if (this.thermalModel && typeof this.thermalModel.sampleWaferTempC === 'function') {
         return this.thermalModel.sampleWaferTempC(rAbsMm) + 273.15;
       }
@@ -241,6 +269,14 @@
      * Evaluate active mean wafer temperature [K] (uses thermalModel mean when attached).
      */
     getEffectiveWaferMeanK() {
+      if (this.geom && this.geom.isLaserDsa) {
+        if (this.dsaThermalModel) {
+          const st = this.dsaState || this.dsaThermalModel.getState();
+          return (st.preheatTempC + 0.14 * st.jumpTempC) + 273.15;
+        }
+        const tPre = Number.isFinite(this.params.preheatTempC) ? this.params.preheatTempC : this.params.waferTempC;
+        return tPre + 273.15;
+      }
       if (this.thermalModel && this.thermalModel.tempK) {
         let sum = 0;
         const arr = this.thermalModel.tempK;
@@ -424,6 +460,7 @@
       const ny = this.ny;
       const iChamL = this.svCellsX; // True left inner wall of circular main chamber
       const cNx = this.chamberNx;
+      const isLaserDsa = ch.chamberArch === 'laser_dsa';
       const isNested = ch.chamberArch === 'nested_backside';
       const isFourLayer = !!gMm.isFourLayer;
 
@@ -535,6 +572,203 @@
       const iSuppR = iCylOutR;
 
       this.cellType.fill(CELL_FLUID);
+
+      if (isLaserDsa) {
+        // =========================================================================
+        // AMAT VANTAGE® ASTRA™ DSA CHAMBER ARCHITECTURE (chamberArch === 'laser_dsa'):
+        //   - 300 mm Wafer seated flat on Heated Chuck (100–500°C preheat, 0 RPM)
+        //   - Precision X-Y Scanning Stage pedestal beneath Heated Chuck
+        //   - Top Laser Optics Window + symmetric Window Purge gas-curtain inlets
+        //   - Left Slit Valve + Gas Insert cross-flow inlet, Right side exhaust
+        //   - ZERO Rotor / Support Cylinder / Edge Ring / Uni Ring / Support Ring / Lower Lamphead / MWBC
+        // =========================================================================
+        const laserWinCellsY = Math.max(3, Math.round(((gMm.laserWindowThickMm || 4.0) * 1e-3) / this.dy));
+        const jLaserWinBot = ny - laserWinCellsY;
+        const halfLaserWinCells = Math.min(halfWaferCells - 10, Math.round(((gMm.laserWindowHalfWidthMm || 75.0) * 1e-3) / this.dx));
+        const iLaserWinL = iMidL - halfLaserWinCells + 1;
+        const iLaserWinR = iMidR + halfLaserWinCells - 1;
+
+        const halfChuckCells = Math.min(halfChamCells - 10, Math.round(((gMm.chuckRadMm || 162.0) * 1e-3) / this.dx));
+        const iChuckL = iMidL - halfChuckCells + 1;
+        const iChuckR = iMidR + halfChuckCells - 1;
+        const jChuckTop = jWaferBot - 1;
+        const chuckCellsY = Math.max(6, Math.round(((gMm.chuckThickMm || 10.0) * 1e-3) / this.dy));
+        const jChuckBot = Math.max(4, jChuckTop - chuckCellsY + 1);
+
+        const halfStageCells = Math.min(halfChuckCells - 10, Math.round(((gMm.stageHalfWidthMm || 128.0) * 1e-3) / this.dx));
+        const iStageL = iMidL - halfStageCells + 1;
+        const iStageR = iMidR + halfStageCells - 1;
+
+        const upperCellsDsa = jLaserWinBot - 1 - jWaferTop;
+        const slitCellsDsa = Math.max(6, Math.min(upperCellsDsa - 4, Math.round((ch.inletSlitHeightMm * 1e-3) / this.dy) + 1));
+        const jSvBotDsa = jWaferTop + 2;
+        const jSvTopDsa = Math.min(jLaserWinBot - 3, jSvBotDsa + slitCellsDsa - 1);
+
+        const iIns0Dsa = Math.max(16, iChamL - Math.round(17e-3 / this.dx));
+        const iIns1Dsa = iChamL - Math.max(3, Math.round(5e-3 / this.dx));
+        const iSvFlangeDsa = Math.max(10, iChamL - Math.round(25e-3 / this.dx));
+        const svTypeDsa = C.normalizeSlitValveType(this.params.slitValveType, ch.slitValveType);
+        const svDoorFaceDsa = this.params.slitValveDoorFace || 'flat';
+        const iPlugEndDsa = Math.max(2, iIns0Dsa - Math.max(5, Math.round(8e-3 / this.dx)));
+
+        let fluidPocketColSumDsa = 0;
+        let fluidPocketRowsDsa = 0;
+        for (let j = 0; j < ny; j++) {
+          if (j < jSvBotDsa || j > jSvTopDsa) {
+            for (let i = 0; i < iChamL; i++) {
+              this.cellType[this.idx(i, j)] = CELL_WALL;
+            }
+          } else {
+            const iLeftFluid = svDoorFaceDsa === 'plug' ? iPlugEndDsa : 0;
+            for (let i = 0; i < iLeftFluid; i++) {
+              this.cellType[this.idx(i, j)] = CELL_WALL;
+            }
+            fluidPocketColSumDsa += Math.max(0, iChamL - iLeftFluid);
+            fluidPocketRowsDsa++;
+          }
+        }
+        const svDeadDepthMmDsa = fluidPocketRowsDsa > 0
+          ? (fluidPocketColSumDsa / fluidPocketRowsDsa) * this.dx * 1000
+          : 0;
+
+        // 1. 300 mm Silicon Wafer (CELL_WAFER)
+        for (let j = jWaferBot; j <= jWaferTop; j++) {
+          for (let i = iWaferL; i <= iWaferR; i++) {
+            this.cellType[this.idx(i, j)] = CELL_WAFER;
+          }
+        }
+        // 2. Heated Chuck (CELL_HEATED_CHUCK) supporting full 300 mm wafer bottom
+        for (let j = jChuckBot; j <= jChuckTop; j++) {
+          for (let i = iChuckL; i <= iChuckR; i++) {
+            this.cellType[this.idx(i, j)] = CELL_HEATED_CHUCK;
+          }
+        }
+        // 3. X-Y Scanning Stage Base (CELL_XY_STAGE) beneath Heated Chuck
+        for (let j = 0; j < jChuckBot; j++) {
+          for (let i = iStageL; i <= iStageR; i++) {
+            this.cellType[this.idx(i, j)] = CELL_XY_STAGE;
+          }
+        }
+        // 4. Top Laser Optics Window (CELL_LASER_WINDOW)
+        for (let j = jLaserWinBot; j < ny; j++) {
+          for (let i = iLaserWinL; i <= iLaserWinR; i++) {
+            this.cellType[this.idx(i, j)] = CELL_LASER_WINDOW;
+          }
+        }
+
+        // Symmetric Window Purge gas-curtain ports flanking the Laser Optics Window on ceiling (j = ny)
+        const windowPurgePorts = [];
+        const wpL1 = Math.max(iChamL + 4, iLaserWinL - 2);
+        const wpL0 = Math.max(iChamL + 2, wpL1 - 4);
+        const wpR0 = Math.min(nx - 5, iLaserWinR + 2);
+        const wpR1 = Math.min(nx - 3, wpR0 + 4);
+        if (wpL1 >= wpL0) windowPurgePorts.push([wpL0, wpL1]);
+        if (wpR1 >= wpR0) windowPurgePorts.push([wpR0, wpR1]);
+
+        const jInletBotDsa = jSvBotDsa;
+        const jInletTopDsa = jSvTopDsa;
+        const jExhSideBotDsa = jSvBotDsa;
+        const jExhSideTopDsa = jSvTopDsa;
+
+        this.geom = {
+          W: this.W,
+          Wchamber: Wcham,
+          xChamL: this.xChamL,
+          xCenter: this.xCenter,
+          H,
+          dx: this.dx,
+          dy: this.dy,
+          geomMm: gMm,
+          chamberArch: 'laser_dsa',
+          isLaserDsa: true,
+          isNestedBackside: false,
+          isFourLayer: false,
+          hasRotorCover: false,
+          hasMwbc: false,
+          jMwbcBot: ny, jMwbcTop: -1, iMwbcL: -1, iMwbcR: -1,
+          heatingSide: 'laser_top',
+          hePorts: [],
+          jHeFace: ny,
+          lowerPurgePorts: [],
+          windowPurgePorts,
+          iChuckL, iChuckR, jChuckBot, jChuckTop,
+          iStageL, iStageR,
+          iLaserWinL, iLaserWinR, jLaserWinBot,
+          iLampL: -1, iLampR: -1, jWindowBot: -1, jWindowTop: -1,
+          iCoolL: -1, iCoolR: -1, jCoolBot: ny,
+          iChamL,
+          iIns0: iIns0Dsa, iIns1: iIns1Dsa,
+          iSvFlange: iSvFlangeDsa,
+          iDoorTop: 0, iDoorBot: 0, iPlugEnd: iPlugEndDsa,
+          slitValveType: svTypeDsa,
+          slitValveDoorFace: svDoorFaceDsa,
+          svDeadDepthMm: svDeadDepthMmDsa,
+          jSvBot: jSvBotDsa, jSvTop: jSvTopDsa,
+          jWaferBot, jWaferTop,
+          jLedgeBot: jWaferBot, jUniRingBot: jWaferBot, jSupportRingBot: jChuckBot, jSupportRingOuterTop: jWaferBot, jShoulderBot: jChuckBot,
+          jSuppBot: 0, jSuppTop: jChuckBot - 1,
+          jRcBot: -1, jRcTop: -1,
+          jRotorBot: -1, jRotorTop: -1,
+          iWaferL, iWaferR,
+          iLedgeL: iWaferL, iLedgeR: iWaferR,
+          iEdgeL: iChuckL, iEdgeR: iChuckR,
+          iSuppRingOutL: iChuckL, iSuppRingOutR: iChuckR,
+          iShldOutL: iChuckL, iShldInL: iChuckL, iShldInR: iChuckR, iShldOutR: iChuckR,
+          iCylOutL: iStageL, iCylInL: iStageL, iCylInR: iStageR, iCylOutR: iStageR,
+          iRcInL: -1, iRcInR: -1, iRcOutL: -1, iRcOutR: -1,
+          iRotorL0: -1, iRotorL1: -1, iRotorR0: -1, iRotorR1: -1,
+          iReflL: iWaferL, iReflR: iWaferR,
+          iSuppL: iStageL, iSuppR: iStageR,
+          jInletBot: jInletBotDsa, jInletTop: jInletTopDsa,
+          jExhSideBot: jExhSideBotDsa, jExhSideTop: jExhSideTopDsa,
+          exhaustMode: ch.exhaustMode || 'side',
+          upperVolumeM3: Math.PI * Math.pow(Wcham * 0.5, 2) * (ch.upperGapMm * 1e-3),
+          lowerVolumeM3: Math.PI * Math.pow(Wcham * 0.5, 2) * (ch.lowerGapMm * 1e-3) * 0.35
+        };
+
+        // Assign face flags
+        this.uFlag.fill(FACE_INTERIOR);
+        this.vFlag.fill(FACE_INTERIOR);
+        for (let j = 0; j < ny; j++) {
+          this.uFlag[this.uIdx(0, j)] = FACE_SOLID;
+          this.uFlag[this.uIdx(nx, j)] = FACE_SOLID;
+        }
+        for (let i = 0; i < nx; i++) {
+          this.vFlag[this.vIdx(i, 0)] = FACE_SOLID;
+          this.vFlag[this.vIdx(i, ny)] = FACE_SOLID;
+        }
+        for (let j = jExhSideBotDsa; j <= jExhSideTopDsa; j++) {
+          this.uFlag[this.uIdx(nx, j)] = FACE_OUTLET_TOP;
+        }
+        for (let j = 0; j < ny; j++) {
+          for (let i = 1; i < nx; i++) {
+            const leftSolid = this.cellType[this.idx(i - 1, j)] !== CELL_FLUID;
+            const rightSolid = this.cellType[this.idx(i, j)] !== CELL_FLUID;
+            if (leftSolid || rightSolid) this.uFlag[this.uIdx(i, j)] = FACE_SOLID;
+          }
+        }
+        for (let j = 1; j < ny; j++) {
+          for (let i = 0; i < nx; i++) {
+            const botSolid = this.cellType[this.idx(i, j - 1)] !== CELL_FLUID;
+            const topSolid = this.cellType[this.idx(i, j)] !== CELL_FLUID;
+            if (botSolid || topSolid) this.vFlag[this.vIdx(i, j)] = FACE_SOLID;
+          }
+        }
+
+        const leakCellsDsa = [];
+        for (let j = jSvBotDsa; j <= jSvTopDsa; j++) {
+          for (let i = Math.max(0, iSvFlangeDsa - 2); i <= Math.min(iChamL, iIns0Dsa + 2); i++) {
+            const id = this.idx(i, j);
+            if (this.cellType[id] === CELL_FLUID) leakCellsDsa.push(id);
+          }
+        }
+        this.o2LeakCells = leakCellsDsa;
+        this.o2LeakAreaM2 = leakCellsDsa.length * this.dx * this.dy;
+
+        this.rebuildPoissonCoeffs();
+        this.updateBoundaryVelocities();
+        return;
+      }
 
       const hasMwbc = this.params.mwbcKit !== false;
 
@@ -1037,11 +1271,12 @@
       const ch = this.getChamber();
       const effPressureTorr = this.getEffectivePressureTorr();
 
-      // Total process gas flow (Carrier MFC 81 + O2 MFC 80 + optional Vulcan Upper Reflector 2-hole He Quench in sccm + lowerPurgeSlm)
+      // Total process gas flow (Carrier MFC 81 + O2 MFC 80 + optional Vulcan Upper Reflector 2-hole He Quench in sccm + lowerPurgeSlm + DSA windowPurgeSlm)
       const o2Fraction = Math.min(0.5, Math.max(0, p.o2SetPpm * 1e-6));
       const o2FlowSlm = p.carrierFlowSlm * (o2Fraction / Math.max(0.5, 1.0 - o2Fraction));
       const totalTopSlm = Math.max(0.05, p.carrierFlowSlm + o2FlowSlm);
-      const lowerPurgeSlm = Math.max(0, Math.min(20, Number(p.lowerPurgeSlm !== undefined ? p.lowerPurgeSlm : (ch.defaultLowerPurgeSlm || 2.0)) || 0));
+      const lowerPurgeSlm = g.isLaserDsa ? 0 : Math.max(0, Math.min(20, Number(p.lowerPurgeSlm !== undefined ? p.lowerPurgeSlm : (ch.defaultLowerPurgeSlm || 2.0)) || 0));
+      const windowPurgeSlm = g.isLaserDsa ? Math.max(0, Number(ch.windowPurgeSlm !== undefined ? ch.windowPurgeSlm : 2.5)) : 0;
       const heQuenchSccm = (ch.heatingSide === 'bottom') ? Math.max(0, Math.min(500, p.heQuenchSccm || 0)) : 0;
       const heQuenchSlm = heQuenchSccm / 1000.0;
       const heMoleFrac = heQuenchSlm / Math.max(1e-6, totalTopSlm + heQuenchSlm);
@@ -1055,6 +1290,7 @@
       this.heMoleFrac = heMoleFrac;
       this.heGapFrac = heGapFrac;
       this.lowerPurgeSlm = lowerPurgeSlm;
+      this.windowPurgeSlm = windowPurgeSlm;
       this.gasProps = C.computeGasMixtureProperties
         ? C.computeGasMixtureProperties(p.gasId, effPressureTorr, Tmean, heMoleFrac, heGapFrac)
         : C.computeGasProperties(p.gasId, effPressureTorr, Tmean);
@@ -1064,15 +1300,48 @@
       const qTopAct = totalTopSlm * scaleActBulk; // m^3/s
       const qHeAct = heQuenchSlm * scaleActBulk;  // m^3/s
       const qPurgeAct = lowerPurgeSlm * scaleActBulk; // m^3/s
+      const qWinPurgeAct = windowPurgeSlm * scaleActBulk; // m^3/s
 
       // 2D planar volumetric flux per unit effective depth (m^2/s)
       const fluxTop2D = qTopAct / this.effDepth;
       const fluxHe2D = qHeAct / this.effDepth;
       const fluxPurge2D = qPurgeAct / this.effDepth;
+      const fluxWinPurge2D = qWinPurgeAct / this.effDepth;
       this.fluxTop2D = fluxTop2D;
 
       this.uBC.fill(0);
       this.vBC.fill(0);
+
+      // Astra DSA Top Laser Optics Window Protective Purge Curtain (j = ny flanking laser optics window)
+      if (g.isLaserDsa && g.windowPurgePorts && g.windowPurgePorts.length > 0) {
+        for (const [i0, i1] of g.windowPurgePorts) {
+          for (let i = i0; i <= i1; i++) {
+            this.vFlag[this.vIdx(i, ny)] = FACE_SOLID;
+          }
+        }
+        if (windowPurgeSlm > 0.01) {
+          let wWinSum = 0;
+          const winFaces = [];
+          for (const [i0, i1] of g.windowPurgePorts) {
+            const span = Math.max(1, i1 - i0 + 1);
+            for (let i = i0; i <= i1; i++) {
+              if (this.cellType[this.idx(i, ny - 1)] !== CELL_FLUID) continue;
+              const s = span > 1 ? (((i - i0 + 0.5) / span) * 2 - 1) : 0;
+              const wt = Math.max(0.3, 1.0 - 0.6 * s * s);
+              wWinSum += wt * this.dx;
+              winFaces.push({ i, wt });
+            }
+          }
+          if (wWinSum > 1e-9) {
+            const vWinDown = -fluxWinPurge2D / wWinSum;
+            for (const f of winFaces) {
+              const vid = this.vIdx(f.i, ny);
+              this.vFlag[vid] = FACE_INLET_WINDOW_PURGE;
+              this.vBC[vid] = vWinDown * f.wt;
+            }
+          }
+        }
+      }
 
       // Reset & assign Lower-Cavity Inert Purge inlet faces (j = 0) to establish positive lower-to-upper pressure seal
       if (g.lowerPurgePorts && g.lowerPurgePorts.length > 0) {
@@ -1178,11 +1447,11 @@
       this.insertManifold = manifold;
       this.insertTiltRad = tiltRad;
       this.uBulkRef = (fluxTop2D + 0.65 * fluxHe2D) / upperHeightM;
-      this.qTopAct = qTopAct + qHeAct;
+      this.qTopAct = qTopAct + qHeAct + qWinPurgeAct;
       this.qHeAct = qHeAct;
       this.qPurgeAct = qPurgeAct;
-      this.totalTopSlm = totalTopSlm + heQuenchSlm;
-      this.totalExhaustSlm = totalTopSlm + heQuenchSlm + lowerPurgeSlm;
+      this.totalTopSlm = totalTopSlm + heQuenchSlm + windowPurgeSlm;
+      this.totalExhaustSlm = totalTopSlm + heQuenchSlm + lowerPurgeSlm + windowPurgeSlm;
       this.o2FlowSlm = o2FlowSlm;
       this.TmeanRef = Tmean;
     }
@@ -1251,6 +1520,13 @@
           } else if (ct === CELL_MWBC_COVER) {
             // US9449858B2: thermally isolated doped transparent quartz cover runs hotter (<400°C) to prevent condensation
             this.T[id] = Math.min(673.15, Twin + 0.17 * Math.max(0, Tw - Twin));
+          } else if (ct === CELL_HEATED_CHUCK) {
+            const tPreK = (this.dsaThermalModel ? this.dsaThermalModel.preheatTempC : p.waferTempC) + 273.15;
+            this.T[id] = tPreK;
+          } else if (ct === CELL_XY_STAGE) {
+            this.T[id] = Twin + 20;
+          } else if (ct === CELL_LASER_WINDOW) {
+            this.T[id] = Math.max(293.15, Twin);
           } else if (ct === CELL_SUPPORT) {
             const frac = j / Math.max(1, g.jWaferBot);
             const tTop = g.isFourLayer ? (Twin + 0.72 * (Tw - Twin)) : (Twin + 0.85 * (Tw - Twin));
@@ -1448,7 +1724,7 @@
           const fl = this.vFlag[vid];
           if (fl === FACE_SOLID) {
             this.v[vid] = 0;
-          } else if (fl === FACE_INLET_TOP || fl === FACE_INLET_PURGE || fl === FACE_INLET_HE_QUENCH) {
+          } else if (fl === FACE_INLET_TOP || fl === FACE_INLET_PURGE || fl === FACE_INLET_HE_QUENCH || fl === FACE_INLET_WINDOW_PURGE) {
             this.v[vid] = this.vBC[vid];
           } else if (fl === FACE_OUTLET_TOP || fl === FACE_OUTLET_PURGE) {
             // Outlet velocities are determined by Dirichlet p=0 projection
@@ -1528,6 +1804,13 @@
             this.T[id] = Math.max(293.15, Twin);
           } else if (ct === CELL_MWBC_COVER) {
             this.T[id] = Math.min(673.15, Twin + 0.17 * Math.max(0, Tw - Twin));
+          } else if (ct === CELL_HEATED_CHUCK) {
+            const tPreK = (this.dsaThermalModel ? this.dsaThermalModel.preheatTempC : p.waferTempC) + 273.15;
+            this.T[id] = tPreK;
+          } else if (ct === CELL_XY_STAGE) {
+            this.T[id] = Twin + 20.0;
+          } else if (ct === CELL_LASER_WINDOW) {
+            this.T[id] = Math.max(293.15, Twin);
           } else if (ct === CELL_SUPPORT) {
             const frac = j / Math.max(1, g.jWaferBot);
             const tTop = g.isFourLayer ? TsuppRing : Tedge;
@@ -2164,8 +2447,8 @@
       }
 
       // Pin mean pressure inside the sealed lower reflective cavity on Radiance (removes Neumann nullspace drift)
-      // (On Vulcan Architecture B, the lower cavity equalizes via the 2–3 mm annular baffle gap & levitation clearance!)
-      if (!g.isNestedBackside) {
+      // (On Vulcan Architecture B and Astra DSA, the lower volume connects freely to the exhaust path!)
+      if (!g.isNestedBackside && !g.isLaserDsa) {
         let cavPSum = 0;
         let cavPCnt = 0;
         for (let j = 0; j < g.jWaferBot; j++) {
@@ -2258,7 +2541,7 @@
           const ys = y - dt * vm;
 
           const topFaceT = this.vFlag[this.vIdx(i, j + 1)];
-          const topInlet = topFaceT === FACE_INLET_TOP || topFaceT === FACE_INLET_HE_QUENCH;
+          const topInlet = topFaceT === FACE_INLET_TOP || topFaceT === FACE_INLET_HE_QUENCH || topFaceT === FACE_INLET_WINDOW_PURGE;
           const botFaceT = this.vFlag[this.vIdx(i, j)];
           const botInlet = botFaceT === FACE_INLET_TOP || botFaceT === FACE_INLET_PURGE;
           if (topInlet && ys > (j + 1) * dy) {
@@ -2334,9 +2617,9 @@
                 }
               }
 
-              // Top neighbor (Water-cooled Upper Reflector Lid / Vulcan He Quench Ports / Quartz Window / Ceiling Gas Insert)
+              // Top neighbor (Water-cooled Upper Reflector Lid / Vulcan He Quench Ports / DSA Window Purge / Quartz Window / Ceiling Gas Insert)
               const topFlagT = this.vFlag[this.vIdx(i, j + 1)];
-              if (topFlagT === FACE_INLET_TOP || topFlagT === FACE_INLET_HE_QUENCH) {
+              if (topFlagT === FACE_INLET_TOP || topFlagT === FACE_INLET_HE_QUENCH || topFlagT === FACE_INLET_WINDOW_PURGE) {
                 sum += aTy * TinletK;
                 denom += aTy;
               } else if (j < ny - 1) {
@@ -2381,7 +2664,7 @@
 
           const topFaceO2 = this.vFlag[this.vIdx(i, j + 1)];
           const topInlet = topFaceO2 === FACE_INLET_TOP;
-          const topHeInlet = topFaceO2 === FACE_INLET_HE_QUENCH;
+          const topHeInlet = topFaceO2 === FACE_INLET_HE_QUENCH || topFaceO2 === FACE_INLET_WINDOW_PURGE;
           const botFaceO2 = this.vFlag[this.vIdx(i, j)];
           const botInlet = botFaceO2 === FACE_INLET_TOP;
           const botPurgeInlet = botFaceO2 === FACE_INLET_PURGE;
@@ -2471,7 +2754,7 @@
               if (topFlagD === FACE_INLET_TOP) {
                 sumO += aDy * o2InTop;
                 denom += aDy;
-              } else if (topFlagD === FACE_INLET_HE_QUENCH) {
+              } else if (topFlagD === FACE_INLET_HE_QUENCH || topFlagD === FACE_INLET_WINDOW_PURGE) {
                 sumO += aDy * o2InPurge;
                 denom += aDy;
               } else if (j < ny - 1 && this.cellType[id + nx] === CELL_FLUID) {
@@ -2524,16 +2807,24 @@
         ? C.computeGasMixtureProperties(p.gasId, effPNow, TrefUpper, this.heMoleFrac || 0, this.heGapFrac || 0)
         : C.computeGasProperties(p.gasId, effPNow, TrefUpper);
 
-      // Extract 7-zone CFD convective heat flux and advance coupled thermal radiation + PID model if attached
-      this.computeZoneConvectiveFlux();
-      if (this.thermalModel) {
-        this.thermalState = this.thermalModel.step(dt, {
-          zoneFluxWm2: this.zoneConvFluxWm2,
-          ringFluxWm2: this.ringConvFluxWm2,
-          envTempC: p.windowTempC
-        });
-        this.waferTempProfileC = this.thermalState.T_trueC.slice();
+      // Extract 7-zone CFD convective heat flux and advance coupled thermal model
+      // (Astra DSA advances DSAThermalModel raster scan; Vulcan/Radiance advance 7-zone RTPThermalModel)
+      if (g.isLaserDsa) {
+        if (this.dsaThermalModel) {
+          this.dsaState = this.dsaThermalModel.step(dt);
+        }
         this.applyScalarBC();
+      } else {
+        this.computeZoneConvectiveFlux();
+        if (this.thermalModel) {
+          this.thermalState = this.thermalModel.step(dt, {
+            zoneFluxWm2: this.zoneConvFluxWm2,
+            ringFluxWm2: this.ringConvFluxWm2,
+            envTempC: p.windowTempC
+          });
+          this.waferTempProfileC = this.thermalState.T_trueC.slice();
+          this.applyScalarBC();
+        }
       }
 
       this.computeDerivedAndMetrics();
@@ -2931,7 +3222,9 @@
         mwbcKit: !!g.hasMwbc,
         mwbcCoverTempC,
         waferMeanTempC,
-        thermal: this.thermalModel ? (this.thermalState || this.thermalModel.getState()) : null,
+        thermal: (!g.isLaserDsa && this.thermalModel) ? (this.thermalState || this.thermalModel.getState()) : null,
+        dsa: (g.isLaserDsa && this.dsaThermalModel) ? (this.dsaState || this.dsaThermalModel.getState()) : null,
+        windowPurgeSlm: this.windowPurgeSlm || 0,
         zoneConvFluxWm2: Array.from(this.zoneConvFluxWm2),
         profile
       };
@@ -2986,7 +3279,10 @@
         '上水冷反射急冷板 (180)',
         'MWBC 透明石英反射防護蓋板 (US9449858B2)',
         '均勻環 (Uni Ring · 晶圓承載台階)',
-        '支撐環 (Support Ring · 外延覆蓋至腔壁 3mm 間隙＋遮光肩部)'
+        '支撐環 (Support Ring · 外延覆蓋至腔壁 3mm 間隙＋遮光肩部)',
+        '加熱承載台 (Heated Chuck · 100–500°C 預熱)',
+        'X-Y 掃描平台底座 (X-Y Scanning Stage)',
+        '頂部雷射光學視窗 (Laser Optics Window)'
       ];
       const uc = 0.5 * (this.u[this.uIdx(i, j)] + this.u[this.uIdx(i + 1, j)]);
       const vc = 0.5 * (this.v[this.vIdx(i, j)] + this.v[this.vIdx(i, j + 1)]);
@@ -3013,6 +3309,7 @@
   global.RTPCFDSolver = RTPCFDSolver;
   global.RTPFlags = {
     CELL_FLUID, CELL_WALL, CELL_WAFER, CELL_EDGE_RING, CELL_SUPPORT, CELL_ROTOR_COVER, CELL_ROTOR, CELL_LAMPHEAD, CELL_COOL_PLATE, CELL_MWBC_COVER, CELL_UNI_RING, CELL_SUPPORT_RING,
-    FACE_INTERIOR, FACE_SOLID, FACE_INLET_TOP, FACE_OUTLET_TOP, FACE_INLET_PURGE, FACE_OUTLET_PURGE, FACE_INLET_HE_QUENCH
+    CELL_HEATED_CHUCK, CELL_XY_STAGE, CELL_LASER_WINDOW,
+    FACE_INTERIOR, FACE_SOLID, FACE_INLET_TOP, FACE_OUTLET_TOP, FACE_INLET_PURGE, FACE_OUTLET_PURGE, FACE_INLET_HE_QUENCH, FACE_INLET_WINDOW_PURGE
   };
 })(typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : this));

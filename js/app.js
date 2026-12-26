@@ -9,6 +9,7 @@
   const C = window.RTPConstants;
   const CM = window.RTPColormaps;
   const ThermalModel = window.RTPThermalModel;
+  const DSAThermalModel = window.DSAThermalModel;
   const Solver = window.RTPCFDSolver;
   const TopSolver = window.TopDownCFDSolver;
   const Renderer = window.ChamberRenderer;
@@ -70,18 +71,29 @@
     pyroEmissivitySetting: 0.65,
     reflectorReflectivity: 0.90
   }) : null;
-  const solver = new Solver(defaultPreset, { thermalModel });
-  const topSolver = new TopSolver(defaultPreset);
+  const dsaThermalModel = DSAThermalModel ? new DSAThermalModel({
+    preheatTempC: 350,
+    laserPowerDensityKwCm2: 180,
+    scanSpeedMmS: 150,
+    beamWidthUm: 75,
+    laserAbsorptance: 0.55,
+    envTempC: 45
+  }) : null;
+  const solver = new Solver(defaultPreset, { thermalModel, dsaThermalModel });
+  const topSolver = new TopSolver(defaultPreset, { dsaThermalModel });
 
   const cfdCanvas = document.getElementById('cfdCanvas');
   const topCfdCanvas = document.getElementById('topCfdCanvas');
   const profileCanvas = document.getElementById('profileCanvas');
+  const dsaDepthCanvas = document.getElementById('dsaDepthCanvas');
 
   const renderer = new Renderer(cfdCanvas, solver);
   const topRenderer = new TopRenderer(topCfdCanvas, topSolver);
   const recipeChart = new Charts.RecipeTempChartRenderer(profileCanvas, solver);
   const profileChart = new Charts.ProfileChartRenderer(profileCanvas, solver);
   const transientChart = new Charts.TransientChartRenderer(profileCanvas, solver);
+  const dsaTimeChart = Charts.DSATempTimeChartRenderer ? new Charts.DSATempTimeChartRenderer(profileCanvas, dsaThermalModel) : null;
+  const dsaDepthChart = (Charts.DSADepthChartRenderer && dsaDepthCanvas) ? new Charts.DSADepthChartRenderer(dsaDepthCanvas, dsaThermalModel) : null;
 
   // App state — 統一真實物理時間軸（預設 1× 實時，可切換 1× / 2× / 5×）
   let isRunning = true;
@@ -91,9 +103,10 @@
   let useCustomRecipeSteps = false;
   let customRecipeSteps = C.recipeSpecToSteps(activeRecipeSpec, solver.params);
   let recipeEditorOpen = false;
+  let dsaShowSpecTable = false;
   let faultPanelOpen = false;
   let activeRecipeStepIdx = -1;
-  let bottomChartMode = 'recipe'; // recipe | wafer_temp | heatflux | velocity | temp | o2 | transient
+  let bottomChartMode = 'recipe'; // recipe | dsa_time | wafer_temp | heatflux | velocity | temp | o2 | transient
   let perspectiveMode = 'split'; // split | side | top
   let spikeActive = false;
   let spikeElapsed = 0;
@@ -121,6 +134,7 @@
     toolGalleryGrid: document.getElementById('toolGalleryGrid'),
     toolGalleryEmpty: document.getElementById('toolGalleryEmpty'),
     btnResetToolFilters: document.getElementById('btnResetToolFilters'),
+    mwbcRow: document.getElementById('mwbcRow'),
     mwbcToggle: document.getElementById('mwbcToggle'),
     mwbcInfoLine: document.getElementById('mwbcInfoLine'),
     chamberDesc: document.getElementById('chamberDesc'),
@@ -148,9 +162,52 @@
     o2Input: document.getElementById('o2Input'),
     o2Chips: document.getElementById('o2Chips'),
 
+    lowerPurgeGroup: document.getElementById('lowerPurgeGroup'),
     lowerPurgeSlider: document.getElementById('lowerPurgeSlider'),
     lowerPurgeInput: document.getElementById('lowerPurgeInput'),
     lowerPurgeChips: document.getElementById('lowerPurgeChips'),
+
+    dsaControlSection: document.getElementById('dsaControlSection'),
+    dsaPreheatSlider: document.getElementById('dsaPreheatSlider'),
+    dsaPreheatInput: document.getElementById('dsaPreheatInput'),
+    dsaPreheatChips: document.getElementById('dsaPreheatChips'),
+    dsaPowerSlider: document.getElementById('dsaPowerSlider'),
+    dsaPowerInput: document.getElementById('dsaPowerInput'),
+    dsaPowerChips: document.getElementById('dsaPowerChips'),
+    dsaSpeedSlider: document.getElementById('dsaSpeedSlider'),
+    dsaSpeedInput: document.getElementById('dsaSpeedInput'),
+    dsaSpeedChips: document.getElementById('dsaSpeedChips'),
+    dsaBeamSlider: document.getElementById('dsaBeamSlider'),
+    dsaBeamInput: document.getElementById('dsaBeamInput'),
+    dsaBeamChips: document.getElementById('dsaBeamChips'),
+    dsaAbsSlider: document.getElementById('dsaAbsSlider'),
+    dsaAbsVal: document.getElementById('dsaAbsVal'),
+    dsaInfoLine: document.getElementById('dsaInfoLine'),
+
+    rtpThermalMechanicalSection: document.getElementById('rtpThermalMechanicalSection'),
+    thermalMechSectionTitle: document.getElementById('thermalMechSectionTitle'),
+    waferTempGroup: document.getElementById('waferTempGroup'),
+    windowTempGroup: document.getElementById('windowTempGroup'),
+    rpmGroup: document.getElementById('rpmGroup'),
+    rtpThermalSection: document.getElementById('rtpThermalSection'),
+    thermalStrip: document.getElementById('thermalStrip'),
+
+    dsaKpiStrip: document.getElementById('dsaKpiStrip'),
+    dsaKpiDwell: document.getElementById('dsaKpiDwell'),
+    dsaKpiDwellSub: document.getElementById('dsaKpiDwellSub'),
+    dsaKpiPeak: document.getElementById('dsaKpiPeak'),
+    dsaKpiPeakSub: document.getElementById('dsaKpiPeakSub'),
+    dsaKpiRamp: document.getElementById('dsaKpiRamp'),
+    dsaKpiRampSub: document.getElementById('dsaKpiRampSub'),
+    dsaKpiDepth: document.getElementById('dsaKpiDepth'),
+    dsaKpiDepthSub: document.getElementById('dsaKpiDepthSub'),
+    dsaKpiShockBadge: document.getElementById('dsaKpiShockBadge'),
+    dsaKpiPassText: document.getElementById('dsaKpiPassText'),
+    dsaKpiScanSub: document.getElementById('dsaKpiScanSub'),
+    dsaDepthWrap: document.getElementById('dsaDepthWrap'),
+    btnToggleDsaSpec: document.getElementById('btnToggleDsaSpec'),
+    kpiLowerPurgeCard: document.getElementById('kpiLowerPurgeCard'),
+    kpiLowerPurgeLabel: document.getElementById('kpiLowerPurgeLabel'),
 
     heQuenchGroup: document.getElementById('heQuenchGroup'),
     heQuenchSlider: document.getElementById('heQuenchSlider'),
@@ -429,17 +486,20 @@
     }
   }
 
+  function isDsaChamber(ch) {
+    const target = ch || solver.getChamber();
+    return !!(target && target.chamberArch === 'laser_dsa');
+  }
+
   function renderToolGalleryFilters() {
     if (!el.toolGalleryFilters) return;
     const chambers = getGalleryChambersList();
     const vendors = [];
+    const categories = [];
+    const archTags = [];
     for (const ch of chambers) {
-      if (ch.vendor && !vendors.includes(ch.vendor)) {
-        vendors.push(ch.vendor);
-      }
-    }
-    const archTags = ['背照', '正照', '常壓', '真空'];
-    for (const ch of chambers) {
+      if (ch.vendor && !vendors.includes(ch.vendor)) vendors.push(ch.vendor);
+      if (ch.category && !categories.includes(ch.category)) categories.push(ch.category);
       if (ch.heatingTag && !archTags.includes(ch.heatingTag)) archTags.push(ch.heatingTag);
       if (ch.pressureTag && !archTags.includes(ch.pressureTag)) archTags.push(ch.pressureTag);
     }
@@ -459,6 +519,16 @@
     };
 
     appendChip('all', 'all', '全部');
+
+    if (categories.length > 0) {
+      const sep = document.createElement('span');
+      sep.className = 'tg-filter-sep';
+      sep.setAttribute('aria-hidden', 'true');
+      el.toolGalleryFilters.appendChild(sep);
+      for (const cat of categories) {
+        appendChip('category', cat, cat);
+      }
+    }
 
     if (vendors.length > 0) {
       const sep = document.createElement('span');
@@ -484,10 +554,12 @@
   function matchesToolGalleryQuery(ch) {
     if (toolGalleryFilter.type === 'vendor') {
       if ((ch.vendor || '').toLowerCase() !== toolGalleryFilter.value.toLowerCase()) return false;
+    } else if (toolGalleryFilter.type === 'category') {
+      if ((ch.category || '').toLowerCase() !== toolGalleryFilter.value.toLowerCase()) return false;
     } else if (toolGalleryFilter.type === 'tag') {
       const val = toolGalleryFilter.value;
       const specs = getChamberShortSpecs(ch);
-      if (ch.heatingTag !== val && ch.pressureTag !== val && !specs.includes(val)) {
+      if (ch.heatingTag !== val && ch.pressureTag !== val && ch.category !== val && !specs.includes(val)) {
         return false;
       }
     }
@@ -716,9 +788,13 @@
     const ch = C.getChamber(normChamberId);
     const matched = Object.values(C.PRESETS).filter((pr) => C.normalizeChamberId(pr.chamberId) === normChamberId);
     if (el.patentCountBadge) {
-      el.patentCountBadge.textContent = ch.isAtmospheric
-        ? `常壓 · ${matched.length} Patents`
-        : `真空 · ${matched.length} Patents`;
+      if (isDsaChamber(ch)) {
+        el.patentCountBadge.textContent = `DSA · ${matched.length} Presets`;
+      } else {
+        el.patentCountBadge.textContent = ch.isAtmospheric
+          ? `常壓 · ${matched.length} Patents`
+          : `真空 · ${matched.length} Patents`;
+      }
     }
     for (const preset of matched) {
       const btn = document.createElement('button');
@@ -781,19 +857,134 @@
     }
   }
 
+  function syncBottomPanelsForMode(isDsa) {
+    if (el.bottomChartModeSelect) {
+      const optDsa = el.bottomChartModeSelect.querySelector('option[value="dsa_time"]');
+      const optRec = el.bottomChartModeSelect.querySelector('option[value="recipe"]');
+      const optWt = el.bottomChartModeSelect.querySelector('option[value="wafer_temp"]');
+      if (optDsa) optDsa.classList.toggle('hidden', !isDsa);
+      if (optRec) optRec.classList.toggle('hidden', isDsa);
+      if (optWt) optWt.classList.toggle('hidden', isDsa);
+
+      if (isDsa && (bottomChartMode === 'recipe' || bottomChartMode === 'wafer_temp')) {
+        bottomChartMode = 'dsa_time';
+      } else if (!isDsa && bottomChartMode === 'dsa_time') {
+        bottomChartMode = 'recipe';
+      }
+      el.bottomChartModeSelect.value = bottomChartMode;
+    }
+
+    if (el.bottomLeftTitle) {
+      if (bottomChartMode === 'dsa_time') {
+        el.bottomLeftTitle.textContent = 'Fig. 2  DSA 毫秒表層溫度尖峰曲線 T(t) (ms)';
+      } else if (bottomChartMode === 'recipe') {
+        el.bottomLeftTitle.textContent = 'Fig. 2  Recipe 溫度曲線 T(t)';
+      } else if (bottomChartMode === 'transient') {
+        el.bottomLeftTitle.textContent = 'Fig. 2  瞬態歷程：O₂ 吹掃 (log₁₀) 與晶圓溫度';
+      } else if (bottomChartMode === 'wafer_temp') {
+        el.bottomLeftTitle.textContent = 'Fig. 2  晶圓徑向溫度 P1–P7 與 7 區燈管功率';
+      } else {
+        el.bottomLeftTitle.textContent = 'Fig. 2  晶圓徑向剖面 (−R → +R)';
+      }
+    }
+
+    if (el.btnRunRecipe) {
+      el.btnRunRecipe.style.display = (!isDsa && bottomChartMode === 'recipe') ? 'inline-block' : 'none';
+    }
+    if (el.recipeTimeScaleGroup) {
+      el.recipeTimeScaleGroup.classList.toggle('hidden', isDsa);
+    }
+
+    if (isDsa) {
+      if (el.btnToggleRecipeEditor) el.btnToggleRecipeEditor.classList.add('hidden');
+      if (el.customRecipeEditor) el.customRecipeEditor.classList.add('hidden');
+      if (el.btnToggleDsaSpec) {
+        el.btnToggleDsaSpec.classList.remove('hidden');
+        el.btnToggleDsaSpec.classList.toggle('active-toggle', dsaShowSpecTable);
+        el.btnToggleDsaSpec.textContent = dsaShowSpecTable ? '深度剖面 T(z)' : '製程規格';
+      }
+      if (el.dsaDepthWrap) el.dsaDepthWrap.classList.toggle('hidden', dsaShowSpecTable);
+      if (el.recipeSpecBody) el.recipeSpecBody.classList.toggle('hidden', !dsaShowSpecTable);
+      if (el.bottomRightTitle) {
+        el.bottomRightTitle.textContent = dsaShowSpecTable
+          ? 'Table 1  DSA 製程功能與規格說明'
+          : 'Fig. 3  尖峰瞬間深度溫度剖面 T(z) (0–775 µm)';
+      }
+    } else {
+      if (el.btnToggleDsaSpec) el.btnToggleDsaSpec.classList.add('hidden');
+      if (el.dsaDepthWrap) el.dsaDepthWrap.classList.add('hidden');
+      if (el.btnToggleRecipeEditor) el.btnToggleRecipeEditor.classList.remove('hidden');
+      if (el.customRecipeEditor) el.customRecipeEditor.classList.toggle('hidden', !recipeEditorOpen);
+      if (el.recipeSpecBody) el.recipeSpecBody.classList.toggle('hidden', recipeEditorOpen);
+      if (el.bottomRightTitle) {
+        el.bottomRightTitle.textContent = recipeEditorOpen
+          ? 'Custom Recipe Editor  自訂步驟編輯器'
+          : 'Table 1  Recipe 製程功能與規格說明';
+      }
+    }
+  }
+
   function syncControlsFromSolver() {
     const p = solver.params;
     const ch = solver.getChamber();
+    const isDsa = isDsaChamber(ch);
 
     renderPresetGridForChamber(p.chamberId);
     renderPressureControlsForChamber(ch);
 
     updateActiveToolCard(ch);
     el.chamberDesc.textContent = ch.description;
-    el.platformBadge.textContent = ch.isAtmospheric ? `${ch.platform} 常壓` : `${ch.platform} 真空`;
+    el.platformBadge.textContent = isDsa
+      ? `${ch.platform} 常壓`
+      : (ch.isAtmospheric ? `${ch.platform} 常壓` : `${ch.platform} 真空`);
     if (toolGalleryOpen) {
       renderToolGalleryCards();
     }
+
+    // Toggle DSA vs RTP sidebar controls, strips, and inapplicable fault items
+    if (el.mwbcRow) el.mwbcRow.classList.toggle('hidden', isDsa);
+    if (el.mwbcInfoLine) el.mwbcInfoLine.classList.toggle('hidden', isDsa);
+    if (el.lowerPurgeGroup) el.lowerPurgeGroup.classList.toggle('hidden', isDsa);
+    if (el.dsaControlSection) el.dsaControlSection.classList.toggle('hidden', !isDsa);
+    if (el.waferTempGroup) el.waferTempGroup.classList.toggle('hidden', isDsa);
+    if (el.rpmGroup) el.rpmGroup.classList.toggle('hidden', isDsa);
+    if (el.rtpThermalSection) el.rtpThermalSection.classList.toggle('hidden', isDsa);
+    if (el.thermalStrip) el.thermalStrip.classList.toggle('hidden', isDsa);
+    if (el.dsaKpiStrip) el.dsaKpiStrip.classList.toggle('hidden', !isDsa);
+    if (el.btnSpikeRun) el.btnSpikeRun.classList.toggle('hidden', isDsa);
+    if (el.faultItemLamp) el.faultItemLamp.classList.toggle('hidden', isDsa);
+    if (el.faultItemPyro) el.faultItemPyro.classList.toggle('hidden', isDsa);
+    if (el.faultItemRefl) el.faultItemRefl.classList.toggle('hidden', isDsa);
+    if (el.thermalMechSectionTitle) {
+      el.thermalMechSectionTitle.textContent = isDsa
+        ? '6. 光學視窗冷卻 · Optics Window'
+        : '5. 熱場與旋轉 · Thermal & Maglev';
+    }
+
+    // Sync DSA Laser & Preheat sliders when in Astra DSA mode
+    if (isDsa && dsaThermalModel) {
+      const dst = dsaThermalModel.getState();
+      if (el.dsaPreheatInput) el.dsaPreheatInput.value = Math.round(dst.preheatTempC);
+      if (el.dsaPreheatSlider) el.dsaPreheatSlider.value = Math.round(dst.preheatTempC);
+      if (el.dsaPreheatChips) updateChipActive(el.dsaPreheatChips, dst.preheatTempC);
+
+      if (el.dsaPowerInput) el.dsaPowerInput.value = Math.round(dst.laserPowerDensityKwCm2);
+      if (el.dsaPowerSlider) el.dsaPowerSlider.value = Math.round(dst.laserPowerDensityKwCm2);
+      if (el.dsaPowerChips) updateChipActive(el.dsaPowerChips, dst.laserPowerDensityKwCm2);
+
+      if (el.dsaSpeedInput) el.dsaSpeedInput.value = Math.round(dst.scanSpeedMmS);
+      if (el.dsaSpeedSlider) el.dsaSpeedSlider.value = Math.round(dst.scanSpeedMmS);
+      if (el.dsaSpeedChips) updateChipActive(el.dsaSpeedChips, dst.scanSpeedMmS);
+
+      if (el.dsaBeamInput) el.dsaBeamInput.value = Math.round(dst.beamWidthUm);
+      if (el.dsaBeamSlider) el.dsaBeamSlider.value = Math.round(dst.beamWidthUm);
+      if (el.dsaBeamChips) updateChipActive(el.dsaBeamChips, dst.beamWidthUm);
+
+      if (el.dsaAbsSlider) el.dsaAbsSlider.value = dst.laserAbsorptance.toFixed(2);
+      if (el.dsaAbsVal) el.dsaAbsVal.textContent = dst.laserAbsorptance.toFixed(2);
+    }
+
+    syncBottomPanelsForMode(isDsa);
 
     const hasMwbc = p.mwbcKit !== false;
     if (el.mwbcToggle) {
@@ -832,8 +1023,8 @@
 
     if (el.heQuenchGroup) {
       const isVulcan = ch.heatingSide === 'bottom';
-      el.heQuenchGroup.classList.toggle('hidden', !isVulcan);
-      const heVal = isVulcan ? Math.round(p.heQuenchSccm || 0) : 0;
+      el.heQuenchGroup.classList.toggle('hidden', isDsa || !isVulcan);
+      const heVal = (!isDsa && isVulcan) ? Math.round(p.heQuenchSccm || 0) : 0;
       el.heQuenchSlider.value = heVal;
       el.heQuenchVal.textContent = heVal > 0 ? `${heVal} sccm (急冷中)` : '0 sccm (待機)';
       updateChipActive(el.heQuenchChips, heVal);
@@ -845,9 +1036,11 @@
     el.windowTempInput.value = p.windowTempC;
     el.windowTempSlider.value = p.windowTempC;
     if (el.windowTempLabel) {
-      el.windowTempLabel.textContent = ch.heatingSide === 'bottom'
-        ? '上冷卻反射板溫度 Lid'
-        : '水冷石英窗溫度 Window';
+      el.windowTempLabel.textContent = isDsa
+        ? '雷射光學視窗溫度 Window'
+        : (ch.heatingSide === 'bottom'
+          ? '上冷卻反射板溫度 Lid'
+          : '水冷石英窗溫度 Window');
     }
 
     el.rpmSlider.max = ch.maxRpm;
@@ -1176,13 +1369,15 @@
     if (solver.params.pcvStuckEnabled) {
       topSolver.setEffectivePressureTorr(solver.getEffectivePressureTorr());
     }
-    if (thermalModel && thermalModel.controlMode === 'pid' && typeof solver.metrics.waferMeanTempC === 'number') {
+    if (isDsaChamber()) {
+      topSolver.params.waferTempC = dsaThermalModel ? dsaThermalModel.preheatTempC : solver.params.waferTempC;
+    } else if (thermalModel && thermalModel.controlMode === 'pid' && typeof solver.metrics.waferMeanTempC === 'number') {
       topSolver.params.waferTempC = solver.metrics.waferMeanTempC;
     } else {
       topSolver.params.waferTempC = solver.params.waferTempC;
     }
     stepTopSolverExact(dt);
-    if (spikeActive) {
+    if (spikeActive && !isDsaChamber()) {
       advanceRecipeByPhysDt(dt);
     }
     return dt;
@@ -1235,6 +1430,7 @@
     el.experimentStatus.textContent = '';
 
     const chPreset = C.getChamber(preset.chamberId);
+    const isDsaPreset = chPreset.chamberArch === 'laser_dsa';
     const patch = {
       chamberId: chPreset.id,
       gasId: preset.gasId,
@@ -1243,15 +1439,30 @@
       lowerPurgeSlm: preset.lowerPurgeSlm !== undefined ? preset.lowerPurgeSlm : (chPreset.defaultLowerPurgeSlm !== undefined ? chPreset.defaultLowerPurgeSlm : 2.0),
       heQuenchSccm: 0,
       o2SetPpm: preset.o2SetPpm,
-      waferTempC: preset.waferTempC,
+      waferTempC: isDsaPreset && preset.preheatTempC !== undefined ? preset.preheatTempC : preset.waferTempC,
       windowTempC: preset.windowTempC,
-      rpm: preset.rpm,
+      rpm: isDsaPreset ? 0 : preset.rpm,
       exhaustArcDeg: chPreset.exhaustArcDeg || 16,
       slitValveType: chPreset.slitValveType || 'vulcan_lmotion'
     };
+    if (isDsaPreset && dsaThermalModel) {
+      dsaThermalModel.reset({
+        preheatTempC: preset.preheatTempC !== undefined ? preset.preheatTempC : 350,
+        laserPowerDensityKwCm2: preset.laserPowerDensityKwCm2 !== undefined ? preset.laserPowerDensityKwCm2 : 180,
+        scanSpeedMmS: preset.scanSpeedMmS !== undefined ? preset.scanSpeedMmS : 150,
+        beamWidthUm: preset.beamWidthUm !== undefined ? preset.beamWidthUm : 75,
+        laserAbsorptance: preset.laserAbsorptance !== undefined ? preset.laserAbsorptance : 0.55,
+        envTempC: preset.windowTempC !== undefined ? preset.windowTempC : 45
+      });
+      dsaShowSpecTable = false;
+      bottomChartMode = 'dsa_time';
+    } else {
+      dsaShowSpecTable = false;
+      if (bottomChartMode === 'dsa_time') bottomChartMode = 'recipe';
+    }
     solver.setParams(patch);
     topSolver.setParams(patch);
-    if (thermalModel) {
+    if (!isDsaPreset && thermalModel) {
       thermalModel.setChamberConfig({
         chamberId: chPreset.id,
         heatingSide: chPreset.heatingSide,
@@ -1263,12 +1474,12 @@
     solver.resetFields();
     topSolver.resetFields();
     customRecipeSteps = C.recipeSpecToSteps(C.getRecipeSpec(presetId, solver.params), solver.params);
-    if (recipeEditorOpen) renderRecipeEditorTable();
+    if (recipeEditorOpen && !isDsaPreset) renderRecipeEditorTable();
     stepBoth(28);
     renderer.initParticles(420);
     topRenderer.initParticles(320);
     syncControlsFromSolver();
-    updateTelemetry();
+    renderAll();
   }
 
   function setCustomParam(patch) {
@@ -1457,6 +1668,83 @@
     });
   }
 
+  // Event Listeners — Astra™ DSA Millisecond Laser & Heated Chuck Controls
+  function applyDsaParam(patch) {
+    if (!dsaThermalModel || !patch) return;
+    activePresetId = null;
+    dsaThermalModel.setParams(patch);
+    const st = dsaThermalModel.getState();
+    solver.dsaState = st;
+    if (typeof patch.preheatTempC === 'number') {
+      solver.params.waferTempC = st.preheatTempC;
+      topSolver.params.waferTempC = st.preheatTempC;
+    }
+    solver.applyScalarBC();
+    solver.computeDerivedAndMetrics();
+    syncControlsFromSolver();
+    renderAll();
+  }
+
+  if (el.dsaPreheatSlider) {
+    el.dsaPreheatSlider.addEventListener('input', () => applyDsaParam({ preheatTempC: parseFloat(el.dsaPreheatSlider.value) }));
+  }
+  if (el.dsaPreheatInput) {
+    el.dsaPreheatInput.addEventListener('change', () => applyDsaParam({ preheatTempC: parseFloat(el.dsaPreheatInput.value) || 350 }));
+  }
+  if (el.dsaPreheatChips) {
+    el.dsaPreheatChips.addEventListener('click', (e) => {
+      if (e.target.classList.contains('chip')) applyDsaParam({ preheatTempC: parseFloat(e.target.dataset.val) });
+    });
+  }
+
+  if (el.dsaPowerSlider) {
+    el.dsaPowerSlider.addEventListener('input', () => applyDsaParam({ laserPowerDensityKwCm2: parseFloat(el.dsaPowerSlider.value) }));
+  }
+  if (el.dsaPowerInput) {
+    el.dsaPowerInput.addEventListener('change', () => applyDsaParam({ laserPowerDensityKwCm2: parseFloat(el.dsaPowerInput.value) || 180 }));
+  }
+  if (el.dsaPowerChips) {
+    el.dsaPowerChips.addEventListener('click', (e) => {
+      if (e.target.classList.contains('chip')) applyDsaParam({ laserPowerDensityKwCm2: parseFloat(e.target.dataset.val) });
+    });
+  }
+
+  if (el.dsaSpeedSlider) {
+    el.dsaSpeedSlider.addEventListener('input', () => applyDsaParam({ scanSpeedMmS: parseFloat(el.dsaSpeedSlider.value) }));
+  }
+  if (el.dsaSpeedInput) {
+    el.dsaSpeedInput.addEventListener('change', () => applyDsaParam({ scanSpeedMmS: parseFloat(el.dsaSpeedInput.value) || 150 }));
+  }
+  if (el.dsaSpeedChips) {
+    el.dsaSpeedChips.addEventListener('click', (e) => {
+      if (e.target.classList.contains('chip')) applyDsaParam({ scanSpeedMmS: parseFloat(e.target.dataset.val) });
+    });
+  }
+
+  if (el.dsaBeamSlider) {
+    el.dsaBeamSlider.addEventListener('input', () => applyDsaParam({ beamWidthUm: parseFloat(el.dsaBeamSlider.value) }));
+  }
+  if (el.dsaBeamInput) {
+    el.dsaBeamInput.addEventListener('change', () => applyDsaParam({ beamWidthUm: parseFloat(el.dsaBeamInput.value) || 75 }));
+  }
+  if (el.dsaBeamChips) {
+    el.dsaBeamChips.addEventListener('click', (e) => {
+      if (e.target.classList.contains('chip')) applyDsaParam({ beamWidthUm: parseFloat(e.target.dataset.val) });
+    });
+  }
+
+  if (el.dsaAbsSlider) {
+    el.dsaAbsSlider.addEventListener('input', () => applyDsaParam({ laserAbsorptance: parseFloat(el.dsaAbsSlider.value) }));
+  }
+
+  if (el.btnToggleDsaSpec) {
+    el.btnToggleDsaSpec.addEventListener('click', () => {
+      dsaShowSpecTable = !dsaShowSpecTable;
+      syncBottomPanelsForMode(isDsaChamber());
+      renderAll();
+    });
+  }
+
   // Event Listeners — Vulcan Upper Reflector 2-Hole Micro-He Quench (sccm)
   function setHeQuench(val) {
     const v = Math.max(0, Math.min(500, Math.round(parseFloat(val) || 0)));
@@ -1488,10 +1776,11 @@
       anyActive: false
     };
     const cfF = solver.getFaults();
+    const isDsaNow = isDsaChamber();
     let count = 0;
-    if (thF.hasLampFault) count++;
-    if (thF.hasPyroFault) count++;
-    if (thF.reflectorContamEnabled) count++;
+    if (!isDsaNow && thF.hasLampFault) count++;
+    if (!isDsaNow && thF.hasPyroFault) count++;
+    if (!isDsaNow && thF.reflectorContamEnabled) count++;
     if (cfF.o2LeakPpm > 0.01) count++;
     if (cfF.pcvStuckEnabled) count++;
     return {
@@ -1820,10 +2109,13 @@
   }
 
   el.windowTempSlider.addEventListener('input', () => {
-    setCustomParam({ windowTempC: parseFloat(el.windowTempSlider.value) });
+    const v = parseFloat(el.windowTempSlider.value);
+    if (isDsaChamber() && dsaThermalModel) dsaThermalModel.setParams({ envTempC: v });
+    setCustomParam({ windowTempC: v });
   });
   el.windowTempInput.addEventListener('change', () => {
     const v = Math.max(30, Math.min(150, parseFloat(el.windowTempInput.value) || 60));
+    if (isDsaChamber() && dsaThermalModel) dsaThermalModel.setParams({ envTempC: v });
     setCustomParam({ windowTempC: v });
   });
 
@@ -1861,7 +2153,9 @@
       el.btnRunRecipe.textContent = '執行曲線';
     }
     el.experimentStatus.textContent = '';
-    if (thermalModel) {
+    if (isDsaChamber() && dsaThermalModel) {
+      dsaThermalModel.reset();
+    } else if (thermalModel) {
       thermalModel.reset(solver.params.waferTempC, solver.params.waferTempC);
     }
     solver.resetFields();
@@ -1958,20 +2252,11 @@
   if (el.bottomChartModeSelect) {
     el.bottomChartModeSelect.addEventListener('change', () => {
       bottomChartMode = el.bottomChartModeSelect.value;
-      if (bottomChartMode === 'recipe') {
-        el.bottomLeftTitle.textContent = 'Fig. 2  Recipe 溫度曲線 T(t)';
-      } else if (bottomChartMode === 'transient') {
-        el.bottomLeftTitle.textContent = 'Fig. 2  瞬態歷程：O₂ 吹掃 (log₁₀) 與晶圓溫度';
-      } else if (bottomChartMode === 'wafer_temp') {
-        profileChart.metric = 'wafer_temp';
-        el.bottomLeftTitle.textContent = 'Fig. 2  晶圓徑向溫度 P1–P7 與 7 區燈管功率';
-      } else {
+      if (bottomChartMode !== 'recipe' && bottomChartMode !== 'transient' && bottomChartMode !== 'dsa_time') {
         profileChart.metric = bottomChartMode;
-        el.bottomLeftTitle.textContent = 'Fig. 2  晶圓徑向剖面 (−R → +R)';
       }
-      if (el.btnRunRecipe) {
-        el.btnRunRecipe.style.display = bottomChartMode === 'recipe' ? 'inline-block' : 'none';
-      }
+      syncBottomPanelsForMode(isDsaChamber());
+      renderAll();
     });
   }
 
@@ -2308,21 +2593,58 @@
       }
     }
 
-    // Lower-Cavity Purge Pressure Balance (deltaP_upperLowerPa = P_lower - P_upper) & Backstreaming Status
+    // Lower-Cavity Purge Pressure Balance (RTP) OR Laser Optics Window Purge (Astra DSA)
+    const isDsaNow = isDsaChamber();
     if (el.kpiLowerDp && el.kpiBackstream) {
-      const dpUL = Number.isFinite(m.deltaP_upperLowerPa) ? m.deltaP_upperLowerPa : 0;
-      const dpSign = dpUL >= 0 ? '+' : '';
-      const dpText = Math.abs(dpUL) >= 10 ? dpUL.toFixed(1) : dpUL.toFixed(2);
-      const bsLevel = m.backstreamLevel || 'alert';
-      el.kpiLowerDp.textContent = `${dpSign}${dpText} Pa`;
-      el.kpiLowerDp.className = `kpi-value mono ${bsLevel}`;
-      el.kpiBackstream.textContent = `${m.backstreamStatus || '可能倒灌'} · Purge ${(m.lowerPurgeSlm || 0).toFixed(1)}`;
-      el.kpiBackstream.className = `kpi-sub mono ${bsLevel}`;
+      if (isDsaNow) {
+        if (el.kpiLowerPurgeLabel) el.kpiLowerPurgeLabel.textContent = '視窗 Purge / 光學防護';
+        const wpSlm = Number.isFinite(m.windowPurgeSlm) ? m.windowPurgeSlm : 2.5;
+        el.kpiLowerDp.textContent = `${wpSlm.toFixed(1)} SLM`;
+        el.kpiLowerDp.className = 'kpi-value mono good';
+        el.kpiBackstream.textContent = '視窗氣幕防護中 · 0 RPM';
+        el.kpiBackstream.className = 'kpi-sub mono good';
+      } else {
+        if (el.kpiLowerPurgeLabel) el.kpiLowerPurgeLabel.textContent = '下腔壓差 / 防倒灌';
+        const dpUL = Number.isFinite(m.deltaP_upperLowerPa) ? m.deltaP_upperLowerPa : 0;
+        const dpSign = dpUL >= 0 ? '+' : '';
+        const dpText = Math.abs(dpUL) >= 10 ? dpUL.toFixed(1) : dpUL.toFixed(2);
+        const bsLevel = m.backstreamLevel || 'alert';
+        el.kpiLowerDp.textContent = `${dpSign}${dpText} Pa`;
+        el.kpiLowerDp.className = `kpi-value mono ${bsLevel}`;
+        el.kpiBackstream.textContent = `${m.backstreamStatus || '可能倒灌'} · Purge ${(m.lowerPurgeSlm || 0).toFixed(1)}`;
+        el.kpiBackstream.className = `kpi-sub mono ${bsLevel}`;
+      }
     }
 
     // Gas properties & Knudsen
     el.kpiGasProp.textContent = `${m.rho.toFixed(4)} kg/m³`;
     el.kpiKn.textContent = `ν ${(m.nu * 1e6).toFixed(0)} · Kn ${m.Kn.toExponential(1)}`;
+
+    // Astra™ DSA Millisecond Laser KPI Strip Telemetry
+    if (isDsaNow && dsaThermalModel) {
+      const dsa = m.dsa || dsaThermalModel.getState();
+      if (el.dsaKpiDwell) el.dsaKpiDwell.textContent = `${dsa.dwellTimeMs.toFixed(2)} ms`;
+      if (el.dsaKpiDwellSub) el.dsaKpiDwellSub.textContent = `寬 ${Math.round(dsa.beamWidthUm)}µm / 速 ${Math.round(dsa.scanSpeedMmS)}mm/s`;
+      if (el.dsaKpiPeak) el.dsaKpiPeak.textContent = `${Math.round(dsa.peakTempC)} °C`;
+      if (el.dsaKpiPeakSub) el.dsaKpiPeakSub.textContent = `ΔT +${Math.round(dsa.jumpTempC)}°C · 預熱 ${Math.round(dsa.preheatTempC)}°C`;
+      if (el.dsaKpiRamp) el.dsaKpiRamp.textContent = `${(dsa.maxRampRateCPerS / 1e6).toFixed(2)} ×10⁶ °C/s`;
+      if (el.dsaKpiRampSub) el.dsaKpiRampSub.textContent = `${Math.round(dsa.laserPowerDensityKwCm2)} kW/cm² · α ${dsa.laserAbsorptance.toFixed(2)}`;
+      if (el.dsaKpiDepth) el.dsaKpiDepth.textContent = `${dsa.thermalDepthUm.toFixed(0)} µm`;
+      if (el.dsaKpiDepthSub) el.dsaKpiDepthSub.textContent = `10%深 ${dsa.thermalDepth10Um.toFixed(0)}µm / 厚 ${Math.round(dsa.waferThickUm)}µm`;
+      if (el.dsaKpiShockBadge && dsa.thermalShockRisk) {
+        el.dsaKpiShockBadge.textContent = dsa.thermalShockRisk.label;
+        el.dsaKpiShockBadge.className = `slip-badge slip-${dsa.thermalShockRisk.level}`;
+      }
+      if (el.dsaKpiPassText) el.dsaKpiPassText.textContent = `Pass #${dsa.passIndex}`;
+      if (el.dsaKpiScanSub) {
+        const sx = dsa.scanXMm >= 0 ? `+${Math.round(dsa.scanXMm)}` : `${Math.round(dsa.scanXMm)}`;
+        const sz = dsa.scanZMm >= 0 ? `+${Math.round(dsa.scanZMm)}` : `${Math.round(dsa.scanZMm)}`;
+        el.dsaKpiScanSub.textContent = `x ${sx} mm · z ${sz} mm`;
+      }
+      if (el.dsaInfoLine) {
+        el.dsaInfoLine.textContent = `Dwell ${dsa.dwellTimeMs.toFixed(2)} ms · T_peak ${Math.round(dsa.peakTempC)}°C · z₅₀ ${dsa.thermalDepthUm.toFixed(0)}µm · Pass #${dsa.passIndex}`;
+      }
+    }
 
     // 7-Point Pyrometer (P1–P7), Lamp Power & Slip Risk Strip
     const th = m.thermal || (thermalModel ? thermalModel.getState() : null);
@@ -2378,12 +2700,17 @@
   function renderAll() {
     if (perspectiveMode !== 'top') renderer.render();
     if (perspectiveMode !== 'side') topRenderer.render();
-    if (bottomChartMode === 'recipe') {
+    if (bottomChartMode === 'dsa_time' && dsaTimeChart) {
+      dsaTimeChart.render();
+    } else if (bottomChartMode === 'recipe') {
       recipeChart.render();
     } else if (bottomChartMode === 'transient') {
       transientChart.render();
     } else {
       profileChart.render();
+    }
+    if (isDsaChamber() && !dsaShowSpecTable && dsaDepthChart) {
+      dsaDepthChart.render();
     }
     updateTelemetry();
   }
@@ -2423,6 +2750,7 @@
     solver,
     topSolver,
     thermalModel,
+    dsaThermalModel,
     renderer,
     topRenderer,
     applyPreset,

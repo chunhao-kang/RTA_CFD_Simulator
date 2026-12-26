@@ -23,6 +23,7 @@
   const REG_ROTOR_COVER = 3;
   const REG_SLIT_VALVE = 4;
   const REG_SUPPORT_RING = 5;
+  const REG_HEATED_CHUCK = 6;
 
   const TFACE_INTERIOR = 0;
   const TFACE_SOLID = 1;
@@ -30,11 +31,12 @@
   const TFACE_OUTLET = 3;
 
   class TopDownCFDSolver {
-    constructor(params) {
+    constructor(params, options) {
       this.n = 104; // 104 x 104 square grid covering circular chamber + left 9 o'clock closed Slit Valve pocket
       this.nCells = this.n * this.n;
       this.nU = (this.n + 1) * this.n;
       this.nV = this.n * (this.n + 1);
+      this.dsaThermalModel = (options && options.dsaThermalModel) || (params && params.dsaThermalModel) || null;
 
       // Masks
       this.cellType = new Uint8Array(this.nCells);
@@ -92,6 +94,8 @@
       }, params || {});
       this.params.chamberId = C.normalizeChamberId(this.params.chamberId);
       this.params.slitValveType = C.normalizeSlitValveType(this.params.slitValveType, initCh.slitValveType);
+      if (this.params.dsaThermalModel) delete this.params.dsaThermalModel;
+      if (this.params.thermalModel) delete this.params.thermalModel;
       this.actualPressureTorr = this.params.pressureTorr;
       this.o2LeakCells = [];
       this.o2LeakAreaM2 = 0;
@@ -121,6 +125,10 @@
       return C.getChamber(this.params.chamberId);
     }
 
+    attachDSAThermalModel(dsaModel) {
+      this.dsaThermalModel = dsaModel || null;
+    }
+
     getEffectivePressureTorr() {
       if (this.params.pcvStuckEnabled && Number.isFinite(this.actualPressureTorr)) {
         return this.actualPressureTorr;
@@ -143,11 +151,13 @@
       const gMm = C.computeChamberGeometryMm(ch);
       const n = this.n;
       this.geomMm = gMm;
+      this.isLaserDsa = !!gMm.isLaserDsa;
       this.isFourLayer = !!gMm.isFourLayer;
       this.hasOuterBaffle = !!gMm.hasOuterBaffle;
       this.D = ch.chamberDiaMm * 1e-3;
       this.R = gMm.chamberRadMm * 1e-3;
       this.Rwafer = gMm.waferRadMm * 1e-3;
+      this.Rchuck = (gMm.chuckRadMm || gMm.edgeOutRadMm) * 1e-3;
       this.RledgeIn = gMm.ledgeInRadMm * 1e-3;
       this.RsuppRingIn = (gMm.supportRingInRadMm || gMm.waferRadMm) * 1e-3;
       this.RsuppRingOut = (gMm.supportRingOutRadMm || gMm.edgeOutRadMm) * 1e-3;
@@ -158,7 +168,7 @@
       this.RshldIn = gMm.shoulderInRadMm * 1e-3;
       this.RshldOut = (gMm.shoulderOutRadMm || gMm.edgeOutRadMm) * 1e-3;
       this.Redge = gMm.edgeOutRadMm * 1e-3;
-      const hasMwbc = this.params.mwbcKit !== false;
+      const hasMwbc = !this.isLaserDsa && (this.params.mwbcKit !== false);
       this.hasMwbc = hasMwbc;
       this.RbaffleIn = gMm.outerBaffleInRadMm * 1e-3;
       this.RrcIn = this.RbaffleIn;
@@ -210,7 +220,9 @@
           if (r <= rFluidMax) {
             this.cellType[id] = TOP_FLUID;
             if (r <= this.Rwafer) this.regionType[id] = REG_WAFER;
-            else if (r <= this.Redge) this.regionType[id] = REG_EDGE_RING;
+            else if (this.isLaserDsa) {
+              this.regionType[id] = r <= this.Rchuck ? REG_HEATED_CHUCK : REG_ANNULUS;
+            } else if (r <= this.Redge) this.regionType[id] = REG_EDGE_RING;
             else if (this.isFourLayer) {
               // Vulcan: rotating stepped Support Ring covers the outer annulus up to chamberRad - 3 mm wall gap (NO Rotor Cover!)
               this.regionType[id] = r <= this.RsuppRingOut ? REG_SUPPORT_RING : REG_ANNULUS;
@@ -289,7 +301,7 @@
       const o2Frac = Math.min(0.5, Math.max(0, p.o2SetPpm * 1e-6));
       const o2FlowSlm = p.carrierFlowSlm * (o2Frac / Math.max(0.5, 1 - o2Frac));
       const totalTopSlm = Math.max(0.05, p.carrierFlowSlm + o2FlowSlm);
-      const lowerPurgeSlm = Math.max(0, Math.min(20, Number(p.lowerPurgeSlm !== undefined ? p.lowerPurgeSlm : (ch.defaultLowerPurgeSlm || 2.0)) || 0));
+      const lowerPurgeSlm = this.isLaserDsa ? 0 : Math.max(0, Math.min(20, Number(p.lowerPurgeSlm !== undefined ? p.lowerPurgeSlm : (ch.defaultLowerPurgeSlm || 2.0)) || 0));
       const heQuenchSccm = (ch.heatingSide === 'bottom') ? Math.max(0, Math.min(500, p.heQuenchSccm || 0)) : 0;
       const heQuenchSlm = heQuenchSccm / 1000.0;
       const heMoleFrac = heQuenchSlm / Math.max(1e-6, totalTopSlm + heQuenchSlm);
@@ -1112,21 +1124,37 @@
       const TeqRotorCover = 0.36 * Tw + 0.64 * Twin; // Preheating over opaque/black-quartz Rotor Cover on Radiance
       const TeqSlitValve = Twin + 12; // Water-cooled closed Slit Valve pocket housing
       const TeqAnn = Twin + 28;
+      const dsaPreK = this.isLaserDsa
+        ? ((this.dsaThermalModel ? this.dsaThermalModel.preheatTempC : p.waferTempC) + 273.15)
+        : Tw;
+      const TeqChuck = 0.48 * dsaPreK + 0.52 * Twin;
 
       for (let iter = 0; iter < 8; iter++) {
         for (let color = 0; color < 2; color++) {
           for (let j = 1; j < n - 1; j++) {
+            const zMm = this.isLaserDsa ? (((j + 0.5) * dx - cz) * 1000.0) : 0;
             const iStart = 1 + ((j + color) & 1);
             for (let i = iStart; i < n - 1; i += 2) {
               const id = this.idx(i, j);
               if (this.cellType[id] !== TOP_FLUID) continue;
 
               const reg = this.regionType[id];
-              const Teq = reg === REG_WAFER ? TeqWafer
-                : (reg === REG_EDGE_RING ? TeqEdge
-                  : (reg === REG_SUPPORT_RING ? TeqSupportRing
-                    : (reg === REG_ROTOR_COVER ? TeqRotorCover
-                      : (reg === REG_SLIT_VALVE ? TeqSlitValve : TeqAnn))));
+              let Teq;
+              if (this.isLaserDsa && reg === REG_WAFER) {
+                const xMm = ((i + 0.5) * dx - cx) * 1000.0;
+                const twLocalK = (this.dsaThermalModel && typeof this.dsaThermalModel.sampleTopSurfaceTempC === 'function')
+                  ? (this.dsaThermalModel.sampleTopSurfaceTempC(xMm, zMm) + 273.15)
+                  : dsaPreK;
+                Teq = 0.56 * twLocalK + 0.44 * Twin;
+              } else if (reg === REG_HEATED_CHUCK) {
+                Teq = TeqChuck;
+              } else {
+                Teq = reg === REG_WAFER ? TeqWafer
+                  : (reg === REG_EDGE_RING ? TeqEdge
+                    : (reg === REG_SUPPORT_RING ? TeqSupportRing
+                      : (reg === REG_ROTOR_COVER ? TeqRotorCover
+                        : (reg === REG_SLIT_VALVE ? TeqSlitValve : TeqAnn))));
+              }
 
               const sInRate = this.inletSource[id] * dt;
               const sPurgeRate = this.purgeSource[id] * dt;
@@ -1281,12 +1309,16 @@
 
       const isFluid = this.cellType[id] === TOP_FLUID;
       const isNested = this.getChamber().chamberArch === 'nested_backside';
+      const isLaserDsa = this.getChamber().chamberArch === 'laser_dsa';
       const gMm = this.geomMm || C.computeChamberGeometryMm(this.getChamber());
       let regionName = '腔體外殼 (Chamber Wall)';
       if (isFluid) {
         const reg = this.regionType[id];
-        if (reg === REG_WAFER) regionName = '晶圓上方流場 (Over Wafer)';
-        else if (reg === REG_EDGE_RING) {
+        if (reg === REG_WAFER) {
+          regionName = isLaserDsa ? '300 mm 晶圓上方流場 (Astra DSA Wafer)' : '晶圓上方流場 (Over Wafer)';
+        } else if (reg === REG_HEATED_CHUCK) {
+          regionName = '加熱承載台外緣上方 (Over Heated Chuck)';
+        } else if (reg === REG_EDGE_RING) {
           regionName = isNested
             ? 'Uni Ring 上方（下為 Support Ring 內側承載區）'
             : '邊緣環上方 (Over Edge Ring)';
@@ -1307,9 +1339,11 @@
             ? 'Centura 45° 斜向閥座死區 (Slit Valve)'
             : 'Vulcan L-Motion 獨立閥箱死區 (SVB)';
         } else {
-          regionName = isNested
-            ? 'Support Ring—腔壁 3mm 旋轉間隙 (Wall Gap)'
-            : '邊緣環—遮板窄間隙 (Annular Gap)';
+          regionName = isLaserDsa
+            ? '腔體外環流道 (DSA Outer Annulus)'
+            : (isNested
+              ? 'Support Ring—腔壁 3mm 旋轉間隙 (Wall Gap)'
+              : '邊緣環—遮板窄間隙 (Annular Gap)');
         }
       }
 
@@ -1334,7 +1368,7 @@
 
   global.TopDownCFDSolver = TopDownCFDSolver;
   global.TopDownFlags = {
-    TOP_FLUID, TOP_WALL, REG_ANNULUS, REG_WAFER, REG_EDGE_RING, REG_ROTOR_COVER, REG_SLIT_VALVE, REG_SUPPORT_RING,
+    TOP_FLUID, TOP_WALL, REG_ANNULUS, REG_WAFER, REG_EDGE_RING, REG_ROTOR_COVER, REG_SLIT_VALVE, REG_SUPPORT_RING, REG_HEATED_CHUCK,
     TFACE_INTERIOR, TFACE_SOLID, TFACE_INLET, TFACE_OUTLET
   };
-})(window);
+})(typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : this));

@@ -79,18 +79,26 @@
         const heSccm = s.heQuenchSccm || 0;
         const heActive = heSccm > 0.5 && g.hePorts && g.hePorts.length > 0;
         const heProb = heActive ? (0.06 + 0.10 * Math.min(1, heSccm / 500)) : 0;
+        const winPurgeActive = !!(g.isLaserDsa && g.windowPurgePorts && g.windowPurgePorts.length > 0 && (s.windowPurgeSlm || 0) > 0.05);
+        const winPurgeProb = winPurgeActive ? 0.14 : 0;
         const purgeSlm = s.lowerPurgeSlm || 0;
         const purgeActive = purgeSlm > 0.05 && g.lowerPurgePorts && g.lowerPurgePorts.length > 0;
         const purgeProb = purgeActive ? (0.05 + 0.08 * Math.min(1, purgeSlm / 10)) : 0;
         const rnd = Math.random();
-        if (heActive && rnd < heProb) {
+        if (winPurgeActive && rnd < winPurgeProb) {
+          // Spawn Window Purge gas-curtain particles flanking top Laser Optics Window on Astra DSA
+          const span = g.windowPurgePorts[Math.floor(Math.random() * g.windowPurgePorts.length)];
+          x = (span[0] + Math.random() * (span[1] - span[0] + 1)) * s.dx;
+          y = (s.ny - 0.45 - Math.random() * 0.5) * s.dy;
+          isHe = true;
+        } else if (heActive && rnd < (winPurgeProb + heProb)) {
           // Spawn subtle ice-cyan He micro-plume particles directly out of Vulcan's 2 Upper Reflector ports!
           const portI = g.hePorts[Math.floor(Math.random() * g.hePorts.length)];
           const jHe = typeof g.jHeFace === 'number' ? g.jHeFace : s.ny;
           x = (portI + 0.15 + Math.random() * 0.7) * s.dx;
           y = (jHe - 0.35 - Math.random() * 0.4) * s.dy;
           isHe = true;
-        } else if (purgeActive && rnd < (heProb + purgeProb)) {
+        } else if (purgeActive && rnd < (winPurgeProb + heProb + purgeProb)) {
           // Spawn emerald-tinted lower-cavity inert purge tracer particles out of bottom purge ports
           const span = g.lowerPurgePorts[Math.floor(Math.random() * g.lowerPurgePorts.length)];
           x = (span[0] + Math.random() * (span[1] - span[0] + 1)) * s.dx;
@@ -193,8 +201,15 @@
         maxVal = Math.max(0.08, m.maxSpeed * 0.92);
       } else if (mode === 'temperature') {
         minVal = Math.max(20, s.params.windowTempC - 10);
-        const thMax = (m && m.thermal && typeof m.thermal.maxTempC === 'number') ? m.thermal.maxTempC : s.params.waferTempC;
-        maxVal = Math.max(minVal + 50, s.params.waferTempC, thMax);
+        if (s.geom && s.geom.isLaserDsa) {
+          const dsa = (m && m.dsa) || (s.dsaThermalModel ? s.dsaThermalModel.getState() : null);
+          const peakC = dsa ? dsa.peakTempC : (s.params.waferTempC + 600);
+          const preC = dsa ? dsa.preheatTempC : s.params.waferTempC;
+          maxVal = Math.max(minVal + 80, preC + 0.85 * Math.max(100, peakC - preC));
+        } else {
+          const thMax = (m && m.thermal && typeof m.thermal.maxTempC === 'number') ? m.thermal.maxTempC : s.params.waferTempC;
+          maxVal = Math.max(minVal + 50, s.params.waferTempC, thMax);
+        }
       } else if (mode === 'pressure') {
         const span = Math.max(0.02, Math.max(Math.abs(m.minPPa), Math.abs(m.maxPPa)));
         minVal = -span;
@@ -460,7 +475,91 @@
 
       let dropEndY;
 
-      if (isBottomHeat) {
+      if (g.isLaserDsa) {
+        // =========================================================================
+        // AMAT VANTAGE® ASTRA™ DSA CROSS-SECTION EXTERNAL HARDWARE (chamberArch === 'laser_dsa'):
+        //   TOP:    Laser Optics Head housing + Cylindrical Focusing Lens + Window Purge supply manifolds
+        //   BODY:   Atmospheric Chamber Body (no maglev stators, no bottom lamphead, no pyrometers)
+        //   BOTTOM: Solid Water-Cooled Chamber Base supporting X-Y Scanning Stage
+        // =========================================================================
+        const lidH = 14;
+        const lidTopY = r.y - lidH;
+        const winL = this.physToCanvas(g.iLaserWinL * s.dx, 0).cx;
+        const winR = this.physToCanvas((g.iLaserWinR + 1) * s.dx, 0).cx;
+        const winW = Math.max(40, winR - winL);
+        const headW = Math.min(chamW - 24, winW + 28);
+        const headX = 0.5 * (winL + winR) - headW * 0.5;
+        const headH = 26;
+        const headY = lidTopY - headH;
+        this.upperLidTopY = headY;
+
+        // Upper chamber lid flanking the Laser Optics Window opening
+        this.drawHatchedRect(ctx, xChamPx - 8, lidTopY, Math.max(10, winL - (xChamPx - 8)), lidH, '#e5e9f0', '#94a3b8', '#334155', 6);
+        this.drawHatchedRect(ctx, winR, lidTopY, Math.max(10, (xChamPx + chamW + 8) - winR), lidH, '#e5e9f0', '#94a3b8', '#334155', 6);
+
+        // Laser Optics Head housing above the top quartz window
+        const headGrad = ctx.createLinearGradient(headX, headY, headX, headY + headH);
+        headGrad.addColorStop(0, '#1e293b');
+        headGrad.addColorStop(0.55, '#334155');
+        headGrad.addColorStop(1, '#475569');
+        ctx.fillStyle = headGrad;
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 1.3;
+        this.roundRect(ctx, headX, headY, headW, headH + 2, 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Internal diode laser bar + cylindrical focusing optics icon inside Laser Optics Head
+        const optMidX = 0.5 * (winL + winR);
+        ctx.fillStyle = '#f43f5e';
+        ctx.fillRect(optMidX - winW * 0.28, headY + 4, winW * 0.56, 4.2);
+        ctx.strokeStyle = '#fda4af';
+        ctx.lineWidth = 0.9;
+        ctx.strokeRect(optMidX - winW * 0.28, headY + 4, winW * 0.56, 4.2);
+
+        // Cylindrical focusing lens symbol
+        ctx.fillStyle = 'rgba(186, 230, 253, 0.85)';
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.ellipse(optMidX, headY + headH - 6.5, winW * 0.24, 3.6, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Laser Optics Head header caption inside housing
+        ctx.fillStyle = '#f8fafc';
+        ctx.font = '700 8.2px "SF Mono", "JetBrains Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('DIODE LASER OPTICS HEAD', optMidX, headY + 13.2);
+
+        // Window Purge supply passages flanking the laser optics head through chamber lid
+        if (g.windowPurgePorts && g.windowPurgePorts.length > 0) {
+          for (const [i0, i1] of g.windowPurgePorts) {
+            const pxL = this.physToCanvas(i0 * s.dx, 0).cx;
+            const pxR = this.physToCanvas((i1 + 1) * s.dx, 0).cx;
+            const pxMid = 0.5 * (pxL + pxR);
+            ctx.fillStyle = '#cffafe';
+            ctx.strokeStyle = '#0891b2';
+            ctx.lineWidth = 1.0;
+            ctx.fillRect(pxL, lidTopY - 8, Math.max(4, pxR - pxL), lidH + 8);
+            ctx.strokeRect(pxL, lidTopY - 8, Math.max(4, pxR - pxL), lidH + 8);
+            this.drawFlowArrow(ctx, pxMid, lidTopY - 13, pxMid, lidTopY + 3, '#0891b2', 1.25);
+          }
+        }
+
+        // Main chamber body outline
+        ctx.strokeStyle = '#1e293b';
+        ctx.lineWidth = 2.4;
+        ctx.strokeRect(xChamPx - 1.2, r.y - 1.2, chamW + 2.4, r.h + 2.4);
+
+        // Solid bottom chamber base plate supporting X-Y Stage
+        const baseH = 14;
+        const baseY = r.y + r.h;
+        this.drawHatchedRect(ctx, xChamPx - 8, baseY, chamW + 16, baseH, '#e5e9f0', '#94a3b8', '#334155', 7);
+        dropEndY = baseY + baseH + 8;
+        this.bottomHardwareY = baseY + baseH + 10;
+      } else if (isBottomHeat) {
         // =========================================================================
         // VULCAN ARCHITECTURE B — NESTED BACKSIDE-HEATED RTP (AMAT US7414224B2 / US6280183B1 / US8939760B2):
         //   TOP:    Water-Cooled Chamber Lid (112) + Upper Cooling/Reflector Plate (180) + P1–P7 + 2-Hole He
@@ -725,11 +824,13 @@
         this.bottomHardwareY = reflY + reflH + baseH + 26;
       }
 
-      // --- E. Right Maglev Stator Coil (Left Stator + Optional Lead-Screw Actuator drawn cleanly in drawInternalHardware) ---
-      const stTopY = this.physToCanvas(0, (g.jRotorTop + 1) * s.dy).cy;
-      const stBotY = this.physToCanvas(0, g.jRotorBot * s.dy).cy;
+      // --- E. Right Maglev Stator Coil (Skipped on Astra DSA which has 0 RPM X-Y Stage!) ---
+      const stTopY = g.isLaserDsa ? r.y : this.physToCanvas(0, (g.jRotorTop + 1) * s.dy).cy;
+      const stBotY = g.isLaserDsa ? (r.y + r.h) : this.physToCanvas(0, g.jRotorBot * s.dy).cy;
       const stH = Math.max(14, stBotY - stTopY);
-      if (g.isNestedBackside) {
+      if (g.isLaserDsa) {
+        // No Maglev Stator Coils on Astra DSA
+      } else if (g.isNestedBackside) {
         // Twin stacked Drive (168) + Suspension (170) Stator Coils on right outer wall (US8939760B2 Fig. 1A)
         const halfH = Math.max(6, (stH - 2) * 0.5);
         this.drawHatchedRect(ctx, r.x + r.w + 3, stTopY, 13, halfH, '#fef3c7', '#d97706', '#b45309', 4);
@@ -836,6 +937,214 @@
 
       const isNested = !!g.isNestedBackside;
       const isBottomHeat = s.getChamber().heatingSide === 'bottom';
+
+      if (g.isLaserDsa) {
+        // =========================================================================
+        // AMAT VANTAGE® ASTRA™ DSA INTERNAL HARDWARE + MOVING FOCUSED LASER BEAM:
+        //   1. Top Laser Optics Window (CELL_LASER_WINDOW) + Window Purge Gas Curtain
+        //   2. Focused Laser Line-Beam Cone tracking scanXMm + glowing wafer focal spot
+        //   3. 300 mm Wafer shaded with preheat base + moving red-hot focal zone
+        //   4. Heated Chuck (100–500°C preheat coils) supporting entire wafer bottom
+        //   5. Precision X-Y Scanning Stage base with linear guide rails
+        // =========================================================================
+        const dsa = (s.metrics && s.metrics.dsa) || (s.dsaThermalModel ? s.dsaThermalModel.getState() : null);
+        const preheatC = dsa ? dsa.preheatTempC : (s.params.waferTempC || 350);
+        const peakC = dsa ? dsa.peakTempC : 1100;
+        const scanXMm = dsa ? dsa.scanXMm : 0;
+        const scanDir = dsa ? dsa.scanDirection : 1;
+
+        const wL = r.x + g.iWaferL * cellW;
+        const wR = r.x + (g.iWaferR + 1) * cellW;
+        const wTopY = r.y + (s.ny - 1 - g.jWaferTop) * cellH;
+        const wBotY = r.y + (s.ny - g.jWaferBot) * cellH;
+        const wH = Math.max(3, wBotY - wTopY);
+
+        const winL = r.x + g.iLaserWinL * cellW;
+        const winR = r.x + (g.iLaserWinR + 1) * cellW;
+        const winTopY = r.y;
+        const winBotY = r.y + (s.ny - g.jLaserWinBot) * cellH;
+        const winH = Math.max(6, winBotY - winTopY);
+        const winMidX = 0.5 * (winL + winR);
+
+        // 1. Focused Diode Laser Beam Cone (Laser Optics Window -> moving wafer focal point scanXMm)
+        const focalPhysX = g.xCenter + scanXMm * 1e-3;
+        const focalPx = Math.max(wL + 2, Math.min(wR - 2, this.physToCanvas(focalPhysX, 0).cx));
+        const beamTopHalfW = Math.min(26, (winR - winL) * 0.22);
+        const beamTopCx = Math.max(winL + beamTopHalfW + 2, Math.min(winR - beamTopHalfW - 2, focalPx * 0.65 + winMidX * 0.35));
+
+        ctx.save();
+        // Outer translucent ruby-orange laser optical cone
+        const coneGrad = ctx.createLinearGradient(beamTopCx, winBotY, focalPx, wTopY);
+        coneGrad.addColorStop(0, 'rgba(244, 63, 94, 0.24)');
+        coneGrad.addColorStop(0.65, 'rgba(249, 115, 22, 0.36)');
+        coneGrad.addColorStop(1, 'rgba(254, 240, 138, 0.72)');
+        ctx.fillStyle = coneGrad;
+        ctx.beginPath();
+        ctx.moveTo(beamTopCx - beamTopHalfW, winBotY);
+        ctx.lineTo(beamTopCx + beamTopHalfW, winBotY);
+        ctx.lineTo(focalPx + 4.5, wTopY);
+        ctx.lineTo(focalPx - 4.5, wTopY);
+        ctx.closePath();
+        ctx.fill();
+
+        // Crisp high-intensity core ray
+        ctx.strokeStyle = 'rgba(254, 249, 195, 0.92)';
+        ctx.lineWidth = 2.0;
+        ctx.beginPath();
+        ctx.moveTo(beamTopCx, winBotY);
+        ctx.lineTo(focalPx, wTopY);
+        ctx.stroke();
+
+        // Glowing surface focal hotspot halo right at beam impact point
+        const hotRad = Math.max(10, Math.min(22, (wR - wL) * 0.06));
+        const hotGrad = ctx.createRadialGradient(focalPx, wTopY, 1.5, focalPx, wTopY, hotRad);
+        hotGrad.addColorStop(0, 'rgba(255, 255, 255, 0.95)');
+        hotGrad.addColorStop(0.32, 'rgba(254, 215, 170, 0.80)');
+        hotGrad.addColorStop(0.65, 'rgba(239, 68, 68, 0.42)');
+        hotGrad.addColorStop(1, 'rgba(239, 68, 68, 0)');
+        ctx.fillStyle = hotGrad;
+        ctx.beginPath();
+        ctx.arc(focalPx, wTopY, hotRad, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        // 2. Top Laser Optics Window (CELL_LASER_WINDOW)
+        const qWinGrad = ctx.createLinearGradient(winL, winTopY, winL, winBotY);
+        qWinGrad.addColorStop(0, '#bae6fd');
+        qWinGrad.addColorStop(0.5, '#f0f9ff');
+        qWinGrad.addColorStop(1, '#7dd3fc');
+        ctx.fillStyle = qWinGrad;
+        ctx.fillRect(winL, winTopY, winR - winL, winH);
+        ctx.strokeStyle = '#0284c7';
+        ctx.lineWidth = 1.25;
+        ctx.strokeRect(winL, winTopY, winR - winL, winH);
+        ctx.save();
+        ctx.strokeStyle = 'rgba(2, 132, 199, 0.32)';
+        ctx.lineWidth = 0.8;
+        for (let gx = winL + 10; gx < winR - 6; gx += 18) {
+          ctx.beginPath();
+          ctx.moveTo(gx, winBotY - 1);
+          ctx.lineTo(gx + 5, winTopY + 1);
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        // Window Purge Gas Curtain downward arrows flanking the optics window
+        if (g.windowPurgePorts && g.windowPurgePorts.length > 0) {
+          ctx.save();
+          for (const [i0, i1] of g.windowPurgePorts) {
+            const pMid = this.physToCanvas(0.5 * (i0 + i1 + 1) * s.dx, 0).cx;
+            const curLen = Math.min(20, Math.max(11, (wTopY - r.y) * 0.30));
+            const curGrad = ctx.createRadialGradient(pMid, r.y + 3, 1, pMid, r.y + curLen * 0.6, curLen);
+            curGrad.addColorStop(0, 'rgba(34, 211, 238, 0.42)');
+            curGrad.addColorStop(1, 'rgba(34, 211, 238, 0)');
+            ctx.fillStyle = curGrad;
+            ctx.beginPath();
+            ctx.arc(pMid, r.y + curLen * 0.45, curLen, 0, Math.PI * 2);
+            ctx.fill();
+            this.drawFlowArrow(ctx, pMid, r.y + 1, pMid, r.y + curLen, '#0891b2', 1.45);
+          }
+          ctx.restore();
+        }
+
+        // 3. Precision X-Y Scanning Stage Base (CELL_XY_STAGE)
+        const stL = r.x + g.iStageL * cellW;
+        const stR = r.x + (g.iStageR + 1) * cellW;
+        const stTopY = r.y + (s.ny - g.jChuckBot) * cellH;
+        const stBotY = r.y + r.h;
+        const stHDraw = Math.max(8, stBotY - stTopY);
+        const stGrad = ctx.createLinearGradient(stL, stTopY, stL, stBotY);
+        stGrad.addColorStop(0, '#cbd5e1');
+        stGrad.addColorStop(0.5, '#94a3b8');
+        stGrad.addColorStop(1, '#64748b');
+        ctx.fillStyle = stGrad;
+        ctx.fillRect(stL, stTopY, stR - stL, stHDraw);
+        ctx.strokeStyle = '#1e293b';
+        ctx.lineWidth = 1.25;
+        ctx.strokeRect(stL, stTopY, stR - stL, stHDraw);
+
+        // Linear guide rails & bidirectional X-Y scan motion indicator inside stage
+        const railY = stTopY + stHDraw * 0.55;
+        ctx.strokeStyle = '#e2e8f0';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(stL + 12, railY);
+        ctx.lineTo(stR - 12, railY);
+        ctx.stroke();
+        const stMidX = 0.5 * (stL + stR);
+        ctx.fillStyle = '#0f172a';
+        ctx.font = '700 8.0px "SF Mono", "JetBrains Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(scanDir > 0 ? '↔ X-Y SCAN STAGE  (→)' : '↔ X-Y SCAN STAGE  (←)', stMidX, stTopY + stHDraw * 0.5);
+
+        // 4. Heated Chuck (CELL_HEATED_CHUCK, 100–500°C preheat supporting entire 300 mm wafer)
+        const chL = r.x + g.iChuckL * cellW;
+        const chR = r.x + (g.iChuckR + 1) * cellW;
+        const chTopY = wBotY;
+        const chBotY = stTopY;
+        const chHDraw = Math.max(7, chBotY - chTopY);
+        const preNorm = Math.max(0, Math.min(1, (preheatC - 100) / 400));
+        const chGrad = ctx.createLinearGradient(chL, chTopY, chL, chBotY);
+        chGrad.addColorStop(0, `rgb(${Math.round(140 + 75 * preNorm)}, ${Math.round(88 + 38 * preNorm)}, ${Math.round(62 - 20 * preNorm)})`);
+        chGrad.addColorStop(1, '#475569');
+        ctx.fillStyle = chGrad;
+        ctx.fillRect(chL, chTopY, chR - chL, chHDraw);
+        ctx.strokeStyle = '#1e293b';
+        ctx.lineWidth = 1.2;
+        ctx.strokeRect(chL, chTopY, chR - chL, chHDraw);
+
+        // Embedded resistive heater coil dots inside Heated Chuck
+        const nCoils = 11;
+        for (let ck = 0; ck < nCoils; ck++) {
+          const cxCoil = chL + 14 + (ck / (nCoils - 1)) * Math.max(10, (chR - chL) - 28);
+          const cyCoil = chTopY + chHDraw * 0.52;
+          ctx.fillStyle = `rgba(251, 146, 60, ${0.45 + 0.50 * preNorm})`;
+          ctx.strokeStyle = '#7c2d12';
+          ctx.lineWidth = 0.8;
+          ctx.beginPath();
+          ctx.arc(cxCoil, cyCoil, 2.3, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+
+        // 5. 300 mm Silicon Wafer with live moving Gaussian hot-spot + trailing thermal wake
+        const wGrad = ctx.createLinearGradient(wL, wTopY, wR, wTopY);
+        const nStops = 32;
+        const waferHalfMm = s.getChamber().waferDiaMm * 0.5;
+        for (let k = 0; k <= nStops; k++) {
+          const frac = k / nStops;
+          const xMm = (frac * 2 - 1) * waferHalfMm;
+          const tLoc = (s.dsaThermalModel && typeof s.dsaThermalModel.sampleCrossSectionSurfaceTempC === 'function')
+            ? s.dsaThermalModel.sampleCrossSectionSurfaceTempC(xMm, 7.5)
+            : preheatC;
+          const hotFrac = Math.max(0, Math.min(1, (tLoc - preheatC) / Math.max(150, peakC - preheatC)));
+          if (hotFrac < 0.08) {
+            const baseR = Math.round(92 + 55 * preNorm);
+            const baseG = Math.round(96 + 22 * preNorm);
+            const baseB = Math.round(115 - 35 * preNorm);
+            wGrad.addColorStop(frac, `rgb(${baseR},${baseG},${baseB})`);
+          } else {
+            const cr = Math.round(180 + 75 * Math.pow(hotFrac, 0.45));
+            const cg = Math.round(45 + 195 * Math.pow(hotFrac, 1.35));
+            const cb = Math.round(25 + 165 * Math.pow(hotFrac, 2.4));
+            wGrad.addColorStop(frac, `rgb(${cr},${cg},${cb})`);
+          }
+        }
+        ctx.fillStyle = wGrad;
+        ctx.fillRect(wL, wTopY, wR - wL, wH);
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 1.2;
+        ctx.strokeRect(wL, wTopY, wR - wL, wH);
+
+        this.dsaFocalPx = focalPx;
+        this.dsaWaferTopY = wTopY;
+        this.dsaChuckMidY = chTopY + chHDraw * 0.5;
+        this.dsaStageMidY = stTopY + stHDraw * 0.5;
+        this.dsaWinMidX = winMidX;
+        this.dsaWinBotY = winBotY;
+        return;
+      }
 
       if (isNested) {
         // =========================================================================
@@ -2093,8 +2402,14 @@
       const ny = s.ny;
       const r = this.chamberRect;
       const tMin = s.params.windowTempC;
-      const thMean = (s.metrics && typeof s.metrics.waferMeanTempC === 'number') ? s.metrics.waferMeanTempC : s.params.waferTempC;
-      const tMax = Math.max(s.params.waferTempC, thMean);
+      let tMax;
+      if (s.geom && s.geom.isLaserDsa) {
+        const dsa = (s.metrics && s.metrics.dsa) || (s.dsaThermalModel ? s.dsaThermalModel.getState() : null);
+        tMax = dsa ? (dsa.preheatTempC + 0.75 * dsa.jumpTempC) : (s.params.waferTempC + 400);
+      } else {
+        const thMean = (s.metrics && typeof s.metrics.waferMeanTempC === 'number') ? s.metrics.waferMeanTempC : s.params.waferTempC;
+        tMax = Math.max(s.params.waferTempC, thMean);
+      }
       if (tMax - tMin < 60) return;
 
       const levels = [];
@@ -2180,9 +2495,11 @@
       // Compute top-right gap metadata pill FIRST so Fig. 1(a) title never overlaps it at any viewport width!
       const metaTxt = cw < 680
         ? `${ch.upperGapMm}/${ch.lowerGapMm}mm · ${vertMag}×`
-        : (isBottomHeat
-          ? `上急冷 ${ch.upperGapMm} mm · 下光腔 ${ch.lowerGapMm} mm · 縱向 ${vertMag}×`
-          : `上間距 ${ch.upperGapMm} mm · 反射腔 ${ch.lowerGapMm} mm · 縱向 ${vertMag}×`);
+        : (g.isLaserDsa
+          ? `光學間距 ${ch.upperGapMm} mm · 承載台 ${ch.lowerGapMm} mm · 縱向 ${vertMag}×`
+          : (isBottomHeat
+            ? `上急冷 ${ch.upperGapMm} mm · 下光腔 ${ch.lowerGapMm} mm · 縱向 ${vertMag}×`
+            : `上間距 ${ch.upperGapMm} mm · 反射腔 ${ch.lowerGapMm} mm · 縱向 ${vertMag}×`));
       ctx.font = '500 9.2px "SF Mono", "JetBrains Mono", monospace';
       const metaW = ctx.measureText(metaTxt).width + 10;
       const pillX = (cw || (r.x + r.w + 12)) - metaW - 8;
@@ -2206,6 +2523,101 @@
       ctx.textAlign = 'right';
       ctx.fillStyle = '#334155';
       ctx.fillText(metaTxt, pillX + metaW - 5, pillY + 9.5);
+
+      // Astra DSA Dedicated Hardware & Focused Laser Beam Callouts
+      if (g.isLaserDsa) {
+        const dsa = (s.metrics && s.metrics.dsa) || (s.dsaThermalModel ? s.dsaThermalModel.getState() : null);
+        const preC = dsa ? Math.round(dsa.preheatTempC) : Math.round(s.params.waferTempC);
+        const peakC = dsa ? Math.round(dsa.peakTempC) : 1100;
+        const dwellStr = dsa ? dsa.dwellTimeMs.toFixed(2) : '0.50';
+        const scanX = dsa ? dsa.scanXMm : 0;
+
+        // Top Laser Optics Head & Window + Window Purge callout
+        const headTopY = this.upperLidTopY || (r.y - 40);
+        const winCx = this.dsaWinMidX || chamMidX;
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#0f172a';
+        ctx.font = '700 8.8px "Helvetica Neue", "Inter", sans-serif';
+        ctx.fillText('Laser Optics Head & Window', winCx, Math.max(25, headTopY - 6));
+
+        if (g.windowPurgePorts && g.windowPurgePorts.length > 0) {
+          const wpRight = g.windowPurgePorts[g.windowPurgePorts.length - 1];
+          const wpPx = this.physToCanvas(0.5 * (wpRight[0] + wpRight[1] + 1) * s.dx, 0).cx;
+          ctx.textAlign = 'left';
+          ctx.fillStyle = '#0e7490';
+          ctx.font = '700 8.3px "Helvetica Neue", "Inter", sans-serif';
+          ctx.fillText('Window Purge 氣幕', Math.min(r.x + r.w - 78, wpPx + 5), Math.max(29, r.y - 22));
+        }
+
+        // Focused Laser Beam live focal callout inside upper chamber (auto-flips side near edges)
+        const focalPx = this.dsaFocalPx || chamMidX;
+        const wTopY = this.dsaWaferTopY || (r.y + r.h * 0.5);
+        const calloutRight = focalPx < chamMidX;
+        const lblX = calloutRight ? Math.min(r.x + r.w - 8, focalPx + 14) : Math.max(xChamPx + 8, focalPx - 14);
+        const lblY = Math.max(r.y + 18, wTopY - 22);
+        ctx.save();
+        ctx.textAlign = calloutRight ? 'left' : 'right';
+        ctx.font = '700 8.4px "SF Mono", "JetBrains Mono", monospace';
+        const beamTxt = `聚焦雷射光束 · ${peakC}°C (${dwellStr}ms)`;
+        const tw = ctx.measureText(beamTxt).width + 8;
+        const bx = calloutRight ? lblX - 4 : lblX - tw + 4;
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
+        ctx.strokeStyle = '#f97316';
+        ctx.lineWidth = 0.9;
+        this.roundRect(ctx, bx, lblY - 7, tw, 14, 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#c2410c';
+        ctx.fillText(beamTxt, lblX, lblY + 0.5);
+        ctx.restore();
+
+        // Left-side legend for Heated Chuck & X-Y Stage (cleanly below Slit Valve housing)
+        const svBotY = this.physToCanvas(0, g.jSvBot * s.dy).cy;
+        const dsaLegItems = [
+          { label: `300mm 晶圓 (焦點紅熱)`, fill: '#ef4444', stroke: '#7f1d1d' },
+          { label: `Heated Chuck (${preC}°C)`, fill: '#b45309', stroke: '#451a03' },
+          { label: 'X-Y Scanning Stage', fill: '#94a3b8', stroke: '#1e293b' }
+        ];
+        const rowH = 11.2;
+        const padV = 4;
+        const legH = dsaLegItems.length * rowH + padV * 2;
+        const legW = Math.min(108, Math.max(82, xChamPx - 8));
+        const legX = Math.max(4, xChamPx - legW - 6);
+        const legY = Math.max(svBotY + 20, r.y + r.h - legH + 4);
+
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.94)';
+        ctx.strokeStyle = '#cbd5e1';
+        ctx.lineWidth = 0.9;
+        this.roundRect(ctx, legX, legY, legW, legH, 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.textAlign = 'left';
+        ctx.font = '600 7.9px "Helvetica Neue", "Inter", sans-serif';
+        for (let k = 0; k < dsaLegItems.length; k++) {
+          const item = dsaLegItems[k];
+          const iy = legY + padV + (k + 0.5) * rowH;
+          ctx.fillStyle = item.fill;
+          ctx.strokeStyle = item.stroke;
+          ctx.lineWidth = 0.9;
+          ctx.fillRect(legX + 4.5, iy - 3.2, 6.2, 6.2);
+          ctx.strokeRect(legX + 4.5, iy - 3.2, 6.2, 6.2);
+          ctx.fillStyle = '#1e293b';
+          ctx.fillText(item.label, legX + 13.2, iy + 0.3);
+        }
+
+        // Bottom architecture caption strictly BELOW bottom hardware
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#4b5563';
+        ctx.font = '500 8.8px "Helvetica Neue", "Inter", sans-serif';
+        const minBotY = (this.bottomHardwareY || (r.y + r.h + 24)) + 12;
+        const botY = Math.min((chH || 450) - 8, minBotY);
+        ctx.fillText(
+          `Astra™ DSA · Laser Optics Window ＋ Window Purge · 300mm 晶圓 (x=${scanX >= 0 ? '+' : ''}${Math.round(scanX)}mm) · Heated Chuck (${preC}°C) · X-Y Stage`,
+          chamMidX,
+          botY
+        );
+      }
 
       // Vulcan Upper Reflector 2-Hole Micro-He Quench callout (cleanly left of P1–P7 with guaranteed clearance!)
       if (isBottomHeat && g.hePorts && g.hePorts.length > 0) {
@@ -2258,9 +2670,12 @@
       ctx.fillText(isPlug ? `凸台 · ${depthMm}mm` : `死區 ${depthMm}mm`, svLabelX, svLabelY + 12);
 
       // Left Lower Callouts:
+      //   Astra DSA: already rendered above
       //   Vulcan Architecture B: Color-coded 4-layer rotating support stack legend (Uni Ring -> Support Ring -> Support Cyl -> Rotor) + Lead-Screw Lift
       //   Radiance Architecture A: Concentric Rotor Cover + Maglev Stator/Rotor
-      if (g.isNestedBackside) {
+      if (g.isLaserDsa) {
+        // DSA legend already rendered cleanly above
+      } else if (g.isNestedBackside) {
         const lsX = Math.max(76, (this.leadScrewLeftX || (xChamPx - 40)) - 3);
         const legItems = [
           { label: 'Uni Ring', fill: '#475569', stroke: '#0f172a' },
@@ -2403,19 +2818,21 @@
       }
 
       // Bottom architecture caption strictly BELOW bottom hardware (guaranteed zero overlap with lamphead/pyrometers/pump)
-      ctx.textAlign = 'center';
-      ctx.fillStyle = '#4b5563';
-      ctx.font = '500 8.8px "Helvetica Neue", "Inter", sans-serif';
-      const botLabel = g.isNestedBackside
-        ? (g.hasMwbc
-          ? `內嵌下燈頭(106) · Rotor→Support Cyl→Support Ring(外延覆蓋·3mm隙)→Uni Ring · MWBC 蓋板`
-          : `內嵌下燈頭(106) · Rotor→Support Cyl→Support Ring(外延覆蓋·3mm隙)→Uni Ring · 上冷卻板`)
-        : (g.hasMwbc
-          ? `階梯 Edge Ring/石英支撐筒 · MWBC 石英防護蓋板(28) · P1–P7 高溫計`
-          : `階梯 Edge Ring/石英支撐筒 · 反射板 Ø${ch.reflectorDiaMm}mm · P1–P7`);
-      const minBotY = (this.bottomHardwareY || (r.y + r.h + 38)) + 13;
-      const botY = Math.min((chH || 450) - 8, minBotY);
-      ctx.fillText(botLabel, chamMidX, botY);
+      if (!g.isLaserDsa) {
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#4b5563';
+        ctx.font = '500 8.8px "Helvetica Neue", "Inter", sans-serif';
+        const botLabel = g.isNestedBackside
+          ? (g.hasMwbc
+            ? `內嵌下燈頭(106) · Rotor→Support Cyl→Support Ring(外延覆蓋·3mm隙)→Uni Ring · MWBC 蓋板`
+            : `內嵌下燈頭(106) · Rotor→Support Cyl→Support Ring(外延覆蓋·3mm隙)→Uni Ring · 上冷卻板`)
+          : (g.hasMwbc
+            ? `階梯 Edge Ring/石英支撐筒 · MWBC 石英防護蓋板(28) · P1–P7 高溫計`
+            : `階梯 Edge Ring/石英支撐筒 · 反射板 Ø${ch.reflectorDiaMm}mm · P1–P7`);
+        const minBotY = (this.bottomHardwareY || (r.y + r.h + 38)) + 13;
+        const botY = Math.min((chH || 450) - 8, minBotY);
+        ctx.fillText(botLabel, chamMidX, botY);
+      }
 
       ctx.restore();
     }

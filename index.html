@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AMAT Vantage® Vulcan® / Radiance® RTP — 2D Coupled CFD Solver</title>
-  <link rel="stylesheet" href="styles.css?v=58" />
+  <title>AMAT Vantage® Vulcan® / Radiance® RTP &amp; Astra™ DSA — 2D Coupled CFD Solver</title>
+  <link rel="stylesheet" href="styles.css?v=59" />
 </head>
 <body>
   <div class="app-shell">
@@ -23,8 +23,8 @@
           </svg>
         </div>
         <div>
-          <h1>AMAT Vantage® Vulcan® / Radiance® RTP — 2D Coupled CFD Workbench</h1>
-          <p class="subtitle">MAC Staggered Navier–Stokes · Boussinesq Buoyancy · Rotating Disk Coupling · 1D Dividing Manifold · Species Transport</p>
+          <h1>AMAT Vantage® Vulcan® / Radiance® RTP &amp; Astra™ DSA — 2D Coupled CFD Workbench</h1>
+          <p class="subtitle">MAC Staggered Navier–Stokes · Boussinesq Buoyancy · Multi-Zone RTP PID · Millisecond Laser DSA · Species Transport</p>
         </div>
       </div>
 
@@ -97,7 +97,7 @@
               </button>
             </div>
           </div>
-          <div class="control-row mwbc-row">
+          <div id="mwbcRow" class="control-row mwbc-row">
             <label title="US9449858B2 透明石英反射防護蓋板 (含支撐柱間隙)">MWBC 套件 <span class="mono val-meta">(US9449858B2)</span></label>
             <div class="quick-chips" id="mwbcToggle">
               <button type="button" class="chip active" data-val="on">已安裝</button>
@@ -203,7 +203,7 @@
           </div>
 
           <!-- Lower-Cavity Inert Gas Purge (0–20 SLM, engineering adjustable parameter) -->
-          <div class="control-group">
+          <div id="lowerPurgeGroup" class="control-group">
             <div class="control-row">
               <label for="lowerPurgeSlider" title="工程可調參數：下腔保護區惰性氣體 Purge 流量（0–20 SLM），經旋轉間隙建立下腔正壓以阻止上腔製程氣體／O₂ 倒灌">下腔 Purge (SLM)</label>
               <div class="num-input-wrap">
@@ -238,13 +238,103 @@
           </div>
         </section>
 
-        <!-- 5. Thermal & Mechanical Controls -->
-        <section class="panel-section">
+        <!-- 5 (DSA Mode). Astra™ DSA Laser & Heated Chuck Controls -->
+        <section id="dsaControlSection" class="panel-section dsa-section hidden">
           <div class="section-title">
-            <span>5. 熱場與旋轉 · Thermal &amp; Maglev</span>
+            <span>5. DSA 雷射與預熱 · Laser &amp; Chuck</span>
+            <span class="tag tag-dsa">毫秒掃描</span>
           </div>
 
           <div class="control-group">
+            <div class="control-row">
+              <label for="dsaPreheatSlider" title="Heated Chuck 預熱承載台溫度（100–500 °C）">Heated Chuck 預熱溫度</label>
+              <div class="num-input-wrap">
+                <input id="dsaPreheatInput" type="number" min="100" max="500" step="5" value="350" />
+                <span class="unit">°C</span>
+              </div>
+            </div>
+            <input id="dsaPreheatSlider" type="range" min="100" max="500" step="5" value="350" class="slider slider-warm" />
+            <div class="quick-chips" id="dsaPreheatChips">
+              <button type="button" class="chip" data-val="200">200</button>
+              <button type="button" class="chip" data-val="250">250</button>
+              <button type="button" class="chip" data-val="300">300</button>
+              <button type="button" class="chip active" data-val="350">350</button>
+              <button type="button" class="chip" data-val="400">400</button>
+            </div>
+          </div>
+
+          <div class="control-group">
+            <div class="control-row">
+              <label for="dsaPowerSlider" title="連續波二極體線光束功率密度（50–350 kW/cm²，參考 US7494272B2 例示 220 kW/cm²）">雷射功率密度</label>
+              <div class="num-input-wrap">
+                <input id="dsaPowerInput" type="number" min="50" max="350" step="5" value="180" />
+                <span class="unit">kW/cm²</span>
+              </div>
+            </div>
+            <input id="dsaPowerSlider" type="range" min="50" max="350" step="5" value="180" class="slider slider-laser" />
+            <div class="quick-chips" id="dsaPowerChips">
+              <button type="button" class="chip" data-val="120">120</button>
+              <button type="button" class="chip" data-val="150">150</button>
+              <button type="button" class="chip active" data-val="180">180</button>
+              <button type="button" class="chip" data-val="220">220</button>
+              <button type="button" class="chip" data-val="300">300</button>
+            </div>
+          </div>
+
+          <div class="control-group">
+            <div class="control-row">
+              <label for="dsaSpeedSlider" title="X-Y 平台掃描速度（30–500 mm/s）">掃描速度 Scan Speed</label>
+              <div class="num-input-wrap">
+                <input id="dsaSpeedInput" type="number" min="30" max="500" step="5" value="150" />
+                <span class="unit">mm/s</span>
+              </div>
+            </div>
+            <input id="dsaSpeedSlider" type="range" min="30" max="500" step="5" value="150" class="slider slider-cyan" />
+            <div class="quick-chips" id="dsaSpeedChips">
+              <button type="button" class="chip" data-val="60">60</button>
+              <button type="button" class="chip" data-val="120">120</button>
+              <button type="button" class="chip active" data-val="150">150</button>
+              <button type="button" class="chip" data-val="200">200</button>
+              <button type="button" class="chip" data-val="350">350</button>
+            </div>
+          </div>
+
+          <div class="control-group">
+            <div class="control-row">
+              <label for="dsaBeamSlider" title="線光束寬度（30–200 µm，參考 US7494272B2 例示 66 µm）">光束寬度 Beam Width</label>
+              <div class="num-input-wrap">
+                <input id="dsaBeamInput" type="number" min="30" max="200" step="1" value="75" />
+                <span class="unit">µm</span>
+              </div>
+            </div>
+            <input id="dsaBeamSlider" type="range" min="30" max="200" step="1" value="75" class="slider slider-amber" />
+            <div class="quick-chips" id="dsaBeamChips">
+              <button type="button" class="chip" data-val="50">50</button>
+              <button type="button" class="chip" data-val="66">66</button>
+              <button type="button" class="chip active" data-val="75">75</button>
+              <button type="button" class="chip" data-val="100">100</button>
+              <button type="button" class="chip" data-val="150">150</button>
+            </div>
+          </div>
+
+          <div class="control-group">
+            <div class="control-row">
+              <label for="dsaAbsSlider" title="文獻／工程可調參數：晶圓表層對雷射線光束之光學吸收率（0.20–0.90）">表層光學吸收率 <span class="mono val-meta">(工程可調)</span></label>
+              <span id="dsaAbsVal" class="mono val-accent">0.55</span>
+            </div>
+            <input id="dsaAbsSlider" type="range" min="0.20" max="0.90" step="0.01" value="0.55" class="slider" />
+          </div>
+
+          <div id="dsaInfoLine" class="mwbc-info-line mono">Dwell 0.50 ms · T_peak 1103°C · Pass #1</div>
+        </section>
+
+        <!-- 5. Thermal & Mechanical Controls -->
+        <section id="rtpThermalMechanicalSection" class="panel-section">
+          <div class="section-title">
+            <span id="thermalMechSectionTitle">5. 熱場與旋轉 · Thermal &amp; Maglev</span>
+          </div>
+
+          <div id="waferTempGroup" class="control-group">
             <div class="control-row">
               <label for="waferTempSlider" id="waferTempLabel">目標晶圓溫度 Target T</label>
               <div class="num-input-wrap">
@@ -255,7 +345,7 @@
             <input id="waferTempSlider" type="range" min="200" max="1350" step="10" value="1050" class="slider slider-warm" />
           </div>
 
-          <div class="control-group">
+          <div id="windowTempGroup" class="control-group">
             <div class="control-row">
               <label id="windowTempLabel" for="windowTempSlider">上冷卻反射板溫度 Lid</label>
               <div class="num-input-wrap">
@@ -266,7 +356,7 @@
             <input id="windowTempSlider" type="range" min="30" max="150" step="5" value="60" class="slider" />
           </div>
 
-          <div class="control-group">
+          <div id="rpmGroup" class="control-group">
             <div class="control-row">
               <label for="rpmSlider">磁浮晶圓轉速 Rotation</label>
               <div class="num-input-wrap">
@@ -279,7 +369,7 @@
         </section>
 
         <!-- 6. Thermal Radiation, Pyrometry & Multi-Zone PID -->
-        <section class="panel-section">
+        <section id="rtpThermalSection" class="panel-section">
           <div class="section-title">
             <span>6. 熱控與測溫 · Thermal &amp; Pyrometry</span>
             <span id="thermalModeBadge" class="tag tag-blue">PID 閉迴路</span>
@@ -488,8 +578,8 @@
             <div id="kpiPcvSub" class="kpi-sub mono">PCV 開度 85% / 上限 45 L/s</div>
           </div>
 
-          <div class="kpi-card" title="下腔保護區相對上腔製程區之平均壓差 ΔP = P_lower − P_upper；正值代表下腔壓力較高、有利阻止上腔氣體／O₂ 倒灌">
-            <div class="kpi-label">下腔壓差 / 防倒灌</div>
+          <div id="kpiLowerPurgeCard" class="kpi-card" title="下腔保護區相對上腔製程區之平均壓差 ΔP = P_lower − P_upper；正值代表下腔壓力較高、有利阻止上腔氣體／O₂ 倒灌">
+            <div id="kpiLowerPurgeLabel" class="kpi-label">下腔壓差 / 防倒灌</div>
             <div id="kpiLowerDp" class="kpi-value mono">+0.00 Pa</div>
             <div id="kpiBackstream" class="kpi-sub mono">正壓防護中 · Purge 2.0</div>
           </div>
@@ -516,6 +606,38 @@
           </div>
           <div id="pyroZoneStrip" class="pyro-zone-strip">
             <!-- Populated dynamically by app.js for P1..P7 -->
+          </div>
+        </section>
+
+        <!-- Astra™ DSA Millisecond Laser KPI Strip (Shown in place of RTP 7-Zone Pyrometer Strip) -->
+        <section id="dsaKpiStrip" class="dsa-kpi-strip hidden" aria-label="Astra DSA Millisecond Laser Telemetry">
+          <div class="dsa-kpi-card">
+            <div class="kpi-label">駐留時間 Dwell Time</div>
+            <div id="dsaKpiDwell" class="kpi-value mono">0.50 ms</div>
+            <div id="dsaKpiDwellSub" class="kpi-sub mono">寬 75µm / 速 150mm/s</div>
+          </div>
+          <div class="dsa-kpi-card">
+            <div class="kpi-label">表層峰溫 T_peak</div>
+            <div id="dsaKpiPeak" class="kpi-value mono">1103 °C</div>
+            <div id="dsaKpiPeakSub" class="kpi-sub mono">ΔT +753°C · 預熱 350°C</div>
+          </div>
+          <div class="dsa-kpi-card">
+            <div class="kpi-label">最高升溫速率 dT/dt</div>
+            <div id="dsaKpiRamp" class="kpi-value mono">1.65 ×10⁶ °C/s</div>
+            <div id="dsaKpiRampSub" class="kpi-sub mono">180 kW/cm² · α 0.55</div>
+          </div>
+          <div class="dsa-kpi-card" title="主指標為 50% 溫升深度 z₅₀（溫度達 T_preheat + 0.5*(T_peak - T_preheat)），遠小於 775 µm 晶圓厚度，展現表層急熱與本體熱沉急冷">
+            <div class="kpi-label">熱擴散深度 (50% 溫升)</div>
+            <div id="dsaKpiDepth" class="kpi-value mono">85 µm</div>
+            <div id="dsaKpiDepthSub" class="kpi-sub mono">10%深 230µm / 厚 775µm</div>
+          </div>
+          <div class="dsa-kpi-card" title="工程參考閾值：峰溫 >1350°C 或 ΔT >950°C 為高風險；峰溫 >1180°C 或 ΔT >750°C 為中風險">
+            <div class="kpi-label">熱衝擊風險 / Raster</div>
+            <div class="dsa-shock-row">
+              <span id="dsaKpiShockBadge" class="slip-badge slip-low">低風險</span>
+              <span id="dsaKpiPassText" class="mono dsa-pass-txt">Pass #1</span>
+            </div>
+            <div id="dsaKpiScanSub" class="kpi-sub mono">x +0 mm · z +0 mm</div>
           </div>
         </section>
 
@@ -584,6 +706,7 @@
                 </div>
                 <button id="btnRunRecipe" type="button" class="btn-mini-accent" title="依此 Recipe 溫度曲線即時驅動腔內流場">執行曲線</button>
                 <select id="bottomChartModeSelect" class="select-mini" title="切換下方圖表">
+                  <option value="dsa_time" class="hidden">DSA 表層尖峰曲線 T(t) (ms)</option>
                   <option value="recipe" selected>Recipe 溫度曲線 T(t)</option>
                   <option value="wafer_temp">晶圓徑向溫度 P1–P7 &amp; 燈功率</option>
                   <option value="heatflux">晶圓徑向熱通量 q"</option>
@@ -603,9 +726,13 @@
             <div class="diag-header">
               <span id="bottomRightTitle">Table 1  Recipe 製程功能與規格說明</span>
               <div class="diag-header-actions">
+                <button id="btnToggleDsaSpec" type="button" class="btn-mini-accent hidden" title="切換深度溫度剖面 T(z) 與 DSA 製程規格說明">製程規格</button>
                 <button id="btnToggleRecipeEditor" type="button" class="btn-mini-accent" title="展開／切換自訂多步驟 Recipe 編輯器">自訂步驟編輯器</button>
                 <a id="recipeSpecPatentLink" class="patent-link" href="https://patents.google.com/patent/US6897131B2/en" target="_blank" rel="noopener noreferrer">US6897131B2 ↗</a>
               </div>
+            </div>
+            <div id="dsaDepthWrap" class="canvas-wrap hidden">
+              <canvas id="dsaDepthCanvas"></canvas>
             </div>
             <div id="recipeSpecBody" class="recipe-spec-body">
               <div class="rs-head">
@@ -673,8 +800,8 @@
     <div class="tool-gallery-dialog">
       <div class="tg-header">
         <div class="tg-title-wrap">
-          <h2 id="toolGalleryTitle" class="tg-title">機台圖庫 · RTP Chamber Gallery</h2>
-          <span id="toolGalleryCount" class="tg-count mono">2 / 2 台機台</span>
+          <h2 id="toolGalleryTitle" class="tg-title">機台圖庫 · RTP / DSA Chamber Gallery</h2>
+          <span id="toolGalleryCount" class="tg-count mono">3 / 3 台機台</span>
         </div>
         <button type="button" id="btnCloseToolGallery" class="tg-close-btn" aria-label="關閉機台圖庫" title="關閉 (Esc)">✕</button>
       </div>
@@ -685,7 +812,7 @@
             <circle cx="7" cy="7" r="4.8" stroke="currentColor" stroke-width="1.5"/>
             <line x1="10.6" y1="10.6" x2="14.2" y2="14.2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
           </svg>
-          <input id="toolGallerySearch" type="search" class="tg-search-input" placeholder="搜尋機台型號、廠牌、規格或說明（例如 Vulcan、AMAT、背照、真空）..." autocomplete="off" />
+          <input id="toolGallerySearch" type="search" class="tg-search-input" placeholder="搜尋機台型號、廠牌、規格或說明（例如 Vulcan、Radiance、Astra、DSA、雷射掃描）..." autocomplete="off" />
         </div>
         <div id="toolGalleryFilters" class="tg-filters" role="group" aria-label="機台廠牌與架構篩選"></div>
       </div>
@@ -701,14 +828,15 @@
   </div>
 
   <!-- Scripts loaded in clean dependency order (works over both HTTP and direct file://) -->
-  <script src="js/constants.js?v=58"></script>
-  <script src="js/colormaps.js?v=58"></script>
-  <script src="js/thermalModel.js?v=58"></script>
-  <script src="js/solver.js?v=58"></script>
-  <script src="js/topSolver.js?v=58"></script>
-  <script src="js/renderer.js?v=58"></script>
-  <script src="js/topRenderer.js?v=58"></script>
-  <script src="js/charts.js?v=58"></script>
-  <script src="js/app.js?v=58"></script>
+  <script src="js/constants.js?v=59"></script>
+  <script src="js/colormaps.js?v=59"></script>
+  <script src="js/thermalModel.js?v=59"></script>
+  <script src="js/dsaThermalModel.js?v=59"></script>
+  <script src="js/solver.js?v=59"></script>
+  <script src="js/topSolver.js?v=59"></script>
+  <script src="js/renderer.js?v=59"></script>
+  <script src="js/topRenderer.js?v=59"></script>
+  <script src="js/charts.js?v=59"></script>
+  <script src="js/app.js?v=59"></script>
 </body>
 </html>

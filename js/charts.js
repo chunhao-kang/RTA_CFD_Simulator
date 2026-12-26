@@ -1,0 +1,720 @@
+/**
+ * Diagnostic Visualization Panels:
+ *   1. Top-Down Circular Wafer Swirl & Cross-Flow View (x-z plane)
+ *   2. Wafer Surface Radial Profile Chart (Heat Flux / Velocity / Temp / O2)
+ *   3. Transient O2 Purge Decay (Log ppm) & Spike Anneal Temp Time-Series
+ */
+(function (global) {
+  'use strict';
+
+  function setupHiDPI(canvas) {
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const rect = canvas.getBoundingClientRect();
+    const w = Math.max(120, Math.round(rect.width));
+    const h = Math.max(100, Math.round(rect.height));
+    if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+    }
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return { ctx, w, h };
+  }
+
+  /**
+   * 1. Top-Down Wafer View (x-z plane) showing horizontal cross-flow + rotating wafer swirl streamlines
+   */
+  class TopViewRenderer {
+    constructor(canvas, solver) {
+      this.canvas = canvas;
+      this.solver = solver;
+      this.phase = 0;
+      this.streamParticles = [];
+      for (let i = 0; i < 85; i++) {
+        this.streamParticles.push({
+          x: -1 + Math.random() * 2,
+          z: -0.9 + Math.random() * 1.8,
+          age: Math.random() * 3
+        });
+      }
+    }
+
+    update(dt) {
+      const s = this.solver;
+      const omega = (2 * Math.PI * s.params.rpm) / 60;
+      this.phase = (this.phase + omega * dt) % (2 * Math.PI);
+
+      // Compute relative swirl-to-crossflow ratio
+      const ch = s.getChamber();
+      const R = (ch.waferDiaMm * 0.5) * 1e-3;
+      const uCross = Math.max(0.05, s.metrics.uBulk || 0.2);
+      const vSwirlMax = 0.28 * omega * R; // boundary layer drag velocity (~28% of disk speed)
+      const ratio = Math.min(3.5, vSwirlMax / uCross);
+
+      const step = dt * 0.55;
+      for (const p of this.streamParticles) {
+        p.px = p.x;
+        p.pz = p.z;
+        const r = Math.hypot(p.x, p.z);
+        let vx = 1.0; // cross-flow left to right
+        let vz = 0;
+        if (r < 0.88) {
+          // Tangential swirl + slight outward centrifugal pump inside wafer radius
+          const swirlFactor = ratio * (1 - 0.15 * r);
+          vx += -swirlFactor * p.z + 0.18 * ratio * p.x;
+          vz += swirlFactor * p.x + 0.18 * ratio * p.z;
+        } else if (s.geom.exhaustMode === 'basering') {
+          // Radial pull toward circumferential base ring
+          vx += 0.5 * p.x;
+          vz += 0.5 * p.z;
+        }
+        const norm = Math.max(0.5, Math.hypot(vx, vz));
+        p.x += (vx / norm) * step;
+        p.z += (vz / norm) * step;
+        p.age += dt;
+        if (p.x > 1.05 || Math.hypot(p.x, p.z) > 1.08 || p.age > 4.0) {
+          p.x = -0.98;
+          p.z = (Math.random() - 0.5) * 1.65;
+          p.px = p.x;
+          p.pz = p.z;
+          p.age = 0;
+        }
+      }
+    }
+
+    render() {
+      const { ctx, w, h } = setupHiDPI(this.canvas);
+      const s = this.solver;
+      const ch = s.getChamber();
+
+      ctx.fillStyle = '#0d1424';
+      ctx.fillRect(0, 0, w, h);
+
+      const cx = w * 0.5;
+      const cy = h * 0.52;
+      const chRad = Math.min(w * 0.39, h * 0.42);
+      const wfRad = chRad * (ch.waferDiaMm / ch.chamberDiaMm);
+
+      // Chamber outer wall ring
+      ctx.beginPath();
+      ctx.arc(cx, cy, chRad, 0, Math.PI * 2);
+      ctx.fillStyle = '#131d31';
+      ctx.fill();
+      ctx.strokeStyle = s.geom.exhaustMode === 'basering' ? '#a78bfa' : '#475569';
+      ctx.lineWidth = s.geom.exhaustMode === 'basering' ? 3 : 2;
+      ctx.stroke();
+
+      // Slit-valve inlet arc on left
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(cx, cy, chRad, Math.PI - 0.48, Math.PI + 0.48);
+      ctx.stroke();
+
+      // Side exhaust arc on right (if side mode)
+      if (s.geom.exhaustMode === 'side') {
+        ctx.strokeStyle = '#a78bfa';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(cx, cy, chRad, -0.48, 0.48);
+        ctx.stroke();
+      }
+
+      // Heated Silicon Wafer Disk
+      const tempNorm = Math.max(0, Math.min(1, (s.params.waferTempC - 200) / 1150));
+      const wGrad = ctx.createRadialGradient(cx, cy, 4, cx, cy, wfRad);
+      wGrad.addColorStop(0, `rgba(${Math.round(90 + 150 * tempNorm)}, ${Math.round(55 + 90 * tempNorm)}, ${Math.round(70 - 40 * tempNorm)}, 0.55)`);
+      wGrad.addColorStop(1, `rgba(${Math.round(60 + 120 * tempNorm)}, ${Math.round(45 + 60 * tempNorm)}, ${Math.round(80 - 45 * tempNorm)}, 0.38)`);
+      ctx.beginPath();
+      ctx.arc(cx, cy, wfRad, 0, Math.PI * 2);
+      ctx.fillStyle = wGrad;
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(253, 230, 138, 0.75)';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      // Wafer rotation notch & crosslines
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(this.phase);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(-wfRad, 0); ctx.lineTo(wfRad, 0);
+      ctx.moveTo(0, -wfRad); ctx.lineTo(0, wfRad);
+      ctx.stroke();
+      // Notch dot
+      ctx.fillStyle = '#fde68a';
+      ctx.beginPath();
+      ctx.arc(wfRad - 4, 0, 3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // Pyrometer concentric measurement rings
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
+      ctx.setLineDash([2, 3]);
+      ctx.lineWidth = 1;
+      for (const frac of [0.25, 0.55, 0.85]) {
+        ctx.beginPath();
+        ctx.arc(cx, cy, wfRad * frac, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+
+      // Spiral flow tracer streaks
+      ctx.strokeStyle = 'rgba(125, 211, 252, 0.8)';
+      ctx.lineWidth = 1.4;
+      for (const p of this.streamParticles) {
+        if (Math.hypot(p.x - p.px, p.z - p.pz) > 0.3) continue;
+        ctx.beginPath();
+        ctx.moveTo(cx + p.px * chRad * 0.94, cy + p.pz * chRad * 0.94);
+        ctx.lineTo(cx + p.x * chRad * 0.94, cy + p.z * chRad * 0.94);
+        ctx.stroke();
+      }
+
+      // Labels
+      ctx.font = '600 10px "Inter", sans-serif';
+      ctx.fillStyle = '#38bdf8';
+      ctx.textAlign = 'left';
+      ctx.fillText('IN', 6, cy + 3);
+      ctx.fillStyle = '#c4b5fd';
+      ctx.textAlign = 'right';
+      ctx.fillText(s.geom.exhaustMode === 'basering' ? '360° EXH' : 'EXH', w - 6, cy + 3);
+
+      ctx.fillStyle = '#94a3b8';
+      ctx.textAlign = 'center';
+      ctx.font = '500 10px "JetBrains Mono", monospace';
+      ctx.fillText(`↻ ${s.params.rpm} RPM  ·  Ø${ch.waferDiaMm}mm`, cx, 13);
+    }
+  }
+
+  /**
+   * 2. Radial Wafer Surface Profile Chart (-R to +R)
+   */
+  class ProfileChartRenderer {
+    constructor(canvas, solver) {
+      this.canvas = canvas;
+      this.solver = solver;
+      this.metric = 'heatflux'; // heatflux | velocity | temp | o2
+    }
+
+    render() {
+      const { ctx, w, h } = setupHiDPI(this.canvas);
+      const s = this.solver;
+      const prof = s.metrics.profile || [];
+
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, w, h);
+
+      const padL = 46;
+      const padR = 14;
+      const padT = 22;
+      const padB = 24;
+      const pw = Math.max(40, w - padL - padR);
+      const ph = Math.max(40, h - padT - padB);
+
+      // Subtle publication dashed gridlines
+      ctx.save();
+      ctx.strokeStyle = '#e5e7eb';
+      ctx.lineWidth = 1;
+      ctx.setLineDash([2, 2]);
+      for (let k = 1; k < 4; k++) {
+        const y = padT + (k / 4) * ph;
+        ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(padL + pw, y); ctx.stroke();
+      }
+      // Center vertical axis r = 0
+      const xZero = padL + pw * 0.5;
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath(); ctx.moveTo(xZero, padT); ctx.lineTo(xZero, padT + ph); ctx.stroke();
+      ctx.restore();
+
+      // Matplotlib / OriginPro crisp 1px full box frame + inward ticks
+      ctx.strokeStyle = '#1f2937';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(padL + 0.5, padT + 0.5, pw, ph);
+      for (let k = 0; k <= 4; k++) {
+        const y = padT + (k / 4) * ph;
+        ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(padL + 4, y); ctx.stroke();
+      }
+      ctx.beginPath(); ctx.moveTo(xZero, padT + ph); ctx.lineTo(xZero, padT + ph - 4); ctx.stroke();
+
+      if (prof.length < 2) return;
+
+      const vals = [];
+      const valsRot = [];
+      let label = '';
+      let color = '#b45309';
+
+      for (const pt of prof) {
+        if (this.metric === 'heatflux') {
+          vals.push(pt.qFlux / 1000);       // kW/m^2
+          valsRot.push((pt.qFluxEff || pt.qFlux) / 1000);
+          label = 'Heat Flux q" (kW/m²)';
+          color = '#b45309';
+        } else if (this.metric === 'velocity') {
+          vals.push(pt.vel);
+          label = 'Near-Wall |V| (m/s)';
+          color = '#1d4ed8';
+        } else if (this.metric === 'temp') {
+          vals.push(pt.tempC);
+          label = 'Boundary Temp T (°C)';
+          color = '#b91c1c';
+        } else {
+          vals.push(pt.o2);
+          label = 'Surface O₂ (ppm)';
+          color = '#047857';
+        }
+      }
+
+      let vMin = Math.min(...vals);
+      let vMax = Math.max(...vals);
+      if (this.metric === 'velocity' || this.metric === 'o2') vMin = 0;
+      if (vMax - vMin < 1e-4) vMax = vMin + 1;
+      const padV = (vMax - vMin) * 0.12;
+      const yMin = Math.max(0, vMin - padV);
+      const yMax = vMax + padV;
+
+      const xMin = prof[0].rMm;
+      const xMax = prof[prof.length - 1].rMm;
+      const mapX = (rMm) => padL + ((rMm - xMin) / Math.max(1, xMax - xMin)) * pw;
+      const mapY = (v) => padT + ph - ((v - yMin) / Math.max(1e-9, yMax - yMin)) * ph;
+
+      // Draw static profile (dashed if heatflux with rotation)
+      ctx.save();
+      ctx.strokeStyle = this.metric === 'heatflux' && s.params.rpm > 0 ? 'rgba(180, 83, 9, 0.45)' : color;
+      ctx.lineWidth = this.metric === 'heatflux' && s.params.rpm > 0 ? 1.25 : 1.9;
+      if (this.metric === 'heatflux' && s.params.rpm > 0) ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      for (let i = 0; i < prof.length; i++) {
+        const x = mapX(prof[i].rMm);
+        const y = mapY(vals[i]);
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+      ctx.restore();
+
+      // Draw rotation-averaged profile for heat flux
+      if (this.metric === 'heatflux' && s.params.rpm > 0) {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 2.0;
+        ctx.beginPath();
+        for (let i = 0; i < prof.length; i++) {
+          const x = mapX(prof[i].rMm);
+          const y = mapY(valsRot[i]);
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+      }
+
+      // Crisp dark ink axis labels
+      ctx.fillStyle = '#374151';
+      ctx.font = '500 9.5px "SF Mono", "JetBrains Mono", monospace';
+      ctx.textAlign = 'right';
+      ctx.fillText(yMax >= 100 ? Math.round(yMax) : yMax.toFixed(1), padL - 5, padT + 4);
+      ctx.fillText(yMin >= 100 ? Math.round(yMin) : yMin.toFixed(1), padL - 5, padT + ph + 3);
+
+      ctx.textAlign = 'center';
+      ctx.fillText(`${Math.round(xMin)} mm`, padL + 16, h - 7);
+      ctx.fillText('0', xZero, h - 7);
+      ctx.fillText(`+${Math.round(xMax)} mm`, padL + pw - 16, h - 7);
+
+      ctx.textAlign = 'left';
+      ctx.fillStyle = color;
+      ctx.font = '600 10.5px "Helvetica Neue", "Inter", sans-serif';
+      const extra = this.metric === 'heatflux' ? `  |  1σ NU = ${s.metrics.wiwnuPct.toFixed(1)}%` : '';
+      ctx.fillText(label + extra, padL, 12);
+    }
+  }
+
+  /**
+   * 3. Transient O2 Purge (Log ppm) & Wafer Temp Time-Series Chart
+   */
+  class TransientChartRenderer {
+    constructor(canvas, solver) {
+      this.canvas = canvas;
+      this.solver = solver;
+    }
+
+    render() {
+      const { ctx, w, h } = setupHiDPI(this.canvas);
+      const s = this.solver;
+      const hist = s.history || [];
+
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, w, h);
+
+      const padL = 44;
+      const padR = 42;
+      const padT = 22;
+      const padB = 24;
+      const pw = Math.max(40, w - padL - padR);
+      const ph = Math.max(40, h - padT - padB);
+
+      // Log10 O2 scale: 0.1 ppm (-1) to 100,000 ppm (5)
+      const logMin = -1;
+      const logMax = 5;
+      const mapYLog = (ppm) => {
+        const lv = Math.max(logMin, Math.min(logMax, Math.log10(Math.max(0.1, ppm))));
+        return padT + ph - ((lv - logMin) / (logMax - logMin)) * ph;
+      };
+      const mapYTemp = (tC) => {
+        const clamped = Math.max(150, Math.min(1400, tC));
+        return padT + ph - ((clamped - 150) / (1400 - 150)) * ph;
+      };
+
+      // Horizontal log decade gridlines + ticks
+      ctx.font = '500 9.5px "SF Mono", "JetBrains Mono", monospace';
+      ctx.fillStyle = '#374151';
+      ctx.textAlign = 'right';
+      for (const dec of [0, 1, 2, 3, 4]) {
+        const y = mapYLog(Math.pow(10, dec));
+        ctx.save();
+        ctx.strokeStyle = '#e5e7eb';
+        ctx.lineWidth = 1;
+        ctx.setLineDash([2, 2]);
+        ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(padL + pw, y); ctx.stroke();
+        ctx.restore();
+        const txt = dec === 0 ? '1' : (dec === 3 ? '1k' : (dec === 4 ? '10k' : `${Math.pow(10, dec)}`));
+        ctx.fillText(txt, padL - 5, y + 3);
+      }
+
+      // Crisp 1px full box frame + inward ticks
+      ctx.strokeStyle = '#1f2937';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(padL + 0.5, padT + 0.5, pw, ph);
+      for (const dec of [0, 1, 2, 3, 4]) {
+        const y = mapYLog(Math.pow(10, dec));
+        ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(padL + 4, y); ctx.stroke();
+      }
+
+      // 5 ppm Spec Reference Line (US6897131B2 purge target)
+      const y5 = mapYLog(5);
+      ctx.save();
+      ctx.strokeStyle = '#dc2626';
+      ctx.lineWidth = 1.1;
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath(); ctx.moveTo(padL, y5); ctx.lineTo(padL + pw, y5); ctx.stroke();
+      ctx.fillStyle = '#b91c1c';
+      ctx.textAlign = 'right';
+      ctx.fillText('5 ppm spec', padL + pw - 6, y5 - 4);
+      ctx.restore();
+
+      if (hist.length >= 2) {
+        const t0 = hist[0].t;
+        const t1 = Math.max(t0 + 0.2, hist[hist.length - 1].t);
+        const mapX = (t) => padL + ((t - t0) / (t1 - t0)) * pw;
+
+        // O2 Mean curve (laboratory forest green)
+        ctx.strokeStyle = '#047857';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        for (let i = 0; i < hist.length; i++) {
+          const x = mapX(hist[i].t);
+          const y = mapYLog(hist[i].o2Mean);
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+
+        // Wafer Temp curve (burnt sienna right-axis)
+        ctx.strokeStyle = '#c2410c';
+        ctx.lineWidth = 1.65;
+        ctx.beginPath();
+        for (let i = 0; i < hist.length; i++) {
+          const x = mapX(hist[i].t);
+          const y = mapYTemp(hist[i].waferTempC);
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+
+        // Time axis labels
+        ctx.fillStyle = '#374151';
+        ctx.textAlign = 'center';
+        ctx.fillText(`${t0.toFixed(1)} s`, padL + 12, h - 7);
+        ctx.fillText(`${t1.toFixed(2)} s`, padL + pw - 16, h - 7);
+      }
+
+      // Right axis temperature ticks
+      ctx.fillStyle = '#c2410c';
+      ctx.textAlign = 'left';
+      ctx.fillText('1350°', padL + pw + 4, padT + 5);
+      ctx.fillText('200°', padL + pw + 4, padT + ph + 2);
+
+      // Legend Header
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#047857';
+      ctx.font = '600 10.5px "Helvetica Neue", "Inter", sans-serif';
+      const curO2 = s.metrics.o2MeanPpm < 10 ? s.metrics.o2MeanPpm.toFixed(2) : Math.round(s.metrics.o2MeanPpm);
+      ctx.fillText(`O₂ = ${curO2} ppm`, padL, 12);
+      ctx.fillStyle = '#c2410c';
+      ctx.textAlign = 'right';
+      ctx.fillText(`T_wafer = ${Math.round(s.params.waferTempC)} °C`, padL + pw, 12);
+    }
+  }
+
+  /**
+   * 4. Publication-Grade RTP Thermal Recipe Curve T(t) Renderer (Matplotlib / OriginPro style)
+   * Renders the selected AMAT patent recipe's target temperature schedule (Purge -> Stabilize -> Ramp -> Peak/Soak -> Cool-Down)
+   * with shaded process zones, ramp-rate & peak callouts, and an interactive live playback time cursor.
+   */
+  class RecipeTempChartRenderer {
+    constructor(canvas, solver) {
+      this.canvas = canvas;
+      this.solver = solver;
+      this.recipe = null;
+      this.playbackTime = -1; // -1 = static preview; >= 0 = live recipe playback cursor (s)
+    }
+
+    render() {
+      const { ctx, w, h } = setupHiDPI(this.canvas);
+      const C = global.RTPConstants;
+      const rec = this.recipe || (C && C.getRecipeSpec ? C.getRecipeSpec(null, this.solver.params) : null);
+      if (!rec || !rec.points || rec.points.length < 2) return;
+
+      // Pure white publication backdrop
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, w, h);
+
+      const padL = 42;
+      const padR = 14;
+      const padT = 22;
+      const padB = 22;
+      const pw = Math.max(40, w - padL - padR);
+      const ph = Math.max(30, h - padT - padB);
+
+      const pts = rec.points;
+      const basePts = rec.baselinePoints || null;
+      let tMax = Math.max(10, pts[pts.length - 1][0]);
+      if (basePts && basePts.length > 1) {
+        tMax = Math.max(tMax, basePts[basePts.length - 1][0]);
+      }
+      let peakT = 0;
+      for (const pt of pts) if (pt[1] > peakT) peakT = pt[1];
+
+      // Clean rounded upper Y-axis bound & tick step
+      const yStep = peakT <= 420 ? 100 : (peakT <= 850 ? 200 : 300);
+      const yMax = Math.ceil((peakT + yStep * 0.45) / yStep) * yStep;
+      const yMin = 0;
+
+      const mapX = (t) => padL + (t / tMax) * pw;
+      const mapY = (T) => padT + ph - ((T - yMin) / Math.max(1, yMax - yMin)) * ph;
+
+      // 1. Subtle shaded process step zones (Peak/Soak = warm amber, Mozart He Quench = cyan, standard Cool = ice-blue)
+      if (rec.soakWindow && rec.soakWindow.length === 2) {
+        const sx0 = mapX(rec.soakWindow[0]);
+        const sx1 = mapX(rec.soakWindow[1]);
+        ctx.fillStyle = 'rgba(254, 243, 199, 0.55)';
+        ctx.fillRect(sx0, padT, Math.max(3, sx1 - sx0), ph);
+      }
+      if (rec.hasHeQuench && rec.heQuenchWindow && rec.heQuenchWindow.length === 2) {
+        const hx0 = mapX(rec.heQuenchWindow[0]);
+        const hx1 = mapX(rec.heQuenchWindow[1]);
+        ctx.fillStyle = 'rgba(207, 250, 254, 0.72)';
+        ctx.fillRect(hx0, padT, Math.max(4, hx1 - hx0), ph);
+      } else if (typeof rec.coolStart === 'number') {
+        const cx0 = mapX(rec.coolStart);
+        ctx.fillStyle = 'rgba(239, 246, 255, 0.58)';
+        ctx.fillRect(cx0, padT, (padL + pw) - cx0, ph);
+      }
+
+      // 2. Horizontal temperature gridlines & Y ticks
+      ctx.font = '500 9.5px "SF Mono", "JetBrains Mono", monospace';
+      ctx.fillStyle = '#374151';
+      ctx.textAlign = 'right';
+      for (let tv = 0; tv <= yMax; tv += yStep) {
+        const y = mapY(tv);
+        if (tv > 0 && tv < yMax) {
+          ctx.save();
+          ctx.strokeStyle = '#e5e7eb';
+          ctx.lineWidth = 1;
+          ctx.setLineDash([2, 2]);
+          ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(padL + pw, y); ctx.stroke();
+          ctx.restore();
+        }
+        ctx.fillText(`${tv}`, padL - 5, y + 3);
+      }
+
+      // 3. Vertical time gridlines & X ticks
+      const nXTicks = 4;
+      ctx.textAlign = 'center';
+      for (let k = 0; k <= nXTicks; k++) {
+        const tVal = (k / nXTicks) * tMax;
+        const x = mapX(tVal);
+        if (k > 0 && k < nXTicks) {
+          ctx.save();
+          ctx.strokeStyle = '#e5e7eb';
+          ctx.lineWidth = 1;
+          ctx.setLineDash([2, 2]);
+          ctx.beginPath(); ctx.moveTo(x, padT); ctx.lineTo(x, padT + ph); ctx.stroke();
+          ctx.restore();
+        }
+        const tTxt = tVal === 0 ? '0 s' : `${Math.round(tVal)} s`;
+        ctx.fillText(tTxt, k === 0 ? x + 8 : (k === nXTicks ? x - 10 : x), h - 6);
+      }
+
+      // 4. Crisp 1px full box spines + 4px inward ticks
+      ctx.strokeStyle = '#1f2937';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(padL + 0.5, padT + 0.5, pw, ph);
+      for (let tv = yStep; tv < yMax; tv += yStep) {
+        const y = mapY(tv);
+        ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(padL + 4, y); ctx.stroke();
+      }
+      for (let k = 1; k < nXTicks; k++) {
+        const x = mapX((k / nXTicks) * tMax);
+        ctx.beginPath(); ctx.moveTo(x, padT + ph); ctx.lineTo(x, padT + ph - 4); ctx.stroke();
+      }
+
+      // 5. Peak temperature horizontal dashed reference line
+      const yPeak = mapY(peakT);
+      ctx.save();
+      ctx.strokeStyle = 'rgba(185, 28, 28, 0.35)';
+      ctx.lineWidth = 1;
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath(); ctx.moveTo(padL, yPeak); ctx.lineTo(padL + pw, yPeak); ctx.stroke();
+      ctx.restore();
+
+      // 5b. Dashed baseline curve without Mozart Upper Reflector He Quench (visualizes Sharpness improvement!)
+      if (basePts && basePts.length > 1) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(100, 116, 139, 0.62)';
+        ctx.lineWidth = 1.3;
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        for (let i = 0; i < basePts.length; i++) {
+          const x = mapX(basePts[i][0]);
+          const y = mapY(basePts[i][1]);
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 6. Subtle area fill + crisp crimson recipe temperature profile curve T(t)
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(mapX(pts[0][0]), mapY(yMin));
+      for (let i = 0; i < pts.length; i++) {
+        ctx.lineTo(mapX(pts[i][0]), mapY(pts[i][1]));
+      }
+      ctx.lineTo(mapX(pts[pts.length - 1][0]), mapY(yMin));
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(185, 28, 28, 0.065)';
+      ctx.fill();
+
+      ctx.strokeStyle = '#b91c1c';
+      ctx.lineWidth = 2.1;
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      for (let i = 0; i < pts.length; i++) {
+        const x = mapX(pts[i][0]);
+        const y = mapY(pts[i][1]);
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+
+      // Clean waypoint markers along curve
+      for (let i = 1; i < pts.length - 1; i++) {
+        const x = mapX(pts[i][0]);
+        const y = mapY(pts[i][1]);
+        ctx.fillStyle = '#ffffff';
+        ctx.strokeStyle = '#b91c1c';
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.arc(x, y, 2.3, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // 7. Step phase callouts inside plot (Purge, Stabilize, Peak/Soak, Cool)
+      ctx.save();
+      ctx.font = '600 9px "SF Mono", "JetBrains Mono", monospace';
+      if (rec.soakWindow && rec.soakWindow.length === 2) {
+        const peakMidX = mapX(0.5 * (rec.soakWindow[0] + rec.soakWindow[1]));
+        const labelX = Math.max(padL + 42, Math.min(padL + pw - 42, peakMidX));
+        ctx.fillStyle = '#991b1b';
+        ctx.textAlign = 'center';
+        ctx.fillText(rec.peakSpec, labelX, Math.max(padT + 11, yPeak - 6));
+      }
+      // Subtle step labels near bottom of Purge & Cool zones
+      ctx.fillStyle = '#64748b';
+      ctx.font = '500 8.5px "Helvetica Neue", "Inter", sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText('Purge / Stab', padL + 5, padT + ph - 5);
+      if (rec.hasHeQuench && rec.heQuenchWindow) {
+        const hx0 = mapX(rec.heQuenchWindow[0]);
+        const hx1 = mapX(rec.heQuenchWindow[1]);
+        const hMid = Math.min(padL + pw - 44, Math.max(padL + 60, 0.5 * (hx0 + hx1) + 4));
+        ctx.fillStyle = '#0e7490';
+        ctx.font = '700 8.5px "Helvetica Neue", "Inter", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(`He 急冷 (2孔)`, hMid, padT + ph - 5);
+        // Compact dashed-vs-solid sharpness comparison cue at top-right of plot
+        if (rec.baselineSharpnessSec && rec.sharpnessSec) {
+          ctx.font = '600 8.3px "SF Mono", "JetBrains Mono", monospace';
+          ctx.textAlign = 'right';
+          ctx.fillStyle = '#64748b';
+          ctx.fillText(`--- 無He ${rec.baselineSharpnessSec.toFixed(1)}s`, padL + pw - 5, padT + 11);
+        }
+      } else if (typeof rec.coolStart === 'number') {
+        const coolX = mapX(rec.coolStart);
+        if (padL + pw - coolX > 36) {
+          ctx.fillStyle = '#1d4ed8';
+          ctx.textAlign = 'right';
+          ctx.fillText('Cool-Down', padL + pw - 5, padT + ph - 5);
+        }
+      }
+      ctx.restore();
+
+      // 8. Live Recipe Playback Cursor (or subtle current waferTempC indicator)
+      if (this.playbackTime >= 0 && C && C.sampleRecipeTemp) {
+        const sample = C.sampleRecipeTemp(rec, this.playbackTime);
+        const cx = mapX(Math.min(tMax, this.playbackTime));
+        const cy = mapY(sample.tempC);
+        const curCol = sample.heQuenchActive ? '#0891b2' : '#1d4ed8';
+        ctx.save();
+        ctx.strokeStyle = curCol;
+        ctx.lineWidth = 1.4;
+        ctx.setLineDash([3, 2]);
+        ctx.beginPath(); ctx.moveTo(cx, padT); ctx.lineTo(cx, padT + ph); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = curCol;
+        ctx.beginPath(); ctx.arc(cx, cy, 4.3, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+        ctx.restore();
+
+        // Live header readout
+        ctx.font = '600 10px "SF Mono", "JetBrains Mono", monospace';
+        ctx.fillStyle = curCol;
+        ctx.textAlign = 'left';
+        const phaseTxt = sample.heQuenchActive ? `反射板 He 急冷 (${sample.heQuenchSccm} sccm)` : sample.phase;
+        ctx.fillText(`RUN  t=${this.playbackTime.toFixed(1)}s · ${phaseTxt}`, padL, 12);
+        ctx.textAlign = 'right';
+        ctx.fillStyle = '#b91c1c';
+        ctx.fillText(`T = ${Math.round(sample.tempC)} °C`, padL + pw, 12);
+      } else {
+        // Static recipe summary header inside chart margin
+        ctx.font = '600 10px "Helvetica Neue", "Inter", sans-serif';
+        ctx.fillStyle = '#b91c1c';
+        ctx.textAlign = 'left';
+        ctx.fillText(`T_set(t) °C  |  ${rec.rampSpec}`, padL, 12);
+        ctx.fillStyle = '#475569';
+        ctx.textAlign = 'right';
+        ctx.font = '500 9.5px "SF Mono", "JetBrains Mono", monospace';
+        ctx.fillText(`目前晶圓 ${Math.round(this.solver.params.waferTempC)} °C`, padL + pw, 12);
+      }
+    }
+  }
+
+  global.RTPCharts = {
+    TopViewRenderer,
+    ProfileChartRenderer,
+    TransientChartRenderer,
+    RecipeTempChartRenderer
+  };
+})(window);

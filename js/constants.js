@@ -1,0 +1,1394 @@
+/**
+ * AMAT Mozart / Radiance RTP Chamber CFD Simulator
+ * Physical constants, temperature-dependent gas properties,
+ * chamber geometries (based on US7414224B2 Mozart backside RTP & US6897131B2 Radiance specs),
+ * and standard RTP process presets.
+ */
+(function (global) {
+  'use strict';
+
+  const R_UNIVERSAL = 8.314462618; // J / (mol·K)
+  const TORR_TO_PA = 133.3223684;
+  const STD_TEMP_K = 273.15;       // Standard temperature for SLM (0 °C)
+  const STD_PRESS_TORR = 760.0;    // Standard pressure for SLM (1 atm)
+  const GRAVITY = 9.80665;         // m/s^2
+  const KB = 1.380649e-23;         // Boltzmann constant (J/K)
+
+  /**
+   * Gas thermodynamic & transport properties.
+   * Dynamic viscosity via Sutherland's law:
+   *   mu(T) = mu0 * (T / T0)^1.5 * (T0 + S) / (T + S)
+   * Thermal conductivity scaled with temperature via power law:
+   *   k(T) = k0 * (T / 300)^kExp
+   */
+  const GASES = {
+    N2: {
+      id: 'N2',
+      name: 'N₂ (氮氣)',
+      formula: 'N₂',
+      molarMass: 0.0280134, // kg/mol
+      mu0: 1.781e-5,        // Pa·s at T0
+      T0: 300.55,           // K
+      S: 111.0,             // Sutherland constant K
+      cp: 1040.0,           // J/(kg·K)
+      k0: 0.0259,           // W/(m·K) at 300 K
+      kExp: 0.80,
+      dMol: 3.64e-10,       // Kinetic diameter (m)
+      D_O2_std: 2.05e-5     // Binary O2 diffusivity at 1 atm, 300 K (m^2/s)
+    },
+    Ar: {
+      id: 'Ar',
+      name: 'Ar (氬氣)',
+      formula: 'Ar',
+      molarMass: 0.039948,
+      mu0: 2.27e-5,
+      T0: 300.0,
+      S: 144.4,
+      cp: 520.3,
+      k0: 0.0177,
+      kExp: 0.72,
+      dMol: 3.40e-10,
+      D_O2_std: 1.95e-5
+    },
+    He: {
+      id: 'He',
+      name: 'He (氦氣)',
+      formula: 'He',
+      molarMass: 0.0040026,
+      mu0: 1.99e-5,
+      T0: 300.0,
+      S: 79.4,
+      cp: 5193.0,
+      k0: 0.1553,
+      kExp: 0.70,
+      dMol: 2.60e-10,
+      D_O2_std: 7.36e-5
+    },
+    H2: {
+      id: 'H2',
+      name: 'H₂ (氫氣)',
+      formula: 'H₂',
+      molarMass: 0.0020159,
+      mu0: 8.95e-6,
+      T0: 300.0,
+      S: 72.0,
+      cp: 14304.0,
+      k0: 0.1869,
+      kExp: 0.76,
+      dMol: 2.89e-10,
+      D_O2_std: 7.90e-5
+    },
+    O2: {
+      id: 'O2',
+      name: 'O₂ (氧氣)',
+      formula: 'O₂',
+      molarMass: 0.0319988,
+      mu0: 2.07e-5,
+      T0: 300.0,
+      S: 127.0,
+      cp: 918.0,
+      k0: 0.0266,
+      kExp: 0.82,
+      dMol: 3.46e-10,
+      D_O2_std: 2.08e-5
+    },
+    NH3: {
+      id: 'NH3',
+      name: 'NH₃ (氨氣)',
+      formula: 'NH₃',
+      molarMass: 0.017031,
+      mu0: 1.02e-5,
+      T0: 300.0,
+      S: 370.0,
+      cp: 2175.0,
+      k0: 0.0247,
+      kExp: 1.05,
+      dMol: 2.90e-10,
+      D_O2_std: 2.30e-5
+    }
+  };
+
+  /**
+   * Compute gas transport properties at chamber pressure (Torr) and temperature (K).
+   */
+  function computeGasProperties(gasId, pressureTorr, tempK) {
+    const g = GASES[gasId] || GASES.N2;
+    const T = Math.max(250, Math.min(1800, tempK));
+    const P_pa = Math.max(1.0, pressureTorr * TORR_TO_PA);
+
+    const rho = (P_pa * g.molarMass) / (R_UNIVERSAL * T);
+    const mu = g.mu0 * Math.pow(T / g.T0, 1.5) * ((g.T0 + g.S) / (T + g.S));
+    const nu = mu / rho;
+    const k = g.k0 * Math.pow(T / 300.0, g.kExp);
+    const alpha = k / (rho * g.cp);
+    const Pr = nu / alpha;
+
+    // Binary diffusion coefficient D ~ T^1.75 / P
+    const D_species = g.D_O2_std * Math.pow(T / 300.0, 1.75) * (STD_PRESS_TORR / Math.max(0.5, pressureTorr));
+
+    // Mean free path lambda = kB * T / (sqrt(2) * pi * d^2 * P)
+    const meanFreePath = (KB * T) / (Math.SQRT2 * Math.PI * g.dMol * g.dMol * P_pa);
+
+    return {
+      gas: g,
+      rho,
+      mu,
+      nu,
+      k,
+      cp: g.cp,
+      alpha,
+      Pr,
+      D_species,
+      meanFreePath
+    };
+  }
+
+  /**
+   * Compute binary gas mixture transport properties when Mozart Upper Reflector He Quench is active.
+   * Bulk density & viscosity follow exact bulk molar fraction (heMoleFrac), while upper-gap thermal
+   * conductivity & diffusivity optionally account for localized low-MW He boundary-layer enrichment (heThermalFrac)
+   * directly beneath the 2 upper reflector ports (US8980767B2 / US8939760B2).
+   */
+  function computeGasMixtureProperties(gasId, pressureTorr, tempK, heMoleFrac, heThermalFrac) {
+    const xHe = Math.max(0, Math.min(1, heMoleFrac || 0));
+    const xTh = Math.max(xHe, Math.min(1, heThermalFrac !== undefined ? heThermalFrac : xHe));
+    const base = computeGasProperties(gasId, pressureTorr, tempK);
+    if (xTh <= 1e-4 || gasId === 'He') return base;
+    const he = computeGasProperties('He', pressureTorr, tempK);
+    const x1 = 1 - xHe;
+    const x1Th = 1 - xTh;
+
+    const mMix = x1 * base.gas.molarMass + xHe * he.gas.molarMass;
+    const rho = x1 * base.rho + xHe * he.rho;
+    const cp = (x1 * base.gas.molarMass * base.cp + xHe * he.gas.molarMass * he.cp) / Math.max(1e-9, mMix);
+    const mu = x1 * base.mu + xHe * he.mu;
+    // Mason-Saxena / Wassiljewa blended thermal conductivity in wafer-reflector conductive gap
+    const kArith = x1Th * base.k + xTh * he.k;
+    const kHarm = 1 / (x1Th / Math.max(1e-6, base.k) + xTh / Math.max(1e-6, he.k));
+    const k = 0.58 * kArith + 0.42 * kHarm;
+    const nu = mu / Math.max(1e-12, rho);
+    const alpha = k / Math.max(1e-12, rho * cp);
+    const Pr = nu / Math.max(1e-12, alpha);
+    const D_species = x1 * base.D_species + xHe * he.D_species;
+    const meanFreePath = x1 * base.meanFreePath + xHe * he.meanFreePath;
+
+    return {
+      gas: base.gas,
+      heMoleFrac: xHe,
+      heThermalFrac: xTh,
+      rho,
+      mu,
+      nu,
+      k,
+      cp,
+      alpha,
+      Pr,
+      D_species,
+      meanFreePath
+    };
+  }
+
+  /**
+   * Chamber geometries based on AMAT US7414224B2 (Backside-heated RTP / Mozart) & US6897131B2 (Radiance).
+   * All dimensions in millimeters (mm).
+   */
+  const CHAMBERS = {
+    mozart_300: {
+      id: 'mozart_300',
+      name: 'Mozart® (300 mm · 常壓背照內嵌式 · ~760T)',
+      shortName: 'Mozart 300mm 常壓',
+      platform: 'Mozart',
+      chamberArch: 'nested_backside', // US8939760B2 Fig. 1A / US8658947B2 Fig. 1 & 3: nested bottom lamphead inside levitated rotor cylinder, NO Rotor Cover, external lead-screw stator lift
+      isAtmospheric: true,   // Atmospheric-pressure RTP chamber (~740–780 Torr near 1 atm; NOT a low-P vacuum ISSG chamber!)
+      minPressureTorr: 700,
+      maxPressureTorr: 800,
+      defaultPressureTorr: 760,
+      defaultPresetId: 'us7414224',
+      heatingSide: 'bottom', // Nested bottom honeycomb lamphead (106) + lower quartz window (114) & lift pins (144); recessed upper cooling/reflector plate (180) + P1-P7 pyrometers
+      waferDiaMm: 300,
+      chamberDiaMm: 430,     // Cylindrical chamber body (102) with open outer annular trough around levitated rotor cylinder (104)
+      reflectorDiaMm: 294,   // Recessed upper cooling/reflector plate (180) sized slightly inside Edge Ring ID for close-gap quench
+      upperGapMm: 22,        // Upper cross-flow & cooling plate cavity (Gr ∝ H³ reduced ~61% vs 30mm)
+      waferThickMm: 2.5,
+      lowerGapMm: 34,        // Vertical space for nested bottom honeycomb lamphead (106), lower quartz window (114) & lift-pin cavity
+      edgeRingWidthMm: 14,
+      rotorCoverGapMm: 3,
+      maxRpm: 240,
+      inletSlitHeightMm: 11,
+      exhaustMode: 'side',   // Opposite upper-right side exhaust (166, US8939760B2 Fig. 1A) down to atmospheric throttle valve (164)
+      exhaustArcDeg: 16,     // ~118 mm exhaust flange width
+      slitValveType: 'mozart_lmotion',
+      pyrometerCount: 7,
+      pumpSpeedLps: 2.8,     // Atmospheric house/scrubber exhaust draw (~110 SLM @ 1 atm, 325 K)
+      valveCmaxLps: 4.2,     // Calibrated atmospheric exhaust butterfly damper full-open conductance (L/s)
+      mwbcCoverThickMm: 2.25,// US9449858B2 transparent quartz reflector cover + standoff gap thickness
+      description: '300mm Mozart® 常壓背照內嵌式 RTP（~760 Torr，US8939760B2 Fig. 1A / US8658947B2 Fig. 1&3）：下蜂巢燈頭（106）與下石英窗／3 頂針（114/144）內嵌於磁浮旋轉圓筒（104）內徑正中央（無外圍 Rotor Cover），腔壁外掛定子＋導螺桿升降機構（122）；上置全寬平齊水冷反射急冷板（180）含 7 點上視高溫計、2 孔微量 He 急冷（50–500 sccm）與可選配 MWBC 石英防護蓋板／防沉積排氣 Liner（US9449858B2）。'
+    },
+    radiance_300: {
+      id: 'radiance_300',
+      name: 'Radiance® (300 mm · 真空正照 · 1–760T)',
+      shortName: 'Radiance 300mm 真空',
+      platform: 'Radiance',
+      chamberArch: 'radiance_top',
+      isAtmospheric: false,  // Full vacuum-to-atmospheric RTP chamber (1–900 Torr, primary 4–100 Torr USJ / ISSG / RTN)
+      minPressureTorr: 1,
+      maxPressureTorr: 900,
+      defaultPressureTorr: 10,
+      defaultPresetId: 'us6897131',
+      heatingSide: 'top',    // Top honeycomb lamphead + upper quartz window; bottom reflector plate + P1-P7 pyrometers (US6897131B2)
+      waferDiaMm: 300,
+      chamberDiaMm: 430,     // 300mm Centura Radiance chamber with concentric rotor cover & maglev rotor
+      reflectorDiaMm: 330,   // ~13 inches nickel-plated bottom reflector plate
+      upperGapMm: 30,        // Wafer top to upper quartz window
+      waferThickMm: 2.5,
+      lowerGapMm: 18,        // Wafer bottom to bottom reflector plate
+      edgeRingWidthMm: 14,
+      rotorCoverGapMm: 3,
+      maxRpm: 240,
+      inletSlitHeightMm: 12,
+      exhaustMode: 'side',
+      exhaustArcDeg: 14,     // ~104 mm Centura 300mm exhaust manifold port
+      slitValveType: 'centura_45deg',
+      pyrometerCount: 7,
+      pumpSpeedLps: 185,     // Centura 300mm cluster dry vacuum pump class (~665 m^3/h)
+      valveCmaxLps: 380,     // ISO63 butterfly PCV conductance (L/s)
+      mwbcCoverThickMm: 1.95,// US9449858B2 transparent quartz reflector cover + standoff gap thickness
+      description: '300mm Centura® Radiance® 真空／全壓正照式 RTP 腔體（1–760 Torr，主力 4–100 Torr 低壓 USJ / ISSG / RTN，US6897131B2 / US5226632A）：上置蜂巢燈頭與水冷石英窗、下置反射板與 7 點下視光管高溫計（可選配 US9449858B2 MWBC 透明石英反射防護蓋板與排氣防沉積 Liner）；左側 45° 斜向閥座與波紋管推桿，右側排氣口下接 PCV 84 與乾式真空幫浦。'
+    }
+  };
+
+  /**
+   * Verified Applied Materials (AMAT) RTP patent presets, strictly matched by chamber pressure class:
+   *   - Mozart® (6 Atmospheric ~760 Torr backside-heated RTP patents)
+   *   - Radiance® (8 Vacuum / Low-Pressure 4–450 Torr frontside-heated RTP patents)
+   */
+  const PRESETS = {
+    // --- MOZART 300mm ATMOSPHERIC RTP PATENTS (~760 Torr) ---
+    us7414224: {
+      id: 'us7414224',
+      patentId: 'US7414224B2',
+      year: 2008,
+      patentTitle: 'Backside rapid thermal processing of patterned wafers',
+      patentUrl: 'https://patents.google.com/patent/US7414224B2/en',
+      tag: 'US7414224B2',
+      name: '常壓背照 Spike (760T · N₂)',
+      chamberId: 'mozart_300',
+      gasId: 'N2',
+      pressureTorr: 760,
+      carrierFlowSlm: 15,
+      o2SetPpm: 50,
+      waferTempC: 1050,
+      windowTempC: 60,
+      rpm: 240,
+      note: 'Mozart 背照式 RTP 奠基專利（760 Torr 常壓）：下置燈頭照射無圖案晶圓背面消除 PLE，上反射板構成黑體腔並於尖峰後由 2 孔注入微量 He 加速降溫。'
+    },
+    us8939760: {
+      id: 'us8939760',
+      patentId: 'US8939760B2',
+      year: 2015,
+      patentTitle: 'Spike anneal residence time reduction in rapid thermal processing chambers',
+      patentUrl: 'https://patents.google.com/patent/US8939760B2/en',
+      tag: 'US8939760B2',
+      name: '常壓快冷 Spike (760T · 10 SLM)',
+      chamberId: 'mozart_300',
+      gasId: 'N2',
+      pressureTorr: 760,
+      carrierFlowSlm: 10,
+      o2SetPpm: 0,
+      waferTempC: 1050,
+      windowTempC: 55,
+      rpm: 240,
+      note: '常壓 760 Torr 背照式快冷尖峰退火：上置水冷反射急冷板搭配峰溫後切換 10 SLM 高流與上反射板微量 He 導熱，大幅縮短 T_peak−50°C 尖峰停留時間。'
+    },
+    us8222574: {
+      id: 'us8222574',
+      patentId: 'US8222574B2',
+      year: 2012,
+      patentTitle: 'Temperature measurement and control of wafer support in thermal processing chamber',
+      patentUrl: 'https://patents.google.com/patent/US8222574B2/en',
+      tag: 'US8222574B2',
+      name: '常壓高溫均熱 (760T · 1150°C)',
+      chamberId: 'mozart_300',
+      gasId: 'N2',
+      pressureTorr: 760,
+      carrierFlowSlm: 20,
+      o2SetPpm: 0,
+      waferTempC: 1150,
+      windowTempC: 60,
+      rpm: 240,
+      note: '常壓 760 Torr、1150°C 高溫退火（< 1°C 3σ 均勻性）：同步監控晶圓與 Edge Ring 溫度補償邊緣熱損失，展現常壓高溫下的浮力對流與 240 RPM 旋轉勻場。'
+    },
+    us6828234: {
+      id: 'us6828234',
+      patentId: 'US6828234B2',
+      year: 2004,
+      patentTitle: 'RTP process chamber pressure control',
+      patentUrl: 'https://patents.google.com/patent/US6828234B2/en',
+      tag: 'US6828234B2',
+      name: '正壓高流防漏 (775T · 80 SLM)',
+      chamberId: 'mozart_300',
+      gasId: 'N2',
+      pressureTorr: 775,
+      carrierFlowSlm: 80,
+      o2SetPpm: 500,
+      waferTempC: 950,
+      windowTempC: 50,
+      rpm: 240,
+      note: '常壓微正壓（775 Torr，高於大氣壓 +15 Torr）搭配 50–100 SLM 高流量惰氣氣簾防止傳片時大氣倒灌；可清楚觀察高流剪力渦流與常壓排氣節流閥開度。'
+    },
+    us6215106: {
+      id: 'us6215106',
+      patentId: 'US6215106B1',
+      year: 2001,
+      patentTitle: 'Thermally processing a substrate',
+      patentUrl: 'https://patents.google.com/patent/US6215106B1/en',
+      tag: 'US6215106B1',
+      name: '常壓氦氣快冷 (760T · He)',
+      chamberId: 'mozart_300',
+      gasId: 'He',
+      pressureTorr: 760,
+      carrierFlowSlm: 20,
+      o2SetPpm: 0,
+      waferTempC: 800,
+      windowTempC: 40,
+      rpm: 240,
+      note: '常壓 760 Torr 切換高導熱氦氣 He（9–20 SLM）加速降溫至 800°C 以下，縮減熱預算且因 He 分子量極低，常壓下仍完全不產生熱浮力捲曲。'
+    },
+    us7700376: {
+      id: 'us7700376',
+      patentId: 'US7700376B2',
+      year: 2010,
+      patentTitle: 'Edge temperature compensation in thermal processing particularly useful for SOI wafers',
+      patentUrl: 'https://patents.google.com/patent/US7700376B2/en',
+      tag: 'US7700376B2',
+      name: '常壓 SOI 退火 (760T · 1200°C)',
+      chamberId: 'mozart_300',
+      gasId: 'Ar',
+      pressureTorr: 760,
+      carrierFlowSlm: 25,
+      o2SetPpm: 0,
+      waferTempC: 1200,
+      windowTempC: 60,
+      rpm: 240,
+      note: '常壓 760 Torr、240 RPM、1200°C Ar 氛圍 SOI 表面平滑退火；重氣體 Ar 於常壓超高溫下會激發劇烈熱浮力對流渦胞，凸顯 22 mm 緊密間距之抑制價值。'
+    },
+
+    // --- RADIANCE 300mm VACUUM / LOW-PRESSURE RTP PATENTS (4–450 Torr) ---
+    us6897131: {
+      id: 'us6897131',
+      patentId: 'US6897131B2',
+      year: 2005,
+      patentTitle: 'Advances in spike anneal processes for ultra shallow junctions',
+      patentUrl: 'https://patents.google.com/patent/US6897131B2/en',
+      tag: 'US6897131B2',
+      name: '低壓 USJ Spike (10T · N₂)',
+      chamberId: 'radiance_300',
+      gasId: 'N2',
+      pressureTorr: 10,
+      carrierFlowSlm: 10,
+      o2SetPpm: 500,
+      waferTempC: 1050,
+      windowTempC: 60,
+      rpm: 240,
+      note: 'Radiance 真空腔 10 Torr / 5–10 SLM N₂ / 1050°C 低壓尖峰退火：Grashof 數大幅下降、完全抑制熱浮力捲曲，並於 3 秒內將 O₂ 吹掃至 < 5 ppm。'
+    },
+    us6803297: {
+      id: 'us6803297',
+      patentId: 'US6803297B2',
+      year: 2004,
+      patentTitle: 'Optimal spike anneal ambient',
+      patentUrl: 'https://patents.google.com/patent/US6803297B2/en',
+      tag: 'US6803297B2',
+      name: '控氧 Spike (100T · 1.5% O₂)',
+      chamberId: 'radiance_300',
+      gasId: 'N2',
+      pressureTorr: 100,
+      carrierFlowSlm: 8,
+      o2SetPpm: 15000,
+      waferTempC: 1050,
+      windowTempC: 55,
+      rpm: 120,
+      note: 'Centura Radiance 5–100 Torr（100T）、5–10 SLM N₂ 搭配 10,000–25,000 ppm O₂（1.5%）控氧退火，吹掃速度較大氣壓快約 4 倍。'
+    },
+    us6927169: {
+      id: 'us6927169',
+      patentId: 'US6927169B2',
+      year: 2005,
+      patentTitle: 'Method and apparatus to improve thickness uniformity of surfaces for integrated device manufacturing',
+      patentUrl: 'https://patents.google.com/patent/US6927169B2/en',
+      tag: 'US6927169B2',
+      name: '300mm ISSG (14T · 40 SLM)',
+      chamberId: 'radiance_300',
+      gasId: 'O2',
+      pressureTorr: 14,
+      carrierFlowSlm: 40,
+      o2SetPpm: 0,
+      waferTempC: 1100,
+      windowTempC: 65,
+      rpm: 240,
+      note: 'Radiance 真空腔 300mm ISSG 實機配方（Table I）：14 Torr（遠低於 150 Torr 爆震限）、1100°C、40 SLM O₂/H₂，獲得極低膜厚不均勻度。'
+    },
+    us9117661: {
+      id: 'us9117661',
+      patentId: 'US9117661B2',
+      year: 2015,
+      patentTitle: 'Method of improving oxide growth rate of selective oxidation processes',
+      patentUrl: 'https://patents.google.com/patent/US9117661B2/en',
+      tag: 'US9117661B2',
+      name: '富氫選擇氧化 (450T · H₂)',
+      chamberId: 'radiance_300',
+      gasId: 'H2',
+      pressureTorr: 450,
+      carrierFlowSlm: 20,
+      o2SetPpm: 0,
+      waferTempC: 950,
+      windowTempC: 55,
+      rpm: 240,
+      note: 'Radiance / RadOx 減壓富氫（>65% H₂）選擇氧化：250–600 Torr（最佳 450T）、950°C，只氧化矽而不氧化金屬閘極；H₂ 極低密度亦大幅抑制浮力。'
+    },
+    us7112763: {
+      id: 'us7112763',
+      patentId: 'US7112763B2',
+      year: 2006,
+      patentTitle: 'Method and apparatus for low temperature pyrometry useful for thermally processing silicon wafers',
+      patentUrl: 'https://patents.google.com/patent/US7112763B2/en',
+      tag: 'US7112763B2',
+      name: '低溫矽化物 (280°C · 40T)',
+      chamberId: 'radiance_300',
+      gasId: 'N2',
+      pressureTorr: 40,
+      carrierFlowSlm: 15,
+      o2SetPpm: 1,
+      waferTempC: 280,
+      windowTempC: 45,
+      rpm: 240,
+      note: 'Radiance RTP 1–160 Torr（40T）、<500°C（280°C）Ni/Co/Ti 金屬矽化物低溫退火，導入透射式高溫計於極低溫段維持精準閉迴路控溫。'
+    },
+    us7972441: {
+      id: 'us7972441',
+      patentId: 'US7972441B2',
+      year: 2011,
+      patentTitle: 'Thermal oxidation of silicon using ozone',
+      patentUrl: 'https://patents.google.com/patent/US7972441B2/en',
+      tag: 'US7972441B2',
+      name: '低壓臭氧氧化 (5T · 600°C)',
+      chamberId: 'radiance_300',
+      gasId: 'O2',
+      pressureTorr: 5,
+      carrierFlowSlm: 12,
+      o2SetPpm: 0,
+      waferTempC: 600,
+      windowTempC: 45,
+      rpm: 240,
+      note: 'Radiance 真空腔低於 20 Torr 安全限（實作 3–5.5 Torr）、600°C 低溫 O₂/O₃ 自由基氧化，搭配水冷進氣噴嘴避免臭氧提早分解。'
+    },
+    us20230115130: {
+      id: 'us20230115130',
+      patentId: 'US20230115130A1',
+      year: 2023,
+      patentTitle: 'Methods for preparing metal silicides',
+      patentUrl: 'https://patents.google.com/patent/US20230115130A1/en',
+      tag: 'US20230115130A1',
+      name: '富氫矽化物 (10T · H₂)',
+      chamberId: 'radiance_300',
+      gasId: 'H2',
+      pressureTorr: 10,
+      carrierFlowSlm: 15,
+      o2SetPpm: 0.5,
+      waferTempC: 650,
+      windowTempC: 50,
+      rpm: 240,
+      note: 'AMAT 2023 專利，明確採用 RADIANCE® / VANTAGE® RADOX™ 真空腔於 10 Torr 氫氣氛圍執行 650°C 低阻值金屬矽化物退火並抑制團聚。'
+    },
+    us20230178365: {
+      id: 'us20230178365',
+      patentId: 'US20230178365A1',
+      year: 2023,
+      patentTitle: 'NH radical thermal nitridation to form metal silicon nitride films',
+      patentUrl: 'https://patents.google.com/patent/US20230178365A1/en',
+      tag: 'US20230178365A1',
+      name: 'NH₃ 氮化處理 (4T · NH₃)',
+      chamberId: 'radiance_300',
+      gasId: 'NH3',
+      pressureTorr: 4,
+      carrierFlowSlm: 10,
+      o2SetPpm: 0,
+      waferTempC: 700,
+      windowTempC: 50,
+      rpm: 240,
+      note: 'AMAT 2023 真空熱氮化專利，於 0.2–5 Torr（4T）、700°C 氨氣 NH₃ 環境中對金屬／矽化物表面進行氮化形成低阻金屬矽氮化物阻障層。'
+    }
+  };
+
+  /**
+   * Authentic AMAT 300mm Radiance Plus / Vantage 7-point optical pyrometer probe layout
+   * per Applied Materials US20080025368A1 (Table 2, FIG. 1 & FIG. 3).
+   * Transformed from bottom plan view (Slitvalve at 12 o'clock) to Top-Down view (Slitvalve at Left / 9 o'clock):
+   *   - rFrac: radial distance normalized to wafer radius (150 mm on 300mm tool, scaled to 100 mm on 200mm tool)
+   *   - topAngleDeg: polar angle in Top-Down (x-z) plane (0° = Right/Exhaust, +90° = Up, 180° = Left/Slitvalve, -90° = Down)
+   */
+  const PYROMETER_PROBES = [
+    { id: 'P1', r300Mm: 12.2,  rFrac: 12.2  / 150, topAngleDeg:  60 },
+    { id: 'P2', r300Mm: 25.1,  rFrac: 25.1  / 150, topAngleDeg: -40 },
+    { id: 'P3', r300Mm: 50.6,  rFrac: 50.6  / 150, topAngleDeg: -45 },
+    { id: 'P4', r300Mm: 76.2,  rFrac: 76.2  / 150, topAngleDeg: -50 },
+    { id: 'P5', r300Mm: 101.6, rFrac: 101.6 / 150, topAngleDeg: -55 },
+    { id: 'P6', r300Mm: 127.0, rFrac: 127.0 / 150, topAngleDeg: -60 },
+    { id: 'P7', r300Mm: 139.7, rFrac: 139.7 / 150, topAngleDeg: -90 }
+  ];
+
+  /**
+   * Single-inlet multi-hole Gas Insert profiles (Slit-Valve Gas Distribution Insert)
+   */
+  const GAS_INSERTS = {
+    uniform: {
+      id: 'uniform',
+      name: '均勻多孔型 (Uniform)',
+      desc: '各孔徑一致，維持均勻平直進氣流幕'
+    },
+    center: {
+      id: 'center',
+      name: '中央加重型 (Center-Weighted)',
+      desc: '中央孔徑較大、兩側較小，強化晶圓中心冷卻與氣流穿透'
+    },
+    edge: {
+      id: 'edge',
+      name: '邊緣加重型 (Edge-Weighted)',
+      desc: '兩側孔徑較大、中央較小，補償晶圓邊緣與圓弧側壁死區'
+    },
+    none: {
+      id: 'none',
+      name: '無 Insert (開放狹縫)',
+      desc: '未安裝多孔鑲塊，直接以開放式 Slit-Valve 狹縫低速進氣'
+    }
+  };
+
+  /**
+   * 1D Dividing Manifold (Single-End-Fed / Dual-Fed) Fluid Mechanics Solver for AMAT Slit-Valve Gas Insert.
+   * Solves coupled longitudinal header momentum-friction balance (Bajura & Jones 1976 + Fanno compressibility
+   * + Idelchik 90°-branch cross-flow Cd turning loss) with exact compressible/choked orifice flow across all N holes.
+   *
+   * Hole index k = 0 .. N-1 runs from TOP (+z, +spanAngle) down to BOTTOM (-z, -spanAngle) in Top-Down view.
+   */
+  function computeInsertManifold(params, chamber) {
+    const p = params || {};
+    const ch = chamber || CHAMBERS.vantage_300;
+    const insertType = p.insertType || 'uniform';
+    const hasInsert = insertType !== 'none';
+    const N = Math.max(5, Math.min(40, Math.round(p.insertHoles || 30)));
+    const baseDiaMm = Math.max(0.5, Math.min(5.0, p.insertHoleDiaMm || 1.0));
+    const feedMode = p.insertFeedMode || 'single_top'; // single_top | single_bottom | dual
+
+    const gas = GASES[p.gasId] || GASES.N2;
+    const gamma = (p.gasId === 'Ar' || p.gasId === 'He') ? 1.667 : (p.gasId === 'NH3' ? 1.31 : 1.40);
+    const Tin = 310.0; // Water-cooled slit-valve housing inlet gas temperature (K)
+    const muIn = gas.mu0 * Math.pow(Tin / gas.T0, 1.5) * ((gas.T0 + gas.S) / (Tin + gas.S));
+    const Pc = Math.max(1.0, (p.pressureTorr || 10) * TORR_TO_PA);
+
+    const o2Frac = Math.min(0.5, Math.max(0, (p.o2SetPpm || 0) * 1e-6));
+    const o2FlowSlm = (p.carrierFlowSlm || 10) * (o2Frac / Math.max(0.5, 1 - o2Frac));
+    const totalSlm = Math.max(0.05, (p.carrierFlowSlm || 10) + o2FlowSlm);
+
+    const rhoStd = (STD_PRESS_TORR * TORR_TO_PA * gas.molarMass) / (R_UNIVERSAL * STD_TEMP_K);
+    const mTot = rhoStd * (totalSlm / 60000.0);
+    const rhoChamberIn = (Pc * gas.molarMass) / (R_UNIVERSAL * Tin);
+    const cSound = Math.sqrt((gamma * R_UNIVERSAL * Tin) / gas.molarMass);
+
+    if (!hasInsert) {
+      return {
+        hasInsert: false,
+        feedMode,
+        N: 0,
+        holes: [],
+        meanExitSpeed: 0,
+        meanDeltaPPa: 0,
+        anyChoked: false,
+        minRatio: 1,
+        maxRatio: 1,
+        spanPct: 0,
+        skewPct: 0,
+        dominantMechanism: 'open'
+      };
+    }
+
+    // Build geometric diameter array from TOP (k=0, s=+1) to BOTTOM (k=N-1, s=-1)
+    const diaMmArr = new Array(N);
+    const areaArr = new Array(N);
+    for (let k = 0; k < N; k++) {
+      const s = N > 1 ? (1 - (2 * k) / (N - 1)) : 0; // +1 at top (k=0), -1 at bottom (k=N-1)
+      let diaScale = 1.0;
+      if (insertType === 'center') {
+        diaScale = 1.28 - 0.56 * (s * s);
+      } else if (insertType === 'edge') {
+        diaScale = 0.72 + 0.58 * (s * s);
+      }
+      const dMm = baseDiaMm * diaScale;
+      diaMmArr[k] = dMm;
+      areaArr[k] = Math.PI * 0.25 * Math.pow(dMm * 1e-3, 2);
+    }
+
+    // Compact machined AMAT slit-valve Gas Insert internal gallery geometry
+    const barLengthM = (ch.chamberDiaMm * 1e-3) * Math.sin(30 * Math.PI / 180) * 1.15; // ~0.25m (300mm) / ~0.18m (200mm)
+    const Dh = (ch.waferDiaMm <= 210 ? 3.8 : 4.2) * 1e-3; // Internal machined bore hydraulic diameter (~4.2 mm)
+    const Ah = Math.PI * 0.25 * Dh * Dh;
+    const ds = barLengthM / N;
+    const Cd0 = 0.65;
+
+    const rCrit = Math.pow(2.0 / (gamma + 1.0), gamma / (gamma - 1.0));
+    const chokeCoeff = Math.sqrt(
+      (gamma * gas.molarMass / (R_UNIVERSAL * Tin)) *
+      Math.pow(2.0 / (gamma + 1.0), (gamma + 1.0) / (gamma - 1.0))
+    );
+
+    function orificeMdot(Pk, Ak, CdEff) {
+      if (Pk <= Pc + 1e-5) return 0;
+      const r = Pc / Pk;
+      if (r <= rCrit) {
+        return CdEff * Ak * Pk * chokeCoeff;
+      }
+      const term = (2.0 * gamma / (gamma - 1.0)) *
+        (Math.pow(r, 2.0 / gamma) - Math.pow(r, (gamma + 1.0) / gamma));
+      return CdEff * Ak * Pk * Math.sqrt(Math.max(0, (gas.molarMass / (R_UNIVERSAL * Tin)) * term));
+    }
+
+    // Solve a single 1D dividing manifold branch from feed entry (idx 0) to closed dead end (idx M-1)
+    function solveBranch(branchAreas, branchMtot) {
+      const M = branchAreas.length;
+      const P = new Array(M);
+      const VhArr = new Array(M);
+      let mGuess = new Array(M).fill(branchMtot / M);
+      let mOut = new Array(M).fill(branchMtot / M);
+
+      function evaluate(P0, mg) {
+        P[0] = P0;
+        let mRem = 0;
+        for (let i = 0; i < M; i++) mRem += mg[i];
+
+        for (let i = 0; i < M; i++) {
+          const rhoK = (P[i] * gas.molarMass) / (R_UNIVERSAL * Tin);
+          const Vh = Math.min(0.88 * cSound, mRem / Math.max(1e-12, rhoK * Ah));
+          VhArr[i] = Vh;
+          if (i < M - 1) {
+            const mNext = Math.max(0, mRem - mg[i]);
+            const VhNext = Math.min(0.88 * cSound, mNext / Math.max(1e-12, rhoK * Ah));
+            const ReH = (rhoK * Vh * Dh) / Math.max(1e-12, muIn);
+            let f;
+            if (ReH < 2300) {
+              f = 64.0 / Math.max(1.0, ReH);
+            } else if (ReH < 3500) {
+              const t = (ReH - 2300) / 1200.0;
+              f = (1 - t) * (64.0 / 2300.0) + t * (0.3164 * Math.pow(3500, -0.25));
+            } else {
+              f = 0.3164 * Math.pow(ReH, -0.25);
+            }
+            f = Math.max(f, 0.032); // Machined internal passage roughness floor
+            const MaH = Vh / cSound;
+            const fannoBoost = 1.0 / Math.max(0.25, 1.0 - MaH * MaH);
+            // Darcy-Weisbach + Fanno friction drop + branch tee minor loss
+            const dPfric = -((f * ds / Dh) * fannoBoost + 0.018) * 0.5 * rhoK * Vh * Vh;
+            // Bajura-Jones static pressure regain as longitudinal stream decelerates toward blind end
+            const dPmom = 0.76 * 0.5 * rhoK * (Vh * Vh - VhNext * VhNext);
+            P[i + 1] = Math.max(Pc + 1e-4, P[i] + dPfric + dPmom);
+            mRem = mNext;
+          }
+        }
+
+        let sumM = 0;
+        for (let i = 0; i < M; i++) {
+          const rhoK = (P[i] * gas.molarMass) / (R_UNIVERSAL * Tin);
+          const vjEst = Math.min(cSound, Math.max(1.0, mg[i] / Math.max(1e-12, rhoK * branchAreas[i])));
+          const vr = Math.min(1.5, VhArr[i] / vjEst);
+          // Idelchik / McNown 90° lateral branch discharge reduction under strong cross-flow
+          const CdEff = Cd0 / Math.sqrt(1.0 + 0.35 * vr * vr);
+          const mi = orificeMdot(P[i], branchAreas[i], CdEff);
+          mOut[i] = mi;
+          sumM += mi;
+        }
+        return sumM;
+      }
+
+      for (let outer = 0; outer < 6; outer++) {
+        let lo = Pc + 1e-3;
+        let hi = Pc + 1.5e6;
+        // Expand upper bound if needed for extreme flow
+        while (evaluate(hi, mGuess) < branchMtot && hi < Pc + 2e7) {
+          hi *= 2.0;
+        }
+        for (let it = 0; it < 28; it++) {
+          const mid = 0.5 * (lo + hi);
+          if (evaluate(mid, mGuess) < branchMtot) lo = mid;
+          else hi = mid;
+        }
+        evaluate(0.5 * (lo + hi), mGuess);
+        for (let i = 0; i < M; i++) {
+          mGuess[i] = 0.5 * mGuess[i] + 0.5 * mOut[i];
+        }
+      }
+
+      return { P: P.slice(), mOut: mOut.slice(), Vh: VhArr.slice() };
+    }
+
+    const fullP = new Array(N);
+    const fullM = new Array(N);
+    const fullVh = new Array(N);
+
+    if (feedMode === 'single_top') {
+      const res = solveBranch(areaArr, mTot);
+      for (let k = 0; k < N; k++) {
+        fullP[k] = res.P[k];
+        fullM[k] = res.mOut[k];
+        fullVh[k] = res.Vh[k];
+      }
+    } else if (feedMode === 'single_bottom') {
+      const revAreas = areaArr.slice().reverse();
+      const res = solveBranch(revAreas, mTot);
+      for (let k = 0; k < N; k++) {
+        const rk = N - 1 - k;
+        fullP[k] = res.P[rk];
+        fullM[k] = res.mOut[rk];
+        fullVh[k] = res.Vh[rk];
+      }
+    } else {
+      // dual symmetric feed: top half fed from k=0 inward, bottom half fed from k=N-1 inward
+      const half = Math.floor(N / 2);
+      const topN = N - half;
+      const topAreas = areaArr.slice(0, topN);
+      const botAreas = areaArr.slice(N - half).reverse();
+      const topShare = topN / N;
+      const resTop = solveBranch(topAreas, mTot * topShare);
+      const resBot = solveBranch(botAreas, mTot * (1 - topShare));
+      for (let k = 0; k < topN; k++) {
+        fullP[k] = resTop.P[k];
+        fullM[k] = resTop.mOut[k];
+        fullVh[k] = resTop.Vh[k];
+      }
+      for (let k = 0; k < half; k++) {
+        const idx = N - 1 - k;
+        fullP[idx] = resBot.P[k];
+        fullM[idx] = resBot.mOut[k];
+        fullVh[idx] = resBot.Vh[k];
+      }
+    }
+
+    let mSum = 0;
+    for (let k = 0; k < N; k++) mSum += fullM[k];
+    const mMean = Math.max(1e-15, mSum / N);
+
+    const holes = new Array(N);
+    let minRatio = Infinity;
+    let maxRatio = -Infinity;
+    let sumExitSpeed = 0;
+    let sumDeltaP = 0;
+    let anyChoked = false;
+    let headerMachMax = 0;
+
+    for (let k = 0; k < N; k++) {
+      const ratio = fullM[k] / mMean;
+      const dP = Math.max(0, fullP[k] - Pc);
+      const choked = (Pc / Math.max(Pc, fullP[k])) <= rCrit;
+      if (choked) anyChoked = true;
+      // Local orifice throat velocity (capped at sonic cSound)
+      const rhoExit = choked
+        ? ((fullP[k] * Math.pow(2.0 / (gamma + 1.0), gamma / (gamma - 1.0))) * gas.molarMass) / (R_UNIVERSAL * Tin * (2.0 / (gamma + 1.0)))
+        : rhoChamberIn;
+      const exitSpeed = choked ? cSound : Math.min(cSound, fullM[k] / Math.max(1e-12, rhoExit * areaArr[k]));
+      // Chamber-expanded effective momentum jet speed (strictly proportional to hole mass flux!)
+      const effSpeed = fullM[k] / Math.max(1e-12, rhoChamberIn * areaArr[k]);
+      const maH = fullVh[k] / cSound;
+      if (maH > headerMachMax) headerMachMax = maH;
+      if (ratio < minRatio) minRatio = ratio;
+      if (ratio > maxRatio) maxRatio = ratio;
+      sumExitSpeed += exitSpeed;
+      sumDeltaP += dP;
+
+      holes[k] = {
+        index: k,
+        dMm: diaMmArr[k],
+        areaM2: areaArr[k],
+        massFlow: fullM[k],
+        ratio,
+        deltaPPa: dP,
+        exitSpeed,
+        effSpeed,
+        choked,
+        headerVel: fullVh[k]
+      };
+    }
+
+    const feedIdx = feedMode === 'single_bottom' ? (N - 1) : 0;
+    const endIdx = feedMode === 'single_bottom' ? 0 : (feedMode === 'dual' ? Math.floor(N / 2) : (N - 1));
+    const feedRatio = holes[feedIdx].ratio;
+    const endRatio = holes[endIdx].ratio;
+    const skewPct = (endRatio - feedRatio) * 100;
+    const spanPct = (maxRatio - minRatio) * 100;
+    const dominantMechanism = skewPct >= 2.0 ? 'momentum' : (skewPct <= -2.0 ? 'friction' : 'balanced');
+
+    return {
+      hasInsert: true,
+      feedMode,
+      N,
+      holes,
+      feedRatio,
+      endRatio,
+      pDropFeedPa: holes[feedIdx].deltaPPa,
+      pDropEndPa: holes[endIdx].deltaPPa,
+      meanDeltaPPa: sumDeltaP / N,
+      meanExitSpeed: sumExitSpeed / N,
+      anyChoked,
+      minRatio,
+      maxRatio,
+      spanPct,
+      skewPct,
+      headerMachMax,
+      dominantMechanism
+    };
+  }
+
+  /**
+   * Authentic RTP Thermal Recipe Profiles T(t) & Semiconductor Process Functional Specs
+   * mapped 1-to-1 to the 12 verified Applied Materials (AMAT) RTP patent presets.
+   * Each `points` entry is [timeSec, tempC, phaseName].
+   */
+  const RECIPE_SPECS = {
+    us7414224: {
+      title: '常壓背照式 USJ 尖峰退火 (Mozart Backside Spike)',
+      category: 'Atmospheric Backside-Heated Pattern-Independent Spike Anneal',
+      peakSpec: '1050 °C · Spike 1.2 s',
+      rampSpec: '+250 / −90 °C/s',
+      ambientSpec: '760 Torr · N₂ 15 SLM',
+      targetMetric: '零 PLE 效應 · 240 RPM',
+      points: [
+        [0, 250, 'N₂ Purge'],
+        [3.0, 250, 'N₂ Purge'],
+        [5.0, 650, 'Preheat'],
+        [8.0, 650, 'Stabilize'],
+        [9.6, 1050, 'Ramp-Up'],
+        [10.8, 1050, 'Peak Spike'],
+        [17.5, 420, 'Cool-Down'],
+        [19.5, 350, 'Unload']
+      ],
+      soakWindow: [9.6, 10.8],
+      coolStart: 10.8,
+      objective: 'Mozart 常壓背照式 RTP 核心製程：從無圖案晶圓背面輻射加熱，徹底消除正面圖案負載效應（PLE）造成之區域溫差，並以極短尖峰活化先進 CMOS 超淺接面。',
+      flowRationale: '常壓 760 Torr 下氣體密度為低壓腔的 76 倍，易產生自然對流；Mozart 藉由緊縮上反射板間距至 22 mm（Gr ∝ H³ 降低 61%）與 240 RPM 旋轉抑制浮力不均。'
+    },
+    us8939760: {
+      title: '常壓急冷尖峰退火 (Residence-Time Reduction Spike)',
+      category: 'Atmospheric Rapid-Quench Spike Anneal',
+      peakSpec: '1050 °C · Spike 1.1 s',
+      rampSpec: '+280 / −95 °C/s',
+      ambientSpec: '760 Torr · N₂ 10 SLM',
+      targetMetric: '最短尖峰寬度 · 240 RPM',
+      points: [
+        [0, 250, 'N₂ Purge'],
+        [3.0, 250, 'N₂ Purge'],
+        [5.0, 650, 'Preheat'],
+        [7.5, 650, 'Stabilize'],
+        [8.9, 1050, 'Fast Ramp'],
+        [10.0, 1050, 'Peak Spike'],
+        [16.3, 420, 'Cool-Down'],
+        [18.3, 350, 'Unload']
+      ],
+      soakWindow: [8.9, 10.0],
+      coolStart: 10.0,
+      objective: '針對超淺接面（USJ）進一步壓縮高溫停留時間（Residence Time），在維持同等摻質電性活化率的前提下最小化硼/磷瞬態增強擴散（TED）。',
+      flowRationale: '於常壓 760 Torr 升溫段採低流保溫，達峰溫瞬間切入高流掃氣與水冷上反射板熱耦合，兼顧快速升溫與極陡降溫斜率。'
+    },
+    us8222574: {
+      title: '常壓高溫均熱退火 (1150 °C Edge-Compensated Soak)',
+      category: 'Atmospheric High-Temp Precision Soak Anneal',
+      peakSpec: '1150 °C · Soak 15 s',
+      rampSpec: '+180 / −85 °C/s',
+      ambientSpec: '760 Torr · N₂ 20 SLM',
+      targetMetric: '3σ < 1 °C · 邊緣環控溫',
+      points: [
+        [0, 280, 'N₂ Purge'],
+        [4.0, 280, 'N₂ Purge'],
+        [7.0, 720, 'Preheat'],
+        [10.0, 720, 'Stabilize'],
+        [12.4, 1150, 'Ramp-Up'],
+        [27.4, 1150, '1150°C Soak'],
+        [36.0, 420, 'Cool-Down'],
+        [38.5, 350, 'Unload']
+      ],
+      soakWindow: [12.4, 27.4],
+      coolStart: 27.4,
+      objective: '執行 1150°C 常壓高溫均熱退火（如介電層緻密化與晶格修復），透過即時同步監控 Edge Ring 與晶圓溫度達成 < 1°C 3σ 超高跨晶圓均溫性。',
+      flowRationale: '常壓 760 Torr、1150°C 大溫差下熱浮力驅動顯著，須以 20 SLM N₂ 橫向層流搭配 240 RPM 旋轉均化圓周向熱通量分布。'
+    },
+    us6897131: {
+      title: '低壓 USJ 尖峰退火 (Low-P Spike Anneal)',
+      category: 'Ultra-Shallow Junction Dopant Activation',
+      peakSpec: '1050 °C · Spike 1.2 s',
+      rampSpec: '+250 / −90 °C/s',
+      ambientSpec: '10 Torr · N₂ 10 SLM',
+      targetMetric: 'O₂ < 5 ppm · 240 RPM',
+      points: [
+        [0, 250, 'Purge'],
+        [3.0, 250, 'Purge'],
+        [5.0, 650, 'Preheat'],
+        [8.0, 650, 'Stabilize'],
+        [9.6, 1050, 'Ramp-Up'],
+        [10.8, 1050, 'Peak Spike'],
+        [17.5, 420, 'Cool-Down'],
+        [19.5, 350, 'Unload']
+      ],
+      soakWindow: [9.6, 10.8],
+      coolStart: 10.8,
+      objective: '用於先進 CMOS 源極/汲極延展區（SDE）離子佈植後之超淺接面（USJ）電性活化，以極短尖峰熱預算（< 1.5 s）極大化硼/磷活化率並抑制瞬態增強擴散（TED）。',
+      flowRationale: '10 Torr 低壓將 Grashof 數降至大氣壓的 ~1/5800，徹底消除熱浮力捲曲、3 秒內將殘留 O₂ 吹掃至 < 5 ppm，並結合 240 RPM 旋轉達成極致晶圓溫度均勻性。'
+    },
+    us6803297: {
+      title: '控氧尖峰退火 (Controlled-O₂ Spike)',
+      category: 'Oxidation-Protected Spike Anneal',
+      peakSpec: '1050 °C · Spike 1.5 s',
+      rampSpec: '+220 / −80 °C/s',
+      ambientSpec: '100 Torr · N₂ + 1.5% O₂',
+      targetMetric: 'O₂ 15,000 ppm · 抑制矽蝕坑',
+      points: [
+        [0, 250, 'N₂ Purge'],
+        [3.0, 250, 'N₂ Purge'],
+        [5.0, 600, 'O₂ Mix'],
+        [8.5, 600, 'Stabilize'],
+        [10.5, 1050, 'Ramp-Up'],
+        [12.0, 1050, 'Peak Spike'],
+        [19.5, 430, 'Cool-Down'],
+        [21.5, 350, 'Unload']
+      ],
+      soakWindow: [10.5, 12.0],
+      coolStart: 12.0,
+      objective: '於高溫尖峰退火期間在裸矽表面同步形成奈米級保護氧化層，防止純氮低氧環境下 SiO 揮發造成表面凹坑（Pitting）與接面粗糙化。',
+      flowRationale: '100 Torr 中低壓精準摻入 1.5% O₂（15,000 ppm），兼顧表面氧化鈍化與比大氣壓快 4 倍的腔體吹掃置換效率，避免殘留氧拖尾影響下片製程。'
+    },
+    us6927169: {
+      title: '300mm 高流 ISSG 閘極氧化',
+      category: 'In-Situ Steam Generation (ISSG) Gate Oxide',
+      peakSpec: '1100 °C · Soak 25 s',
+      rampSpec: '+150 / −85 °C/s',
+      ambientSpec: '14 Torr · 40 SLM O₂/H₂',
+      targetMetric: 'WIWNU < 1% · 240 RPM',
+      points: [
+        [0, 300, 'Pump/Purge'],
+        [4.0, 300, 'Pump/Purge'],
+        [7.0, 750, 'Stabilize'],
+        [10.0, 750, 'Stabilize'],
+        [12.3, 1100, 'Ramp-Up'],
+        [37.3, 1100, 'ISSG Soak'],
+        [45.5, 400, 'N₂ Cool'],
+        [48.0, 350, 'Unload']
+      ],
+      soakWindow: [12.3, 37.3],
+      coolStart: 37.3,
+      objective: '在 300mm 晶圓表面生長超薄、高緻密度且低漏電之閘極氧化層（SiO₂）與淺溝槽隔離（STI）襯墊氧化層，圓滑化溝槽轉角以抑制閘極漏電。',
+      flowRationale: '14 Torr 下以 40 SLM 高流量 O₂/H₂（67%/33%）橫掃 1100°C 晶圓，藉由表面催化產生高活性氧自由基（O*），高流量平推流大幅壓低跨晶圓膜厚不均勻度。'
+    },
+    us6037273: {
+      title: '經典低壓 ISSG 原位蒸氣氧化',
+      category: 'Radical-Enhanced Low-P Thermal Oxidation',
+      peakSpec: '1050 °C · Soak 30 s',
+      rampSpec: '+120 / −75 °C/s',
+      ambientSpec: '10 Torr · 10 SLM O₂/H₂',
+      targetMetric: 'P ≪ 150T 爆震限',
+      points: [
+        [0, 300, 'Purge'],
+        [4.0, 300, 'Purge'],
+        [7.5, 700, 'Preheat'],
+        [10.5, 700, 'Stabilize'],
+        [13.4, 1050, 'Ramp-Up'],
+        [43.4, 1050, 'ISSG Soak'],
+        [52.0, 400, 'N₂ Cool'],
+        [54.0, 350, 'Unload']
+      ],
+      soakWindow: [13.4, 43.4],
+      coolStart: 43.4,
+      objective: 'AMAT 原位蒸氣生成（ISSG）奠基配方：免除外部燃燒爐，直接在高溫晶圓表面反應生成原子氧與水氣自由基，提升超薄氧化層生長速率與崩潰電壓。',
+      flowRationale: '嚴格控壓於 10 Torr（遠低於 H₂/O₂ 150 Torr 爆震安全門檻），利用冷壁石英窗與水冷腔體確保氣體僅在晶圓熱邊界層內解離反應。'
+    },
+    us9117661: {
+      title: '富氫選擇性氧化 (Selective Oxidation)',
+      category: 'H₂-Rich Metal-Gate Selective Silicon Oxidation',
+      peakSpec: '950 °C · Soak 20 s',
+      rampSpec: '+120 / −80 °C/s',
+      ambientSpec: '450 Torr · >65% H₂',
+      targetMetric: '只氧化 Si · 保護金屬閘極',
+      points: [
+        [0, 250, 'H₂ Purge'],
+        [4.0, 250, 'H₂ Purge'],
+        [7.0, 600, 'Stabilize'],
+        [10.0, 600, 'Stabilize'],
+        [12.9, 950, 'Ramp-Up'],
+        [32.9, 950, 'Selective Ox'],
+        [40.0, 380, 'Cool-Down'],
+        [42.0, 320, 'Unload']
+      ],
+      soakWindow: [12.9, 32.9],
+      coolStart: 32.9,
+      objective: '用於金屬閘極（W/TiN）蝕刻後之選擇性再氧化（Selective Re-Ox），僅修補暴露矽基底與閘極底角損傷，完全不氧化側壁鎢金屬層。',
+      flowRationale: '450 Torr 高壓搭配高比例富氫還原氛圍（>65% H₂）調控 H₂O/H₂ 化學平衡；因 H₂ 分子量極小且高導熱，即便 450 Torr 仍維持穩定層流不致產生強烈浮力捲曲。'
+    },
+    us6828234: {
+      title: '正壓高流防漏傳片與退火',
+      category: 'Over-Pressure Anti-Backstreaming Transfer & Anneal',
+      peakSpec: '950 °C · Soak 10 s',
+      rampSpec: '+150 / −70 °C/s',
+      ambientSpec: '775 Torr (+15T) · 80 SLM N₂',
+      targetMetric: 'Slit Valve 開門正壓氣簾',
+      points: [
+        [0, 250, '+15T Curtain'],
+        [5.0, 250, '+15T Curtain'],
+        [7.5, 600, 'Stabilize'],
+        [10.0, 600, 'Stabilize'],
+        [12.3, 950, 'Ramp-Up'],
+        [22.3, 950, 'Anneal Soak'],
+        [30.5, 380, 'Over-P Cool'],
+        [33.0, 280, '+15T Unload']
+      ],
+      soakWindow: [12.3, 22.3],
+      coolStart: 22.3,
+      objective: '在大氣壓 RTP 傳片與製程階段維持高於外界 +5~20 Torr（775 Torr）正壓，徹底防止開門時大氣氧氣與水氣倒灌（Back-streaming）汙染晶圓。',
+      flowRationale: '傳片時關閉排氣閥並以 80 SLM 高流量 N₂ 向 Slit Valve 形成向外正壓氣簾；高壓高流量（775T / 80 SLM）亦是檢驗腔體剪力擾流與 PCV 閥壓損的極端工況。'
+    },
+    us6215106: {
+      title: '常壓氦氣快冷尖峰退火 (ATM He Quench)',
+      category: 'Atmospheric High-Conductivity Helium Rapid Quench',
+      peakSpec: '1050 °C → He Quench < 800 °C',
+      rampSpec: '+220 / −135 °C/s (He)',
+      ambientSpec: '760 Torr · 20 SLM He',
+      targetMetric: 'He 導熱 5.8× N₂ · 縮減熱預算',
+      points: [
+        [0, 250, 'N₂ Purge'],
+        [3.0, 250, 'N₂ Purge'],
+        [5.0, 650, 'Stabilize'],
+        [7.5, 650, 'Stabilize'],
+        [9.3, 1050, 'Ramp-Up'],
+        [10.6, 1050, 'Peak Spike'],
+        [12.5, 790, 'He Quench'],
+        [16.0, 360, 'He Cool']
+      ],
+      soakWindow: [9.3, 10.6],
+      coolStart: 10.6,
+      objective: '於尖峰退火達峰溫後立即大幅加速 1050°C → 800°C 關鍵降溫斜率，進一步壓縮接面擴散熱預算並縮短單片製程週期（提升 WPH 產能）。',
+      flowRationale: '達峰溫瞬間切換 760 Torr / 20 SLM 氦氣（He 熱傳導係數約為 N₂ 的 5.8 倍）強化對流散熱，同時受惠於 He 極低密度，高壓快冷下仍不致引發劇烈浮力渦胞。'
+    },
+    us7700376: {
+      title: 'SOI 高溫退火 (1200 °C · Ar)',
+      category: 'High-Temp SOI Surface Smoothing & Defect Recovery',
+      peakSpec: '1200 °C · Soak 30 s',
+      rampSpec: '+100 / −65 °C/s',
+      ambientSpec: '760 Torr · 25 SLM Ar',
+      targetMetric: '多區邊緣補溫 · 抑滑移線',
+      points: [
+        [0, 300, 'Ar Purge'],
+        [4.0, 300, 'Ar Purge'],
+        [8.5, 750, 'Stabilize'],
+        [12.0, 750, 'Stabilize'],
+        [16.5, 1200, 'Ramp-Up'],
+        [46.5, 1200, '1200°C Soak'],
+        [58.5, 420, 'Controlled Cool'],
+        [61.0, 350, 'Unload']
+      ],
+      soakWindow: [16.5, 46.5],
+      coolStart: 46.5,
+      objective: '針對絕緣層上覆矽（SOI）晶圓執行 1200°C 超高溫表面平滑化與晶格缺陷修復，同時藉由精準控溫與邊緣補償避免高溫應力誘發晶圓滑移線（Slip Line）。',
+      flowRationale: '氬氣（Ar）分子量大且導熱係數低，於 760 Torr / 1200°C 極端溫差下會產生極大 Rayleigh 數與熱浮力對流捲曲，必須仰賴 240 RPM 旋轉與 7 點光管閉迴路補溫。'
+    },
+    us7112763: {
+      title: '低溫金屬矽化物退火 (NiSi RTP1)',
+      category: 'Low-Temp Silicide Formation (< 350 °C)',
+      peakSpec: '280 °C · Soak 30 s',
+      rampSpec: '+40 / −35 °C/s',
+      ambientSpec: '40 Torr · 15 SLM N₂',
+      targetMetric: 'O₂ < 1 ppm · 低溫透射測溫',
+      points: [
+        [0, 120, 'Ultra-Purge'],
+        [4.0, 120, 'Ultra-Purge'],
+        [6.5, 200, 'Preheat'],
+        [9.5, 200, 'Stabilize'],
+        [11.5, 280, 'Gentle Ramp'],
+        [41.5, 280, 'NiSi Soak'],
+        [46.5, 150, 'Cool-Down'],
+        [48.5, 130, 'Unload']
+      ],
+      soakWindow: [11.5, 41.5],
+      coolStart: 41.5,
+      objective: '用於先進邏輯製程低溫鎳矽化物（NiSi / CoSi₂ RTP1）固相反應，於 < 300°C 精準形成低阻值單矽化鎳相，避免過溫轉變為高阻值雙矽化物或橋接漏電。',
+      flowRationale: '金屬矽化物對微量氧極度敏感，需於 40 Torr 維持 < 1 ppm 超低氧純氮氣幕；因晶圓溫度僅 280°C、浮力微弱，流場呈現極平順穩定之強制層流。'
+    },
+    us7972441: {
+      title: '低壓低溫臭氧自由基氧化 (O₃/O₂)',
+      category: 'Low-Thermal-Budget Ozone Radical Oxidation',
+      peakSpec: '600 °C · Soak 30 s',
+      rampSpec: '+80 / −55 °C/s',
+      ambientSpec: '5 Torr · 12 SLM O₂/O₃',
+      targetMetric: 'P < 20T 安全限 · 水冷進氣',
+      points: [
+        [0, 200, 'Pump/Purge'],
+        [4.0, 200, 'Pump/Purge'],
+        [6.5, 400, 'Stabilize'],
+        [9.5, 400, 'Stabilize'],
+        [12.0, 600, 'Ramp-Up'],
+        [42.0, 600, 'O₃ Ox Soak'],
+        [48.0, 280, 'N₂ Purge Cool'],
+        [50.0, 220, 'Unload']
+      ],
+      soakWindow: [12.0, 42.0],
+      coolStart: 42.0,
+      objective: '利用臭氧（O₃）高氧化活性在 600°C 低熱預算下生長緻密介面氧化層，特別適用於對高溫敏感之 High-k 金屬閘極（HKMG）與先進記憶體介面層工程。',
+      flowRationale: '嚴格維持 5 Torr（低於 20 Torr 臭氧安全分解門檻）以拉長自由基平均自由程與氣流速度（高流速縮短停留時間），搭配水冷進氣道防止 O₃ 進入晶圓區前提前熱分解。'
+    },
+    us20230115130: {
+      title: '富氫低阻矽化物退火 (H₂ Silicide)',
+      category: 'Advanced Node H₂-Ambient Silicide Anneal (2023)',
+      peakSpec: '650 °C · Soak 20 s',
+      rampSpec: '+100 / −70 °C/s',
+      ambientSpec: '10 Torr · 15 SLM H₂',
+      targetMetric: 'O₂ < 0.5 ppm · 抑團聚降阻',
+      points: [
+        [0, 200, 'H₂ Purge'],
+        [4.0, 200, 'H₂ Purge'],
+        [6.5, 420, 'Stabilize'],
+        [9.5, 420, 'Stabilize'],
+        [11.8, 650, 'Ramp-Up'],
+        [31.8, 650, 'H₂ Silicide'],
+        [38.0, 240, 'Cool-Down'],
+        [40.0, 200, 'Unload']
+      ],
+      soakWindow: [11.8, 31.8],
+      coolStart: 31.8,
+      objective: 'AMAT 2023 先進節點低接觸電阻矽化物配方（Vantage RadOx / Radiance）：於純氫還原氛圍中同步清除介面原生氧化物，促進均勻低阻矽化物成核並抑制團聚（Agglomeration）。',
+      flowRationale: '10 Torr / 15 SLM 氫氣兼具高擴散係數與超快吹掃速度（迅速排除殘留水氣至 < 0.5 ppm），低壓高速層流亦能有效掃淨 Slit Valve 凹槽死區。'
+    },
+    us20230178365: {
+      title: 'NH₃ 自由基熱氮化 (Metal-SiN RTN)',
+      category: 'Low-Pressure NH₃ Thermal Nitridation (2023)',
+      peakSpec: '700 °C · Soak 20 s',
+      rampSpec: '+110 / −75 °C/s',
+      ambientSpec: '4 Torr · 10 SLM NH₃',
+      targetMetric: '低阻阻障層 · 抑金屬擴散',
+      points: [
+        [0, 200, 'N₂/NH₃ Purge'],
+        [4.0, 200, 'N₂/NH₃ Purge'],
+        [6.5, 450, 'Stabilize'],
+        [9.5, 450, 'Stabilize'],
+        [11.8, 700, 'Ramp-Up'],
+        [31.8, 700, 'NH₃ RTN Soak'],
+        [38.5, 230, 'N₂ Purge Cool'],
+        [40.5, 200, 'Unload']
+      ],
+      soakWindow: [11.8, 31.8],
+      coolStart: 31.8,
+      objective: 'AMAT 2023 氨氣熱氮化配方：在 4 Torr 低壓下將 NH 自由基導入金屬矽化物或介電層表面形成均勻金屬矽氮化物（Metal-SiN）阻障層，降低接觸電阻並阻絕金屬擴散。',
+      flowRationale: '4 Torr 極低壓使 NH₃ 體積流速大幅提升且氣相停留時間極短，避免氣相副產物提前反應沉積於石英窗，確保跨晶圓氮化劑量高度均勻。'
+    }
+  };
+
+  /**
+   * Measure Spike Sharpness / Width: total duration (s) spent above (T_peak - deltaT) along piecewise curve.
+   */
+  function computeSpikeWidthSec(points, deltaT) {
+    if (!points || points.length < 2) return 0;
+    let peakT = -Infinity;
+    for (const pt of points) if (pt[1] > peakT) peakT = pt[1];
+    const thresh = peakT - (deltaT || 50);
+    let dur = 0;
+    for (let k = 0; k < points.length - 1; k++) {
+      const [t0, T0] = points[k];
+      const [t1, T1] = points[k + 1];
+      const dt = t1 - t0;
+      if (dt <= 0) continue;
+      if (T0 >= thresh && T1 >= thresh) {
+        dur += dt;
+      } else if (T0 < thresh && T1 >= thresh) {
+        const f = (thresh - T0) / Math.max(1e-6, T1 - T0);
+        dur += dt * (1 - f);
+      } else if (T0 >= thresh && T1 < thresh) {
+        const f = (T0 - thresh) / Math.max(1e-6, T0 - T1);
+        dur += dt * f;
+      }
+    }
+    return dur;
+  }
+
+  /**
+   * Apply Mozart Upper Reflector 2-Hole Micro-He Quench sharpening immediately after Spike Peak (coolStart):
+   * Per AMAT US8980767B2 & US8939760B2, reflector-plate gas injection is limited to sccm scale
+   * (50–500 sccm, e.g., 300 sccm through 2 through-holes) to keep ΔP < 2 Torr so the 300mm wafer
+   * never dislodges off the SiC edge ring, while locally enriching the tight wafer–reflector gap
+   * with high-conductivity He (k_He ~ 5.8x k_N2) to accelerate cool-down (~1.45x) and shorten Spike Sharpness.
+   */
+  function applyMozartHeQuenchToRecipe(baseSpec, params) {
+    const ch = CHAMBERS[(params && params.chamberId) || 'mozart_300'] || CHAMBERS.mozart_300;
+    if (ch.heatingSide !== 'bottom') return baseSpec;
+    if (!baseSpec || !baseSpec.points || typeof baseSpec.coolStart !== 'number') return baseSpec;
+
+    const pts = baseSpec.points;
+    let peakT = 0;
+    for (const pt of pts) if (pt[1] > peakT) peakT = pt[1];
+    if (peakT < 850) return baseSpec; // Low-temp silicide / ozone runs do not need rapid He spike quench
+
+    const isSpike = baseSpec.soakWindow && (baseSpec.soakWindow[1] - baseSpec.soakWindow[0]) <= 4.0;
+    const coolIdx = pts.findIndex((pt) => Math.abs(pt[0] - baseSpec.coolStart) < 0.05);
+    if (coolIdx < 0 || coolIdx >= pts.length - 1) return baseSpec;
+
+    const heSccm = 300; // US8980767B2 Claim 8: 300–500 sccm pulse through 2 reflector ports (ΔP < 2 Torr)
+    const coolSpeedup = 1.45; // Conductive gap He enrichment boosts initial cool-down ~1.45x (~-130 °C/s)
+    const sharpPts = [];
+    for (let k = 0; k <= coolIdx; k++) {
+      // On true Spike recipes, Mozart's backside-heated + upper He quench tightens top dwell slightly too
+      if (isSpike && k === coolIdx && k > 0 && (pts[k][0] - pts[k - 1][0]) > 0.7) {
+        const tPrev = pts[k - 1][0];
+        const tSharpPeakEnd = +(tPrev + Math.max(0.70, (pts[k][0] - tPrev) * 0.72)).toFixed(2);
+        sharpPts.push([tSharpPeakEnd, pts[k][1], pts[k][2]]);
+      } else {
+        sharpPts.push([pts[k][0], pts[k][1], pts[k][2]]);
+      }
+    }
+
+    const tCool0 = sharpPts[coolIdx][0];
+    const tOrigCool0 = pts[coolIdx][0];
+    let tCur = tCool0;
+    let tQuenchEnd = tCool0;
+
+    for (let k = coolIdx + 1; k < pts.length; k++) {
+      const origDt = Math.max(0.1, pts[k][0] - pts[k - 1][0]);
+      const isCoolSeg = pts[k][1] < pts[k - 1][1] - 10;
+      const newDt = isCoolSeg ? (origDt / coolSpeedup) : origDt;
+      tCur = +(tCur + newDt).toFixed(2);
+      const label = (k === coolIdx + 1) ? 'He 急冷 (2孔)' : pts[k][2];
+      sharpPts.push([tCur, pts[k][1], label]);
+      if (k === coolIdx + 1) tQuenchEnd = tCur;
+    }
+
+    const baseWidth = computeSpikeWidthSec(pts, 50);
+    const sharpWidth = computeSpikeWidthSec(sharpPts, 50);
+    const origCoolRate = Math.round(Math.abs((pts[coolIdx + 1][1] - pts[coolIdx][1]) / Math.max(0.1, pts[coolIdx + 1][0] - tOrigCool0)));
+    const newCoolRate = Math.round(origCoolRate * coolSpeedup);
+    const rampUpPart = (baseSpec.rampSpec || '+250 / −90 °C/s').split('/')[0].trim();
+
+    return Object.assign({}, baseSpec, {
+      points: sharpPts,
+      baselinePoints: pts,
+      soakWindow: baseSpec.soakWindow ? [baseSpec.soakWindow[0], tCool0] : null,
+      coolStart: tCool0,
+      hasHeQuench: true,
+      heQuenchWindow: [tCool0, tQuenchEnd],
+      heQuenchSccm: heSccm,
+      heQuenchSlm: heSccm / 1000,
+      sharpnessSec: +sharpWidth.toFixed(2),
+      baselineSharpnessSec: +baseWidth.toFixed(2),
+      rampSpec: `${rampUpPart} / −${newCoolRate} °C/s (He)`,
+      peakSpec: isSpike
+        ? `${Math.round(peakT)} °C · 尖峰寬 ${sharpWidth.toFixed(1)}s`
+        : baseSpec.peakSpec,
+      flowRationale: `${baseSpec.flowRationale} 〔Mozart 反射板 2 孔微量 He 急冷 · US8980767B2 / US8939760B2〕峰溫結束瞬間由上反射板 2 個對稱氣孔注入 ${heSccm} sccm（0.3 SLM）微量 He（維持 ΔP < 2 Torr 不吹動晶圓），於緊密腔間隙形成高導熱 He 邊界層使降溫斜率提升至 −${newCoolRate} °C/s，將尖峰寬度（T_peak−50°C）由 ${baseWidth.toFixed(1)} s 縮短至 ${sharpWidth.toFixed(1)} s。`
+    });
+  }
+
+  /**
+   * Resolve active Recipe curve + spec object for either a named AMAT patent preset
+   * or user-customized live parameters.
+   */
+  function getRecipeSpec(presetId, params) {
+    if (presetId && RECIPE_SPECS[presetId] && PRESETS[presetId]) {
+      const pr = PRESETS[presetId];
+      const sp = RECIPE_SPECS[presetId];
+      const base = Object.assign({}, sp, {
+        isCustom: false,
+        presetId,
+        patentId: pr.patentId,
+        year: pr.year,
+        patentUrl: pr.patentUrl,
+        patentTitle: pr.patentTitle
+      });
+      return applyMozartHeQuenchToRecipe(base, params);
+    }
+    const p = params || { waferTempC: 1050, pressureTorr: 10, gasId: 'N2', carrierFlowSlm: 10, rpm: 240, o2SetPpm: 0 };
+    const tPeak = Math.round(p.waferTempC || 1050);
+    const tBase = Math.min(250, Math.max(120, Math.round(tPeak * 0.35)));
+    const tStab = Math.max(tBase + 60, Math.round(tBase + (tPeak - tBase) * 0.45));
+    const isHighT = tPeak >= 950;
+    const rampUpRate = isHighT ? 200 : (tPeak >= 600 ? 100 : 50);
+    const rampDnRate = isHighT ? 85 : (tPeak >= 600 ? 60 : 40);
+    const rampUpSec = Math.max(1.2, (tPeak - tStab) / rampUpRate);
+    const soakSec = isHighT ? 1.5 : 15.0;
+    const coolSec = Math.max(2.5, (tPeak - Math.max(200, tBase + 50)) / rampDnRate);
+    const t3 = 8.0;
+    const t4 = +(t3 + rampUpSec).toFixed(1);
+    const t5 = +(t4 + soakSec).toFixed(1);
+    const t6 = +(t5 + coolSec).toFixed(1);
+    const customSpec = {
+      isCustom: true,
+      presetId: null,
+      patentId: 'Custom Recipe',
+      year: '',
+      patentUrl: null,
+      patentTitle: 'User-Defined RTP Thermal & Flow Schedule',
+      title: `自訂 RTP 退火配方 (${tPeak} °C · ${p.pressureTorr} Torr)`,
+      category: 'Custom Process Parameter Evaluation',
+      peakSpec: `${tPeak} °C · ${isHighT ? 'Spike' : 'Soak'} ${soakSec.toFixed(1)} s`,
+      rampSpec: `+${rampUpRate} / −${rampDnRate} °C/s`,
+      ambientSpec: `${p.pressureTorr} Torr · ${p.gasId} ${p.carrierFlowSlm} SLM`,
+      targetMetric: `O₂ ${p.o2SetPpm} ppm · ${p.rpm} RPM`,
+      points: [
+        [0, tBase, 'Purge'],
+        [3.0, tBase, 'Purge'],
+        [5.0, tStab, 'Preheat'],
+        [t3, tStab, 'Stabilize'],
+        [t4, tPeak, 'Ramp-Up'],
+        [t5, tPeak, isHighT ? 'Peak Spike' : 'Soak'],
+        [t6, Math.max(200, tBase + 50), 'Cool-Down'],
+        [+(t6 + 2.0).toFixed(1), tBase, 'Unload']
+      ],
+      soakWindow: [t4, t5],
+      coolStart: t5,
+      objective: `使用者自訂工況測試：評估 ${tPeak} °C、${p.pressureTorr} Torr、${p.carrierFlowSlm} SLM ${p.gasId} 與 ${p.rpm} RPM 條件下，腔內層流/浮力流態切換、PCV 蝶閥開度與熱通量均勻性。`,
+      flowRationale: `可於左側微調腔壓（影響 Grashof 浮力數 ∝ P²）、進氣流量（影響 Re 與 Slit Valve 吹掃時間），即時對照上方雙視角流場響應。`
+    };
+    return applyMozartHeQuenchToRecipe(customSpec, p);
+  }
+
+  /**
+   * Sample piecewise-linear temperature T(t), active phase label, and Mozart upper-reflector 2-hole He quench state.
+   */
+  function sampleRecipeTemp(recipe, tSec) {
+    const pts = recipe && recipe.points;
+    if (!pts || pts.length === 0) return { tempC: 300, phase: 'Idle', done: true, heQuenchActive: false, heQuenchSccm: 0, heQuenchSlm: 0 };
+    const tEnd = pts[pts.length - 1][0];
+    const hw = recipe.hasHeQuench && recipe.heQuenchWindow;
+    const heActive = !!(hw && tSec >= hw[0] && tSec <= hw[1]);
+    const heSccm = heActive ? (recipe.heQuenchSccm || 300) : 0;
+    const heSlm = heSccm / 1000;
+    if (tSec <= pts[0][0]) return { tempC: pts[0][1], phase: pts[0][2], done: false, heQuenchActive: false, heQuenchSccm: 0, heQuenchSlm: 0 };
+    if (tSec >= tEnd) return { tempC: pts[pts.length - 1][1], phase: '完成 (Done)', done: true, heQuenchActive: false, heQuenchSccm: 0, heQuenchSlm: 0 };
+    for (let k = 0; k < pts.length - 1; k++) {
+      const [t0, T0] = pts[k];
+      const [t1, T1, ph1] = pts[k + 1];
+      if (tSec >= t0 && tSec <= t1) {
+        const f = (tSec - t0) / Math.max(1e-6, t1 - t0);
+        return { tempC: T0 + f * (T1 - T0), phase: ph1, done: false, heQuenchActive: heActive, heQuenchSccm: heSccm, heQuenchSlm: heSlm };
+      }
+    }
+    return { tempC: pts[pts.length - 1][1], phase: '完成 (Done)', done: true, heQuenchActive: false, heQuenchSccm: 0, heQuenchSlm: 0 };
+  }
+
+  global.RTPConstants = {
+    R_UNIVERSAL,
+    TORR_TO_PA,
+    STD_TEMP_K,
+    STD_PRESS_TORR,
+    GRAVITY,
+    KB,
+    GASES,
+    CHAMBERS,
+    PRESETS,
+    RECIPE_SPECS,
+    PYROMETER_PROBES,
+    GAS_INSERTS,
+    computeGasProperties,
+    computeGasMixtureProperties,
+    computeInsertManifold,
+    computeSpikeWidthSec,
+    getRecipeSpec,
+    sampleRecipeTemp
+  };
+})(window);

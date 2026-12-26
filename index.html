@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AMAT Mozart / Radiance RTP — 2D Coupled CFD Solver</title>
+  <link rel="stylesheet" href="styles.css?v=48" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg viewBox="0 0 28 28" width="22" height="22" fill="none">
+            <rect x="2" y="3" width="24" height="4.5" stroke="#1e293b" stroke-width="1.4" fill="#e2e8f0"/>
+            <line x1="7" y1="8" x2="7" y2="12" stroke="#b45309" stroke-width="1.1" stroke-dasharray="1.5 1.5"/>
+            <line x1="14" y1="8" x2="14" y2="12" stroke="#b45309" stroke-width="1.1" stroke-dasharray="1.5 1.5"/>
+            <line x1="21" y1="8" x2="21" y2="12" stroke="#b45309" stroke-width="1.1" stroke-dasharray="1.5 1.5"/>
+            <path d="M2 15.2 C8 13, 18 17.5, 26 15.2" stroke="#1d4ed8" stroke-width="1.6" stroke-linecap="round"/>
+            <rect x="5" y="19" width="18" height="2.4" fill="#b45309"/>
+            <rect x="4" y="23.8" width="20" height="2" fill="#475569"/>
+          </svg>
+        </div>
+        <div>
+          <h1>AMAT Mozart / Radiance RTP — 2D Coupled CFD Workbench</h1>
+          <p class="subtitle">MAC Staggered Navier–Stokes · Boussinesq Buoyancy · Rotating Disk Coupling · 1D Dividing Manifold · Species Transport</p>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <div class="sim-clock">
+          <span class="clock-label">t =</span>
+          <span id="simTimeDisplay" class="mono">0.00 s</span>
+        </div>
+        <div class="btn-group">
+          <button id="btnPlayPause" class="btn btn-primary" title="開始 / 暫停模擬">暫停</button>
+          <button id="btnStep" class="btn" title="單步前進">單步</button>
+          <button id="btnReset" class="btn" title="重置流場與溫度場">重置</button>
+        </div>
+        <select id="speedSelect" class="select-compact mono" title="模擬計算倍率">
+          <option value="1">1×</option>
+          <option value="2" selected>2×</option>
+          <option value="4">4×</option>
+        </select>
+        <div class="btn-group">
+          <button id="btnExportPng" class="btn" title="匯出出版級白底流場圖 PNG">匯出 PNG</button>
+          <button id="btnExportCsv" class="btn" title="匯出晶圓徑向剖面 CSV">匯出 CSV</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Split Workspace -->
+    <div class="workspace">
+      <!-- Left Control Sidebar -->
+      <aside class="sidebar">
+        <!-- 1. Chamber Architecture Selection -->
+        <section class="panel-section">
+          <div class="section-title">
+            <span>1. 腔體幾何 · Geometry</span>
+            <span id="platformBadge" class="tag tag-blue">Mozart 常壓</span>
+          </div>
+          <select id="chamberSelect" class="select-full"></select>
+          <div class="control-row mwbc-row">
+            <label title="US9449858B2 透明石英反射防護蓋板 (含支撐柱間隙) ＋ 排氣防沉積石英 Liner">MWBC 套件 <span class="mono val-meta">(US9449858B2)</span></label>
+            <div class="quick-chips" id="mwbcToggle">
+              <button type="button" class="chip active" data-val="on">已安裝</button>
+              <button type="button" class="chip" data-val="off">未安裝</button>
+            </div>
+          </div>
+          <div id="mwbcInfoLine" class="mwbc-info-line mono">石英防護蓋板 (支撐間隙) · 排氣防沉積 Liner</div>
+          <p id="chamberDesc" class="hint-text"></p>
+        </section>
+
+        <!-- 2. Verified AMAT Patent Process Presets (Filtered by Active Chamber Type!) -->
+        <section class="panel-section">
+          <div class="section-title">
+            <span>2. 參考專利 · AMAT Patents</span>
+            <span id="patentCountBadge" class="tag tag-blue">常壓 · 6 Patents</span>
+          </div>
+          <div id="presetGrid" class="preset-grid"></div>
+          <div id="presetNote" class="hint-text preset-note"></div>
+        </section>
+
+        <!-- 3. Pressure Control (ATM Throttle on Mozart / PCV 84 Vacuum on Radiance) -->
+        <section class="panel-section">
+          <div class="section-title">
+            <span id="pressureSectionTitle">3. 腔體壓力 · ATM Pressure (~760T)</span>
+            <span id="pumpWarnBadge" class="tag tag-danger hidden">排氣達上限</span>
+          </div>
+
+          <div class="control-row">
+            <label for="pressureSlider">目標腔壓 Setpoint (Torr)</label>
+            <div class="num-input-wrap">
+              <input id="pressureInput" type="number" min="700" max="800" step="1" value="760" />
+              <span class="unit">Torr</span>
+            </div>
+          </div>
+          <input id="pressureSlider" type="range" min="0" max="1000" step="1" value="600" class="slider slider-purple" />
+          <div class="quick-chips" id="pressureChips">
+            <button type="button" class="chip" data-val="740">740</button>
+            <button type="button" class="chip" data-val="750">750</button>
+            <button type="button" class="chip active" data-val="760">760 atm</button>
+            <button type="button" class="chip" data-val="770">770</button>
+            <button type="button" class="chip" data-val="775">775</button>
+          </div>
+
+          <div class="pcv-meter">
+            <div class="pcv-meter-head">
+              <span id="pcvLabelText">排氣節流閥 (Atm Exhaust)</span>
+              <span id="pcvPctText" class="mono">47%</span>
+            </div>
+            <div class="progress-track">
+              <div id="pcvBar" class="progress-fill" style="width: 47%"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 4. Gas Flow Rate Controls (MFC 81 / 80) -->
+        <section class="panel-section">
+          <div class="section-title">
+            <span>4. 氣體流量 · Mass Flow (MFC)</span>
+          </div>
+
+          <div class="control-row">
+            <label for="gasSelect">主載氣種類 Carrier Gas</label>
+            <select id="gasSelect" class="select-compact"></select>
+          </div>
+
+          <!-- Carrier Gas MFC 81 (up to 100 SLM matching AMAT Vantage high-flow purge MFC) -->
+          <div class="control-group">
+            <div class="control-row">
+              <label for="carrierSlider">主進氣流量 (MFC 81)</label>
+              <div class="num-input-wrap">
+                <input id="carrierInput" type="number" min="0.5" max="100" step="0.5" value="10" />
+                <span class="unit">SLM</span>
+              </div>
+            </div>
+            <input id="carrierSlider" type="range" min="0.5" max="100" step="0.5" value="10" class="slider slider-cyan" />
+            <div class="quick-chips" id="carrierChips">
+              <button type="button" class="chip" data-val="2">2</button>
+              <button type="button" class="chip" data-val="5">5</button>
+              <button type="button" class="chip active" data-val="10">10</button>
+              <button type="button" class="chip" data-val="25">25</button>
+              <button type="button" class="chip" data-val="50">50</button>
+              <button type="button" class="chip" data-val="80">80</button>
+            </div>
+          </div>
+
+          <!-- Reactive Gas / O2 MFC 80 -->
+          <div class="control-group">
+            <div class="control-row">
+              <label for="o2Slider">進氣 O₂ 濃度 (MFC 80)</label>
+              <div class="num-input-wrap">
+                <input id="o2Input" type="number" min="0" max="50000" step="50" value="500" />
+                <span class="unit">ppm</span>
+              </div>
+            </div>
+            <input id="o2Slider" type="range" min="0" max="1000" step="1" value="520" class="slider slider-amber" />
+            <div class="quick-chips" id="o2Chips">
+              <button type="button" class="chip" data-val="0">0 ppm</button>
+              <button type="button" class="chip active" data-val="500">500</button>
+              <button type="button" class="chip" data-val="5000">5k</button>
+              <button type="button" class="chip" data-val="20000">20k</button>
+            </div>
+          </div>
+
+          <!-- Mozart Upper Reflector 2-Hole Micro-He Quench (US8980767B2: 50–500 sccm) -->
+          <div id="heQuenchGroup" class="control-group">
+            <div class="control-row">
+              <label for="heQuenchSlider">反射板 He 急冷 (2孔 · sccm)</label>
+              <span id="heQuenchVal" class="mono val-accent">0 sccm (待機)</span>
+            </div>
+            <input id="heQuenchSlider" type="range" min="0" max="500" step="5" value="0" class="slider slider-cyan" />
+            <div class="quick-chips" id="heQuenchChips">
+              <button type="button" class="chip active" data-val="0">待機 0</button>
+              <button type="button" class="chip" data-val="50">50</button>
+              <button type="button" class="chip" data-val="200">200</button>
+              <button type="button" class="chip" data-val="300">300</button>
+              <button type="button" class="chip" data-val="500">500</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- 5. Thermal & Mechanical Controls -->
+        <section class="panel-section">
+          <div class="section-title">
+            <span>5. 熱場與旋轉 · Thermal &amp; Maglev</span>
+          </div>
+
+          <div class="control-group">
+            <div class="control-row">
+              <label for="waferTempSlider">晶圓溫度 Wafer Temp</label>
+              <div class="num-input-wrap">
+                <input id="waferTempInput" type="number" min="200" max="1350" step="10" value="1050" />
+                <span class="unit">°C</span>
+              </div>
+            </div>
+            <input id="waferTempSlider" type="range" min="200" max="1350" step="10" value="1050" class="slider slider-warm" />
+          </div>
+
+          <div class="control-group">
+            <div class="control-row">
+              <label id="windowTempLabel" for="windowTempSlider">上冷卻反射板溫度 Lid</label>
+              <div class="num-input-wrap">
+                <input id="windowTempInput" type="number" min="30" max="150" step="5" value="60" />
+                <span class="unit">°C</span>
+              </div>
+            </div>
+            <input id="windowTempSlider" type="range" min="30" max="150" step="5" value="60" class="slider" />
+          </div>
+
+          <div class="control-group">
+            <div class="control-row">
+              <label for="rpmSlider">磁浮晶圓轉速 Rotation</label>
+              <div class="num-input-wrap">
+                <input id="rpmInput" type="number" min="0" max="240" step="10" value="240" />
+                <span class="unit">RPM</span>
+              </div>
+            </div>
+            <input id="rpmSlider" type="range" min="0" max="240" step="10" value="240" class="slider" />
+          </div>
+        </section>
+
+        <!-- 6. Dynamic Process Experiments -->
+        <section class="panel-section">
+          <div class="section-title">
+            <span>6. 瞬態分析 · Transient Studies</span>
+          </div>
+          <div class="action-stack">
+            <button id="btnPurgeTest" class="btn btn-emerald btn-full">執行 O₂ 吹掃測試 (20k → &lt;5 ppm)</button>
+            <button id="btnSpikeRun" class="btn btn-amber btn-full">執行 US7414224B2 溫度曲線</button>
+          </div>
+          <p id="experimentStatus" class="hint-text"></p>
+        </section>
+      </aside>
+
+      <!-- Right Simulation & Telemetry Area -->
+      <main class="main-stage">
+        <!-- Engineering Telemetry KPI Bar -->
+        <section class="kpi-grid">
+          <div class="kpi-card">
+            <div class="kpi-label">流態判定 Flow Regime</div>
+            <div id="kpiRegime" class="kpi-regime good">強制對流層流</div>
+            <div id="kpiDimless" class="kpi-sub mono">Re 22 · Ra 8.5 · Ri 0.02</div>
+          </div>
+
+          <div class="kpi-card">
+            <div class="kpi-label">腔內流速與壓差</div>
+            <div id="kpiVel" class="kpi-value mono">2.45 m/s</div>
+            <div id="kpiDeltaP" class="kpi-sub mono">Vmax 14.8 m/s · ΔP 0.84 Pa</div>
+          </div>
+
+          <div class="kpi-card">
+            <div class="kpi-label">停留時間 / 吹掃預估</div>
+            <div id="kpiTau" class="kpi-value mono">0.09 s</div>
+            <div id="kpiPurgeEst" class="kpi-sub mono">O₂ &lt;5ppm ≈ 0.3s · 現值 500ppm</div>
+          </div>
+
+          <div class="kpi-card">
+            <div class="kpi-label">晶圓熱通量均勻性</div>
+            <div id="kpiNu" class="kpi-value mono">21.2%</div>
+            <div id="kpiHeatFlux" class="kpi-sub mono">1σ (旋轉平均) · q" 42 kW/m²</div>
+          </div>
+
+          <div class="kpi-card">
+            <div class="kpi-label">實際抽氣流量 / PCV</div>
+            <div id="kpiPump" class="kpi-value mono">34.2 L/s</div>
+            <div id="kpiPcvSub" class="kpi-sub mono">PCV 開度 85% / 上限 45 L/s</div>
+          </div>
+
+          <div class="kpi-card">
+            <div class="kpi-label">氣體物性 &amp; Knudsen</div>
+            <div id="kpiGasProp" class="kpi-value mono">0.007 kg/m³</div>
+            <div id="kpiKn" class="kpi-sub mono">ν 3940 mm²/s · Kn 2.9e-4</div>
+          </div>
+        </section>
+
+        <!-- Viewport Toolbar -->
+        <div class="viewport-toolbar">
+          <div class="toolbar-left">
+            <div class="tab-group tab-group-perspective" id="perspectiveTabs" role="tablist" title="切換觀察視角">
+              <button class="tab active" data-perspective="split">雙視角 (剖面+上視)</button>
+              <button class="tab" data-perspective="side">剖面 x–y</button>
+              <button class="tab" data-perspective="top">上視 x–z</button>
+            </div>
+
+            <div class="tab-group" id="viewModeTabs" role="tablist">
+              <button class="tab active" data-mode="velocity">流速 |V|</button>
+              <button class="tab" data-mode="temperature">溫度 T</button>
+              <button class="tab" data-mode="pressure">壓差 ΔP</button>
+              <button class="tab" data-mode="o2">O₂ 濃度</button>
+              <button class="tab" data-mode="vorticity">渦度 ω</button>
+              <button class="tab" data-mode="stagnation">滯留時間</button>
+            </div>
+          </div>
+
+          <div class="overlay-toggles">
+            <label class="toggle-chip"><input type="checkbox" id="chkParticles" checked /><span>粒子</span></label>
+            <label class="toggle-chip" title="對數尺度速度向量（含滯留區加密與黃色回流標示）"><input type="checkbox" id="chkVectors" checked /><span>向量</span></label>
+            <label class="toggle-chip" title="等弧長 RK2 渦流流線與 Q-criterion 渦核標記"><input type="checkbox" id="chkStreamlines" checked /><span>流線</span></label>
+            <label class="toggle-chip"><input type="checkbox" id="chkIsotherms" checked /><span>等溫線</span></label>
+            <label class="toggle-chip"><input type="checkbox" id="chkAnnotations" checked /><span>標註</span></label>
+          </div>
+        </div>
+
+        <!-- Primary 2D Chamber CFD Viewport (Side Cross-Section + Top-Down Circular Plane) -->
+        <section class="cfd-viewport-card">
+          <div id="cfdSplitPanes" class="cfd-split-panes mode-split">
+            <div id="sidePane" class="cfd-pane pane-side">
+              <div class="canvas-wrap">
+                <canvas id="cfdCanvas"></canvas>
+              </div>
+            </div>
+            <div id="topPane" class="cfd-pane pane-top">
+              <div class="canvas-wrap">
+                <canvas id="topCfdCanvas"></canvas>
+              </div>
+            </div>
+          </div>
+          <div class="colorbar-bar">
+            <span id="cbLabel" class="cb-label">流速 |V| (m/s)</span>
+            <span id="cbMin" class="cb-num mono">0.00</span>
+            <div id="cbGradient" class="cb-gradient"></div>
+            <span id="cbMid" class="cb-num mono">0.50</span>
+            <span id="cbMax" class="cb-num mono">1.00</span>
+            <span class="cb-hint">白箭頭/流線: 主流 · 黃箭頭/↺↻: 逆流渦胞與渦核 · 滑鼠懸停量測數值</span>
+          </div>
+        </section>
+
+        <!-- Bottom 2-Column Recipe Temperature Curve & Functional Specification -->
+        <section class="diagnostics-grid diagnostics-two-col">
+          <div class="diag-card">
+            <div class="diag-header">
+              <span id="bottomLeftTitle">Fig. 2  Recipe 溫度曲線 T(t)</span>
+              <div class="diag-header-actions">
+                <button id="btnRunRecipe" type="button" class="btn-mini-accent" title="依此 Recipe 溫度曲線即時驅動腔內流場">執行曲線</button>
+                <select id="bottomChartModeSelect" class="select-mini" title="切換下方圖表">
+                  <option value="recipe" selected>Recipe 溫度曲線 T(t)</option>
+                  <option value="heatflux">晶圓徑向熱通量 q"</option>
+                  <option value="velocity">晶圓近壁流速 |V|</option>
+                  <option value="temp">晶圓邊界氣溫 T</option>
+                  <option value="o2">晶圓表面 O₂ 濃度</option>
+                  <option value="transient">O₂ 吹掃瞬態歷程</option>
+                </select>
+              </div>
+            </div>
+            <div class="canvas-wrap">
+              <canvas id="profileCanvas"></canvas>
+            </div>
+          </div>
+
+          <div class="diag-card">
+            <div class="diag-header">
+              <span>Table 1  Recipe 製程功能與規格說明</span>
+              <a id="recipeSpecPatentLink" class="patent-link" href="https://patents.google.com/patent/US6897131B2/en" target="_blank" rel="noopener noreferrer">US6897131B2 ↗</a>
+            </div>
+            <div id="recipeSpecBody" class="recipe-spec-body">
+              <div class="rs-head">
+                <div id="rsTitle" class="rs-title">低壓 USJ 尖峰退火 (Low-P Spike Anneal)</div>
+                <div id="rsCategory" class="rs-cat">Ultra-Shallow Junction Dopant Activation</div>
+              </div>
+              <div class="rs-grid">
+                <div class="rs-cell">
+                  <span class="rs-k">峰溫 / 恆溫</span>
+                  <span id="rsPeak" class="rs-v mono">1050 °C · Spike 1.2 s</span>
+                </div>
+                <div class="rs-cell">
+                  <span class="rs-k">升降溫速率</span>
+                  <span id="rsRamp" class="rs-v mono">+250 / −90 °C/s</span>
+                </div>
+                <div class="rs-cell">
+                  <span class="rs-k">腔壓 / 氣氛</span>
+                  <span id="rsAmbient" class="rs-v mono">10 Torr · N₂ 10 SLM</span>
+                </div>
+                <div class="rs-cell">
+                  <span class="rs-k">關鍵控制指標</span>
+                  <span id="rsTarget" class="rs-v mono">O₂ &lt; 5 ppm · 240 RPM</span>
+                </div>
+              </div>
+              <div class="rs-notes">
+                <div class="rs-row"><span class="rs-label">製程功能：</span><span id="rsObjective"></span></div>
+                <div class="rs-row"><span class="rs-label">流場機制：</span><span id="rsRationale"></span></div>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Scripts loaded in clean dependency order (works over both HTTP and direct file://) -->
+  <script src="js/constants.js?v=50"></script>
+  <script src="js/colormaps.js?v=50"></script>
+  <script src="js/solver.js?v=50"></script>
+  <script src="js/topSolver.js?v=50"></script>
+  <script src="js/renderer.js?v=50"></script>
+  <script src="js/topRenderer.js?v=50"></script>
+  <script src="js/charts.js?v=50"></script>
+  <script src="js/app.js?v=50"></script>
+</body>
+</html>

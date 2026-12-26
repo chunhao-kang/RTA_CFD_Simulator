@@ -1,0 +1,2026 @@
+/**
+ * 2D MAC Staggered-Grid CFD Solver for AMAT Mozart / Radiance RTP Chambers
+ *
+ * Solves coupled:
+ *   1. Incompressible / Low-Mach Navier-Stokes Momentum (u, v on staggered MAC faces)
+ *      with Ideal-Gas Boussinesq Buoyancy f_y = g * (T - T_ref) / T
+ *      and von Karman Rotating-Wafer Centrifugal Pumping in boundary layer
+ *   2. Discrete Pressure-Projection Poisson Equation (Red-Black SOR, exact anisotropic dx, dy)
+ *      with Dirichlet P = 0 at exhaust ports and exact mass conservation
+ *   3. Thermal Energy Transport (RK2 Semi-Lagrangian Advection + Implicit Diffusion)
+ *   4. O2 Trace Species Transport (ppm, RK2 Advection + Implicit Binary Diffusion)
+ *   5. Local Mean Age / Residence Time Field (tau, dead-zone detection)
+ *   6. Closed-loop PCV (Pressure Control Valve 84) & MFC telemetry model (US6897131B2 Fig. 2)
+ */
+(function (global) {
+  'use strict';
+
+  const C = global.RTPConstants;
+
+  const CELL_FLUID = 0;
+  const CELL_WALL = 1;
+  const CELL_WAFER = 2;
+  const CELL_EDGE_RING = 3;
+  const CELL_SUPPORT = 4;
+  const CELL_ROTOR_COVER = 5;
+  const CELL_ROTOR = 6;
+  const CELL_LAMPHEAD = 7;   // Mozart Architecture B: nested bottom honeycomb lamphead (106) + lower quartz window (114)
+  const CELL_COOL_PLATE = 8; // Mozart Architecture B: recessed upper water-cooled reflector/cooling plate (180)
+  const CELL_MWBC_COVER = 9; // AMAT MWBC Kit (US9449858B2 Fig. 4): transparent quartz reflector cover (28) on standoffs (33)
+  const CELL_MWBC_LINER = 10;// AMAT MWBC Kit: anti-deposition exhaust quartz liner & streamlined corner flow baffle
+
+  // Face boundary flags
+  const FACE_INTERIOR = 0;
+  const FACE_SOLID = 1;
+  const FACE_INLET_TOP = 2;
+  const FACE_OUTLET_TOP = 3;
+  const FACE_INLET_PURGE = 4;
+  const FACE_OUTLET_PURGE = 5;
+  const FACE_INLET_HE_QUENCH = 6; // Mozart upper reflector 2-hole micro-He quench ports (sccm scale, US8980767B2)
+
+  class RTPCFDSolver {
+    constructor(params) {
+      this.chamberNx = 152;
+      this.svCellsX = 22; // Left 9 o'clock recessed Slit Valve housing (~62 mm on 300mm Vantage, ~45 mm on 200mm Centura)
+      this.nx = this.chamberNx + this.svCellsX; // 174
+      this.ny = 52;
+      this.nCells = this.nx * this.ny;
+      this.nU = (this.nx + 1) * this.ny;
+      this.nV = this.nx * (this.ny + 1);
+
+      // Grid masks & boundary flags
+      this.cellType = new Uint8Array(this.nCells);
+      this.uFlag = new Uint8Array(this.nU);
+      this.vFlag = new Uint8Array(this.nV);
+      this.uBC = new Float32Array(this.nU);
+      this.vBC = new Float32Array(this.nV);
+
+      // Staggered velocity fields (m/s)
+      this.u = new Float32Array(this.nU);
+      this.v = new Float32Array(this.nV);
+      this.uTmp = new Float32Array(this.nU);
+      this.vTmp = new Float32Array(this.nV);
+
+      // Cell-centered fields
+      this.p = new Float32Array(this.nCells);       // kinematic pressure p'/rho0 (m^2/s^2)
+      this.div = new Float32Array(this.nCells);     // divergence (1/s)
+      this.T = new Float32Array(this.nCells);       // Temperature (K)
+      this.TTmp = new Float32Array(this.nCells);
+      this.O2 = new Float32Array(this.nCells);      // Oxygen concentration (ppm)
+      this.O2Tmp = new Float32Array(this.nCells);
+      this.age = new Float32Array(this.nCells);     // Local gas residence age (s)
+      this.ageTmp = new Float32Array(this.nCells);
+      this.vort = new Float32Array(this.nCells);    // Vorticity (1/s)
+      this.speed = new Float32Array(this.nCells);   // Cell-centered |V| (m/s)
+
+      // Geometry metadata (in grid indices and meters)
+      this.geom = {};
+
+      // Simulation parameters
+      const initCh = C.CHAMBERS[(params && params.chamberId) || 'mozart_300'] || C.CHAMBERS.mozart_300;
+      this.params = Object.assign({
+        chamberId: 'mozart_300',
+        gasId: 'N2',
+        pressureTorr: initCh.defaultPressureTorr || 760,
+        carrierFlowSlm: 15,
+        heQuenchSccm: 0, // Mozart upper reflector 2-hole He quench (0..500 sccm; US8980767B2 ΔP < 2 Torr)
+        o2SetPpm: 50,
+        waferTempC: 1050,
+        windowTempC: 60,
+        rpm: 240,
+        mwbcKit: true, // AMAT MWBC Improvement Kit (US9449858B2 transparent quartz reflector cover + anti-deposition exhaust liner)
+        slitValveType: initCh.slitValveType || 'mozart_lmotion', // mozart_lmotion | centura_45deg
+        slitValveDoorFace: 'flat', // flat (deep dead-zone pocket) | plug (thermal door plug)
+        insertType: 'uniform', // uniform | center | edge | none
+        insertHoles: 30,       // 5..40 discrete orifices across slit-valve insert (default 30 holes)
+        insertHoleDiaMm: 1.0,  // 0.5..3.0 mm orifice diameter (default Ø1.0 mm)
+        insertAngleDeg: -90,   // -90..+90 deg vertical tilt (-90° = vertical downward onto Rotor Cover / shelf)
+        insertFeedMode: 'single_top' // single_top | single_bottom | dual
+      }, params || {});
+
+      this.simTime = 0;
+      this.stepCount = 0;
+      this.lastDt = 0.005;
+      this.gasProps = null;
+      this.metrics = {};
+
+      // Time-series history for O2 purge / Spike Anneal plotting
+      this.history = [];
+      this.lastHistoryTime = -1;
+
+      this.rebuildGeometry();
+      this.resetFields();
+    }
+
+    idx(i, j) {
+      return j * this.nx + i;
+    }
+
+    uIdx(i, j) {
+      return j * (this.nx + 1) + i;
+    }
+
+    vIdx(i, j) {
+      return j * this.nx + i;
+    }
+
+    getChamber() {
+      return C.CHAMBERS[this.params.chamberId] || C.CHAMBERS.mozart_300;
+    }
+
+    /**
+     * Build solid obstacle mask, inlet/exhaust ports, wafer/edge-ring/support cylinder
+     * strictly matching the chosen Radiance or Vantage chamber geometry.
+     */
+    rebuildGeometry() {
+      const ch = this.getChamber();
+      const nx = this.nx;
+      const ny = this.ny;
+      const iChamL = this.svCellsX; // True left inner wall of circular main chamber
+      const cNx = this.chamberNx;
+
+      const Wcham = ch.chamberDiaMm * 1e-3;
+      const H = (ch.upperGapMm + ch.waferThickMm + ch.lowerGapMm) * 1e-3;
+
+      this.dx = Wcham / cNx;
+      this.dy = H / ny;
+      this.Wchamber = Wcham;
+      this.W = nx * this.dx; // Full domain width including left recessed Slit Valve tunnel
+      this.xChamL = iChamL * this.dx;
+      this.xCenter = this.xChamL + Wcham * 0.5;
+      this.H = H;
+      this.effDepth = (Math.PI / 4) * Wcham; // Cylindrical 3D-to-2D effective flow width
+
+      // Vertical indices (j=0 bottom reflector plate, j=ny-1 top quartz window)
+      const jLowerTop = Math.max(6, Math.round((ch.lowerGapMm * 1e-3) / this.dy));
+      const waferCellsY = Math.max(2, Math.round((ch.waferThickMm * 1e-3) / this.dy));
+      const jWaferBot = jLowerTop;
+      const jWaferTop = Math.min(ny - 8, jWaferBot + waferCellsY - 1);
+
+      // Horizontal indices — strictly LEFT-RIGHT SYMMETRIC about main chamber center!
+      const waferHalf = (ch.waferDiaMm * 1e-3) * 0.5;
+      const edgeOuterHalf = waferHalf + (ch.edgeRingWidthMm * 1e-3);
+      const rcInnerHalf = edgeOuterHalf + ((ch.rotorCoverGapMm || 3) * 1e-3);
+      const reflHalf = (ch.reflectorDiaMm * 1e-3) * 0.5;
+
+      // Enforce exact mirror symmetry around main chamber center (iChamL + cNx/2)
+      const halfWaferCells = Math.min(Math.floor(cNx / 2) - 12, Math.round(waferHalf / this.dx));
+      const halfEdgeCells = Math.min(Math.floor(cNx / 2) - 9, Math.round(edgeOuterHalf / this.dx));
+      const halfReflCells = Math.min(Math.floor(cNx / 2) - 10, Math.round(reflHalf / this.dx));
+      const halfRcInCells = Math.min(Math.floor(cNx / 2) - 4, Math.max(halfEdgeCells + 2, Math.round(rcInnerHalf / this.dx)));
+
+      const iMidL = iChamL + Math.floor(cNx / 2) - 1;
+      const iMidR = iChamL + Math.floor(cNx / 2);
+
+      const iWaferL = iMidL - halfWaferCells + 1;
+      const iWaferR = iMidR + halfWaferCells - 1;
+      const iEdgeL = iMidL - halfEdgeCells + 1;
+      const iEdgeR = iMidR + halfEdgeCells - 1;
+      const iReflL = iMidL - halfReflCells + 1;
+      const iReflR = iMidR + halfReflCells - 1;
+
+      // Concentric Rotor Cover: 100% LEFT-RIGHT SYMMETRIC spanning from main chamber walls (iChamL & nx-1)
+      const iRcInL = iMidL - halfRcInCells + 1;
+      const iRcInR = iMidR + halfRcInCells - 1;
+      const iRcOutL = iChamL;
+      const iRcOutR = nx - 1;
+
+      // Symmetric support cylinder wall columns descending from edge ring to magnetic rotor well
+      const iSuppL = Math.min(iEdgeL + 1, iWaferL - 1);
+      const iSuppR = iChamL + (cNx - 1 - (iSuppL - iChamL));
+
+      this.cellType.fill(CELL_FLUID);
+
+      const isNested = ch.chamberArch === 'nested_backside';
+      const hasMwbc = this.params.mwbcKit !== false;
+
+      // Slit Valve Transfer Tunnel Recess on Left Wall (i = 0 .. iChamL - 1):
+      // Wafer transfer slot aligns right above wafer / Rotor Cover plane; above & below are solid chamber wall housing.
+      const jCoolBot = isNested ? (ny - 3) : ny;
+      const upperCells = (isNested ? jCoolBot : ny) - 1 - jWaferTop;
+      const slitCells = Math.max(5, Math.min(upperCells - 3, Math.round((ch.inletSlitHeightMm * 1e-3) / this.dy) + 1));
+      const jSvBot = isNested ? (jWaferTop + 1) : (jWaferTop + 2);
+      const jSvTop = Math.min((isNested ? jCoolBot - 5 : ny - 3), jSvBot + slitCells - 1);
+
+      // Gas Insert (Injection Cartridge 304 / Side Inlet 167) sits in Base Ring ceiling notch near chamber mouth
+      const iIns0 = Math.max(8, iChamL - 6);
+      const iIns1 = iChamL - 2;
+      const iSvFlange = Math.max(5, iChamL - 9); // Bolted seam between Base Ring & external SVB / 2-piece Insert
+
+      const svType = this.params.slitValveType || ch.slitValveType || 'mozart_lmotion';
+      const svDoorFace = this.params.slitValveDoorFace || 'flat';
+      const slitHeightM = (jSvTop - jSvBot + 1) * this.dy;
+      // Exact 1:1 physical 45° diagonal span for Centura inclined seat (US5226632A)
+      const diagSpanI = Math.max(4, Math.min(8, Math.round(slitHeightM / this.dx)));
+      const iDoorTop = svType === 'centura_45deg' ? 2 : 0;
+      const iDoorBot = svType === 'centura_45deg' ? Math.min(iIns0 - 3, iDoorTop + diagSpanI) : 0;
+      const iPlugEnd = Math.max(iDoorBot + 1, iIns0 - 3); // Thermal Door Plug extends up to ~8mm behind Gas Insert
+
+      let fluidPocketColSum = 0;
+      let fluidPocketRows = 0;
+      for (let j = 0; j < ny; j++) {
+        if (j < jSvBot || j > jSvTop) {
+          for (let i = 0; i < iChamL; i++) {
+            this.cellType[this.idx(i, j)] = CELL_WALL;
+          }
+        } else {
+          const frac = (jSvTop - j) / Math.max(1, jSvTop - jSvBot);
+          const iSeat = svType === 'centura_45deg'
+            ? Math.round(iDoorTop + frac * (iDoorBot - iDoorTop))
+            : 0;
+          const iLeftFluid = svDoorFace === 'plug' ? iPlugEnd : iSeat;
+          for (let i = 0; i < iLeftFluid; i++) {
+            this.cellType[this.idx(i, j)] = CELL_WALL;
+          }
+          fluidPocketColSum += Math.max(0, iChamL - iLeftFluid);
+          fluidPocketRows++;
+        }
+      }
+      const svDeadDepthMm = fluidPocketRows > 0
+        ? (fluidPocketColSum / fluidPocketRows) * this.dx * 1000
+        : 0;
+
+      // Wafer & Edge Ring cells (symmetric)
+      for (let j = jWaferBot; j <= jWaferTop; j++) {
+        for (let i = iWaferL; i <= iWaferR; i++) {
+          this.cellType[this.idx(i, j)] = CELL_WAFER;
+        }
+        for (let i = iEdgeL; i < iWaferL; i++) {
+          this.cellType[this.idx(i, j)] = CELL_EDGE_RING;
+        }
+        for (let i = iWaferR + 1; i <= iEdgeR; i++) {
+          this.cellType[this.idx(i, j)] = CELL_EDGE_RING;
+        }
+      }
+
+      let jRcBot = Math.max(jWaferBot - 1, 2);
+      let jRcTop = jWaferTop;
+      let jRotorBot = 1;
+      let jRotorTop = Math.max(2, Math.floor(jWaferBot * 0.58));
+      let iRotorL0 = iChamL + 2;
+      let iRotorL1 = Math.max(iRotorL0, Math.min(iSuppL - 2, iRcInL));
+      let iRotorR1 = nx - 1 - 2;
+      let iRotorR0 = iChamL + (cNx - 1 - (iRotorL1 - iChamL));
+      let iLampL = -1, iLampR = -1, jWindowBot = -1, jWindowTop = -1;
+      let iCoolL = -1, iCoolR = -1;
+      let jMwbcBot = jCoolBot, jMwbcTop = -1, iMwbcL = -1, iMwbcR = -1;
+
+      if (isNested) {
+        // =========================================================================
+        // MOZART ARCHITECTURE B (US8939760B2 Fig. 1A / US8658947B2 Fig. 1 & 3):
+        //   - NO Rotor Cover! Open outer annular trough (120) down to chamber floor
+        //   - Nested bottom honeycomb lamphead (106) + lower quartz window (114) INSIDE rotor cylinder ID
+        //   - Tall magnetically-levitated annular support cylinder (104) wrapping AROUND lamphead (106)
+        //   - Recessed upper water-cooled cooling/reflector plate (180) hanging from lid (112)
+        //   - Optional MWBC Kit (US9449858B2): transparent quartz reflector cover (28) on standoffs (33) below (180)
+        // =========================================================================
+        iLampL = iWaferL + 3;
+        iLampR = iWaferR - 3;
+        jWindowTop = Math.max(11, jWaferBot - 8);
+        jWindowBot = Math.max(8, jWindowTop - 2);
+        for (let j = 0; j <= jWindowTop; j++) {
+          for (let i = iLampL; i <= iLampR; i++) {
+            this.cellType[this.idx(i, j)] = CELL_LAMPHEAD;
+          }
+        }
+
+        // Tall annular magnetically-levitated support/rotor cylinder (104) around nested lamphead (106)
+        // Leaves clean ~3-cell gap to lamphead inner wall (312) and wide open outer annular trough (120) to wall (108)
+        jRotorBot = 3; // Magnetically levitated ~3.4 mm above chamber floor (110)
+        jRotorTop = jWaferBot - 1;
+        iRotorL0 = Math.max(iChamL + 6, iEdgeL);
+        iRotorL1 = Math.min(iLampL - 3, iRotorL0 + 2);
+        iRotorR1 = iChamL + (cNx - 1 - (iRotorL0 - iChamL));
+        iRotorR0 = iChamL + (cNx - 1 - (iRotorL1 - iChamL));
+
+        for (let j = jRotorBot; j <= jRotorTop; j++) {
+          for (let i = iRotorL0; i <= iRotorL1; i++) {
+            this.cellType[this.idx(i, j)] = CELL_ROTOR;
+          }
+          for (let i = iRotorR0; i <= iRotorR1; i++) {
+            this.cellType[this.idx(i, j)] = CELL_ROTOR;
+          }
+        }
+
+        // Flush Full-Width Upper Water-Cooled Reflector/Cooling Plate (180) — wall-to-wall with NO side recesses!
+        iCoolL = iChamL;
+        iCoolR = nx - 1;
+        for (let j = jCoolBot; j < ny; j++) {
+          for (let i = iCoolL; i <= iCoolR; i++) {
+            this.cellType[this.idx(i, j)] = CELL_COOL_PLATE;
+          }
+        }
+
+        // MWBC Kit (US9449858B2 Fig. 4): Flush Full-Width Transparent Quartz Reflector Cover (28) + Standoff Gap (44) directly below (180)
+        if (hasMwbc) {
+          iMwbcL = iChamL;
+          iMwbcR = nx - 1;
+          jMwbcBot = jCoolBot - 2; // 2 cells (~2.25 mm) = thermal standoff gap (44) + doped quartz cover body (28)
+          jMwbcTop = jCoolBot - 1;
+          for (let j = jMwbcBot; j <= jMwbcTop; j++) {
+            for (let i = iMwbcL; i <= iMwbcR; i++) {
+              this.cellType[this.idx(i, j)] = CELL_MWBC_COVER;
+            }
+          }
+        }
+      } else {
+        // RADIANCE TOP-HEATED ARCHITECTURE (US6897131B2 / US11004704B2):
+        // Rotatable quartz/SiC support cylinder + Concentric Rotor Cover + Magnetic Rotor in outer well
+        for (let j = 0; j < jWaferBot; j++) {
+          this.cellType[this.idx(iSuppL, j)] = CELL_SUPPORT;
+          this.cellType[this.idx(iSuppR, j)] = CELL_SUPPORT;
+        }
+
+        for (let j = jRcBot; j <= jRcTop; j++) {
+          for (let i = iRcOutL; i <= iRcInL; i++) {
+            this.cellType[this.idx(i, j)] = CELL_ROTOR_COVER;
+          }
+          for (let i = iRcInR; i <= iRcOutR; i++) {
+            this.cellType[this.idx(i, j)] = CELL_ROTOR_COVER;
+          }
+        }
+
+        if (iRotorL1 >= iRotorL0) {
+          for (let j = jRotorBot; j <= jRotorTop; j++) {
+            for (let i = iRotorL0; i <= iRotorL1; i++) {
+              this.cellType[this.idx(i, j)] = CELL_ROTOR;
+            }
+            for (let i = iRotorR0; i <= iRotorR1; i++) {
+              this.cellType[this.idx(i, j)] = CELL_ROTOR;
+            }
+          }
+        }
+
+        // MWBC Kit (US9449858B2 Fig. 4): Transparent Quartz Reflector Cover (28) + Standoffs (33) above bottom baseplate (19)
+        if (hasMwbc) {
+          iMwbcL = Math.max(iReflL, iSuppL + 1);
+          iMwbcR = Math.min(iReflR, iSuppR - 1);
+          jMwbcBot = 0;
+          jMwbcTop = 1; // 2 cells (~1.95 mm) = thermal-isolation standoff gap (44) + quartz reflector plate (28)
+          for (let j = jMwbcBot; j <= jMwbcTop; j++) {
+            for (let i = iMwbcL; i <= iMwbcR; i++) {
+              this.cellType[this.idx(i, j)] = CELL_MWBC_COVER;
+            }
+          }
+        }
+      }
+
+      // Inlet & Exhaust vertical alignment (Opposite side cross-flow per US8939760B2 Fig. 1A & US6897131B2)
+      const jInletBot = jSvBot;
+      const jInletTop = jSvTop;
+      const jExhSideBot = isNested ? jSvBot : (jWaferTop + 2);
+      const jExhSideTop = isNested ? jSvTop : Math.min(ny - 2, jExhSideBot + slitCells - 2);
+
+      // MWBC Kit Anti-Deposition Exhaust Quartz Liner & Streamlined Corner Flow Baffle:
+      // Eliminates cold top-right recirculation pocket above Port 166/32 & shields exhaust mouth against byproduct flaking!
+      const jLinerTopStart = jExhSideTop + 1;
+      const jLinerTopEnd = isNested ? ((hasMwbc ? jMwbcBot : jCoolBot) - 1) : (ny - 1);
+      const jLinerBotRow = jExhSideBot - 1;
+      let linerCells = 0;
+      if (hasMwbc) {
+        // 1. Upper-right tapered quartz exhaust guide baffle (flush against ceiling / MWBC cover underside)
+        if (jLinerTopStart <= jLinerTopEnd) {
+          const spanJ = Math.max(1, jLinerTopEnd - jLinerTopStart);
+          const maxDepth = isNested ? 4 : 5;
+          for (let j = jLinerTopStart; j <= jLinerTopEnd; j++) {
+            const frac = (j - jLinerTopStart) / spanJ;
+            const depth = Math.round(2 + frac * (maxDepth - 2));
+            const iStart = Math.max(iEdgeR + 4, nx - depth);
+            for (let i = iStart; i < nx; i++) {
+              const id = this.idx(i, j);
+              if (this.cellType[id] === CELL_FLUID) {
+                this.cellType[id] = CELL_MWBC_LINER;
+                linerCells++;
+              }
+            }
+          }
+        }
+        // 2. Lower right exhaust throat quartz deflector sill (shields trough 120 on Mozart / Rotor Cover lip on Radiance)
+        if (jLinerBotRow >= 1) {
+          const botDepth = isNested ? 4 : 3;
+          const iStartBot = Math.max(iEdgeR + 4, nx - botDepth);
+          for (let i = iStartBot; i < nx; i++) {
+            const id = this.idx(i, jLinerBotRow);
+            if (this.cellType[id] === CELL_FLUID) {
+              this.cellType[id] = CELL_MWBC_LINER;
+              linerCells++;
+            }
+          }
+        }
+      }
+
+      // Authentic 2-Hole Upper Reflector He Quench ports on Mozart (US8980767B2 / US8939760B2):
+      // Symmetric pair at r = ±0.422 * R_wafer (~±63 mm on 300mm wafer), strictly clear of P1–P7 pyrometers!
+      const hePorts = [];
+      const jHeFace = isNested ? (hasMwbc ? jMwbcBot : jCoolBot) : ny;
+      if ((ch.heatingSide || 'top') === 'bottom') {
+        const rHeCells = Math.max(8, Math.round(halfWaferCells * 0.422));
+        hePorts.push(iMidL - rHeCells + 1, iMidR + rHeCells - 1);
+      }
+
+      this.geom = {
+        W: this.W,
+        Wchamber: Wcham,
+        xChamL: this.xChamL,
+        xCenter: this.xCenter,
+        H,
+        dx: this.dx,
+        dy: this.dy,
+        chamberArch: ch.chamberArch || 'radiance_top',
+        isNestedBackside: isNested,
+        hasMwbc,
+        jMwbcBot, jMwbcTop, iMwbcL, iMwbcR,
+        jLinerTopStart, jLinerTopEnd, jLinerBotRow, linerCells,
+        heatingSide: ch.heatingSide || 'top',
+        hePorts,
+        jHeFace,
+        iLampL, iLampR, jWindowBot, jWindowTop,
+        iCoolL, iCoolR, jCoolBot,
+        iChamL,
+        iIns0, iIns1,
+        iSvFlange,
+        iDoorTop, iDoorBot, iPlugEnd,
+        slitValveType: svType,
+        slitValveDoorFace: svDoorFace,
+        svDeadDepthMm,
+        jSvBot, jSvTop,
+        jWaferBot, jWaferTop,
+        jRcBot, jRcTop,
+        jRotorBot, jRotorTop,
+        iWaferL, iWaferR,
+        iEdgeL, iEdgeR,
+        iRcInL, iRcInR,
+        iRcOutL, iRcOutR,
+        iRotorL0, iRotorL1,
+        iRotorR0, iRotorR1,
+        iReflL, iReflR,
+        iSuppL, iSuppR,
+        jInletBot, jInletTop,
+        jExhSideBot, jExhSideTop,
+        exhaustMode: ch.exhaustMode,
+        upperVolumeM3: Math.PI * Math.pow(Wcham * 0.5, 2) * (ch.upperGapMm * 1e-3),
+        lowerVolumeM3: Math.PI * Math.pow(ch.reflectorDiaMm * 0.5e-3, 2) * (ch.lowerGapMm * 1e-3)
+      };
+
+      // Assign face flags
+      this.uFlag.fill(FACE_INTERIOR);
+      this.vFlag.fill(FACE_INTERIOR);
+
+      // Left (CLOSED Slit Valve Gate Door at i=0!) & Right domain walls (i=nx)
+      for (let j = 0; j < ny; j++) {
+        this.uFlag[this.uIdx(0, j)] = FACE_SOLID;
+        this.uFlag[this.uIdx(nx, j)] = FACE_SOLID;
+      }
+
+      // Top & Bottom domain walls (bottom reflective cavity & rotor well are sealed)
+      for (let i = 0; i < nx; i++) {
+        this.vFlag[this.vIdx(i, 0)] = FACE_SOLID;
+        this.vFlag[this.vIdx(i, ny)] = FACE_SOLID;
+      }
+
+      // Upper right process exhaust (Port 32 / 148) — directly above right Rotor Cover
+      for (let j = jExhSideBot; j <= jExhSideTop; j++) {
+        this.uFlag[this.uIdx(nx, j)] = FACE_OUTLET_TOP;
+      }
+
+      // Mark interior solid-adjacent faces
+      for (let j = 0; j < ny; j++) {
+        for (let i = 1; i < nx; i++) {
+          const leftSolid = this.cellType[this.idx(i - 1, j)] !== CELL_FLUID;
+          const rightSolid = this.cellType[this.idx(i, j)] !== CELL_FLUID;
+          if (leftSolid || rightSolid) {
+            this.uFlag[this.uIdx(i, j)] = FACE_SOLID;
+          }
+        }
+      }
+      for (let j = 1; j < ny; j++) {
+        for (let i = 0; i < nx; i++) {
+          const botSolid = this.cellType[this.idx(i, j - 1)] !== CELL_FLUID;
+          const topSolid = this.cellType[this.idx(i, j)] !== CELL_FLUID;
+          if (botSolid || topSolid) {
+            this.vFlag[this.vIdx(i, j)] = FACE_SOLID;
+          }
+        }
+      }
+
+      this.updateBoundaryVelocities();
+    }
+
+    /**
+     * Compute real volumetric flow rates from SLM & chamber pressure/temperature,
+     * and populate parabolic laminar inlet profiles.
+     */
+    updateBoundaryVelocities() {
+      const p = this.params;
+      const g = this.geom;
+      const nx = this.nx;
+      const ny = this.ny;
+
+      const Tw = p.waferTempC + 273.15;
+      const Twin = p.windowTempC + 273.15;
+      const Tmean = 0.55 * Twin + 0.45 * Tw;
+      const ch = this.getChamber();
+
+      // Total process gas flow (Carrier MFC 81 + O2 MFC 80 + optional Mozart Upper Reflector 2-hole He Quench in sccm)
+      const o2Fraction = Math.min(0.5, Math.max(0, p.o2SetPpm * 1e-6));
+      const o2FlowSlm = p.carrierFlowSlm * (o2Fraction / Math.max(0.5, 1.0 - o2Fraction));
+      const totalTopSlm = Math.max(0.05, p.carrierFlowSlm + o2FlowSlm);
+      const heQuenchSccm = (ch.heatingSide === 'bottom') ? Math.max(0, Math.min(500, p.heQuenchSccm || 0)) : 0;
+      const heQuenchSlm = heQuenchSccm / 1000.0;
+      const heMoleFrac = heQuenchSlm / Math.max(1e-6, totalTopSlm + heQuenchSlm);
+      // Localized low-MW He (M=4, D_He ~ 3.6x D_N2) conductive boundary-layer enrichment in upper wafer-reflector gap
+      const heGapFrac = heQuenchSccm > 0.5
+        ? Math.min(0.45, heMoleFrac + 0.28 * (1 - Math.exp(-heQuenchSccm / 280)))
+        : 0;
+
+      this.heQuenchSccm = heQuenchSccm;
+      this.heQuenchSlm = heQuenchSlm;
+      this.heMoleFrac = heMoleFrac;
+      this.heGapFrac = heGapFrac;
+      this.gasProps = C.computeGasMixtureProperties
+        ? C.computeGasMixtureProperties(p.gasId, p.pressureTorr, Tmean, heMoleFrac, heGapFrac)
+        : C.computeGasProperties(p.gasId, p.pressureTorr, Tmean);
+
+      // Convert SLM -> actual m^3/s at chamber (P, Tmean)
+      const scaleActBulk = (1 / 60000) * (C.STD_PRESS_TORR / Math.max(0.5, p.pressureTorr)) * (Tmean / C.STD_TEMP_K);
+      const qTopAct = totalTopSlm * scaleActBulk; // m^3/s
+      const qHeAct = heQuenchSlm * scaleActBulk;  // m^3/s
+
+      // 2D planar volumetric flux per unit effective depth (m^2/s)
+      const fluxTop2D = qTopAct / this.effDepth;
+      const fluxHe2D = qHeAct / this.effDepth;
+
+      this.uBC.fill(0);
+      this.vBC.fill(0);
+
+      // Reset Mozart 2-Hole He Quench port faces (at jCoolBot on recessed cooling plate 180, or j=ny otherwise)
+      const jHe = typeof g.jHeFace === 'number' ? g.jHeFace : ny;
+      if (g.hePorts && g.hePorts.length > 0) {
+        for (const pi of g.hePorts) {
+          this.vFlag[this.vIdx(pi, jHe)] = FACE_SOLID;
+        }
+      }
+      if (heQuenchSccm > 0.5 && g.hePorts && g.hePorts.length > 0) {
+        // Each discrete reflector port is 1 grid cell wide (~2.8 mm) — gentle micro-injection keeping ΔP < 2 Torr!
+        const vHeDown = -fluxHe2D / Math.max(1e-9, g.hePorts.length * this.dx);
+        for (const pi of g.hePorts) {
+          const vid = this.vIdx(pi, jHe);
+          this.vFlag[vid] = FACE_INLET_HE_QUENCH;
+          this.vBC[vid] = vHeDown;
+        }
+      }
+
+      // Gas Insert mounted inside the Slit Valve tunnel ceiling (tilt <= 0°, default -90° downward!)
+      // or floor (tilt > 0° upward!), leaving a genuine closed Slit Valve dead-volume pocket behind it (i=0..iIns0-1)!
+      const hasInsert = p.insertType && p.insertType !== 'none';
+      const holeDiaMm = Math.max(0.5, Math.min(5.0, p.insertHoleDiaMm || 1.0));
+      const tiltDeg = hasInsert ? Math.max(-90, Math.min(90, p.insertAngleDeg !== undefined ? p.insertAngleDeg : -90)) : 0;
+      const tiltRad = tiltDeg * (Math.PI / 180);
+      const isUp = hasInsert && tiltDeg > 0;
+      this.insertMountTop = !isUp;
+
+      // Reset ceiling/floor faces along Gas Insert span before assigning active injection face
+      for (let i = g.iIns0; i <= g.iIns1; i++) {
+        this.vFlag[this.vIdx(i, g.jSvTop + 1)] = FACE_SOLID;
+        this.vFlag[this.vIdx(i, g.jSvBot)] = FACE_SOLID;
+      }
+
+      const jInFace = isUp ? g.jSvBot : (g.jSvTop + 1);
+      const vDir = isUp ? 1.0 : -1.0;
+      const insSpan = Math.max(1, g.iIns1 - g.iIns0 + 1);
+      const focusPower = hasInsert ? Math.max(0.7, 2.2 - holeDiaMm * 0.35) : 0.6;
+      let weightSum = 0;
+      for (let i = g.iIns0; i <= g.iIns1; i++) {
+        const s = insSpan > 1 ? (((i - g.iIns0 + 0.5) / insSpan) * 2 - 1) : 0;
+        const w = Math.pow(Math.max(0.18, 1.0 - 0.72 * s * s), focusPower);
+        weightSum += w * this.dx;
+      }
+      const peakV = fluxTop2D / Math.max(1e-9, weightSum);
+      for (let i = g.iIns0; i <= g.iIns1; i++) {
+        const s = insSpan > 1 ? (((i - g.iIns0 + 0.5) / insSpan) * 2 - 1) : 0;
+        const w = Math.pow(Math.max(0.18, 1.0 - 0.72 * s * s), focusPower);
+        const vid = this.vIdx(i, jInFace);
+        this.vFlag[vid] = FACE_INLET_TOP;
+        this.vBC[vid] = vDir * peakV * w;
+      }
+
+      const j0 = g.jInletBot;
+      const j1 = g.jInletTop;
+
+      // Compute physical single-hole exit jet velocity, 1D dividing-manifold maldistribution & pressure drop
+      const slitHeightM = (j1 - j0 + 1) * this.dy;
+      const openSlitArea = this.effDepth * slitHeightM;
+      const TinletCooled = 310.0;
+      const qInletAct = (totalTopSlm / 60000) * (C.STD_PRESS_TORR / Math.max(0.5, p.pressureTorr)) * (TinletCooled / C.STD_TEMP_K);
+      const manifold = C.computeInsertManifold(p, ch);
+      const uJetHole = hasInsert ? manifold.meanExitSpeed : (qInletAct / Math.max(1e-8, openSlitArea));
+      const insertDeltaPPa = hasInsert ? manifold.meanDeltaPPa : 0;
+      const insertChoked = hasInsert ? manifold.anyChoked : false;
+
+      // Store flow reference values for diagnostics & CFL
+      const upperHeightM = ch.upperGapMm * 1e-3;
+      this.uInletAvg = fluxTop2D / slitHeightM;
+      this.uJetPhysical = uJetHole;
+      this.insertDeltaPPa = insertDeltaPPa;
+      this.insertChoked = insertChoked;
+      this.insertManifold = manifold;
+      this.insertTiltRad = tiltRad;
+      this.uBulkRef = (fluxTop2D + 0.65 * fluxHe2D) / upperHeightM;
+      this.qTopAct = qTopAct + qHeAct;
+      this.qHeAct = qHeAct;
+      this.qPurgeAct = 0;
+      this.totalTopSlm = totalTopSlm + heQuenchSlm;
+      this.o2FlowSlm = o2FlowSlm;
+      this.TmeanRef = Tmean;
+    }
+
+    /**
+     * Initialize or reset flow, temperature, O2, and residence age fields
+     */
+    resetFields(initialO2Ppm) {
+      const p = this.params;
+      const g = this.geom;
+      const Tw = p.waferTempC + 273.15;
+      const Twin = p.windowTempC + 273.15;
+      const initO2 = typeof initialO2Ppm === 'number' ? initialO2Ppm : p.o2SetPpm;
+
+      this.u.fill(0);
+      this.v.fill(0);
+      this.p.fill(0);
+      this.age.fill(0);
+      this.vort.fill(0);
+      this.speed.fill(0);
+      this.simTime = 0;
+      this.stepCount = 0;
+      this.history = [];
+      this.lastHistoryTime = -1;
+
+      const isBottomHeat = g.heatingSide === 'bottom';
+      const TtopWall = Math.max(293.15, Twin);
+      const TbotWall = isBottomHeat
+        ? (Twin + 0.16 * Math.max(0, Tw - Twin)) // Radiant lower quartz window above bottom honeycomb lamphead (Mozart)
+        : Math.max(293.15, Twin - 5.0);           // Water-cooled bottom reflector plate (Radiance)
+      const TrcInit = Twin + (isBottomHeat ? 0.50 : 0.65) * (Tw - Twin);
+
+      // Seed smooth initial laminar velocity & vertical linear temperature profile
+      for (let j = 0; j < this.ny; j++) {
+        for (let i = 0; i < this.nx; i++) {
+          const id = this.idx(i, j);
+          const ct = this.cellType[id];
+          if (ct === CELL_WAFER) {
+            this.T[id] = Tw;
+          } else if (ct === CELL_EDGE_RING) {
+            this.T[id] = Twin + 0.85 * (Tw - Twin);
+          } else if (ct === CELL_ROTOR_COVER) {
+            // Opaque / black-quartz Rotor Cover shielding rotor well from stray lamp IR
+            this.T[id] = TrcInit;
+          } else if (ct === CELL_ROTOR) {
+            // Levitated rotor cylinder stays moderately warm near top edge ring and cool near bottom well
+            const rFrac = g.isNestedBackside ? Math.max(0, (j - g.jRotorBot) / Math.max(1, g.jRotorTop - g.jRotorBot)) : 0;
+            this.T[id] = Twin + 20 + rFrac * 0.45 * (Tw - Twin);
+          } else if (ct === CELL_LAMPHEAD) {
+            // Nested bottom honeycomb lamphead housing + warmed lower quartz window (114)
+            const isWin = j >= g.jWindowBot;
+            this.T[id] = isWin ? (Twin + 0.24 * (Tw - Twin)) : (Twin + 25);
+          } else if (ct === CELL_COOL_PLATE) {
+            // Water-cooled recessed upper cooling/reflector plate (180)
+            this.T[id] = TtopWall;
+          } else if (ct === CELL_MWBC_COVER) {
+            // US9449858B2: thermally isolated doped transparent quartz cover runs hotter (<400°C) to prevent condensation
+            this.T[id] = Math.min(673.15, Twin + 0.17 * Math.max(0, Tw - Twin));
+          } else if (ct === CELL_MWBC_LINER) {
+            // Warm anti-deposition exhaust quartz liner / flow baffle
+            this.T[id] = Math.min(573.15, Twin + 0.14 * Math.max(0, Tw - Twin));
+          } else if (ct === CELL_SUPPORT) {
+            const frac = j / Math.max(1, g.jWaferBot);
+            this.T[id] = TbotWall + frac * (Twin + 0.85 * (Tw - Twin) - TbotWall);
+          } else if (ct === CELL_WALL) {
+            this.T[id] = Twin + 15;
+          } else {
+            // Smooth initial thermal stratification between wafer and top lid/window & bottom window/reflector
+            if (j > g.jWaferTop) {
+              const f = (j - g.jWaferTop) / Math.max(1, this.ny - 1 - g.jWaferTop);
+              this.T[id] = Tw * (1 - f) + TtopWall * f;
+            } else {
+              const f = j / Math.max(1, g.jWaferBot);
+              const tSubWafer = Twin + (isBottomHeat ? 0.88 : 0.75) * (Tw - Twin);
+              this.T[id] = TbotWall * (1 - f) + tSubWafer * f;
+            }
+          }
+          this.O2[id] = j > g.jWaferTop ? initO2 : 0.5;
+        }
+      }
+
+      // Seed initial horizontal cross-flow above wafer for fast startup
+      for (let j = g.jWaferTop + 1; j < this.ny; j++) {
+        const f = (j - g.jWaferTop) / Math.max(1, this.ny - g.jWaferTop);
+        const prof = 4 * f * (1 - f);
+        for (let i = 1; i < this.nx; i++) {
+          const uid = this.uIdx(i, j);
+          if (this.uFlag[uid] === FACE_INTERIOR) {
+            this.u[uid] = this.uBulkRef * prof;
+          }
+        }
+      }
+
+      this.applyVelocityBC();
+      this.applyScalarBC();
+      this.computeDerivedAndMetrics();
+      this.recordHistory(true);
+    }
+
+    /**
+     * Trigger an O2 purge test: fill upper chamber with high O2 (e.g., 20,000 ppm)
+     * and set target MFC 80 O2 to 0 ppm to measure real decay time to < 5 ppm / < 1 ppm.
+     */
+    triggerO2PurgeTest(startO2Ppm = 20000) {
+      const g = this.geom;
+      this.params.o2SetPpm = 0;
+      this.updateBoundaryVelocities();
+      for (let j = 0; j < this.ny; j++) {
+        for (let i = 0; i < this.nx; i++) {
+          const id = this.idx(i, j);
+          if (this.cellType[id] === CELL_FLUID) {
+            if (j > g.jWaferTop) {
+              this.O2[id] = startO2Ppm;
+            } else {
+              // Sealed reflective cavity stays isolated
+              this.O2[id] = 0.5;
+            }
+            this.age[id] = 0;
+          }
+        }
+      }
+      this.simTime = 0;
+      this.history = [];
+      this.lastHistoryTime = -1;
+      this.computeDerivedAndMetrics();
+      this.recordHistory(true);
+    }
+
+    /**
+     * Update live parameter without wiping existing converged flow field
+     * (unless chamber geometry changed, which rebuilds the mask).
+     */
+    setParams(newParams) {
+      const prevChamber = this.params.chamberId;
+      const prevSvType = this.params.slitValveType;
+      const prevSvFace = this.params.slitValveDoorFace;
+      const prevMwbc = this.params.mwbcKit !== false;
+      Object.assign(this.params, newParams);
+
+      // Clamp RPM & pressure to authentic chamber operating window (Mozart = atmospheric ~700–800 Torr!)
+      const ch = this.getChamber();
+      if (this.params.rpm > ch.maxRpm) {
+        this.params.rpm = ch.maxRpm;
+      }
+      const pMin = ch.minPressureTorr || 1;
+      const pMax = ch.maxPressureTorr || 900;
+      if (this.params.pressureTorr < pMin || this.params.pressureTorr > pMax) {
+        this.params.pressureTorr = Math.max(pMin, Math.min(pMax, this.params.pressureTorr));
+      }
+
+      // When switching chamber without explicit slitValveType override, adopt platform default
+      if (prevChamber !== this.params.chamberId && newParams.slitValveType === undefined) {
+        this.params.slitValveType = ch.slitValveType || 'mozart_lmotion';
+      }
+
+      const nextMwbc = this.params.mwbcKit !== false;
+      if (prevChamber !== this.params.chamberId) {
+        this.rebuildGeometry();
+        this.resetFields();
+      } else if (prevSvType !== this.params.slitValveType || prevSvFace !== this.params.slitValveDoorFace || prevMwbc !== nextMwbc) {
+        this.rebuildGeometry();
+        // Zero velocities in newly solid cells and seed clean temperature/O2 in newly exposed fluid cells
+        const Twin = this.params.windowTempC + 273.15;
+        for (let j = 0; j < this.ny; j++) {
+          for (let i = 0; i < this.nx; i++) {
+            const id = this.idx(i, j);
+            if (this.cellType[id] !== CELL_FLUID) {
+              this.O2[id] = 0;
+              this.age[id] = 0;
+              this.speed[id] = 0;
+              this.p[id] = 0;
+            } else if (this.T[id] < 250 || this.age[id] === 0 && i >= this.geom.iChamL) {
+              if (this.T[id] < 250) this.T[id] = Twin + 45;
+              if (this.O2[id] === 0 && this.params.o2SetPpm > 0) this.O2[id] = this.params.o2SetPpm;
+            }
+          }
+        }
+        this.applyVelocityBC();
+        this.applyScalarBC();
+        this.computeDerivedAndMetrics();
+      } else {
+        this.updateBoundaryVelocities();
+      }
+    }
+
+    applyVelocityBC() {
+      const nx = this.nx;
+      const ny = this.ny;
+
+      // Enforce solid walls & prescribed inlets on u faces
+      for (let j = 0; j < ny; j++) {
+        for (let i = 0; i <= nx; i++) {
+          const uid = this.uIdx(i, j);
+          const fl = this.uFlag[uid];
+          if (fl === FACE_SOLID) {
+            this.u[uid] = 0;
+          } else if (fl === FACE_INLET_TOP || fl === FACE_INLET_PURGE) {
+            this.u[uid] = this.uBC[uid];
+          } else if (fl === FACE_OUTLET_TOP || fl === FACE_OUTLET_PURGE) {
+            // Outlet velocities are determined by Dirichlet p=0 projection
+          }
+        }
+      }
+
+      // Enforce solid walls & prescribed inlets on v faces
+      for (let j = 0; j <= ny; j++) {
+        for (let i = 0; i < nx; i++) {
+          const vid = this.vIdx(i, j);
+          const fl = this.vFlag[vid];
+          if (fl === FACE_SOLID) {
+            this.v[vid] = 0;
+          } else if (fl === FACE_INLET_TOP || fl === FACE_INLET_PURGE || fl === FACE_INLET_HE_QUENCH) {
+            this.v[vid] = this.vBC[vid];
+          } else if (fl === FACE_OUTLET_TOP || fl === FACE_OUTLET_PURGE) {
+            // Outlet velocities are determined by Dirichlet p=0 projection
+          }
+        }
+      }
+    }
+
+    applyScalarBC() {
+      const nx = this.nx;
+      const ny = this.ny;
+      const g = this.geom;
+      const p = this.params;
+      const Tw = p.waferTempC + 273.15;
+      const Twin = p.windowTempC + 273.15;
+      const isBottomHeat = g.heatingSide === 'bottom';
+      const Tedge = Twin + 0.85 * (Tw - Twin);
+      const Trc = Twin + (isBottomHeat ? 0.50 : 0.65) * (Tw - Twin);
+      const TbotBase = isBottomHeat
+        ? (Twin + 0.16 * Math.max(0, Tw - Twin))
+        : Math.max(293.15, Twin - 5.0);
+      const Twall = Twin + 15.0;
+
+      for (let j = 0; j < ny; j++) {
+        for (let i = 0; i < nx; i++) {
+          const id = this.idx(i, j);
+          const ct = this.cellType[id];
+          if (ct === CELL_WAFER) {
+            this.T[id] = Tw;
+          } else if (ct === CELL_EDGE_RING) {
+            this.T[id] = Tedge;
+          } else if (ct === CELL_ROTOR_COVER) {
+            this.T[id] = Trc;
+          } else if (ct === CELL_ROTOR) {
+            const rFrac = g.isNestedBackside ? Math.max(0, (j - g.jRotorBot) / Math.max(1, g.jRotorTop - g.jRotorBot)) : 0;
+            this.T[id] = Twin + 20.0 + rFrac * 0.45 * (Tw - Twin);
+          } else if (ct === CELL_LAMPHEAD) {
+            const isWin = j >= g.jWindowBot;
+            this.T[id] = isWin ? (Twin + 0.24 * (Tw - Twin)) : (Twin + 25.0);
+          } else if (ct === CELL_COOL_PLATE) {
+            this.T[id] = Math.max(293.15, Twin);
+          } else if (ct === CELL_MWBC_COVER) {
+            this.T[id] = Math.min(673.15, Twin + 0.17 * Math.max(0, Tw - Twin));
+          } else if (ct === CELL_MWBC_LINER) {
+            this.T[id] = Math.min(573.15, Twin + 0.14 * Math.max(0, Tw - Twin));
+          } else if (ct === CELL_SUPPORT) {
+            const frac = j / Math.max(1, g.jWaferBot);
+            this.T[id] = TbotBase + frac * (Tedge - TbotBase);
+          } else if (ct === CELL_WALL) {
+            this.T[id] = Twall;
+          }
+        }
+      }
+    }
+
+    /**
+     * Bilinear sample of horizontal velocity u at physical coordinates (x, y)
+     */
+    sampleU(x, y) {
+      const nx = this.nx;
+      const ny = this.ny;
+      const gx = Math.max(0, Math.min(nx, x / this.dx));
+      const gy = Math.max(0.5, Math.min(ny - 0.5, y / this.dy)) - 0.5;
+      const i0 = Math.min(nx - 1, Math.floor(gx));
+      const j0 = Math.min(ny - 2, Math.max(0, Math.floor(gy)));
+      const tx = gx - i0;
+      const ty = gy - j0;
+
+      const u00 = this.u[this.uIdx(i0, j0)];
+      const u10 = this.u[this.uIdx(i0 + 1, j0)];
+      const u01 = this.u[this.uIdx(i0, j0 + 1)];
+      const u11 = this.u[this.uIdx(i0 + 1, j0 + 1)];
+
+      return (1 - ty) * ((1 - tx) * u00 + tx * u10) + ty * ((1 - tx) * u01 + tx * u11);
+    }
+
+    /**
+     * Bilinear sample of vertical velocity v at physical coordinates (x, y)
+     */
+    sampleV(x, y) {
+      const nx = this.nx;
+      const ny = this.ny;
+      const gx = Math.max(0.5, Math.min(nx - 0.5, x / this.dx)) - 0.5;
+      const gy = Math.max(0, Math.min(ny, y / this.dy));
+      const i0 = Math.min(nx - 2, Math.max(0, Math.floor(gx)));
+      const j0 = Math.min(ny - 1, Math.floor(gy));
+      const tx = gx - i0;
+      const ty = gy - j0;
+
+      const v00 = this.v[this.vIdx(i0, j0)];
+      const v10 = this.v[this.vIdx(i0 + 1, j0)];
+      const v01 = this.v[this.vIdx(i0, j0 + 1)];
+      const v11 = this.v[this.vIdx(i0 + 1, j0 + 1)];
+
+      return (1 - ty) * ((1 - tx) * v00 + tx * v10) + ty * ((1 - tx) * v01 + tx * v11);
+    }
+
+    /**
+     * Bilinear sample of cell-centered field at physical coordinates (x, y)
+     */
+    sampleCell(field, x, y, fallbackVal) {
+      const nx = this.nx;
+      const ny = this.ny;
+      const gx = Math.max(0.5, Math.min(nx - 0.5, x / this.dx)) - 0.5;
+      const gy = Math.max(0.5, Math.min(ny - 0.5, y / this.dy)) - 0.5;
+      const i0 = Math.min(nx - 2, Math.max(0, Math.floor(gx)));
+      const j0 = Math.min(ny - 2, Math.max(0, Math.floor(gy)));
+      const tx = gx - i0;
+      const ty = gy - j0;
+
+      const id00 = this.idx(i0, j0);
+      const id10 = id00 + 1;
+      const id01 = id00 + nx;
+      const id11 = id01 + 1;
+
+      if (fallbackVal !== undefined) {
+        // Avoid bleeding solid values into species/age fields
+        let wSum = 0;
+        let vSum = 0;
+        const w00 = (1 - tx) * (1 - ty);
+        const w10 = tx * (1 - ty);
+        const w01 = (1 - tx) * ty;
+        const w11 = tx * ty;
+        if (this.cellType[id00] === CELL_FLUID) { wSum += w00; vSum += w00 * field[id00]; }
+        if (this.cellType[id10] === CELL_FLUID) { wSum += w10; vSum += w10 * field[id10]; }
+        if (this.cellType[id01] === CELL_FLUID) { wSum += w01; vSum += w01 * field[id01]; }
+        if (this.cellType[id11] === CELL_FLUID) { wSum += w11; vSum += w11 * field[id11]; }
+        return wSum > 1e-5 ? vSum / wSum : fallbackVal;
+      }
+
+      return (1 - ty) * ((1 - tx) * field[id00] + tx * field[id10]) +
+             ty * ((1 - tx) * field[id01] + tx * field[id11]);
+    }
+
+    /**
+     * Advance CFD simulation by one adaptive physical timestep
+     */
+    step(maxDtOverride) {
+      const nx = this.nx;
+      const ny = this.ny;
+      const dx = this.dx;
+      const dy = this.dy;
+      const invDx = 1 / dx;
+      const invDy = 1 / dy;
+      const invDx2 = invDx * invDx;
+      const invDy2 = invDy * invDy;
+      const g = this.geom;
+      const p = this.params;
+
+      // Update gas transport properties at current pressure & chamber mean temperature
+      const props = this.gasProps;
+      const nu = props.nu;
+      const alpha = props.alpha;
+      const D_o2 = props.D_species;
+
+      // Compute adaptive CFL timestep
+      let maxU = Math.max(0.05, Math.abs(this.uInletAvg), Math.abs(this.uBulkRef));
+      let maxV = 0.05;
+      for (let k = 0; k < this.nU; k++) {
+        const au = Math.abs(this.u[k]);
+        if (au > maxU) maxU = au;
+      }
+      for (let k = 0; k < this.nV; k++) {
+        const av = Math.abs(this.v[k]);
+        if (av > maxV) maxV = av;
+      }
+      // Also bound timestep by characteristic buoyancy velocity scale
+      const Tw = p.waferTempC + 273.15;
+      const Twin = p.windowTempC + 273.15;
+      const buoyVelScale = Math.sqrt(C.GRAVITY * Math.abs(Tw - Twin) / Math.max(300, this.TmeanRef) * (this.H * 0.5));
+      // RK2 Semi-Lagrangian + Implicit Diffusion is unconditionally stable; CFL=1.8 keeps accuracy & speed balanced
+      const dtCfl = 1.8 * Math.min(dx / Math.max(maxU, 0.05), dy / Math.max(maxV, buoyVelScale * 0.25, 0.05));
+      const dtMax = maxDtOverride || 0.04;
+      const dt = Math.max(1e-5, Math.min(dtMax, dtCfl));
+      this.lastDt = dt;
+
+      // -----------------------------------------------------------------------
+      // 1. Advect Momentum (u, v) via RK2 Semi-Lagrangian Backtrace
+      // -----------------------------------------------------------------------
+      for (let j = 0; j < ny; j++) {
+        const y = (j + 0.5) * dy;
+        for (let i = 1; i < nx; i++) {
+          const uid = this.uIdx(i, j);
+          if (this.uFlag[uid] !== FACE_INTERIOR) {
+            this.uTmp[uid] = this.u[uid];
+            continue;
+          }
+          const x = i * dx;
+          const u0 = this.u[uid];
+          const v0 = this.sampleV(x, y);
+          const xm = x - 0.5 * dt * u0;
+          const ym = y - 0.5 * dt * v0;
+          const um = this.sampleU(xm, ym);
+          const vm = this.sampleV(xm, ym);
+          const xs = x - dt * um;
+          const ys = y - dt * vm;
+          this.uTmp[uid] = this.sampleU(xs, ys);
+        }
+      }
+
+      for (let j = 1; j < ny; j++) {
+        const y = j * dy;
+        for (let i = 0; i < nx; i++) {
+          const vid = this.vIdx(i, j);
+          if (this.vFlag[vid] !== FACE_INTERIOR) {
+            this.vTmp[vid] = this.v[vid];
+            continue;
+          }
+          const x = (i + 0.5) * dx;
+          const u0 = this.sampleU(x, y);
+          const v0 = this.v[vid];
+          const xm = x - 0.5 * dt * u0;
+          const ym = y - 0.5 * dt * v0;
+          const um = this.sampleU(xm, ym);
+          const vm = this.sampleV(xm, ym);
+          const xs = x - dt * um;
+          const ys = y - dt * vm;
+          this.vTmp[vid] = this.sampleV(xs, ys);
+        }
+      }
+
+      // -----------------------------------------------------------------------
+      // 2. Body Forces: Ideal-Gas Boussinesq Buoyancy + Rotating Wafer Pumping
+      // -----------------------------------------------------------------------
+      // Compute upper-chamber fluid reference temperature so hydrostatic baseline is zeroed
+      let tSum = 0;
+      let tCnt = 0;
+      for (let j = g.jWaferTop + 1; j < ny; j++) {
+        for (let i = 0; i < nx; i++) {
+          const id = this.idx(i, j);
+          if (this.cellType[id] === CELL_FLUID) {
+            tSum += this.T[id];
+            tCnt++;
+          }
+        }
+      }
+      const TrefUpper = tCnt > 0 ? tSum / tCnt : this.TmeanRef;
+
+      let tSumLow = 0;
+      let tCntLow = 0;
+      for (let j = 0; j < g.jWaferBot; j++) {
+        for (let i = g.iSuppL + 1; i < g.iSuppR; i++) {
+          const id = this.idx(i, j);
+          if (this.cellType[id] === CELL_FLUID) {
+            tSumLow += this.T[id];
+            tCntLow++;
+          }
+        }
+      }
+      const TrefLower = tCntLow > 0 ? tSumLow / tCntLow : this.TmeanRef;
+
+      // Apply vertical buoyancy acceleration f_y = g * (T_face - T_ref) / T_face
+      const Hgap = this.getChamber().upperGapMm * 1e-3;
+      const Hinlet = Math.max(1, g.jInletTop - g.jInletBot + 1) * dy;
+      const ReJet = (Math.abs(this.uInletAvg) * Hinlet) / Math.max(1e-12, nu);
+      const omegaRot = (2 * Math.PI * p.rpm) / 60;
+      const RwM = (this.getChamber().waferDiaMm * 0.5) * 1e-3;
+      const ReRot = (omegaRot * RwM * RwM) / Math.max(1e-12, nu);
+      const RaNow = (C.GRAVITY * (Math.abs(Tw - Twin) / Math.max(300, this.TmeanRef)) * Math.pow(Hgap, 3)) / Math.max(1e-16, nu * alpha);
+
+      // Physical instability activation factors (0 in deep low-P laminar; -> 1 in high-Re / high-Ra / high-ReRot regimes)
+      const chiJet = Math.max(0, Math.min(1, (ReJet - 32) / 110));
+      const chiRot = Math.max(0, Math.min(1, (ReRot - 2500) / 10000));
+      const chiBuoy = Math.max(0, Math.min(1, (Math.log10(Math.max(1, RaNow)) - 3.2) / 1.3));
+      const chiTurb = Math.max(chiJet, chiRot, chiBuoy);
+
+      for (let j = 1; j < ny; j++) {
+        const Tref = j > g.jWaferTop ? TrefUpper : TrefLower;
+        for (let i = 0; i < nx; i++) {
+          const vid = this.vIdx(i, j);
+          if (this.vFlag[vid] !== FACE_INTERIOR) continue;
+          const Tf = 0.5 * (this.T[this.idx(i, j - 1)] + this.T[this.idx(i, j)]);
+          const drhoFrac = Math.max(-0.85, Math.min(0.85, (Tf - Tref) / Math.max(250, Tf)));
+          let buoyAcc = C.GRAVITY * drhoFrac;
+          // Mild unsteady thermal-plume oscillation when Ra >> 1708 (breaks frozen symmetry naturally)
+          if (chiBuoy > 0.15 && j > g.jWaferTop) {
+            buoyAcc += chiBuoy * 0.14 * Math.sin(this.simTime * 5.2 + i * 0.27 + j * 0.19);
+          }
+          this.vTmp[vid] += dt * buoyAcc;
+        }
+      }
+
+      // Gas Insert jet tilt steering inside the Slit Valve tunnel mouth:
+      // At -90°/+90° jet shoots straight down/up into tunnel; at shallower angles (e.g. 0°, ±45°), adds rightward cos(tilt) sweep.
+      const cosTiltSteer = Math.cos(this.insertTiltRad || 0);
+      if (cosTiltSteer > 0.05) {
+        const uTarget = Math.abs(this.uInletAvg) * 1.15 * cosTiltSteer;
+        for (let j = g.jSvBot; j <= g.jSvTop; j++) {
+          for (let i = g.iIns0; i <= Math.min(nx - 2, g.iChamL + 2); i++) {
+            const uid = this.uIdx(i, j);
+            if (this.uFlag[uid] === FACE_INTERIOR) {
+              const blend = i <= g.iChamL ? 0.55 : 0.25;
+              this.uTmp[uid] = this.uTmp[uid] * (1 - blend) + uTarget * blend;
+            }
+          }
+        }
+      }
+
+      // Inlet jet shear-layer Kelvin-Helmholtz perturbation right downstream of the Slit Valve entrance
+      if (chiJet > 0.08) {
+        const fSt = 0.26 * (Math.abs(this.uInletAvg) / Math.max(0.004, Hinlet));
+        const phase = 2 * Math.PI * Math.min(45, fSt) * this.simTime;
+        const pertAmp = 0.14 * chiJet * Math.abs(this.uInletAvg);
+        const iStartJet = g.iChamL;
+        const iMaxJet = Math.min(nx - 2, iStartJet + 10);
+        for (let i = iStartJet; i <= iMaxJet; i++) {
+          const decay = 1 - (i - iStartJet) / Math.max(1, iMaxJet - iStartJet);
+          const wave = Math.sin(phase - (i - iStartJet) * 0.55) + 0.45 * Math.cos(1.63 * phase - (i - iStartJet) * 0.9);
+          for (const jLip of [g.jSvBot, g.jSvTop + 1]) {
+            if (jLip > 0 && jLip < ny) {
+              const vid = this.vIdx(i, jLip);
+              if (this.vFlag[vid] === FACE_INTERIOR) {
+                this.vTmp[vid] += pertAmp * decay * wave * Math.min(1, dt * 35);
+              }
+            }
+          }
+        }
+      }
+
+      // Physics-scaled Vorticity Confinement: restores genuine eddies & shear roll-up damped by SL advection
+      // Inactive in deep laminar flow (chiTurb === 0), active in high-Re / high-Ra / high-ReRot regimes
+      if (chiTurb > 0.02) {
+        const epsVc = 0.34 * chiTurb * Math.min(dx, dy);
+        const maxVcDelta = 0.16 * Math.max(maxU, maxV, 0.08);
+        for (let j = g.jWaferTop + 2; j < ny - 1; j++) {
+          for (let i = 2; i < nx - 2; i++) {
+            const id = this.idx(i, j);
+            if (this.cellType[id] !== CELL_FLUID) continue;
+            const wC = this.vort[id];
+            if (Math.abs(wC) < 1e-3) continue;
+            const dwdx = (Math.abs(this.vort[id + 1]) - Math.abs(this.vort[id - 1])) * (0.5 * invDx);
+            const dwdy = (Math.abs(this.vort[id + nx]) - Math.abs(this.vort[id - nx])) * (0.5 * invDy);
+            const mag = Math.hypot(dwdx, dwdy);
+            if (mag < 1e-5) continue;
+            const nxV = dwdx / mag;
+            const nyV = dwdy / mag;
+            // f_vc = eps * (N x omega_z) = eps * (nyV * wC, -nxV * wC)
+            const duVc = Math.max(-maxVcDelta, Math.min(maxVcDelta, dt * epsVc * nyV * wC));
+            const dvVc = Math.max(-maxVcDelta, Math.min(maxVcDelta, -dt * epsVc * nxV * wC));
+            const uid = this.uIdx(i, j);
+            const vid = this.vIdx(i, j);
+            if (this.uFlag[uid] === FACE_INTERIOR) this.uTmp[uid] += duVc;
+            if (this.vFlag[vid] === FACE_INTERIOR) this.vTmp[vid] += dvVc;
+          }
+        }
+      }
+
+      // Apply von Karman centrifugal pumping in rotating wafer boundary layer
+      if (p.rpm > 0.5) {
+        const omega = (2 * Math.PI * p.rpm) / 60; // rad/s
+        const ekmanDelta = Math.max(1.8 * dy, Math.min(0.42 * (this.H - g.jWaferTop * dy), 2.2 * Math.sqrt(nu / Math.max(0.5, omega))));
+        const xCenter = this.xCenter;
+        const yWaferTop = (g.jWaferTop + 1) * dy;
+        const yWaferBot = g.jWaferBot * dy;
+
+        for (let j = 0; j < ny; j++) {
+          const y = (j + 0.5) * dy;
+          let d = -1;
+          let strength = 0;
+          if (y > yWaferTop && (y - yWaferTop) < 3.5 * ekmanDelta) {
+            d = y - yWaferTop;
+            strength = 0.28; // Upper surface centrifugal pumping
+          } else if (y < yWaferBot && (yWaferBot - y) < 3.0 * ekmanDelta) {
+            d = yWaferBot - y;
+            strength = 0.14; // Weaker backside cavity drag
+          }
+          if (d < 0) continue;
+
+          const eta = d / ekmanDelta;
+          const shape = Math.pow(eta * Math.exp(1 - eta), 2);
+          for (let i = g.iEdgeL; i <= g.iEdgeR + 1; i++) {
+            const uid = this.uIdx(i, j);
+            if (this.uFlag[uid] !== FACE_INTERIOR) continue;
+            const r = i * dx - xCenter;
+            const accel = strength * omega * omega * r * shape;
+            this.uTmp[uid] += dt * accel;
+          }
+        }
+      }
+
+      // -----------------------------------------------------------------------
+      // 3. Implicit Viscous Diffusion (Unconditionally Stable Red-Black GS)
+      // -----------------------------------------------------------------------
+      this.u.set(this.uTmp);
+      this.v.set(this.vTmp);
+      this.applyVelocityBC();
+
+      const diffIters = 10;
+      const aUx = nu * dt * invDx2;
+      const aUy = nu * dt * invDy2;
+      const invDenomUV = 1 / (1 + 2 * aUx + 2 * aUy);
+
+      // Viscous diffusion on u
+      for (let iter = 0; iter < diffIters; iter++) {
+        for (let color = 0; color < 2; color++) {
+          for (let j = 0; j < ny; j++) {
+            const iStart = 1 + ((j + color) & 1);
+            for (let i = iStart; i < nx; i += 2) {
+              const uid = this.uIdx(i, j);
+              if (this.uFlag[uid] !== FACE_INTERIOR) continue;
+
+              const uL = this.u[uid - 1];
+              const uR = this.u[uid + 1];
+              // No-slip ghost reflection at top/bottom walls or solid cells
+              let uD = 0;
+              if (j > 0 && this.cellType[this.idx(i - 1, j - 1)] === CELL_FLUID && this.cellType[this.idx(i, j - 1)] === CELL_FLUID) {
+                uD = this.u[uid - (nx + 1)];
+              } else {
+                uD = -this.u[uid]; // no-slip wall at y-face
+              }
+              let uU = 0;
+              if (j < ny - 1 && this.cellType[this.idx(i - 1, j + 1)] === CELL_FLUID && this.cellType[this.idx(i, j + 1)] === CELL_FLUID) {
+                uU = this.u[uid + (nx + 1)];
+              } else {
+                uU = -this.u[uid];
+              }
+              this.u[uid] = (this.uTmp[uid] + aUx * (uL + uR) + aUy * (uD + uU)) * invDenomUV;
+            }
+          }
+        }
+      }
+
+      // Viscous diffusion on v
+      for (let iter = 0; iter < diffIters; iter++) {
+        for (let color = 0; color < 2; color++) {
+          for (let j = 1; j < ny; j++) {
+            const iStart = (j + color) & 1;
+            for (let i = iStart; i < nx; i += 2) {
+              const vid = this.vIdx(i, j);
+              if (this.vFlag[vid] !== FACE_INTERIOR) continue;
+
+              let vL = -this.v[vid];
+              if (i > 0 && this.cellType[this.idx(i - 1, j - 1)] === CELL_FLUID && this.cellType[this.idx(i - 1, j)] === CELL_FLUID) {
+                vL = this.v[vid - 1];
+              }
+              let vR = -this.v[vid];
+              if (i < nx - 1 && this.cellType[this.idx(i + 1, j - 1)] === CELL_FLUID && this.cellType[this.idx(i + 1, j)] === CELL_FLUID) {
+                vR = this.v[vid + 1];
+              }
+              const vD = this.v[vid - nx];
+              const vU = this.v[vid + nx];
+              this.v[vid] = (this.vTmp[vid] + aUx * (vL + vR) + aUy * (vD + vU)) * invDenomUV;
+            }
+          }
+        }
+      }
+
+      // Update exhaust face velocities smoothly prior to projection (Neumann extrapolation)
+      for (let j = 0; j < ny; j++) {
+        const uR = this.uIdx(nx, j);
+        if (this.uFlag[uR] === FACE_OUTLET_TOP || this.uFlag[uR] === FACE_OUTLET_PURGE) {
+          this.u[uR] = Math.max(0, this.u[uR - 1]);
+        }
+      }
+      for (let i = 0; i < nx; i++) {
+        const vB = this.vIdx(i, 0);
+        if (this.vFlag[vB] === FACE_OUTLET_TOP || this.vFlag[vB] === FACE_OUTLET_PURGE) {
+          this.v[vB] = Math.min(0, this.v[vB + nx]);
+        }
+      }
+      this.applyVelocityBC();
+
+      // -----------------------------------------------------------------------
+      // 4. Pressure Projection (Red-Black SOR on Anisotropic Poisson Equation)
+      // -----------------------------------------------------------------------
+      const invDt = 1 / dt;
+      for (let j = 0; j < ny; j++) {
+        for (let i = 0; i < nx; i++) {
+          const id = this.idx(i, j);
+          if (this.cellType[id] !== CELL_FLUID) {
+            this.div[id] = 0;
+            this.p[id] = 0;
+            continue;
+          }
+          const du = (this.u[this.uIdx(i + 1, j)] - this.u[this.uIdx(i, j)]) * invDx;
+          const dv = (this.v[this.vIdx(i, j + 1)] - this.v[this.vIdx(i, j)]) * invDy;
+          this.div[id] = (du + dv) * invDt;
+        }
+      }
+
+      const sorOmega = 1.78;
+      const pressureIters = 110;
+      for (let iter = 0; iter < pressureIters; iter++) {
+        for (let color = 0; color < 2; color++) {
+          for (let j = 0; j < ny; j++) {
+            const iStart = (j + color) & 1;
+            for (let i = iStart; i < nx; i += 2) {
+              const id = this.idx(i, j);
+              if (this.cellType[id] !== CELL_FLUID) continue;
+
+              let diag = 0;
+              let rhs = -this.div[id];
+
+              // Left face
+              const fL = this.uFlag[this.uIdx(i, j)];
+              if (fL === FACE_INTERIOR) {
+                diag += invDx2;
+                rhs += invDx2 * this.p[id - 1];
+              } else if (fL === FACE_OUTLET_TOP || fL === FACE_OUTLET_PURGE) {
+                diag += invDx2; // Dirichlet p = 0 at outlet
+              }
+
+              // Right face
+              const fR = this.uFlag[this.uIdx(i + 1, j)];
+              if (fR === FACE_INTERIOR) {
+                diag += invDx2;
+                rhs += invDx2 * this.p[id + 1];
+              } else if (fR === FACE_OUTLET_TOP || fR === FACE_OUTLET_PURGE) {
+                diag += invDx2;
+              }
+
+              // Bottom face
+              const fD = this.vFlag[this.vIdx(i, j)];
+              if (fD === FACE_INTERIOR) {
+                diag += invDy2;
+                rhs += invDy2 * this.p[id - nx];
+              } else if (fD === FACE_OUTLET_TOP || fD === FACE_OUTLET_PURGE) {
+                diag += invDy2;
+              }
+
+              // Top face
+              const fU = this.vFlag[this.vIdx(i, j + 1)];
+              if (fU === FACE_INTERIOR) {
+                diag += invDy2;
+                rhs += invDy2 * this.p[id + nx];
+              } else if (fU === FACE_OUTLET_TOP || fU === FACE_OUTLET_PURGE) {
+                diag += invDy2;
+              }
+
+              if (diag > 0) {
+                const pNew = rhs / diag;
+                this.p[id] += sorOmega * (pNew - this.p[id]);
+              }
+            }
+          }
+        }
+      }
+
+      // Pin mean pressure inside the sealed lower reflective cavity on Radiance (removes Neumann nullspace drift)
+      // (On Mozart Architecture B, the lower cavity connects cleanly via the open annular trough to exhaust!)
+      if (!g.isNestedBackside) {
+        let cavPSum = 0;
+        let cavPCnt = 0;
+        for (let j = 0; j < g.jWaferBot; j++) {
+          for (let i = g.iSuppL + 1; i < g.iSuppR; i++) {
+            const id = this.idx(i, j);
+            if (this.cellType[id] === CELL_FLUID) {
+              cavPSum += this.p[id];
+              cavPCnt++;
+            }
+          }
+        }
+        if (cavPCnt > 0) {
+          const cavMean = cavPSum / cavPCnt;
+          for (let j = 0; j < g.jWaferBot; j++) {
+            for (let i = g.iSuppL + 1; i < g.iSuppR; i++) {
+              const id = this.idx(i, j);
+              if (this.cellType[id] === CELL_FLUID) this.p[id] -= cavMean;
+            }
+          }
+        }
+      }
+
+      // Subtract pressure gradient to enforce div(u) = 0
+      for (let j = 0; j < ny; j++) {
+        for (let i = 0; i <= nx; i++) {
+          const uid = this.uIdx(i, j);
+          const fl = this.uFlag[uid];
+          if (fl === FACE_INTERIOR) {
+            const pL = this.p[this.idx(i - 1, j)];
+            const pR = this.p[this.idx(i, j)];
+            this.u[uid] -= dt * (pR - pL) * invDx;
+          } else if (fl === FACE_OUTLET_TOP || fl === FACE_OUTLET_PURGE) {
+            if (i === nx) {
+              const pL = this.p[this.idx(nx - 1, j)];
+              this.u[uid] -= dt * (0 - pL) * invDx;
+            } else if (i === 0) {
+              const pR = this.p[this.idx(0, j)];
+              this.u[uid] -= dt * (pR - 0) * invDx;
+            }
+          }
+        }
+      }
+
+      for (let j = 0; j <= ny; j++) {
+        for (let i = 0; i < nx; i++) {
+          const vid = this.vIdx(i, j);
+          const fl = this.vFlag[vid];
+          if (fl === FACE_INTERIOR) {
+            const pD = this.p[this.idx(i, j - 1)];
+            const pU = this.p[this.idx(i, j)];
+            this.v[vid] -= dt * (pU - pD) * invDy;
+          } else if (fl === FACE_OUTLET_TOP || fl === FACE_OUTLET_PURGE) {
+            if (j === 0) {
+              const pU = this.p[this.idx(i, 0)];
+              this.v[vid] -= dt * (pU - 0) * invDy;
+            }
+          }
+        }
+      }
+
+      this.applyVelocityBC();
+
+      // -----------------------------------------------------------------------
+      // 5. Thermal Energy Transport (RK2 Advection + Implicit Thermal Diffusion)
+      // -----------------------------------------------------------------------
+      const TinletK = 298.15; // 25°C MFC gas supply
+      const isBottomHeat = g.heatingSide === 'bottom';
+      const TtopBoundK = Math.max(293.15, Twin); // Top water-cooled reflector/quench lid (Mozart) or upper quartz window (Radiance)
+      const TbotBoundK = isBottomHeat
+        ? (Twin + 0.16 * Math.max(0, Tw - Twin)) // Warmed lower quartz window above bottom honeycomb lamphead (Mozart)
+        : Math.max(293.15, Twin - 5.0);          // Water-cooled bottom reflector plate (Radiance)
+      const TwallK = Twin + 15.0;
+
+      for (let j = 0; j < ny; j++) {
+        const y = (j + 0.5) * dy;
+        for (let i = 0; i < nx; i++) {
+          const id = this.idx(i, j);
+          if (this.cellType[id] !== CELL_FLUID) {
+            this.TTmp[id] = this.T[id];
+            continue;
+          }
+          const x = (i + 0.5) * dx;
+          const u0 = 0.5 * (this.u[this.uIdx(i, j)] + this.u[this.uIdx(i + 1, j)]);
+          const v0 = 0.5 * (this.v[this.vIdx(i, j)] + this.v[this.vIdx(i, j + 1)]);
+          const xm = x - 0.5 * dt * u0;
+          const ym = y - 0.5 * dt * v0;
+          const um = this.sampleU(xm, ym);
+          const vm = this.sampleV(xm, ym);
+          const xs = x - dt * um;
+          const ys = y - dt * vm;
+
+          const topFaceT = this.vFlag[this.vIdx(i, j + 1)];
+          const topInlet = topFaceT === FACE_INLET_TOP || topFaceT === FACE_INLET_HE_QUENCH;
+          const botInlet = this.vFlag[this.vIdx(i, j)] === FACE_INLET_TOP;
+          if (topInlet && ys > (j + 1) * dy) {
+            this.TTmp[id] = TinletK;
+          } else if (botInlet && ys < j * dy) {
+            this.TTmp[id] = TinletK;
+          } else if (xs < 0 && (this.uFlag[this.uIdx(0, j)] === FACE_INLET_TOP || this.uFlag[this.uIdx(0, j)] === FACE_INLET_PURGE)) {
+            this.TTmp[id] = TinletK;
+          } else {
+            this.TTmp[id] = this.sampleCell(this.T, xs, ys);
+          }
+        }
+      }
+
+      this.T.set(this.TTmp);
+      const aTx = alpha * dt * invDx2;
+      const aTy = alpha * dt * invDy2;
+      const tIters = 12;
+
+      for (let iter = 0; iter < tIters; iter++) {
+        for (let color = 0; color < 2; color++) {
+          for (let j = 0; j < ny; j++) {
+            const iStart = (j + color) & 1;
+            for (let i = iStart; i < nx; i += 2) {
+              const id = this.idx(i, j);
+              if (this.cellType[id] !== CELL_FLUID) continue;
+
+              let sum = this.TTmp[id];
+              let denom = 1.0;
+
+              // Left neighbor
+              if (i > 0) {
+                sum += aTx * this.T[id - 1];
+                denom += aTx;
+              } else {
+                const fl = this.uFlag[this.uIdx(0, j)];
+                if (fl === FACE_INLET_TOP || fl === FACE_INLET_PURGE) {
+                  sum += aTx * TinletK;
+                  denom += aTx;
+                } else {
+                  sum += aTx * TwallK;
+                  denom += aTx;
+                }
+              }
+
+              // Right neighbor
+              if (i < nx - 1) {
+                sum += aTx * this.T[id + 1];
+                denom += aTx;
+              } else {
+                const fl = this.uFlag[this.uIdx(nx, j)];
+                if (fl !== FACE_OUTLET_TOP && fl !== FACE_OUTLET_PURGE) {
+                  sum += aTx * TwallK;
+                  denom += aTx;
+                }
+              }
+
+              // Bottom neighbor (Lower Quartz Window on Mozart / Reflector Plate on Radiance / Slit Valve Floor Gas Insert)
+              if (this.vFlag[this.vIdx(i, j)] === FACE_INLET_TOP) {
+                sum += aTy * TinletK;
+                denom += aTy;
+              } else if (j > 0) {
+                sum += aTy * this.T[id - nx];
+                denom += aTy;
+              } else {
+                const fl = this.vFlag[this.vIdx(i, 0)];
+                if (fl === FACE_INLET_PURGE) {
+                  sum += aTy * TinletK;
+                  denom += aTy;
+                } else if (fl !== FACE_OUTLET_TOP && fl !== FACE_OUTLET_PURGE) {
+                  sum += aTy * TbotBoundK;
+                  denom += aTy;
+                }
+              }
+
+              // Top neighbor (Water-cooled Upper Reflector Lid / Mozart He Quench Ports / Quartz Window / Ceiling Gas Insert)
+              const topFlagT = this.vFlag[this.vIdx(i, j + 1)];
+              if (topFlagT === FACE_INLET_TOP || topFlagT === FACE_INLET_HE_QUENCH) {
+                sum += aTy * TinletK;
+                denom += aTy;
+              } else if (j < ny - 1) {
+                sum += aTy * this.T[id + nx];
+                denom += aTy;
+              } else {
+                sum += aTy * TtopBoundK;
+                denom += aTy;
+              }
+
+              this.T[id] = sum / denom;
+            }
+          }
+        }
+      }
+      this.applyScalarBC();
+
+      // -----------------------------------------------------------------------
+      // 6. O2 Species Concentration Transport (ppm) + Local Residence Age (s)
+      // -----------------------------------------------------------------------
+      const o2InTop = p.o2SetPpm;
+      const o2InPurge = 0.05; // Ultra-pure N2 purge
+
+      for (let j = 0; j < ny; j++) {
+        const y = (j + 0.5) * dy;
+        for (let i = 0; i < nx; i++) {
+          const id = this.idx(i, j);
+          if (this.cellType[id] !== CELL_FLUID) {
+            this.O2Tmp[id] = 0;
+            this.ageTmp[id] = 0;
+            continue;
+          }
+          const x = (i + 0.5) * dx;
+          const u0 = 0.5 * (this.u[this.uIdx(i, j)] + this.u[this.uIdx(i + 1, j)]);
+          const v0 = 0.5 * (this.v[this.vIdx(i, j)] + this.v[this.vIdx(i, j + 1)]);
+          const xm = x - 0.5 * dt * u0;
+          const ym = y - 0.5 * dt * v0;
+          const um = this.sampleU(xm, ym);
+          const vm = this.sampleV(xm, ym);
+          const xs = x - dt * um;
+          const ys = y - dt * vm;
+
+          const topFaceO2 = this.vFlag[this.vIdx(i, j + 1)];
+          const topInlet = topFaceO2 === FACE_INLET_TOP;
+          const topHeInlet = topFaceO2 === FACE_INLET_HE_QUENCH;
+          const botInlet = this.vFlag[this.vIdx(i, j)] === FACE_INLET_TOP;
+          if (topHeInlet && ys > (j + 1) * dy) {
+            this.O2Tmp[id] = o2InPurge;
+            this.ageTmp[id] = 0;
+          } else if ((topInlet && ys > (j + 1) * dy) || (botInlet && ys < j * dy) ||
+              (xs < 0 && this.uFlag[this.uIdx(0, j)] === FACE_INLET_TOP)) {
+            this.O2Tmp[id] = o2InTop;
+            this.ageTmp[id] = 0;
+          } else {
+            this.O2Tmp[id] = Math.max(0, this.sampleCell(this.O2, xs, ys, this.O2[id]));
+            this.ageTmp[id] = Math.max(0, this.sampleCell(this.age, xs, ys, this.age[id]) + dt);
+          }
+        }
+      }
+
+      // Implicit binary diffusion for O2 and residence age (zero-flux at walls, Dirichlet at inlets)
+      this.O2.set(this.O2Tmp);
+      this.age.set(this.ageTmp);
+      const aDx = D_o2 * dt * invDx2;
+      const aDy = D_o2 * dt * invDy2;
+      const sIters = 8;
+
+      for (let iter = 0; iter < sIters; iter++) {
+        for (let color = 0; color < 2; color++) {
+          for (let j = 0; j < ny; j++) {
+            const iStart = (j + color) & 1;
+            for (let i = iStart; i < nx; i += 2) {
+              const id = this.idx(i, j);
+              if (this.cellType[id] !== CELL_FLUID) continue;
+
+              let sumO = this.O2Tmp[id];
+              let sumA = this.ageTmp[id];
+              let denom = 1.0;
+
+              // Left
+              if (i > 0 && this.cellType[id - 1] === CELL_FLUID) {
+                sumO += aDx * this.O2[id - 1];
+                sumA += aDx * this.age[id - 1];
+                denom += aDx;
+              } else if (i === 0) {
+                const fl = this.uFlag[this.uIdx(0, j)];
+                if (fl === FACE_INLET_TOP) {
+                  sumO += aDx * o2InTop;
+                  denom += aDx;
+                } else if (fl === FACE_INLET_PURGE) {
+                  sumO += aDx * o2InPurge;
+                  denom += aDx;
+                }
+              }
+
+              // Right
+              if (i < nx - 1 && this.cellType[id + 1] === CELL_FLUID) {
+                sumO += aDx * this.O2[id + 1];
+                sumA += aDx * this.age[id + 1];
+                denom += aDx;
+              }
+
+              // Bottom
+              if (this.vFlag[this.vIdx(i, j)] === FACE_INLET_TOP) {
+                sumO += aDy * o2InTop;
+                denom += aDy;
+              } else if (j > 0 && this.cellType[id - nx] === CELL_FLUID) {
+                sumO += aDy * this.O2[id - nx];
+                sumA += aDy * this.age[id - nx];
+                denom += aDy;
+              }
+
+              // Top
+              const topFlagD = this.vFlag[this.vIdx(i, j + 1)];
+              if (topFlagD === FACE_INLET_TOP) {
+                sumO += aDy * o2InTop;
+                denom += aDy;
+              } else if (topFlagD === FACE_INLET_HE_QUENCH) {
+                sumO += aDy * o2InPurge;
+                denom += aDy;
+              } else if (j < ny - 1 && this.cellType[id + nx] === CELL_FLUID) {
+                sumO += aDy * this.O2[id + nx];
+                sumA += aDy * this.age[id + nx];
+                denom += aDy;
+              }
+
+              this.O2[id] = Math.max(0, sumO / denom);
+              this.age[id] = Math.min(300, Math.max(0, sumA / denom));
+            }
+          }
+        }
+      }
+
+      this.simTime += dt;
+      this.stepCount++;
+
+      // Refresh gas properties periodically with true volume-averaged chamber temperature (including Mozart 2-hole He gap enrichment!)
+      this.TmeanRef = TrefUpper;
+      this.gasProps = C.computeGasMixtureProperties
+        ? C.computeGasMixtureProperties(p.gasId, p.pressureTorr, TrefUpper, this.heMoleFrac || 0, this.heGapFrac || 0)
+        : C.computeGasProperties(p.gasId, p.pressureTorr, TrefUpper);
+      this.computeDerivedAndMetrics();
+      this.recordHistory(false);
+    }
+
+    /**
+     * Compute vorticity, speed magnitude, dimensionless numbers (Re, Gr, Ra, Ri, Kn, Pe),
+     * wafer radial boundary-layer profiles, uniformity WIWNU%, PCV valve opening %, etc.
+     */
+    computeDerivedAndMetrics() {
+      const nx = this.nx;
+      const ny = this.ny;
+      const dx = this.dx;
+      const dy = this.dy;
+      const g = this.geom;
+      const p = this.params;
+      const ch = this.getChamber();
+      const props = this.gasProps;
+
+      let maxSpeed = 0;
+      let minP = Infinity;
+      let maxP = -Infinity;
+      let maxVort = 0;
+      let maxAge = 0;
+      let upperO2Sum = 0;
+      let upperO2Max = 0;
+      let upperFluidCnt = 0;
+      let maxDiv = 0;
+
+      for (let j = 0; j < ny; j++) {
+        for (let i = 0; i < nx; i++) {
+          const id = this.idx(i, j);
+          if (this.cellType[id] !== CELL_FLUID) {
+            this.speed[id] = 0;
+            this.vort[id] = 0;
+            continue;
+          }
+          const uc = 0.5 * (this.u[this.uIdx(i, j)] + this.u[this.uIdx(i + 1, j)]);
+          const vc = 0.5 * (this.v[this.vIdx(i, j)] + this.v[this.vIdx(i, j + 1)]);
+          const sp = Math.hypot(uc, vc);
+          this.speed[id] = sp;
+          if (sp > maxSpeed) maxSpeed = sp;
+
+          // Vorticity dv/dx - du/dy
+          let dvdx = 0;
+          if (i > 0 && i < nx - 1) {
+            const vL = 0.5 * (this.v[this.vIdx(i - 1, j)] + this.v[this.vIdx(i - 1, j + 1)]);
+            const vR = 0.5 * (this.v[this.vIdx(i + 1, j)] + this.v[this.vIdx(i + 1, j + 1)]);
+            dvdx = (vR - vL) / (2 * dx);
+          }
+          let dudy = 0;
+          if (j > 0 && j < ny - 1) {
+            const uD = 0.5 * (this.u[this.uIdx(i, j - 1)] + this.u[this.uIdx(i + 1, j - 1)]);
+            const uU = 0.5 * (this.u[this.uIdx(i, j + 1)] + this.u[this.uIdx(i + 1, j + 1)]);
+            dudy = (uU - uD) / (2 * dy);
+          }
+          const w = dvdx - dudy;
+          this.vort[id] = w;
+          if (Math.abs(w) > maxVort) maxVort = Math.abs(w);
+
+          const pPa = this.p[id] * props.rho;
+          if (pPa < minP) minP = pPa;
+          if (pPa > maxP) maxP = pPa;
+
+          if (this.age[id] > maxAge) maxAge = this.age[id];
+
+          const dCheck = Math.abs(
+            (this.u[this.uIdx(i + 1, j)] - this.u[this.uIdx(i, j)]) / dx +
+            (this.v[this.vIdx(i, j + 1)] - this.v[this.vIdx(i, j)]) / dy
+          );
+          if (dCheck > maxDiv) maxDiv = dCheck;
+
+          if (j > g.jWaferTop) {
+            upperO2Sum += this.O2[id];
+            if (this.O2[id] > upperO2Max) upperO2Max = this.O2[id];
+            upperFluidCnt++;
+          }
+        }
+      }
+
+      // Extract Wafer Surface Boundary-Layer Radial Profile (at ~2 mm above wafer top)
+      const jProbe = Math.min(ny - 2, g.jWaferTop + 2);
+      const jProbe2 = Math.min(ny - 2, g.jWaferTop + 1);
+      const profile = [];
+      let qFluxSum = 0;
+      let qFluxSqSum = 0;
+      const Tw = p.waferTempC + 273.15;
+
+      for (let i = g.iWaferL; i <= g.iWaferR; i++) {
+        const id1 = this.idx(i, jProbe2);
+        const id2 = this.idx(i, jProbe);
+        const rMm = ((i + 0.5) * dx - this.xCenter) * 1000;
+        const vel = this.speed[id2];
+        const tempC = this.T[id2] - 273.15;
+        const o2 = this.O2[id1];
+        // Convective wall heat flux q'' = k * (T_wafer - T_near) / dy (W/m^2)
+        const qFlux = props.k * Math.max(0, Tw - this.T[id1]) / (0.5 * dy);
+        qFluxSum += qFlux;
+        qFluxSqSum += qFlux * qFlux;
+        profile.push({ rMm, vel, tempC, o2, qFlux });
+      }
+
+      const nProf = Math.max(1, profile.length);
+      const qMean = qFluxSum / nProf;
+      const qVarStatic = Math.max(0, qFluxSqSum / nProf - qMean * qMean);
+      const wiwnuStaticPct = qMean > 1e-3 ? (Math.sqrt(qVarStatic) / qMean) * 100 : 0;
+
+      // Azimuthally-averaged thermal uniformity accounting for wafer rotation:
+      // Rotating wafer averages +r and -r profiles smoothly as RPM increases
+      const rotBlend = p.rpm > 0 ? (p.rpm / (p.rpm + 35)) : 0;
+      let qRotVarSum = 0;
+      for (let k = 0; k < nProf; k++) {
+        const mirror = nProf - 1 - k;
+        const qSym = 0.5 * (profile[k].qFlux + profile[mirror].qFlux);
+        const qEff = profile[k].qFlux * (1 - rotBlend) + qSym * rotBlend;
+        profile[k].qFluxEff = qEff;
+        const d = qEff - qMean;
+        qRotVarSum += d * d;
+      }
+      const wiwnuPct = qMean > 1e-3 ? (Math.sqrt(qRotVarSum / nProf) / qMean) * 100 : 0;
+
+      // Characteristic Dimensionless Numbers (using effective upper gap H_gap & inlet slit H_inlet)
+      const mwbcCoverTempC = Math.min(400, p.windowTempC + 0.17 * Math.max(0, p.waferTempC - p.windowTempC));
+      const Hgap = (g.isNestedBackside && g.hasMwbc)
+        ? Math.max(0.012, (ch.upperGapMm - (ch.mwbcCoverThickMm || 2.25)) * 1e-3)
+        : (ch.upperGapMm * 1e-3);
+      const Hinlet = Math.max(1, g.jInletTop - g.jInletBot + 1) * dy;
+      const topSurfTempC = (g.isNestedBackside && g.hasMwbc) ? mwbcCoverTempC : p.windowTempC;
+      const dT = Math.abs(p.waferTempC - topSurfTempC);
+      const Tref = Math.max(300, this.TmeanRef);
+
+      const Re = (this.uBulkRef * Hgap) / Math.max(1e-12, props.nu);
+      // Effective jet Reynolds number reflects Gas Insert orifice constriction (higher u_jet through smaller holes!)
+      const hasInsert = p.insertType && p.insertType !== 'none';
+      const dJetChar = hasInsert ? ((p.insertHoleDiaMm || 1.0) * 1e-3) : Hinlet;
+      const uJetChar = hasInsert ? Math.min(this.uInletAvg * 4.5, this.uJetPhysical || this.uInletAvg) : this.uInletAvg;
+      const ReJet = Math.max(
+        (this.uInletAvg * Hinlet) / Math.max(1e-12, props.nu),
+        (uJetChar * dJetChar) / Math.max(1e-12, props.nu)
+      );
+      const omega = (2 * Math.PI * p.rpm) / 60;
+      const Rw = (ch.waferDiaMm * 0.5) * 1e-3;
+      const ReRot = (omega * Rw * Rw) / Math.max(1e-12, props.nu);
+      const Gr = (C.GRAVITY * (dT / Tref) * Math.pow(Hgap, 3)) / Math.max(1e-16, props.nu * props.nu);
+      const Ra = Gr * props.Pr;
+      const Ri = Gr / Math.max(1e-4, Re * Re);
+      const Pe = Re * props.Pr;
+      const Kn = props.meanFreePath / Hgap;
+
+      // Residence time & theoretical 99.97% purge estimate (20,000 -> 5 ppm is ln(4000) ~ 8.3 tau for CSTR, ~2.8-4 tau for laminar plug flow)
+      const tauUpper = g.upperVolumeM3 / Math.max(1e-9, this.qTopAct);
+      // Mixing factor increases when buoyancy rolls trap gas (Ri > 5)
+      const mixingFactor = Ri > 10 ? 6.5 : (Ri > 1 ? 4.5 : 3.2);
+      const estPurge5ppmSec = tauUpper * mixingFactor;
+
+      // PCV (Pressure Control Valve 84) realistic MKS/VAT equal-percentage butterfly throttle model:
+      // 1. Exhaust gas cools down in water-cooled exhaust manifold to ~325 K before reaching PCV
+      const TpcvK = 325.0;
+      const slmTotal = this.totalTopSlm || p.carrierFlowSlm;
+      const qPcvLps = (slmTotal / 60.0) * (C.STD_PRESS_TORR / Math.max(0.5, p.pressureTorr)) * (TpcvK / C.STD_TEMP_K);
+      // 2. Series conductance: 1/S_eff = 1/S_pump + 1/C_valve(theta)
+      const sPump = ch.pumpSpeedLps || 220;
+      const cMax = ch.valveCmaxLps || 450;
+      const maxSysLps = (sPump * cMax) / (sPump + cMax);
+      const pumpOverloaded = qPcvLps >= maxSysLps * 0.99;
+
+      const kValve = 4.6; // Equal-percentage butterfly curve steepness (VAT 612 / MKS 253B)
+      const ekMinus1 = Math.exp(kValve) - 1.0;
+      let uOpen = 1.0;
+      if (!pumpOverloaded) {
+        const cReq = (qPcvLps * sPump) / Math.max(1e-6, sPump - qPcvLps);
+        const fc = Math.max(0, Math.min(1, cReq / cMax));
+        uOpen = Math.log(1.0 + fc * ekMinus1) / kValve;
+      }
+      const pcvOpenPct = Math.min(100, Math.max(2.0, uOpen * 100));
+      const pcvAngleDeg = (pcvOpenPct / 100) * 90.0;
+      const qTotalLps = qPcvLps;
+      const maxPumpLps = maxSysLps < 10 ? +maxSysLps.toFixed(1) : Math.round(maxSysLps);
+
+      // Flow Regime Classification (accounts for bulk Re, inlet jet shear Re_jet, rotating-disk Re_rot, buoyancy Ra/Ri)
+      let regime = '強制對流層流';
+      let regimeEn = 'Forced Laminar Cross-Flow';
+      let regimeLevel = 'good'; // good | warn | alert
+      if (Kn > 0.01) {
+        regime = '滑移流區 (極低壓)';
+        regimeEn = 'Slip-Flow Regime (Kn > 0.01)';
+        regimeLevel = 'warn';
+      } else if (Ra > 1708 && Ri > 10 && ReRot > 8000) {
+        regime = '浮力＋旋轉混合擾流';
+        regimeEn = 'Buoyancy + Rotational Eddies';
+        regimeLevel = 'alert';
+      } else if (Ra > 1708 && Ri > 10) {
+        regime = '浮力對流擾流';
+        regimeEn = 'Buoyancy-Dominated Rolls';
+        regimeLevel = 'alert';
+      } else if (ReRot > 10000 || ReJet > 140) {
+        regime = '剪力／旋轉渦流擾動';
+        regimeEn = 'Shear / Rotational Eddies';
+        regimeLevel = 'alert';
+      } else if (Ra > 1708 && Ri > 1.0) {
+        regime = '混合對流區';
+        regimeEn = 'Mixed Convection';
+        regimeLevel = 'warn';
+      } else if (Re > 150 || ReJet > 65 || ReRot > 3500) {
+        regime = '微擾過渡流 (局部渦流)';
+        regimeEn = 'Transitional / Local Eddies';
+        regimeLevel = 'warn';
+      }
+
+      this.metrics = {
+        Re,
+        ReJet,
+        ReRot,
+        Gr,
+        Ra,
+        Ri,
+        Pe,
+        Kn,
+        Pr: props.Pr,
+        rho: props.rho,
+        mu: props.mu,
+        nu: props.nu,
+        k: props.k,
+        uBulk: this.uBulkRef,
+        uInlet: this.uInletAvg,
+        uJetHole: this.uJetPhysical || this.uInletAvg,
+        insertDeltaPPa: this.insertDeltaPPa || 0,
+        insertChoked: !!this.insertChoked,
+        insertManifold: this.insertManifold || null,
+        maxSpeed,
+        deltaPPa: isFinite(maxP - minP) ? (maxP - minP) : 0,
+        minPPa: isFinite(minP) ? minP : 0,
+        maxPPa: isFinite(maxP) ? maxP : 0,
+        maxVort,
+        maxAge,
+        tauUpper,
+        estPurge5ppmSec,
+        o2MeanPpm: upperFluidCnt > 0 ? upperO2Sum / upperFluidCnt : p.o2SetPpm,
+        o2MaxPpm: upperO2Max,
+        wiwnuPct,
+        wiwnuStaticPct,
+        qMeanFlux: qMean,
+        pcvOpenPct,
+        pcvAngleDeg,
+        qTotalLps,
+        maxPumpLps,
+        pumpOverloaded,
+        regime,
+        regimeEn,
+        regimeLevel,
+        maxDiv,
+        mwbcKit: !!g.hasMwbc,
+        mwbcCoverTempC,
+        profile
+      };
+    }
+
+    recordHistory(force) {
+      const interval = Math.max(0.02, Math.min(0.25, (this.metrics.tauUpper || 1) * 0.08));
+      if (!force && (this.simTime - this.lastHistoryTime) < interval) return;
+      this.lastHistoryTime = this.simTime;
+      this.history.push({
+        t: this.simTime,
+        o2Mean: this.metrics.o2MeanPpm,
+        o2Max: this.metrics.o2MaxPpm,
+        waferTempC: this.params.waferTempC,
+        pressureTorr: this.params.pressureTorr
+      });
+      if (this.history.length > 260) {
+        this.history.shift();
+      }
+    }
+
+    /**
+     * Query physical quantities at normalized chamber position (fx, fy in [0,1])
+     * where fy=0 is bottom reflector and fy=1 is top quartz window.
+     */
+    probeAt(fx, fy) {
+      const i = Math.max(0, Math.min(this.nx - 1, Math.floor(fx * this.nx)));
+      const j = Math.max(0, Math.min(this.ny - 1, Math.floor(fy * this.ny)));
+      const id = this.idx(i, j);
+      const ct = this.cellType[id];
+      const xMm = ((i + 0.5) * this.dx - this.xCenter) * 1000;
+      const yFromWaferMm = ((j + 0.5) * this.dy - (this.geom.jWaferTop + 1) * this.dy) * 1000;
+      const inSvPocket = ct === CELL_FLUID && i < this.geom.iChamL;
+      const inSvPlug = ct === CELL_WALL && i < this.geom.iChamL && j >= this.geom.jSvBot && j <= this.geom.jSvTop &&
+        this.geom.slitValveDoorFace === 'plug' && i >= this.geom.iDoorBot && i < this.geom.iPlugEnd;
+      const svLabel = this.geom.slitValveType === 'centura_45deg'
+        ? 'Centura 45° 斜座死區 (Slit Valve Pocket)'
+        : 'Mozart SVB 閥箱死區 (L-Motion Pocket)';
+
+      const labels = [
+        '氣體流場 (Fluid)',
+        '腔體壁面 (Wall)',
+        '矽晶圓 (Wafer)',
+        '邊緣環 (Edge Ring)',
+        '支撐圓筒 (Support Cylinder)',
+        '轉子蓋環 (Rotor Cover)',
+        this.geom.isNestedBackside ? '磁浮旋轉圓筒 (Rotor 104)' : '磁浮轉子 (Magnetic Rotor)',
+        '內嵌下燈頭 / 下石英窗 (106/114)',
+        '上水冷反射急冷板 (180)',
+        'MWBC 透明石英反射防護蓋板 (US9449858B2)',
+        'MWBC 防沉積排氣石英 Liner / 導流擋板'
+      ];
+      const uc = 0.5 * (this.u[this.uIdx(i, j)] + this.u[this.uIdx(i + 1, j)]);
+      const vc = 0.5 * (this.v[this.vIdx(i, j)] + this.v[this.vIdx(i, j + 1)]);
+
+      return {
+        i, j,
+        cellType: ct,
+        regionName: inSvPocket ? svLabel : (inSvPlug ? '傳片閥凸台隔熱門 (Door Plug)' : (labels[ct] || 'Chamber')),
+        xMm,
+        yFromWaferMm,
+        u: ct === CELL_FLUID ? uc : 0,
+        v: ct === CELL_FLUID ? vc : 0,
+        speed: ct === CELL_FLUID ? this.speed[id] : 0,
+        tempC: this.T[id] - 273.15,
+        deltaPPa: ct === CELL_FLUID ? this.p[id] * this.gasProps.rho : 0,
+        o2Ppm: ct === CELL_FLUID ? this.O2[id] : 0,
+        vort: ct === CELL_FLUID ? this.vort[id] : 0,
+        ageSec: ct === CELL_FLUID ? this.age[id] : 0
+      };
+    }
+  }
+
+  global.RTPCFDSolver = RTPCFDSolver;
+  global.RTPFlags = {
+    CELL_FLUID, CELL_WALL, CELL_WAFER, CELL_EDGE_RING, CELL_SUPPORT, CELL_ROTOR_COVER, CELL_ROTOR, CELL_LAMPHEAD, CELL_COOL_PLATE, CELL_MWBC_COVER, CELL_MWBC_LINER,
+    FACE_INTERIOR, FACE_SOLID, FACE_INLET_TOP, FACE_OUTLET_TOP, FACE_INLET_PURGE, FACE_OUTLET_PURGE, FACE_INLET_HE_QUENCH
+  };
+})(window);

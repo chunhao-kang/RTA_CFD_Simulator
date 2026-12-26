@@ -436,15 +436,16 @@
         }
         const rAbsMm = Math.abs(px - centerPx) / pxPerMmWafer;
         const zs = thState.zones;
-        if (rAbsMm <= zs[0].rPyroMm) return zs[0].lampPowerPct / 100;
-        if (rAbsMm >= zs[6].rPyroMm) return zs[6].lampPowerPct / 100;
+        const zonePwr = (zObj) => (zObj.lampEffectivePowerPct !== undefined ? zObj.lampEffectivePowerPct : zObj.lampPowerPct) / 100;
+        if (rAbsMm <= zs[0].rPyroMm) return zonePwr(zs[0]);
+        if (rAbsMm >= zs[6].rPyroMm) return zonePwr(zs[6]);
         for (let z = 0; z < 6; z++) {
           if (rAbsMm >= zs[z].rPyroMm && rAbsMm <= zs[z + 1].rPyroMm) {
             const f = (rAbsMm - zs[z].rPyroMm) / Math.max(1e-6, zs[z + 1].rPyroMm - zs[z].rPyroMm);
-            return (zs[z].lampPowerPct * (1 - f) + zs[z + 1].lampPowerPct * f) / 100;
+            return zonePwr(zs[z]) * (1 - f) + zonePwr(zs[z + 1]) * f;
           }
         }
-        return zs[6].lampPowerPct / 100;
+        return zonePwr(zs[6]);
       };
 
       const lampRgbFromPower = (pwr) => {
@@ -673,12 +674,13 @@
         }
 
         const rGrad = ctx.createLinearGradient(pReflL, reflY, pReflR, reflY);
-        rGrad.addColorStop(0, '#cbd5e1');
-        rGrad.addColorStop(0.5, '#f8fafc');
-        rGrad.addColorStop(1, '#cbd5e1');
+        const contamOn = !!(thState && thState.reflectorContamEnabled);
+        rGrad.addColorStop(0, contamOn ? '#92400e' : '#cbd5e1');
+        rGrad.addColorStop(0.5, contamOn ? '#d97706' : '#f8fafc');
+        rGrad.addColorStop(1, contamOn ? '#92400e' : '#cbd5e1');
         ctx.fillStyle = rGrad;
         ctx.fillRect(pReflL, reflY, pReflR - pReflL, reflH);
-        ctx.strokeStyle = '#334155';
+        ctx.strokeStyle = contamOn ? '#b45309' : '#334155';
         ctx.lineWidth = 1.1;
         ctx.strokeRect(pReflL, reflY, pReflR - pReflL, reflH);
 
@@ -739,7 +741,7 @@
 
       // --- F. Exhaust Manifold (32 / 148) directly ABOVE Right Rotor Cover, curving 90° downward to PCV 84 & Pump ---
       const pcvPct = s.metrics.pcvOpenPct || 25;
-      const pcvOver = s.metrics.pumpOverloaded;
+      const pcvOver = !!(s.metrics.pumpOverloaded || s.metrics.pcvAlarm);
       const eTopY = this.physToCanvas(s.W, (g.jExhSideTop + 1) * s.dy).cy;
       const eBotY = this.physToCanvas(s.W, g.jExhSideBot * s.dy).cy;
       const eMidY = 0.5 * (eTopY + eBotY);
@@ -913,13 +915,14 @@
         const cTopY = r.y;
         const cBotY = r.y + (s.ny - g.jCoolBot) * cellH;
         const cH = Math.max(6, cBotY - cTopY);
+        const contamVulcan = !!(s.metrics && s.metrics.thermal && s.metrics.thermal.reflectorContamEnabled);
         const rGrad = ctx.createLinearGradient(cL, cTopY, cR, cTopY);
-        rGrad.addColorStop(0, '#cbd5e1');
-        rGrad.addColorStop(0.5, '#f8fafc');
-        rGrad.addColorStop(1, '#cbd5e1');
+        rGrad.addColorStop(0, contamVulcan ? '#92400e' : '#cbd5e1');
+        rGrad.addColorStop(0.5, contamVulcan ? '#d97706' : '#f8fafc');
+        rGrad.addColorStop(1, contamVulcan ? '#92400e' : '#cbd5e1');
         ctx.fillStyle = rGrad;
         ctx.fillRect(cL, cTopY, cR - cL, cH);
-        ctx.strokeStyle = '#334155';
+        ctx.strokeStyle = contamVulcan ? '#b45309' : '#334155';
         ctx.lineWidth = 1.2;
         ctx.strokeRect(cL, cTopY, cR - cL, cH);
 
@@ -1053,15 +1056,16 @@
           if (!thNested || !thNested.zones || thNested.zones.length !== 7) return tempNorm;
           const rAbsMm = Math.abs(lxPx - centerPxN) / pxPerMmN;
           const zs = thNested.zones;
-          if (rAbsMm <= zs[0].rPyroMm) return zs[0].lampPowerPct / 100;
-          if (rAbsMm >= zs[6].rPyroMm) return zs[6].lampPowerPct / 100;
+          const zonePwr = (zObj) => (zObj.lampEffectivePowerPct !== undefined ? zObj.lampEffectivePowerPct : zObj.lampPowerPct) / 100;
+          if (rAbsMm <= zs[0].rPyroMm) return zonePwr(zs[0]);
+          if (rAbsMm >= zs[6].rPyroMm) return zonePwr(zs[6]);
           for (let z = 0; z < 6; z++) {
             if (rAbsMm >= zs[z].rPyroMm && rAbsMm <= zs[z + 1].rPyroMm) {
               const f = (rAbsMm - zs[z].rPyroMm) / Math.max(1e-6, zs[z + 1].rPyroMm - zs[z].rPyroMm);
-              return (zs[z].lampPowerPct * (1 - f) + zs[z + 1].lampPowerPct * f) / 100;
+              return zonePwr(zs[z]) * (1 - f) + zonePwr(zs[z + 1]) * f;
             }
           }
-          return zs[6].lampPowerPct / 100;
+          return zonePwr(zs[6]);
         };
 
         for (let k = 0; k < nNestedLamps; k++) {
@@ -2334,25 +2338,48 @@
       const pcvPct = (s.metrics.pcvOpenPct || 0).toFixed(0);
       const pcvDeg = (s.metrics.pcvAngleDeg || ((s.metrics.pcvOpenPct || 0) * 0.9)).toFixed(0);
       const eTopY = this.physToCanvas(s.W, (g.jExhSideTop + 1) * s.dy).cy;
-      const pcvTxt = `PCV ${pcvPct}% (${pcvDeg}°)`;
+      const pcvStuckOn = !!s.metrics.pcvAlarm;
+      const pcvTxt = pcvStuckOn ? `PCV 卡滯 ${pcvPct}%` : `PCV ${pcvPct}% (${pcvDeg}°)`;
       ctx.font = '600 9.0px "SF Mono", "JetBrains Mono", monospace';
       const pcvW = ctx.measureText(pcvTxt).width;
       const exLabelX = Math.max(r.x + r.w + 4, Math.min(r.x + r.w + 6, (cw || 500) - pcvW - 6));
-      ctx.fillStyle = s.metrics.pumpOverloaded ? '#dc2626' : '#334155';
+      ctx.fillStyle = (s.metrics.pumpOverloaded || pcvStuckOn) ? '#dc2626' : '#334155';
       ctx.font = '700 9.4px "Helvetica Neue", "Inter", sans-serif';
       ctx.textAlign = 'left';
       ctx.fillText(g.isNestedBackside ? `排氣 Port 166` : `排氣 Port 32`, exLabelX, eTopY - 20);
       ctx.font = '600 9.0px "SF Mono", "JetBrains Mono", monospace';
-      ctx.fillStyle = '#111827';
+      ctx.fillStyle = pcvStuckOn ? '#dc2626' : '#111827';
       ctx.fillText(pcvTxt, exLabelX, eTopY - 9);
+
+      // Fault 4 O2 Micro-Leak callout near left Slit Valve O-ring when active
+      const o2LeakNow = Math.round(s.params.o2LeakPpm || 0);
+      if (o2LeakNow > 0) {
+        const leakX = this.physToCanvas((g.iSvFlange + 1) * s.dx, 0).cx;
+        ctx.save();
+        ctx.fillStyle = 'rgba(220, 38, 38, 0.16)';
+        ctx.beginPath();
+        ctx.arc(leakX, svMidY, 8.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#dc2626';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+        this.drawFlowArrow(ctx, leakX - 3, svMidY, leakX + 11, svMidY, '#dc2626', 1.4);
+        ctx.textAlign = 'right';
+        ctx.fillStyle = '#b91c1c';
+        ctx.font = '700 8.5px "SF Mono", "JetBrains Mono", monospace';
+        ctx.fillText(`⚠ O₂微漏 +${o2LeakNow}ppm`, Math.max(76, svLabelX), svLabelY + 23);
+        ctx.restore();
+      }
 
       // Exhaust sink label neatly centered under exhaust drop-leg (Atm Exhaust on Vulcan vs Dry Pump on Radiance)
       ctx.textAlign = 'center';
-      ctx.fillStyle = '#334155';
+      ctx.fillStyle = pcvStuckOn ? '#b91c1c' : '#334155';
       ctx.font = '600 8.8px "SF Mono", "JetBrains Mono", monospace';
       const pumpCx = this.exhaustDropCenterX || (r.x + r.w + 42);
       const pumpY = Math.min((chH || 450) - 9, (this.exhaustDropEndY || (r.y + r.h + 38)) + 11);
-      const sinkTxt = ch.isAtmospheric ? `${s.params.pressureTorr}T → Exh` : `${s.params.pressureTorr}T → Pump`;
+      const dispPTorr = Number.isFinite(s.metrics.actualPressureTorr) ? s.metrics.actualPressureTorr : s.params.pressureTorr;
+      const pTxt = dispPTorr < 20 ? dispPTorr.toFixed(1) : Math.round(dispPTorr);
+      const sinkTxt = ch.isAtmospheric ? `${pTxt}T → Exh` : `${pTxt}T → Pump`;
       ctx.fillText(sinkTxt, Math.min(cw - 30, pumpCx), pumpY);
 
       // Lower-Cavity Inert Gas Purge Inlet Callout (clear of bottom caption, lead screw, and P1–P7 pyrometers!)

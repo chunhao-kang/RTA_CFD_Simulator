@@ -1590,9 +1590,237 @@
   }
 
   /**
-   * Sample piecewise-linear temperature T(t), active phase label, and Vulcan upper-reflector 2-hole He quench state.
+   * Convert an existing Recipe spec (preset or custom) into an editable multi-step array.
+   * Each step: { name, durationSec, targetTempC, carrierFlowSlm, rpm, heQuenchSccm }.
+   */
+  function recipeSpecToSteps(recipeSpec, params) {
+    const p = params || {};
+    const ch = getChamber(p.chamberId);
+    const defFlow = Number.isFinite(Number(p.carrierFlowSlm)) ? Number(p.carrierFlowSlm) : 15;
+    const defRpm = Number.isFinite(Number(p.rpm)) ? Number(p.rpm) : (ch.maxRpm || 240);
+
+    if (recipeSpec && Array.isArray(recipeSpec.steps) && recipeSpec.steps.length > 0) {
+      return recipeSpec.steps.map((st, idx) => ({
+        name: String(st.name || `Step ${idx + 1}`),
+        durationSec: Math.max(0.1, Number(st.durationSec) || 2.0),
+        targetTempC: Math.max(50, Math.min(1350, Number(st.targetTempC) || 600)),
+        carrierFlowSlm: Math.max(0.5, Math.min(100, Number(st.carrierFlowSlm) || defFlow)),
+        rpm: Math.max(0, Math.min(ch.maxRpm || 240, Number(st.rpm !== undefined ? st.rpm : defRpm))),
+        heQuenchSccm: Math.max(0, Math.min(500, Number(st.heQuenchSccm) || 0))
+      }));
+    }
+
+    const pts = recipeSpec && recipeSpec.points;
+    if (!pts || pts.length < 2) {
+      return [
+        { name: 'N₂ Purge', durationSec: 3.0, targetTempC: 250, carrierFlowSlm: defFlow, rpm: defRpm, heQuenchSccm: 0 },
+        { name: 'Preheat', durationSec: 2.0, targetTempC: 650, carrierFlowSlm: defFlow, rpm: defRpm, heQuenchSccm: 0 },
+        { name: 'Stabilize', durationSec: 3.0, targetTempC: 650, carrierFlowSlm: defFlow, rpm: defRpm, heQuenchSccm: 0 },
+        { name: 'Ramp-Up', durationSec: 1.6, targetTempC: 1050, carrierFlowSlm: defFlow, rpm: defRpm, heQuenchSccm: 0 },
+        { name: 'Peak Spike', durationSec: 1.2, targetTempC: 1050, carrierFlowSlm: defFlow, rpm: defRpm, heQuenchSccm: 0 },
+        { name: 'Cool-Down', durationSec: 5.0, targetTempC: 420, carrierFlowSlm: defFlow, rpm: defRpm, heQuenchSccm: ch.heatingSide === 'bottom' ? 300 : 0 }
+      ];
+    }
+
+    const hw = recipeSpec.hasHeQuench && recipeSpec.heQuenchWindow;
+    const steps = [];
+    for (let k = 1; k < pts.length; k++) {
+      const t0 = pts[k - 1][0];
+      const t1 = pts[k][0];
+      const dur = Math.max(0.1, +(t1 - t0).toFixed(2));
+      const tMid = 0.5 * (t0 + t1);
+      const isHeStep = !!(hw && tMid >= hw[0] - 0.05 && tMid <= hw[1] + 0.05);
+      steps.push({
+        name: String(pts[k][2] || `Step ${k}`),
+        durationSec: dur,
+        targetTempC: Math.round(pts[k][1]),
+        carrierFlowSlm: defFlow,
+        rpm: defRpm,
+        heQuenchSccm: isHeStep ? (recipeSpec.heQuenchSccm || 300) : 0
+      });
+    }
+    return steps;
+  }
+
+  /**
+   * Build a full Recipe Spec object from user-edited multi-step schedule.
+   * Each step drives targetTempC, carrierFlowSlm, rpm, and heQuenchSccm along the unified physical timeline.
+   */
+  function buildCustomRecipeSpec(rawSteps, params) {
+    const p = params || { pressureTorr: 760, gasId: 'N2', carrierFlowSlm: 15, rpm: 240, o2SetPpm: 50, chamberId: 'vulcan_300' };
+    const ch = getChamber(p.chamberId);
+    const isVulcan = ch.heatingSide === 'bottom';
+    const inputList = Array.isArray(rawSteps) && rawSteps.length > 0
+      ? rawSteps
+      : recipeSpecToSteps(null, p);
+
+    const steps = [];
+    const points = [];
+    let tCur = 0;
+    let peakT = -Infinity;
+    let maxFlow = 0;
+    let maxRpm = 0;
+    let maxRampUp = 0;
+    let maxRampDn = 0;
+    let heQuenchWindow = null;
+    let maxHeSccm = 0;
+
+    const firstT = Math.max(50, Math.min(1350, Number(inputList[0].targetTempC) || 250));
+    points.push([0, firstT, String(inputList[0].name || 'Start')]);
+
+    let prevT = firstT;
+    for (let k = 0; k < inputList.length; k++) {
+      const s = inputList[k] || {};
+      const name = String(s.name || `Step ${k + 1}`).trim() || `Step ${k + 1}`;
+      const durationSec = Math.max(0.1, Math.min(600, Number(s.durationSec) || 1.0));
+      const targetTempC = Math.max(50, Math.min(1350, Number(s.targetTempC) || prevT));
+      const carrierFlowSlm = Math.max(0.5, Math.min(100, Number(s.carrierFlowSlm) || p.carrierFlowSlm || 15));
+      const rpm = Math.max(0, Math.min(ch.maxRpm || 240, Number(s.rpm !== undefined ? s.rpm : (p.rpm || 0))));
+      const heQuenchSccm = isVulcan ? Math.max(0, Math.min(500, Math.round(Number(s.heQuenchSccm) || 0))) : 0;
+
+      const tStart = +tCur.toFixed(2);
+      tCur = +(tCur + durationSec).toFixed(2);
+      const tEnd = tCur;
+
+      const rate = (targetTempC - prevT) / Math.max(0.1, durationSec);
+      if (rate > maxRampUp) maxRampUp = rate;
+      if (-rate > maxRampDn) maxRampDn = -rate;
+      if (targetTempC > peakT) peakT = targetTempC;
+      if (carrierFlowSlm > maxFlow) maxFlow = carrierFlowSlm;
+      if (rpm > maxRpm) maxRpm = rpm;
+      if (heQuenchSccm > 0) {
+        if (!heQuenchWindow) heQuenchWindow = [tStart, tEnd];
+        else heQuenchWindow[1] = tEnd;
+        if (heQuenchSccm > maxHeSccm) maxHeSccm = heQuenchSccm;
+      }
+
+      steps.push({
+        index: k,
+        name,
+        durationSec,
+        tStart,
+        tEnd,
+        startTempC: prevT,
+        targetTempC,
+        carrierFlowSlm,
+        rpm,
+        heQuenchSccm
+      });
+      points.push([tEnd, targetTempC, name]);
+      prevT = targetTempC;
+    }
+
+    // Identify peak soak/dwell window & cool-down start
+    let soakStart = null;
+    let soakEnd = null;
+    for (const st of steps) {
+      if (st.targetTempC >= peakT - 2 && st.startTempC >= peakT - 2) {
+        if (soakStart === null) soakStart = st.tStart;
+        soakEnd = st.tEnd;
+      }
+    }
+    if (soakStart === null) {
+      const peakStep = steps.find((st) => st.targetTempC >= peakT - 1);
+      if (peakStep) {
+        soakStart = peakStep.tStart;
+        soakEnd = peakStep.tEnd;
+      }
+    }
+    let coolStart = null;
+    for (const st of steps) {
+      if (soakEnd !== null && st.tStart >= soakEnd - 1e-3 && st.targetTempC < st.startTempC - 5) {
+        coolStart = st.tStart;
+        break;
+      }
+    }
+
+    const totalSec = tCur;
+    const peakWidth = computeSpikeWidthSec(points, 50);
+    const hasHeQuench = !!(isVulcan && heQuenchWindow && maxHeSccm > 0);
+
+    return {
+      isCustom: true,
+      isCustomSteps: true,
+      presetId: null,
+      patentId: 'Custom Steps',
+      year: '',
+      patentUrl: null,
+      patentTitle: 'User-Defined Multi-Step RTP Thermal & Flow Schedule',
+      title: `自訂多步驟 Recipe (${steps.length} 步 · 峰溫 ${Math.round(peakT)} °C)`,
+      category: 'Custom Multi-Step Thermal / Flow / RPM Schedule',
+      peakSpec: `${Math.round(peakT)} °C · 總長 ${totalSec.toFixed(1)} s`,
+      rampSpec: `+${Math.round(maxRampUp)} / −${Math.round(maxRampDn)} °C/s`,
+      ambientSpec: `${p.pressureTorr} Torr · ${p.gasId} ≤${maxFlow.toFixed(1)} SLM`,
+      targetMetric: `≤${Math.round(maxRpm)} RPM${hasHeQuench ? ` · He ${maxHeSccm} sccm` : ''}`,
+      points,
+      steps,
+      soakWindow: soakStart !== null ? [soakStart, soakEnd] : null,
+      coolStart,
+      hasHeQuench,
+      heQuenchWindow,
+      heQuenchSccm: maxHeSccm,
+      heQuenchSlm: maxHeSccm / 1000,
+      sharpnessSec: +peakWidth.toFixed(2),
+      objective: `使用者自訂 ${steps.length} 步製程曲線（總時長 ${totalSec.toFixed(1)} s，峰溫 ${Math.round(peakT)} °C）：沿統一物理時間軸同步驅動 7 區閉迴路熱模型目標溫度、主載氣流量（SLM）、磁浮轉速（RPM）與上反射板 He 急冷（sccm）。`,
+      flowRationale: `可於右側自訂步驟編輯器自由增刪步驟或載入任一 AMAT 專利配方作為範本，並搭配 1× / 2× / 5× 統一時間倍率即時觀察閉迴路控溫追蹤與流場耦合響應。`
+    };
+  }
+
+  /**
+   * Sample piecewise-linear temperature T(t), active phase label, Vulcan 2-hole He quench state,
+   * and (for custom multi-step recipes) step-synchronized carrierFlowSlm and rpm.
    */
   function sampleRecipeTemp(recipe, tSec) {
+    if (recipe && Array.isArray(recipe.steps) && recipe.steps.length > 0) {
+      const steps = recipe.steps;
+      const last = steps[steps.length - 1];
+      const tEnd = last.tEnd;
+      if (tSec <= 0) {
+        const s0 = steps[0];
+        return {
+          tempC: s0.startTempC,
+          phase: s0.name,
+          done: false,
+          stepIndex: 0,
+          carrierFlowSlm: s0.carrierFlowSlm,
+          rpm: s0.rpm,
+          heQuenchActive: s0.heQuenchSccm > 0.5,
+          heQuenchSccm: s0.heQuenchSccm,
+          heQuenchSlm: s0.heQuenchSccm / 1000
+        };
+      }
+      if (tSec >= tEnd) {
+        return {
+          tempC: last.targetTempC,
+          phase: '完成 (Done)',
+          done: true,
+          stepIndex: steps.length - 1,
+          carrierFlowSlm: last.carrierFlowSlm,
+          rpm: last.rpm,
+          heQuenchActive: false,
+          heQuenchSccm: 0,
+          heQuenchSlm: 0
+        };
+      }
+      for (let k = 0; k < steps.length; k++) {
+        const st = steps[k];
+        if (tSec >= st.tStart && tSec <= st.tEnd) {
+          const f = (tSec - st.tStart) / Math.max(1e-6, st.tEnd - st.tStart);
+          return {
+            tempC: st.startTempC + f * (st.targetTempC - st.startTempC),
+            phase: st.name,
+            done: false,
+            stepIndex: k,
+            carrierFlowSlm: st.carrierFlowSlm,
+            rpm: st.rpm,
+            heQuenchActive: st.heQuenchSccm > 0.5,
+            heQuenchSccm: st.heQuenchSccm,
+            heQuenchSlm: st.heQuenchSccm / 1000
+          };
+        }
+      }
+    }
+
     const pts = recipe && recipe.points;
     if (!pts || pts.length === 0) return { tempC: 300, phase: 'Idle', done: true, heQuenchActive: false, heQuenchSccm: 0, heQuenchSlm: 0 };
     const tEnd = pts[pts.length - 1][0];
@@ -1634,6 +1862,8 @@
     computeGasMixtureProperties,
     computeInsertManifold,
     computeSpikeWidthSec,
+    recipeSpecToSteps,
+    buildCustomRecipeSpec,
     getRecipeSpec,
     sampleRecipeTemp
   };

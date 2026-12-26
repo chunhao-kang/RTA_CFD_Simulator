@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>AMAT Vantage® Vulcan® / Radiance® RTP — 2D Coupled CFD Solver</title>
-  <link rel="stylesheet" href="styles.css?v=55" />
+  <link rel="stylesheet" href="styles.css?v=56" />
 </head>
 <body>
   <div class="app-shell">
@@ -29,6 +29,7 @@
       </div>
 
       <div class="header-actions">
+        <button type="button" id="faultActiveBanner" class="fault-active-badge hidden" title="點擊展開異常／故障注入面板">⚠ 故障注入中 (Fault Active)</button>
         <div class="sim-clock">
           <span class="clock-label">t =</span>
           <span id="simTimeDisplay" class="mono">0.00 s</span>
@@ -114,6 +115,7 @@
               <div id="pcvBar" class="progress-fill" style="width: 47%"></div>
             </div>
           </div>
+          <div id="actualPressureNote" class="mwbc-info-line mono hidden"></div>
         </section>
 
         <!-- 4. Gas Flow Rate Controls (MFC 81 / 80) -->
@@ -197,6 +199,58 @@
               <button type="button" class="chip" data-val="200">200</button>
               <button type="button" class="chip" data-val="300">300</button>
               <button type="button" class="chip" data-val="500">500</button>
+            </div>
+          </div>
+
+          <!-- Slit-Valve Multi-Hole Gas Insert Controls -->
+          <div class="control-group">
+            <div class="insert-subcontrols">
+              <div class="control-row">
+                <label for="insertTypeSelect" title="Slit-Valve 多孔進氣鑲塊（Gas Insert）孔徑分佈型態">進氣鑲塊 Gas Insert</label>
+                <select id="insertTypeSelect" class="select-compact">
+                  <option value="uniform" selected>均勻多孔 (Uniform)</option>
+                  <option value="center">中央加重 (Center)</option>
+                  <option value="edge">邊緣加重 (Edge)</option>
+                  <option value="none">無 Insert (開放狹縫)</option>
+                </select>
+              </div>
+
+              <div id="insertDetailControls" class="insert-detail-controls">
+                <div class="control-row">
+                  <label for="insertHolesSlider" title="求解器支援範圍 5–40 孔（1D Dividing Manifold 計算各孔流量與壓降）">孔數 Holes <span class="mono val-meta">(5–40 孔)</span></label>
+                  <span id="insertHolesVal" class="mono val-accent">30 孔</span>
+                </div>
+                <input id="insertHolesSlider" type="range" min="5" max="40" step="1" value="30" class="slider" />
+                <div class="quick-chips" id="insertHolesChips">
+                  <button type="button" class="chip" data-val="10">10</button>
+                  <button type="button" class="chip" data-val="20">20</button>
+                  <button type="button" class="chip active" data-val="30">30</button>
+                  <button type="button" class="chip" data-val="40">40</button>
+                </div>
+
+                <div class="control-row">
+                  <label for="insertFeedModeSelect" title="歧管給氣端方向（決定 Bajura–Jones 靜壓回復與 Fanno 摩擦壓降偏斜方向）">給氣方式 Feed Mode</label>
+                  <select id="insertFeedModeSelect" class="select-compact">
+                    <option value="single_top" selected>單端上方 (Top)</option>
+                    <option value="single_bottom">單端下方 (Bottom)</option>
+                    <option value="dual">雙端對稱 (Dual)</option>
+                  </select>
+                </div>
+
+                <div class="control-row">
+                  <label for="insertHoleDiaSlider" title="單孔名義孔徑（0.5–3.0 mm，影響出口噴流速度與壅塞判別）">孔徑 Ø <span class="mono val-meta">(0.5–3.0 mm)</span></label>
+                  <span id="insertHoleDiaVal" class="mono val-accent">1.0 mm</span>
+                </div>
+                <input id="insertHoleDiaSlider" type="range" min="0.5" max="3.0" step="0.1" value="1.0" class="slider" />
+
+                <div class="control-row">
+                  <label for="insertAngleSlider" title="噴射傾角（-90° 朝下撞擊擋板；0° 水平；+90° 朝上，>0° 切換至下座安裝）">噴射傾角 <span class="mono val-meta">(-90°~+90°)</span></label>
+                  <span id="insertAngleVal" class="mono val-accent">-90°</span>
+                </div>
+                <input id="insertAngleSlider" type="range" min="-90" max="90" step="5" value="-90" class="slider" />
+              </div>
+
+              <div id="insertManifoldInfo" class="mwbc-info-line mono">V_jet -- m/s · ΔP -- Pa · Span --%</div>
             </div>
           </div>
         </section>
@@ -296,6 +350,124 @@
             <button id="btnSpikeRun" class="btn btn-amber btn-full">執行 US7414224B2 溫度曲線</button>
           </div>
           <p id="experimentStatus" class="hint-text"></p>
+        </section>
+
+        <!-- 8. Fault Injection Panel (Collapsible, RCA Analysis) -->
+        <section class="panel-section fault-section" id="faultSection">
+          <button type="button" id="btnToggleFaultPanel" class="section-title section-toggle-btn" aria-expanded="false">
+            <span class="toggle-title-wrap">
+              <span id="faultPanelChevron" class="chevron">▸</span>
+              <span>8. 異常／故障注入 · Fault Injection</span>
+            </span>
+            <span id="faultCountBadge" class="tag tag-danger hidden">0 項啟用</span>
+          </button>
+
+          <div id="faultPanelBody" class="fault-panel-body hidden">
+            <div class="fault-head-bar">
+              <span class="hint-text">RCA 異常模擬（預設全部關閉）</span>
+              <button type="button" id="btnClearAllFaults" class="btn-mini-danger">清除所有故障</button>
+            </div>
+
+            <!-- Fault 1: Single Lamp Zone Degradation / Open Filament -->
+            <div class="fault-item" id="faultItemLamp">
+              <div class="control-row">
+                <label for="faultLampZoneSelect">1. 燈管衰退／斷絲</label>
+                <select id="faultLampZoneSelect" class="select-mini">
+                  <option value="0">Zone 1 (P1)</option>
+                  <option value="1">Zone 2 (P2)</option>
+                  <option value="2">Zone 3 (P3)</option>
+                  <option value="3">Zone 4 (P4)</option>
+                  <option value="4">Zone 5 (P5)</option>
+                  <option value="5">Zone 6 (P6)</option>
+                  <option value="6" selected>Zone 7 (P7 邊緣)</option>
+                </select>
+              </div>
+              <div class="control-row">
+                <label for="faultLampEffSlider">功率效率 <span class="mono val-meta">(0%=斷絲)</span></label>
+                <span id="faultLampEffVal" class="mono val-accent">100%</span>
+              </div>
+              <input id="faultLampEffSlider" type="range" min="0" max="100" step="5" value="100" class="slider" />
+              <div class="quick-chips" id="faultLampEffChips">
+                <button type="button" class="chip" data-val="0">0% 斷絲</button>
+                <button type="button" class="chip" data-val="50">50%</button>
+                <button type="button" class="chip active" data-val="100">100% 正常</button>
+              </div>
+            </div>
+
+            <!-- Fault 2: Single Pyrometer Offset -->
+            <div class="fault-item" id="faultItemPyro">
+              <div class="control-row">
+                <label for="faultPyroZoneSelect">2. 單支高溫計偏移</label>
+                <select id="faultPyroZoneSelect" class="select-mini">
+                  <option value="0">P1 (r=12mm)</option>
+                  <option value="1">P2 (r=25mm)</option>
+                  <option value="2">P3 (r=51mm)</option>
+                  <option value="3" selected>P4 (r=76mm)</option>
+                  <option value="4">P5 (r=102mm)</option>
+                  <option value="5">P6 (r=127mm)</option>
+                  <option value="6">P7 (r=140mm)</option>
+                </select>
+              </div>
+              <div class="control-row">
+                <label for="faultPyroOffsetSlider">讀值偏移 ΔT_pyro</label>
+                <span id="faultPyroOffsetVal" class="mono val-accent">0 °C</span>
+              </div>
+              <input id="faultPyroOffsetSlider" type="range" min="-50" max="50" step="1" value="0" class="slider" />
+              <div class="quick-chips" id="faultPyroOffsetChips">
+                <button type="button" class="chip" data-val="-30">-30°</button>
+                <button type="button" class="chip active" data-val="0">0°</button>
+                <button type="button" class="chip" data-val="30">+30°</button>
+              </div>
+            </div>
+
+            <!-- Fault 3: Reflector Contamination -->
+            <div class="fault-item" id="faultItemRefl">
+              <div class="control-row">
+                <label>3. 反射板污染</label>
+                <div class="quick-chips" id="faultReflContamToggle">
+                  <button type="button" class="chip active" data-val="off">關閉</button>
+                  <button type="button" class="chip" data-val="on">啟用</button>
+                </div>
+              </div>
+              <div class="control-row">
+                <label for="faultReflDropSlider">反射率扣減量 ΔR</label>
+                <span id="faultReflDropVal" class="mono val-accent">−0.25 (R 0.90)</span>
+              </div>
+              <input id="faultReflDropSlider" type="range" min="0.05" max="0.35" step="0.01" value="0.25" class="slider" />
+            </div>
+
+            <!-- Fault 4: O2 Micro-Leak (Slit Valve / O-ring) -->
+            <div class="fault-item" id="faultItemO2Leak">
+              <div class="control-row">
+                <label for="faultO2LeakSlider">4. O₂ 微漏 (Slit Valve)</label>
+                <span id="faultO2LeakVal" class="mono val-accent">0 ppm</span>
+              </div>
+              <input id="faultO2LeakSlider" type="range" min="0" max="500" step="10" value="0" class="slider" />
+              <div class="quick-chips" id="faultO2LeakChips">
+                <button type="button" class="chip active" data-val="0">0 關</button>
+                <button type="button" class="chip" data-val="50">50</button>
+                <button type="button" class="chip" data-val="200">200</button>
+                <button type="button" class="chip" data-val="500">500</button>
+              </div>
+            </div>
+
+            <!-- Fault 5: Stuck PCV (Dynamic Chamber Pressure Drift) -->
+            <div class="fault-item" id="faultItemPcv">
+              <div class="control-row">
+                <label title="工程可調參數：V_eff = 12 L 動態腔壓儲氣體積，鎖定開度後腔壓依進出流量不平衡自然飄移">5. PCV 卡滯 (Stuck PCV)</label>
+                <div class="quick-chips" id="faultPcvStuckToggle">
+                  <button type="button" class="chip active" data-val="off">關閉</button>
+                  <button type="button" class="chip" data-val="on">鎖定</button>
+                </div>
+              </div>
+              <div class="control-row">
+                <label for="faultPcvOpenSlider">鎖定開度 <span class="mono val-meta">(5%–100%)</span></label>
+                <span id="faultPcvOpenVal" class="mono val-accent">35%</span>
+              </div>
+              <input id="faultPcvOpenSlider" type="range" min="5" max="100" step="1" value="35" class="slider" />
+              <div id="faultPcvDriftInfo" class="mwbc-info-line mono off">正常閉迴路控壓中（V_eff 12 L 工程可調）</div>
+            </div>
+          </div>
         </section>
       </aside>
 
@@ -446,8 +618,11 @@
 
           <div class="diag-card">
             <div class="diag-header">
-              <span>Table 1  Recipe 製程功能與規格說明</span>
-              <a id="recipeSpecPatentLink" class="patent-link" href="https://patents.google.com/patent/US6897131B2/en" target="_blank" rel="noopener noreferrer">US6897131B2 ↗</a>
+              <span id="bottomRightTitle">Table 1  Recipe 製程功能與規格說明</span>
+              <div class="diag-header-actions">
+                <button id="btnToggleRecipeEditor" type="button" class="btn-mini-accent" title="展開／切換自訂多步驟 Recipe 編輯器">自訂步驟編輯器</button>
+                <a id="recipeSpecPatentLink" class="patent-link" href="https://patents.google.com/patent/US6897131B2/en" target="_blank" rel="noopener noreferrer">US6897131B2 ↗</a>
+              </div>
             </div>
             <div id="recipeSpecBody" class="recipe-spec-body">
               <div class="rs-head">
@@ -477,6 +652,33 @@
                 <div class="rs-row"><span class="rs-label">流場機制：</span><span id="rsRationale"></span></div>
               </div>
             </div>
+
+            <!-- Custom Multi-Step Recipe Editor (Toggleable) -->
+            <div id="customRecipeEditor" class="custom-recipe-editor hidden">
+              <div class="cre-toolbar">
+                <button id="btnRecipeAddStep" type="button" class="btn-cre">新增步驟</button>
+                <button id="btnRecipeDelStep" type="button" class="btn-cre">刪除步驟</button>
+                <button id="btnRecipeLoadPreset" type="button" class="btn-cre">從目前預設載入到編輯器</button>
+                <button id="btnRecipeApplyRun" type="button" class="btn-cre btn-cre-primary">套用並執行自訂曲線</button>
+              </div>
+              <div class="cre-table-wrap">
+                <table class="cre-table">
+                  <thead>
+                    <tr>
+                      <th class="col-idx">#</th>
+                      <th class="col-name">步驟名稱</th>
+                      <th class="col-num">時間(s)</th>
+                      <th class="col-num">目標T(°C)</th>
+                      <th class="col-num">載氣(SLM)</th>
+                      <th class="col-num">RPM</th>
+                      <th class="col-num">He(sccm)</th>
+                      <th class="col-act"></th>
+                    </tr>
+                  </thead>
+                  <tbody id="recipeStepsTbody"></tbody>
+                </table>
+              </div>
+            </div>
           </div>
         </section>
       </main>
@@ -484,14 +686,14 @@
   </div>
 
   <!-- Scripts loaded in clean dependency order (works over both HTTP and direct file://) -->
-  <script src="js/constants.js?v=55"></script>
-  <script src="js/colormaps.js?v=55"></script>
-  <script src="js/thermalModel.js?v=55"></script>
-  <script src="js/solver.js?v=55"></script>
-  <script src="js/topSolver.js?v=55"></script>
-  <script src="js/renderer.js?v=55"></script>
-  <script src="js/topRenderer.js?v=55"></script>
-  <script src="js/charts.js?v=55"></script>
-  <script src="js/app.js?v=55"></script>
+  <script src="js/constants.js?v=56"></script>
+  <script src="js/colormaps.js?v=56"></script>
+  <script src="js/thermalModel.js?v=56"></script>
+  <script src="js/solver.js?v=56"></script>
+  <script src="js/topSolver.js?v=56"></script>
+  <script src="js/renderer.js?v=56"></script>
+  <script src="js/topRenderer.js?v=56"></script>
+  <script src="js/charts.js?v=56"></script>
+  <script src="js/app.js?v=56"></script>
 </body>
 </html>

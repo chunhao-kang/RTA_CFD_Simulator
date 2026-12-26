@@ -85,10 +85,16 @@
         insertHoles: 30,
         insertHoleDiaMm: 1.0,
         insertAngleDeg: -90,
-        insertFeedMode: 'single_top' // single_top | single_bottom | dual
+        insertFeedMode: 'single_top', // single_top | single_bottom | dual
+        o2LeakPpm: 0,
+        pcvStuckEnabled: false,
+        pcvStuckOpenPct: 50
       }, params || {});
       this.params.chamberId = C.normalizeChamberId(this.params.chamberId);
       this.params.slitValveType = C.normalizeSlitValveType(this.params.slitValveType, initCh.slitValveType);
+      this.actualPressureTorr = this.params.pressureTorr;
+      this.o2LeakCells = [];
+      this.o2LeakAreaM2 = 0;
 
       this.simTime = 0;
       this.gasProps = null;
@@ -113,6 +119,23 @@
 
     getChamber() {
       return C.getChamber(this.params.chamberId);
+    }
+
+    getEffectivePressureTorr() {
+      if (this.params.pcvStuckEnabled && Number.isFinite(this.actualPressureTorr)) {
+        return this.actualPressureTorr;
+      }
+      return this.params.pressureTorr;
+    }
+
+    setEffectivePressureTorr(pTorr) {
+      if (typeof pTorr === 'number' && Number.isFinite(pTorr) && pTorr >= 0.5) {
+        const prev = this.actualPressureTorr;
+        this.actualPressureTorr = pTorr;
+        if (Math.abs(pTorr - prev) > 0.05) {
+          this.updateBoundaryVelocities();
+        }
+      }
     }
 
     rebuildGeometry() {
@@ -261,6 +284,7 @@
       const Tw = p.waferTempC + 273.15;
       const Twin = p.windowTempC + 273.15;
       const Tmean = 0.55 * Twin + 0.45 * Tw;
+      const effPressureTorr = this.getEffectivePressureTorr();
 
       const o2Frac = Math.min(0.5, Math.max(0, p.o2SetPpm * 1e-6));
       const o2FlowSlm = p.carrierFlowSlm * (o2Frac / Math.max(0.5, 1 - o2Frac));
@@ -279,17 +303,18 @@
       this.heGapFrac = heGapFrac;
       this.lowerPurgeSlm = lowerPurgeSlm;
       this.gasProps = C.computeGasMixtureProperties
-        ? C.computeGasMixtureProperties(p.gasId, p.pressureTorr, Tmean, heMoleFrac, heGapFrac)
-        : C.computeGasProperties(p.gasId, p.pressureTorr, Tmean);
+        ? C.computeGasMixtureProperties(p.gasId, effPressureTorr, Tmean, heMoleFrac, heGapFrac)
+        : C.computeGasProperties(p.gasId, effPressureTorr, Tmean);
 
       // Actual 3D volumetric flow rate -> 2D horizontal depth-averaged flux Q_2D = Q_act / H_gap
-      const scaleAct = (1 / 60000) * (C.STD_PRESS_TORR / Math.max(0.5, p.pressureTorr)) * (Tmean / C.STD_TEMP_K);
+      const scaleAct = (1 / 60000) * (C.STD_PRESS_TORR / Math.max(0.5, effPressureTorr)) * (Tmean / C.STD_TEMP_K);
       const qTopAct = totalTopSlm * scaleAct;
       const qHeAct = heQuenchSlm * scaleAct;
       const qPurgeAct = lowerPurgeSlm * scaleAct;
       const flux2D = qTopAct / this.Hgap; // m^2/s
       const fluxHe2D = qHeAct / this.Hgap;
       const fluxPurge2D = qPurgeAct / this.Hgap;
+      this.flux2D = flux2D;
 
       this.uBC.fill(0);
       const inletHalfAngle = 32 * (Math.PI / 180);
@@ -301,7 +326,7 @@
 
       // Solve exact 1D internal Dividing Manifold flow distribution across all N orifices
       // (single-end directional feed creates friction drop vs dead-end static pressure regain!)
-      const manifold = C.computeInsertManifold(p, this.getChamber());
+      const manifold = C.computeInsertManifold(Object.assign({}, p, { pressureTorr: effPressureTorr }), this.getChamber());
       this.insertManifold = manifold;
 
       // Build discrete orifice metadata along the STRAIGHT linear Gas Insert bar (Injection Cartridge 304, US8888916B2)
@@ -472,6 +497,21 @@
       this.qTopAct = qTopAct + qHeAct;
       this.qPurgeAct = qPurgeAct;
       this.TmeanRef = Tmean;
+
+      // Identify left Slit Valve / O-ring O2 micro-leak cells for Top-Down view (Fault 4)
+      const leakCells = [];
+      for (let j = 1; j < n - 1; j++) {
+        for (let i = 1; i < n - 1; i++) {
+          const id = this.idx(i, j);
+          if (this.cellType[id] !== TOP_FLUID || this.regionType[id] !== REG_SLIT_VALVE) continue;
+          const x = (i + 0.5) * this.dx;
+          if (x <= this.xInsert + 1.5 * this.dx) {
+            leakCells.push(id);
+          }
+        }
+      }
+      this.o2LeakCells = leakCells;
+      this.o2LeakAreaM2 = leakCells.length * this.dx * this.dx;
     }
 
     resetFields(initialO2Ppm) {
@@ -487,6 +527,7 @@
       this.vort.fill(0);
       this.speed.fill(0);
       this.simTime = 0;
+      this.actualPressureTorr = this.params.pressureTorr;
 
       for (let j = 0; j < this.n; j++) {
         for (let i = 0; i < this.n; i++) {
@@ -557,6 +598,22 @@
         this.params.pressureTorr = Math.max(pMin, Math.min(pMax, this.params.pressureTorr));
       }
 
+      // Normalize Gas Insert & Fault parameters consistently with RTPCFDSolver
+      const validInsertTypes = ['uniform', 'center', 'edge', 'none'];
+      if (!validInsertTypes.includes(this.params.insertType)) this.params.insertType = 'uniform';
+      const validFeedModes = ['single_top', 'single_bottom', 'dual'];
+      if (!validFeedModes.includes(this.params.insertFeedMode)) this.params.insertFeedMode = 'single_top';
+      this.params.insertHoles = Math.max(5, Math.min(40, Math.round(Number(this.params.insertHoles) || 30)));
+      this.params.insertHoleDiaMm = Math.max(0.5, Math.min(3.0, Number(this.params.insertHoleDiaMm) || 1.0));
+      const rawAng = Number(this.params.insertAngleDeg);
+      this.params.insertAngleDeg = Number.isFinite(rawAng) ? Math.max(-90, Math.min(90, rawAng)) : -90;
+      this.params.o2LeakPpm = Math.max(0, Math.min(500, Number(this.params.o2LeakPpm) || 0));
+      this.params.pcvStuckEnabled = !!this.params.pcvStuckEnabled;
+      this.params.pcvStuckOpenPct = Math.max(5, Math.min(100, Number(this.params.pcvStuckOpenPct) || 50));
+      if (!this.params.pcvStuckEnabled || prevChamber !== this.params.chamberId) {
+        this.actualPressureTorr = this.params.pressureTorr;
+      }
+
       // When switching chamber without explicit overrides, reset to chamber defaults
       if (prevChamber !== this.params.chamberId) {
         if (newParams.exhaustArcDeg === undefined) this.params.exhaustArcDeg = ch.exhaustArcDeg || 16;
@@ -591,6 +648,7 @@
         this.applyVelocityBC();
       } else {
         this.updateBoundaryVelocities();
+        this.applyVelocityBC();
       }
     }
 
@@ -1018,6 +1076,17 @@
             this.O2Tmp[id] = Math.max(0, this.sampleCell(this.O2, xs, zs, this.O2[id]));
             this.ageTmp[id] = Math.min(300, Math.max(0, this.sampleCell(this.age, xs, zs, this.age[id]) + dt));
           }
+        }
+      }
+
+      // Fault 4: O2 Micro-Leak at left Slit Valve / O-ring seal in Top-Down plane
+      const o2LeakPpm = Math.max(0, Math.min(500, p.o2LeakPpm || 0));
+      if (o2LeakPpm > 0.01 && this.o2LeakCells && this.o2LeakCells.length > 0 && this.o2LeakAreaM2 > 1e-12) {
+        const sO2Leak = (o2LeakPpm * Math.max(1e-6, this.flux2D || 0.01)) / this.o2LeakAreaM2;
+        const dO2 = dt * sO2Leak;
+        for (let lk = 0; lk < this.o2LeakCells.length; lk++) {
+          const lid = this.o2LeakCells[lk];
+          this.O2Tmp[lid] = Math.min(210000, this.O2Tmp[lid] + dO2);
         }
       }
 

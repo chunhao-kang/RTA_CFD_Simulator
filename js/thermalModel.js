@@ -283,6 +283,15 @@
       this.pyroEmissivitySetting = clamp(this.cfg.pyroEmissivitySetting, 0.20, 0.95);
       this.reflectorReflectivity = clamp(this.cfg.reflectorReflectivity, 0.50, 0.98);
 
+      // Fault Injection states (Phase 3 RCA — all disabled/nominal by default)
+      //   1. Lamp zone efficiency (0.0–1.0, default 1.0; 0.0 = open filament)
+      //   2. Pyrometer additive offset (-50..+50 °C, default 0 °C)
+      //   3. Reflector contamination (attenuation subtracted from nominal reflectorReflectivity)
+      this.lampZoneEfficiency = new Float64Array(this.nZones).fill(1.0);
+      this.pyroOffsetC = new Float64Array(this.nZones);
+      this.reflectorContamEnabled = false;
+      this.reflectorContamDrop = 0.25; // 工程可調參數：反射板污染造成之有效反射率扣減量 (0.05–0.40)
+
       const initT = this.cfg.initialTempC !== undefined ? this.cfg.initialTempC : this.targetTempC;
       this.reset(initT, this.targetTempC);
     }
@@ -469,6 +478,118 @@
     }
 
     /**
+     * Effective reflector reflectivity after optional Reflector Contamination fault attenuation.
+     */
+    getEffectiveReflectorReflectivity() {
+      const drop = this.reflectorContamEnabled ? clamp(this.reflectorContamDrop, 0.0, 0.50) : 0.0;
+      return clamp(this.reflectorReflectivity - drop, 0.20, 0.98);
+    }
+
+    /**
+     * Fault 1 API: Set per-zone lamp output efficiency (0.0–1.0; 0.0 = broken filament).
+     * Accepts either (zoneIndex 0..6, efficiency 0..1) or a length-7 array.
+     */
+    setLampZoneEfficiency(zoneIndexOrArr, efficiency) {
+      if (Array.isArray(zoneIndexOrArr) || ArrayBuffer.isView(zoneIndexOrArr)) {
+        for (let k = 0; k < this.nZones; k++) {
+          const v = k < zoneIndexOrArr.length ? Number(zoneIndexOrArr[k]) : 1.0;
+          this.lampZoneEfficiency[k] = Number.isFinite(v) ? clamp(v, 0.0, 1.0) : 1.0;
+        }
+      } else {
+        const idx = Math.round(Number(zoneIndexOrArr));
+        if (idx >= 0 && idx < this.nZones && Number.isFinite(Number(efficiency))) {
+          this.lampZoneEfficiency[idx] = clamp(Number(efficiency), 0.0, 1.0);
+        }
+      }
+    }
+
+    /**
+     * Fault 2 API: Set per-probe optical pyrometer additive offset (-50..+50 °C).
+     * Accepts either (zoneIndex 0..6, offsetC) or a length-7 array.
+     */
+    setPyroOffset(zoneIndexOrArr, offsetC) {
+      if (Array.isArray(zoneIndexOrArr) || ArrayBuffer.isView(zoneIndexOrArr)) {
+        for (let k = 0; k < this.nZones; k++) {
+          const v = k < zoneIndexOrArr.length ? Number(zoneIndexOrArr[k]) : 0.0;
+          this.pyroOffsetC[k] = Number.isFinite(v) ? clamp(v, -50.0, 50.0) : 0.0;
+        }
+      } else {
+        const idx = Math.round(Number(zoneIndexOrArr));
+        if (idx >= 0 && idx < this.nZones && Number.isFinite(Number(offsetC))) {
+          this.pyroOffsetC[idx] = clamp(Number(offsetC), -50.0, 50.0);
+        }
+      }
+      this._updatePyrometers();
+    }
+
+    /**
+     * Fault 3 API: Enable/disable reflector contamination and set reflectivity attenuation drop (0.05..0.40).
+     */
+    setReflectorContamination(enabled, drop) {
+      this.reflectorContamEnabled = !!enabled;
+      if (typeof drop === 'number' && Number.isFinite(drop)) {
+        this.reflectorContamDrop = clamp(drop, 0.0, 0.50);
+      }
+      this._updatePyrometers();
+    }
+
+    /**
+     * Unified thermal fault setter for UI and automated RCA verification.
+     * Supports:
+     *   - lampZoneEfficiency: Float64Array/number[7] (0..1)
+     *   - lampFaultZone (0..6 or 1..7 with lampFaultZone1Based) & lampFaultEff (0..1)
+     *   - pyroOffsetC: Float64Array/number[7] (-50..+50 °C)
+     *   - pyroFaultZone (0..6) & pyroFaultOffsetC (-50..+50 °C)
+     *   - reflectorContamEnabled: boolean
+     *   - reflectorContamDrop: number (0..0.50)
+     */
+    setFaults(opts) {
+      if (!opts) return;
+      if (Array.isArray(opts.lampZoneEfficiency) || ArrayBuffer.isView(opts.lampZoneEfficiency)) {
+        this.setLampZoneEfficiency(opts.lampZoneEfficiency);
+      } else if (typeof opts.lampFaultZone === 'number' && typeof opts.lampFaultEff === 'number') {
+        this.setLampZoneEfficiency(opts.lampFaultZone, opts.lampFaultEff);
+      }
+      if (Array.isArray(opts.pyroOffsetC) || ArrayBuffer.isView(opts.pyroOffsetC)) {
+        this.setPyroOffset(opts.pyroOffsetC);
+      } else if (typeof opts.pyroFaultZone === 'number' && typeof opts.pyroFaultOffsetC === 'number') {
+        this.setPyroOffset(opts.pyroFaultZone, opts.pyroFaultOffsetC);
+      }
+      if (typeof opts.reflectorContamEnabled === 'boolean' || typeof opts.reflectorContamDrop === 'number') {
+        this.setReflectorContamination(
+          opts.reflectorContamEnabled !== undefined ? opts.reflectorContamEnabled : this.reflectorContamEnabled,
+          opts.reflectorContamDrop !== undefined ? opts.reflectorContamDrop : this.reflectorContamDrop
+        );
+      }
+    }
+
+    clearFaults() {
+      this.lampZoneEfficiency.fill(1.0);
+      this.pyroOffsetC.fill(0.0);
+      this.reflectorContamEnabled = false;
+      this._updatePyrometers();
+    }
+
+    getFaults() {
+      let hasLampFault = false;
+      let hasPyroFault = false;
+      for (let k = 0; k < this.nZones; k++) {
+        if (this.lampZoneEfficiency[k] < 0.999) hasLampFault = true;
+        if (Math.abs(this.pyroOffsetC[k]) > 1e-3) hasPyroFault = true;
+      }
+      return {
+        lampZoneEfficiency: Array.from(this.lampZoneEfficiency),
+        pyroOffsetC: Array.from(this.pyroOffsetC),
+        reflectorContamEnabled: this.reflectorContamEnabled,
+        reflectorContamDrop: this.reflectorContamDrop,
+        effectiveReflectorReflectivity: this.getEffectiveReflectorReflectivity(),
+        hasLampFault,
+        hasPyroFault,
+        anyActive: hasLampFault || hasPyroFault || this.reflectorContamEnabled
+      };
+    }
+
+    /**
      * Manually set lamp power commands (0..100%) for open-loop characterization / step tests.
      */
     setManualLampPower(powersPct) {
@@ -523,7 +644,8 @@
      * Compute total effective radiative loss emissivity combining reflector side + lamphead side.
      */
     getTotalRadLossEmissivity() {
-      const epsRefl = computeNetRadEmissivity(this.waferEmissivity, this.reflectorReflectivity);
+      const rEff = this.getEffectiveReflectorReflectivity();
+      const epsRefl = computeNetRadEmissivity(this.waferEmissivity, rEff);
       const epsLamp = computeNetRadEmissivity(this.waferEmissivity, this.cfg.lampSideReflectivity);
       return epsRefl + epsLamp;
     }
@@ -542,16 +664,19 @@
 
     _updatePyrometers() {
       const TenvK = this.envTempC + KELVIN_OFFSET;
+      const rEff = this.getEffectiveReflectorReflectivity();
       for (let k = 0; k < this.nZones; k++) {
-        this.pyroTempK[k] = computePyrometerTempK(
+        const basePyroK = computePyrometerTempK(
           this.tempK[k],
           this.waferEmissivity,
           this.pyroEmissivitySetting,
-          this.reflectorReflectivity,
+          rEff,
           TenvK,
           this.cfg.cavityEfficiencyEta,
           this.cfg.pyroWavelengthM
         );
+        // Apply Fault 2: additive single-probe pyrometer drift offset (feeds directly into PID!)
+        this.pyroTempK[k] = clamp(basePyroK + this.pyroOffsetC[k], 220.0, 2200.0);
       }
     }
 
@@ -699,11 +824,12 @@
       }
 
       // 4. Lamp radiant heat flux onto each zone via optical crosstalk matrix M
+      //    Multiplies each zone's filament power by Fault 1 lampZoneEfficiency[j] (0..1)
       for (let k = 0; k < N; k++) {
         const row = this.crosstalkMatrix[k];
         let effPower = 0.0;
         for (let j = 0; j < N; j++) {
-          effPower += row[j] * this.lampPower[j];
+          effPower += row[j] * (this.lampPower[j] * this.lampZoneEfficiency[j]);
         }
         this.qLamp[k] = effPower * qLampMaxBase * this.zonesGeom[k].opticalGain;
       }
@@ -760,10 +886,11 @@
       }
 
       // 8. Ring node (Uni Ring / Edge Ring) energy balance
-      const ringLampPower = 0.80 * this.lampPower[N - 1] + 0.20 * this.lampPower[N - 2];
+      const ringLampPower = 0.80 * (this.lampPower[N - 1] * this.lampZoneEfficiency[N - 1])
+        + 0.20 * (this.lampPower[N - 2] * this.lampZoneEfficiency[N - 2]);
       const alphaRing = computeLampAbsorptance(cfg.ringEmissivity, cfg.lampSideReflectivity);
       const qLampRing = ringLampPower * alphaRing * cfg.lampMaxIncidentFluxWm2 * cfg.ringLampGain;
-      const epsRadRing = computeNetRadEmissivity(cfg.ringEmissivity, this.reflectorReflectivity)
+      const epsRadRing = computeNetRadEmissivity(cfg.ringEmissivity, this.getEffectiveReflectorReflectivity())
         + computeNetRadEmissivity(cfg.ringEmissivity, cfg.lampSideReflectivity);
       const qRadRing = epsRadRing * SIGMA_SB * (Math.pow(Tr, 4) - Tenv4);
       const qConvRing = (extRingConv !== null)
@@ -855,6 +982,7 @@
         const tTrue = this.tempK[k] - KELVIN_OFFSET;
         const tPyro = this.pyroTempK[k] - KELVIN_OFFSET;
         const pwrPct = this.lampPower[k] * 100.0;
+        const effPwrPct = this.lampPower[k] * this.lampZoneEfficiency[k] * 100.0;
         const cmdPct = this.lampCmd[k] * 100.0;
 
         T_trueC[k] = tTrue;
@@ -881,8 +1009,11 @@
           tempTrueC: tTrue,
           tempPyroC: tPyro,
           pyroOffsetC: tPyro - tTrue,
+          injectedPyroOffsetC: this.pyroOffsetC[k],
+          lampEfficiencyPct: this.lampZoneEfficiency[k] * 100.0,
           lampCmdPct: cmdPct,
           lampPowerPct: pwrPct,
+          lampEffectivePowerPct: effPwrPct,
           qLampWm2: this.qLamp[k],
           qRadLossWm2: this.qRadLoss[k],
           qConvWm2: this.qConv[k],
@@ -895,6 +1026,7 @@
       const pyroRadialDeltaTC = Math.max(0.0, maxPyro - minPyro);
       const meanTempC = areaWeightedTSum / Math.max(1e-9, this.waferTotalAreaM2);
       const meanPyroTempC = areaWeightedPyroSum / Math.max(1e-9, this.waferTotalAreaM2);
+      const effRefl = this.getEffectiveReflectorReflectivity();
 
       return {
         controlMode: this.controlMode,
@@ -906,12 +1038,16 @@
         waferEmissivity: this.waferEmissivity,
         pyroEmissivitySetting: this.pyroEmissivitySetting,
         reflectorReflectivity: this.reflectorReflectivity,
+        effectiveReflectorReflectivity: effRefl,
+        reflectorContamEnabled: this.reflectorContamEnabled,
+        reflectorContamDrop: this.reflectorContamDrop,
         effectiveCavityEmissivity: computeCavityEmissivity(
           this.waferEmissivity,
-          this.reflectorReflectivity,
+          effRefl,
           this.cfg.cavityEfficiencyEta
         ),
         radiativeLossEmissivity: this.getTotalRadLossEmissivity(),
+        faults: this.getFaults(),
         zones,
         T_trueC,
         T_pyroC,

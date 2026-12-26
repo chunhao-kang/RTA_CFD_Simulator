@@ -1312,6 +1312,285 @@ html, body {
   color: #1e293b;
 }
 
+/* Topbar Fault Active Alert Badge */
+.fault-active-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border-radius: 2px;
+  background: #fef2f2;
+  color: #b91c1c;
+  border: 1.5px solid #dc2626;
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1px;
+  cursor: pointer;
+  white-space: nowrap;
+  animation: faultPulse 1.8s ease-in-out infinite;
+}
+
+.fault-active-badge:hover {
+  background: #fee2e2;
+}
+
+@keyframes faultPulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.35); }
+  50% { box-shadow: 0 0 0 4px rgba(220, 38, 38, 0.08); }
+}
+
+/* Gas Insert Sub-Controls */
+.insert-detail-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding-top: 4px;
+  border-top: 1px dashed var(--border-soft);
+}
+
+.insert-detail-controls.disabled {
+  opacity: 0.48;
+  pointer-events: none;
+}
+
+/* Collapsible Fault Injection Panel (RCA) */
+.fault-section {
+  border-color: #d6dbe4;
+}
+
+.fault-section.has-fault {
+  border-color: #ef4444;
+  background: #fffafa;
+}
+
+.section-toggle-btn {
+  width: 100%;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid var(--border-soft);
+  padding: 0 0 5px 0;
+  cursor: pointer;
+  text-align: left;
+  font-family: var(--font-sans);
+}
+
+.section-toggle-btn:hover {
+  color: var(--accent);
+}
+
+.toggle-title-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.chevron {
+  display: inline-block;
+  width: 10px;
+  font-size: 11px;
+  color: var(--text-dim);
+}
+
+.fault-panel-body {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding-top: 2px;
+}
+
+.fault-head-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.btn-mini-danger {
+  background: #ffffff;
+  border: 1px solid #fca5a5;
+  color: #b91c1c;
+  font-family: var(--font-sans);
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 2px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.btn-mini-danger:hover {
+  background: #fef2f2;
+  border-color: #dc2626;
+}
+
+.fault-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 7px;
+  background: #f8fafc;
+  border: 1px solid var(--border-soft);
+  border-radius: 2px;
+}
+
+.fault-item.active {
+  background: #fef2f2;
+  border-color: #fca5a5;
+}
+
+.mwbc-info-line.danger {
+  color: #b91c1c;
+  background: #fef2f2;
+  border-color: #fca5a5;
+}
+
+/* Custom Multi-Step Recipe Editor */
+.custom-recipe-editor {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: #ffffff;
+}
+
+.cre-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 5px 8px;
+  background: #f8fafc;
+  border-bottom: 1px solid var(--border-soft);
+  flex-shrink: 0;
+}
+
+.btn-cre {
+  background: #ffffff;
+  border: 1px solid var(--border-hi);
+  color: var(--text-body);
+  font-family: var(--font-sans);
+  font-size: 10px;
+  font-weight: 600;
+  padding: 2.5px 7px;
+  border-radius: 2px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.btn-cre:hover {
+  background: #f1f5f9;
+  border-color: #64748b;
+}
+
+.btn-cre-primary {
+  background: var(--accent);
+  border-color: #1e40af;
+  color: #ffffff;
+  margin-left: auto;
+}
+
+.btn-cre-primary:hover {
+  background: #1e40af;
+  border-color: #1e3a8a;
+}
+
+.cre-table-wrap {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: auto;
+}
+
+.cre-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 10.2px;
+}
+
+.cre-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #f1f5f9;
+  color: var(--text-dim);
+  font-weight: 700;
+  text-align: left;
+  padding: 3px 4px;
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+  font-size: 9.5px;
+}
+
+.cre-table td {
+  padding: 2px 3px;
+  border-bottom: 1px solid var(--border-soft);
+  vertical-align: middle;
+}
+
+.cre-table tr.active-step {
+  background: #eff6ff;
+}
+
+.cre-table .col-idx {
+  width: 20px;
+  text-align: center;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+}
+
+.cre-table .col-act {
+  width: 22px;
+  text-align: center;
+}
+
+.cre-input {
+  width: 100%;
+  min-width: 42px;
+  background: #ffffff;
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  padding: 2px 4px;
+  font-size: 10px;
+  font-family: var(--font-mono);
+  color: var(--text-main);
+  outline: none;
+}
+
+.cre-input:focus {
+  border-color: var(--accent);
+  background: #f8fbff;
+}
+
+.cre-input-name {
+  min-width: 72px;
+  font-family: var(--font-sans);
+}
+
+.cre-row-del {
+  background: transparent;
+  border: 1px solid transparent;
+  color: #94a3b8;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  padding: 1px 4px;
+  border-radius: 2px;
+  cursor: pointer;
+}
+
+.cre-row-del:hover {
+  color: #b91c1c;
+  border-color: #fca5a5;
+  background: #fef2f2;
+}
+
+.btn-mini-accent.active-toggle {
+  background: var(--accent);
+  border-color: #1e40af;
+  color: #ffffff;
+}
+
 /* Responsive adjustments — preserve left-right dual-view split */
 @media (max-width: 1200px) {
   .sidebar {

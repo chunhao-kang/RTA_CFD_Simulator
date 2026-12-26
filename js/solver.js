@@ -131,11 +131,23 @@
         insertHoles: 30,       // 5..40 discrete orifices across slit-valve insert (default 30 holes)
         insertHoleDiaMm: 1.0,  // 0.5..3.0 mm orifice diameter (default Ø1.0 mm)
         insertAngleDeg: -90,   // -90..+90 deg vertical tilt (-90° = vertical downward onto baffle / Rotor Cover shelf)
-        insertFeedMode: 'single_top' // single_top | single_bottom | dual
+        insertFeedMode: 'single_top', // single_top | single_bottom | dual
+        // Phase 3 Fault Injection parameters (all disabled/0 by default)
+        o2LeakPpm: 0,          // 0..500 ppm Slit Valve / O-ring micro-leak O2 source
+        pcvStuckEnabled: false,// true = lock PCV butterfly opening and integrate dynamic chamber pressure
+        pcvStuckOpenPct: 50    // 5..100% locked PCV opening when pcvStuckEnabled === true
       }, params || {});
       this.params.chamberId = C.normalizeChamberId(this.params.chamberId);
       this.params.slitValveType = C.normalizeSlitValveType(this.params.slitValveType, initCh.slitValveType);
       if (this.params.thermalModel) delete this.params.thermalModel;
+
+      // Dynamic chamber pressure state (used when Fault 5: Stuck PCV is active; equals setpoint when off)
+      this.actualPressureTorr = this.params.pressureTorr;
+      this.chamberGasVolumeL = 12.0;    // 工程可調參數：腔體含排氣歧管等效儲氣體積 V_eff [L]
+      this.atmExhaustFloorTorr = 600.0; // 工程可調參數：常壓廠務排氣負壓下限 [Torr]
+      this.chamberReliefMaxTorr = 950.0;// 工程可調參數：腔體過壓安全洩壓上限 [Torr]
+      this.o2LeakCells = [];
+      this.o2LeakAreaM2 = 0;
 
       this.simTime = 0;
       this.stepCount = 0;
@@ -277,7 +289,7 @@
       // Bottom side uses bulk carrier gas conductivity (isolated from upper He micro-quench).
       const kTop = props.k;
       const kBot = (this.heGapFrac > 1e-4 && this.params.gasId !== 'He')
-        ? C.computeGasProperties(this.params.gasId, this.params.pressureTorr, Math.max(300, this.TmeanRef || 600)).k
+        ? C.computeGasProperties(this.params.gasId, this.getEffectivePressureTorr(), Math.max(300, this.TmeanRef || 600)).k
         : props.k;
 
       const sumQ = new Float64Array(7);
@@ -346,6 +358,55 @@
 
     getChamber() {
       return C.getChamber(this.params.chamberId);
+    }
+
+    /**
+     * Effective chamber pressure [Torr]: equals dynamic actualPressureTorr when Stuck PCV fault is active,
+     * and equals setpoint this.params.pressureTorr identically when Stuck PCV is disabled.
+     */
+    getEffectivePressureTorr() {
+      if (this.params.pcvStuckEnabled && Number.isFinite(this.actualPressureTorr)) {
+        return this.actualPressureTorr;
+      }
+      return this.params.pressureTorr;
+    }
+
+    /**
+     * Phase 3 Fault Injection API for CFD-side faults (Fault 4: O2 Leak, Fault 5: Stuck PCV).
+     */
+    setFaults(opts) {
+      if (!opts) return;
+      const patch = {};
+      if (typeof opts.o2LeakPpm === 'number' && Number.isFinite(opts.o2LeakPpm)) {
+        patch.o2LeakPpm = Math.max(0, Math.min(500, opts.o2LeakPpm));
+      }
+      if (typeof opts.pcvStuckEnabled === 'boolean') {
+        patch.pcvStuckEnabled = opts.pcvStuckEnabled;
+      }
+      if (typeof opts.pcvStuckOpenPct === 'number' && Number.isFinite(opts.pcvStuckOpenPct)) {
+        patch.pcvStuckOpenPct = Math.max(5, Math.min(100, opts.pcvStuckOpenPct));
+      }
+      this.setParams(patch);
+    }
+
+    clearFaults() {
+      this.setParams({
+        o2LeakPpm: 0,
+        pcvStuckEnabled: false
+      });
+    }
+
+    getFaults() {
+      const o2LeakPpm = Math.max(0, Math.min(500, this.params.o2LeakPpm || 0));
+      const pcvStuckEnabled = !!this.params.pcvStuckEnabled;
+      return {
+        o2LeakPpm,
+        pcvStuckEnabled,
+        pcvStuckOpenPct: Math.max(5, Math.min(100, this.params.pcvStuckOpenPct || 50)),
+        actualPressureTorr: this.getEffectivePressureTorr(),
+        setpointPressureTorr: this.params.pressureTorr,
+        anyActive: o2LeakPpm > 0.01 || pcvStuckEnabled
+      };
     }
 
     /**
@@ -890,6 +951,30 @@
         }
       }
 
+      // Precompute left Slit Valve / O-ring O2 micro-leak injection cells (Fault 4)
+      const leakCells = [];
+      const iLeakStart = Math.max(0, Math.min(iChamL - 2, iSvFlange - 2));
+      const iLeakEnd = Math.min(iChamL, iIns0 + 2);
+      for (let j = jSvBot; j <= jSvTop; j++) {
+        for (let i = iLeakStart; i <= iLeakEnd; i++) {
+          const id = this.idx(i, j);
+          if (this.cellType[id] === CELL_FLUID) leakCells.push(id);
+        }
+      }
+      if (leakCells.length === 0) {
+        for (let j = jSvBot; j <= jSvTop; j++) {
+          for (let i = 0; i <= iChamL; i++) {
+            const id = this.idx(i, j);
+            if (this.cellType[id] === CELL_FLUID) {
+              leakCells.push(id);
+              break;
+            }
+          }
+        }
+      }
+      this.o2LeakCells = leakCells;
+      this.o2LeakAreaM2 = leakCells.length * this.dx * this.dy;
+
       this.rebuildPoissonCoeffs();
       this.updateBoundaryVelocities();
     }
@@ -950,6 +1035,7 @@
       const Twin = p.windowTempC + 273.15;
       const Tmean = 0.55 * Twin + 0.45 * Tw;
       const ch = this.getChamber();
+      const effPressureTorr = this.getEffectivePressureTorr();
 
       // Total process gas flow (Carrier MFC 81 + O2 MFC 80 + optional Vulcan Upper Reflector 2-hole He Quench in sccm + lowerPurgeSlm)
       const o2Fraction = Math.min(0.5, Math.max(0, p.o2SetPpm * 1e-6));
@@ -970,11 +1056,11 @@
       this.heGapFrac = heGapFrac;
       this.lowerPurgeSlm = lowerPurgeSlm;
       this.gasProps = C.computeGasMixtureProperties
-        ? C.computeGasMixtureProperties(p.gasId, p.pressureTorr, Tmean, heMoleFrac, heGapFrac)
-        : C.computeGasProperties(p.gasId, p.pressureTorr, Tmean);
+        ? C.computeGasMixtureProperties(p.gasId, effPressureTorr, Tmean, heMoleFrac, heGapFrac)
+        : C.computeGasProperties(p.gasId, effPressureTorr, Tmean);
 
-      // Convert SLM -> actual m^3/s at chamber (P, Tmean)
-      const scaleActBulk = (1 / 60000) * (C.STD_PRESS_TORR / Math.max(0.5, p.pressureTorr)) * (Tmean / C.STD_TEMP_K);
+      // Convert SLM -> actual m^3/s at chamber (P_eff, Tmean)
+      const scaleActBulk = (1 / 60000) * (C.STD_PRESS_TORR / Math.max(0.5, effPressureTorr)) * (Tmean / C.STD_TEMP_K);
       const qTopAct = totalTopSlm * scaleActBulk; // m^3/s
       const qHeAct = heQuenchSlm * scaleActBulk;  // m^3/s
       const qPurgeAct = lowerPurgeSlm * scaleActBulk; // m^3/s
@@ -983,6 +1069,7 @@
       const fluxTop2D = qTopAct / this.effDepth;
       const fluxHe2D = qHeAct / this.effDepth;
       const fluxPurge2D = qPurgeAct / this.effDepth;
+      this.fluxTop2D = fluxTop2D;
 
       this.uBC.fill(0);
       this.vBC.fill(0);
@@ -1076,8 +1163,8 @@
       const slitHeightM = (j1 - j0 + 1) * this.dy;
       const openSlitArea = this.effDepth * slitHeightM;
       const TinletCooled = 310.0;
-      const qInletAct = (totalTopSlm / 60000) * (C.STD_PRESS_TORR / Math.max(0.5, p.pressureTorr)) * (TinletCooled / C.STD_TEMP_K);
-      const manifold = C.computeInsertManifold(p, ch);
+      const qInletAct = (totalTopSlm / 60000) * (C.STD_PRESS_TORR / Math.max(0.5, effPressureTorr)) * (TinletCooled / C.STD_TEMP_K);
+      const manifold = C.computeInsertManifold(Object.assign({}, p, { pressureTorr: effPressureTorr }), ch);
       const uJetHole = hasInsert ? manifold.meanExitSpeed : (qInletAct / Math.max(1e-8, openSlitArea));
       const insertDeltaPPa = hasInsert ? manifold.meanDeltaPPa : 0;
       const insertChoked = hasInsert ? manifold.anyChoked : false;
@@ -1123,6 +1210,7 @@
       this.stepCount = 0;
       this.history = [];
       this.lastHistoryTime = -1;
+      this.actualPressureTorr = this.params.pressureTorr;
 
       const isBottomHeat = g.heatingSide === 'bottom';
       const TtopWall = Math.max(293.15, Twin);
@@ -1245,6 +1333,7 @@
       const prevSvType = this.params.slitValveType;
       const prevSvFace = this.params.slitValveDoorFace;
       const prevMwbc = this.params.mwbcKit !== false;
+      const prevPcvStuck = !!this.params.pcvStuckEnabled;
       Object.assign(this.params, newParams);
 
       // Normalize legacy chamber/valve keys for seamless compatibility
@@ -1256,7 +1345,7 @@
         this.params.slitValveType = C.normalizeSlitValveType(this.params.slitValveType, ch.slitValveType);
       }
 
-      // Clamp RPM, lowerPurgeSlm & pressure to authentic chamber operating window (Vulcan = atmospheric ~700–800 Torr!)
+      // Clamp RPM, lowerPurgeSlm, Gas Insert & Fault params to solver-supported bounds
       if (this.params.rpm > ch.maxRpm) {
         this.params.rpm = ch.maxRpm;
       }
@@ -1268,10 +1357,32 @@
       } else {
         this.params.lowerPurgeSlm = Math.max(0, Math.min(20, Number(this.params.lowerPurgeSlm)));
       }
+
+      // Gas Insert normalization (strictly matched to solver / computeInsertManifold bounds)
+      const validInsertTypes = ['uniform', 'center', 'edge', 'none'];
+      if (!validInsertTypes.includes(this.params.insertType)) this.params.insertType = 'uniform';
+      const validFeedModes = ['single_top', 'single_bottom', 'dual'];
+      if (!validFeedModes.includes(this.params.insertFeedMode)) this.params.insertFeedMode = 'single_top';
+      this.params.insertHoles = Math.max(5, Math.min(40, Math.round(Number(this.params.insertHoles) || 30)));
+      this.params.insertHoleDiaMm = Math.max(0.5, Math.min(3.0, Number(this.params.insertHoleDiaMm) || 1.0));
+      const rawAng = Number(this.params.insertAngleDeg);
+      this.params.insertAngleDeg = Number.isFinite(rawAng) ? Math.max(-90, Math.min(90, rawAng)) : -90;
+
+      // Fault parameter normalization
+      this.params.o2LeakPpm = Math.max(0, Math.min(500, Number(this.params.o2LeakPpm) || 0));
+      this.params.pcvStuckEnabled = !!this.params.pcvStuckEnabled;
+      this.params.pcvStuckOpenPct = Math.max(5, Math.min(100, Number(this.params.pcvStuckOpenPct) || 50));
+
       const pMin = ch.minPressureTorr || 1;
       const pMax = ch.maxPressureTorr || 900;
       if (this.params.pressureTorr < pMin || this.params.pressureTorr > pMax) {
         this.params.pressureTorr = Math.max(pMin, Math.min(pMax, this.params.pressureTorr));
+      }
+
+      if (prevChamber !== this.params.chamberId || !this.params.pcvStuckEnabled) {
+        this.actualPressureTorr = this.params.pressureTorr;
+      } else if (!prevPcvStuck && this.params.pcvStuckEnabled) {
+        this.actualPressureTorr = this.params.pressureTorr;
       }
 
       const nextMwbc = this.params.mwbcKit !== false;
@@ -1305,7 +1416,9 @@
         this.computeDerivedAndMetrics();
       } else {
         this.updateBoundaryVelocities();
+        this.applyVelocityBC();
         this.applySwirlBC();
+        this.computeDerivedAndMetrics();
       }
     }
 
@@ -2286,6 +2399,17 @@
         }
       }
 
+      // Fault 4: O2 Micro-Leak source term at left Slit Valve / O-ring seal (0..500 ppm equivalent)
+      const o2LeakPpm = Math.max(0, Math.min(500, p.o2LeakPpm || 0));
+      if (o2LeakPpm > 0.01 && this.o2LeakCells && this.o2LeakCells.length > 0 && this.o2LeakAreaM2 > 1e-12) {
+        const sO2Leak = (o2LeakPpm * Math.max(1e-6, this.fluxTop2D || 0.01)) / this.o2LeakAreaM2;
+        const dO2 = dt * sO2Leak;
+        for (let lk = 0; lk < this.o2LeakCells.length; lk++) {
+          const lid = this.o2LeakCells[lk];
+          this.O2Tmp[lid] = Math.min(210000, this.O2Tmp[lid] + dO2);
+        }
+      }
+
       // Implicit binary diffusion for O2 and residence age (zero-flux at walls, Dirichlet at inlets)
       this.O2.set(this.O2Tmp);
       this.age.set(this.ageTmp);
@@ -2366,11 +2490,39 @@
       this.simTime += dt;
       this.stepCount++;
 
+      // Fault 5: Dynamic Chamber Pressure Integration when PCV is Stuck (dP/dt = (Q_in - S_eff(u_stuck) * P) / V_eff)
+      // Uses exact exponential relaxation toward P_eq = Q_in / S_eff (unconditionally stable for any dt)
+      if (p.pcvStuckEnabled) {
+        const chNow = this.getChamber();
+        const TpcvK = 325.0;
+        const slmTot = this.totalExhaustSlm || this.totalTopSlm || p.carrierFlowSlm;
+        const qInTorrLps = (slmTot / 60.0) * C.STD_PRESS_TORR * (TpcvK / C.STD_TEMP_K);
+        const sPump = chNow.pumpSpeedLps || 220;
+        const cMax = chNow.valveCmaxLps || 450;
+        const kValve = 4.6;
+        const uStuck = Math.max(0.05, Math.min(1.0, (p.pcvStuckOpenPct || 50) / 100.0));
+        const fcStuck = (Math.exp(kValve * uStuck) - 1.0) / (Math.exp(kValve) - 1.0);
+        const cValve = Math.max(1e-4, cMax * fcStuck);
+        const sEff = (sPump * cValve) / (sPump + cValve);
+        const vEffL = this.chamberGasVolumeL || 12.0; // 工程可調參數：腔體等效儲氣體積 V_eff [L]
+        const pEq = qInTorrLps / Math.max(1e-5, sEff);
+        const decay = Math.exp((-dt * sEff) / Math.max(0.5, vEffL));
+        const pNext = pEq + (this.actualPressureTorr - pEq) * decay;
+        const pFloor = chNow.isAtmospheric ? (this.atmExhaustFloorTorr || 600.0) : 0.5;
+        const pCeil = this.chamberReliefMaxTorr || 950.0;
+        this.actualPressureTorr = Math.max(pFloor, Math.min(pCeil, pNext));
+        this.updateBoundaryVelocities();
+        this.applyVelocityBC();
+      } else {
+        this.actualPressureTorr = p.pressureTorr;
+      }
+
       // Refresh gas properties periodically with true volume-averaged chamber temperature (including Vulcan 2-hole He gap enrichment!)
+      const effPNow = this.getEffectivePressureTorr();
       this.TmeanRef = TrefUpper;
       this.gasProps = C.computeGasMixtureProperties
-        ? C.computeGasMixtureProperties(p.gasId, p.pressureTorr, TrefUpper, this.heMoleFrac || 0, this.heGapFrac || 0)
-        : C.computeGasProperties(p.gasId, p.pressureTorr, TrefUpper);
+        ? C.computeGasMixtureProperties(p.gasId, effPNow, TrefUpper, this.heMoleFrac || 0, this.heGapFrac || 0)
+        : C.computeGasProperties(p.gasId, effPNow, TrefUpper);
 
       // Extract 7-zone CFD convective heat flux and advance coupled thermal radiation + PID model if attached
       this.computeZoneConvectiveFlux();
@@ -2641,25 +2793,48 @@
       // PCV (Pressure Control Valve 84) realistic MKS/VAT equal-percentage butterfly throttle model:
       // 1. Exhaust gas cools down in water-cooled exhaust manifold to ~325 K before reaching PCV
       const TpcvK = 325.0;
+      const effPressureTorr = this.getEffectivePressureTorr();
       const slmTotal = this.totalExhaustSlm || this.totalTopSlm || p.carrierFlowSlm;
-      const qPcvLps = (slmTotal / 60.0) * (C.STD_PRESS_TORR / Math.max(0.5, p.pressureTorr)) * (TpcvK / C.STD_TEMP_K);
+      const qPcvLps = (slmTotal / 60.0) * (C.STD_PRESS_TORR / Math.max(0.5, effPressureTorr)) * (TpcvK / C.STD_TEMP_K);
       // 2. Series conductance: 1/S_eff = 1/S_pump + 1/C_valve(theta)
       const sPump = ch.pumpSpeedLps || 220;
       const cMax = ch.valveCmaxLps || 450;
       const maxSysLps = (sPump * cMax) / (sPump + cMax);
-      const pumpOverloaded = qPcvLps >= maxSysLps * 0.99;
 
       const kValve = 4.6; // Equal-percentage butterfly curve steepness (VAT 612 / MKS 253B)
       const ekMinus1 = Math.exp(kValve) - 1.0;
-      let uOpen = 1.0;
-      if (!pumpOverloaded) {
-        const cReq = (qPcvLps * sPump) / Math.max(1e-6, sPump - qPcvLps);
-        const fc = Math.max(0, Math.min(1, cReq / cMax));
-        uOpen = Math.log(1.0 + fc * ekMinus1) / kValve;
+
+      let pcvOpenPct;
+      let qTotalLps;
+      let pumpOverloaded;
+      const pressureDriftTorr = effPressureTorr - p.pressureTorr;
+      let pcvAlarm = false;
+      let pcvAlarmText = '';
+
+      if (p.pcvStuckEnabled) {
+        pcvOpenPct = Math.max(5.0, Math.min(100.0, p.pcvStuckOpenPct || 50.0));
+        const uStuck = pcvOpenPct / 100.0;
+        const fcStuck = (Math.exp(kValve * uStuck) - 1.0) / ekMinus1;
+        const cStuck = Math.max(1e-4, cMax * fcStuck);
+        const sEffStuck = (sPump * cStuck) / (sPump + cStuck);
+        qTotalLps = sEffStuck;
+        pcvAlarm = true;
+        if (pressureDriftTorr > 1.5) pcvAlarmText = 'PCV 卡滯 · 高壓飄移';
+        else if (pressureDriftTorr < -1.5) pcvAlarmText = 'PCV 卡滯 · 低壓飄移';
+        else pcvAlarmText = 'PCV 卡滯鎖定';
+        pumpOverloaded = Math.abs(pressureDriftTorr) > 2.0 || (pcvOpenPct >= 99 && qPcvLps >= maxSysLps * 0.99);
+      } else {
+        pumpOverloaded = qPcvLps >= maxSysLps * 0.99;
+        let uOpen = 1.0;
+        if (!pumpOverloaded) {
+          const cReq = (qPcvLps * sPump) / Math.max(1e-6, sPump - qPcvLps);
+          const fc = Math.max(0, Math.min(1, cReq / cMax));
+          uOpen = Math.log(1.0 + fc * ekMinus1) / kValve;
+        }
+        pcvOpenPct = Math.min(100, Math.max(2.0, uOpen * 100));
+        qTotalLps = qPcvLps;
       }
-      const pcvOpenPct = Math.min(100, Math.max(2.0, uOpen * 100));
       const pcvAngleDeg = (pcvOpenPct / 100) * 90.0;
-      const qTotalLps = qPcvLps;
       const maxPumpLps = maxSysLps < 10 ? +maxSysLps.toFixed(1) : Math.round(maxSysLps);
 
       // Flow Regime Classification (accounts for bulk Re, inlet jet shear Re_jet, rotating-disk Re_rot, buoyancy Ra/Ri)
@@ -2738,8 +2913,17 @@
         pcvOpenPct,
         pcvAngleDeg,
         qTotalLps,
+        qInflowLps: qPcvLps,
         maxPumpLps,
         pumpOverloaded,
+        actualPressureTorr: effPressureTorr,
+        setpointPressureTorr: p.pressureTorr,
+        pressureDriftTorr,
+        pcvStuckEnabled: !!p.pcvStuckEnabled,
+        pcvStuckOpenPct: Math.max(5, Math.min(100, p.pcvStuckOpenPct || 50)),
+        pcvAlarm,
+        pcvAlarmText,
+        o2LeakPpm: Math.max(0, Math.min(500, p.o2LeakPpm || 0)),
         regime,
         regimeEn,
         regimeLevel,
@@ -2765,7 +2949,7 @@
         waferTempC: th ? th.meanTempC : this.params.waferTempC,
         targetTempC: this.params.waferTempC,
         radialDeltaTC: th ? th.radialDeltaTC : 0,
-        pressureTorr: this.params.pressureTorr
+        pressureTorr: this.getEffectivePressureTorr()
       });
       if (this.history.length > 260) {
         this.history.shift();

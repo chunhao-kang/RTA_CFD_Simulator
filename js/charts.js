@@ -679,7 +679,16 @@
         ctx.fillStyle = 'rgba(254, 243, 199, 0.55)';
         ctx.fillRect(sx0, padT, Math.max(3, sx1 - sx0), ph);
       }
-      if (rec.hasHeQuench && rec.heQuenchWindow && rec.heQuenchWindow.length === 2) {
+      if (rec.isCustomSteps && Array.isArray(rec.steps)) {
+        for (const st of rec.steps) {
+          if (st.heQuenchSccm > 0) {
+            const hx0 = mapX(st.tStart);
+            const hx1 = mapX(st.tEnd);
+            ctx.fillStyle = 'rgba(207, 250, 254, 0.72)';
+            ctx.fillRect(hx0, padT, Math.max(3, hx1 - hx0), ph);
+          }
+        }
+      } else if (rec.hasHeQuench && rec.heQuenchWindow && rec.heQuenchWindow.length === 2) {
         const hx0 = mapX(rec.heQuenchWindow[0]);
         const hx1 = mapX(rec.heQuenchWindow[1]);
         ctx.fillStyle = 'rgba(207, 250, 254, 0.72)';
@@ -873,8 +882,11 @@
         ctx.font = '600 10px "SF Mono", "JetBrains Mono", monospace';
         ctx.fillStyle = curCol;
         ctx.textAlign = 'left';
-        const phaseTxt = sample.heQuenchActive ? `反射板 He 急冷 (${sample.heQuenchSccm} sccm)` : sample.phase;
-        ctx.fillText(`RUN  t=${this.playbackTime.toFixed(1)}s · ${phaseTxt}`, padL, 12);
+        const phaseTxt = sample.heQuenchActive ? `He ${sample.heQuenchSccm}sccm · ${sample.phase}` : sample.phase;
+        const stepExtra = (typeof sample.carrierFlowSlm === 'number')
+          ? ` (${sample.carrierFlowSlm}SLM/${Math.round(sample.rpm || 0)}RPM)`
+          : '';
+        ctx.fillText(`RUN t=${this.playbackTime.toFixed(1)}s · ${phaseTxt}${stepExtra}`, padL, 12);
         ctx.textAlign = 'right';
         ctx.fillStyle = '#b91c1c';
         const actTxt = thCur && thCur.controlMode === 'pid'

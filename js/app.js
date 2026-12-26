@@ -88,7 +88,12 @@
   let timeScale = 1; // 統一物理時間倍率：1 (實時) | 2 | 5
   let activePresetId = defaultPreset.id;
   let activeRecipeSpec = C.getRecipeSpec(activePresetId, solver.params);
-  let bottomChartMode = 'recipe'; // recipe | heatflux | velocity | temp | o2 | transient
+  let useCustomRecipeSteps = false;
+  let customRecipeSteps = C.recipeSpecToSteps(activeRecipeSpec, solver.params);
+  let recipeEditorOpen = false;
+  let faultPanelOpen = false;
+  let activeRecipeStepIdx = -1;
+  let bottomChartMode = 'recipe'; // recipe | wafer_temp | heatflux | velocity | temp | o2 | transient
   let perspectiveMode = 'split'; // split | side | top
   let spikeActive = false;
   let spikeElapsed = 0;
@@ -98,6 +103,7 @@
 
   // DOM References
   const el = {
+    faultActiveBanner: document.getElementById('faultActiveBanner'),
     chamberSelect: document.getElementById('chamberSelect'),
     mwbcToggle: document.getElementById('mwbcToggle'),
     mwbcInfoLine: document.getElementById('mwbcInfoLine'),
@@ -116,6 +122,7 @@
     pcvPctText: document.getElementById('pcvPctText'),
     pcvBar: document.getElementById('pcvBar'),
     pumpWarnBadge: document.getElementById('pumpWarnBadge'),
+    actualPressureNote: document.getElementById('actualPressureNote'),
 
     carrierSlider: document.getElementById('carrierSlider'),
     carrierInput: document.getElementById('carrierInput'),
@@ -133,6 +140,48 @@
     heQuenchSlider: document.getElementById('heQuenchSlider'),
     heQuenchVal: document.getElementById('heQuenchVal'),
     heQuenchChips: document.getElementById('heQuenchChips'),
+
+    insertTypeSelect: document.getElementById('insertTypeSelect'),
+    insertDetailControls: document.getElementById('insertDetailControls'),
+    insertHolesSlider: document.getElementById('insertHolesSlider'),
+    insertHolesVal: document.getElementById('insertHolesVal'),
+    insertHolesChips: document.getElementById('insertHolesChips'),
+    insertFeedModeSelect: document.getElementById('insertFeedModeSelect'),
+    insertHoleDiaSlider: document.getElementById('insertHoleDiaSlider'),
+    insertHoleDiaVal: document.getElementById('insertHoleDiaVal'),
+    insertAngleSlider: document.getElementById('insertAngleSlider'),
+    insertAngleVal: document.getElementById('insertAngleVal'),
+    insertManifoldInfo: document.getElementById('insertManifoldInfo'),
+
+    faultSection: document.getElementById('faultSection'),
+    btnToggleFaultPanel: document.getElementById('btnToggleFaultPanel'),
+    faultPanelChevron: document.getElementById('faultPanelChevron'),
+    faultCountBadge: document.getElementById('faultCountBadge'),
+    faultPanelBody: document.getElementById('faultPanelBody'),
+    btnClearAllFaults: document.getElementById('btnClearAllFaults'),
+    faultItemLamp: document.getElementById('faultItemLamp'),
+    faultLampZoneSelect: document.getElementById('faultLampZoneSelect'),
+    faultLampEffSlider: document.getElementById('faultLampEffSlider'),
+    faultLampEffVal: document.getElementById('faultLampEffVal'),
+    faultLampEffChips: document.getElementById('faultLampEffChips'),
+    faultItemPyro: document.getElementById('faultItemPyro'),
+    faultPyroZoneSelect: document.getElementById('faultPyroZoneSelect'),
+    faultPyroOffsetSlider: document.getElementById('faultPyroOffsetSlider'),
+    faultPyroOffsetVal: document.getElementById('faultPyroOffsetVal'),
+    faultPyroOffsetChips: document.getElementById('faultPyroOffsetChips'),
+    faultItemRefl: document.getElementById('faultItemRefl'),
+    faultReflContamToggle: document.getElementById('faultReflContamToggle'),
+    faultReflDropSlider: document.getElementById('faultReflDropSlider'),
+    faultReflDropVal: document.getElementById('faultReflDropVal'),
+    faultItemO2Leak: document.getElementById('faultItemO2Leak'),
+    faultO2LeakSlider: document.getElementById('faultO2LeakSlider'),
+    faultO2LeakVal: document.getElementById('faultO2LeakVal'),
+    faultO2LeakChips: document.getElementById('faultO2LeakChips'),
+    faultItemPcv: document.getElementById('faultItemPcv'),
+    faultPcvStuckToggle: document.getElementById('faultPcvStuckToggle'),
+    faultPcvOpenSlider: document.getElementById('faultPcvOpenSlider'),
+    faultPcvOpenVal: document.getElementById('faultPcvOpenVal'),
+    faultPcvDriftInfo: document.getElementById('faultPcvDriftInfo'),
 
     waferTempLabel: document.getElementById('waferTempLabel'),
     waferTempSlider: document.getElementById('waferTempSlider'),
@@ -179,8 +228,17 @@
     chkIsotherms: document.getElementById('chkIsotherms'),
     chkAnnotations: document.getElementById('chkAnnotations'),
     bottomLeftTitle: document.getElementById('bottomLeftTitle'),
+    bottomRightTitle: document.getElementById('bottomRightTitle'),
     bottomChartModeSelect: document.getElementById('bottomChartModeSelect'),
     btnRunRecipe: document.getElementById('btnRunRecipe'),
+    btnToggleRecipeEditor: document.getElementById('btnToggleRecipeEditor'),
+    recipeSpecBody: document.getElementById('recipeSpecBody'),
+    customRecipeEditor: document.getElementById('customRecipeEditor'),
+    btnRecipeAddStep: document.getElementById('btnRecipeAddStep'),
+    btnRecipeDelStep: document.getElementById('btnRecipeDelStep'),
+    btnRecipeLoadPreset: document.getElementById('btnRecipeLoadPreset'),
+    btnRecipeApplyRun: document.getElementById('btnRecipeApplyRun'),
+    recipeStepsTbody: document.getElementById('recipeStepsTbody'),
     recipeSpecPatentLink: document.getElementById('recipeSpecPatentLink'),
     rsTitle: document.getElementById('rsTitle'),
     rsCategory: document.getElementById('rsCategory'),
@@ -403,6 +461,34 @@
       updateChipActive(el.heQuenchChips, heVal);
     }
 
+    // Gas Insert UI synchronization (strictly matched to solver bounds)
+    if (el.insertTypeSelect) {
+      const iType = p.insertType || 'uniform';
+      el.insertTypeSelect.value = iType;
+      if (el.insertDetailControls) {
+        el.insertDetailControls.classList.toggle('disabled', iType === 'none');
+      }
+    }
+    if (el.insertHolesSlider) {
+      const nHoles = Math.max(5, Math.min(40, Math.round(p.insertHoles || 30)));
+      el.insertHolesSlider.value = nHoles;
+      if (el.insertHolesVal) el.insertHolesVal.textContent = `${nHoles} 孔`;
+      if (el.insertHolesChips) updateChipActive(el.insertHolesChips, nHoles);
+    }
+    if (el.insertFeedModeSelect) {
+      el.insertFeedModeSelect.value = p.insertFeedMode || 'single_top';
+    }
+    if (el.insertHoleDiaSlider) {
+      const dMm = Math.max(0.5, Math.min(3.0, Number(p.insertHoleDiaMm) || 1.0));
+      el.insertHoleDiaSlider.value = dMm.toFixed(1);
+      if (el.insertHoleDiaVal) el.insertHoleDiaVal.textContent = `${dMm.toFixed(1)} mm`;
+    }
+    if (el.insertAngleSlider) {
+      const ang = Math.max(-90, Math.min(90, Number(p.insertAngleDeg !== undefined ? p.insertAngleDeg : -90)));
+      el.insertAngleSlider.value = ang;
+      if (el.insertAngleVal) el.insertAngleVal.textContent = `${ang > 0 ? '+' : ''}${ang}°`;
+    }
+
     el.waferTempInput.value = Math.round(p.waferTempC);
     el.waferTempSlider.value = Math.round(p.waferTempC);
 
@@ -479,10 +565,18 @@
     }
 
     updateRecipeSpecPanel();
+    syncFaultControlsFromModels();
+  }
+
+  function resolveActiveRecipeSpec() {
+    if (useCustomRecipeSteps && Array.isArray(customRecipeSteps) && customRecipeSteps.length > 0) {
+      return C.buildCustomRecipeSpec(customRecipeSteps, solver.params);
+    }
+    return C.getRecipeSpec(activePresetId, solver.params);
   }
 
   function updateRecipeSpecPanel() {
-    activeRecipeSpec = C.getRecipeSpec(activePresetId, solver.params);
+    activeRecipeSpec = resolveActiveRecipeSpec();
     recipeChart.recipe = activeRecipeSpec;
     if (!el.rsTitle) return;
     el.rsTitle.textContent = activeRecipeSpec.title;
@@ -495,9 +589,11 @@
     el.rsRationale.textContent = activeRecipeSpec.flowRationale;
 
     if (el.btnSpikeRun) {
-      el.btnSpikeRun.textContent = activeRecipeSpec.isCustom
-        ? '執行自訂配方溫度曲線'
-        : `執行 ${activeRecipeSpec.patentId} 溫度曲線`;
+      el.btnSpikeRun.textContent = activeRecipeSpec.isCustomSteps
+        ? `執行自訂曲線 (${activeRecipeSpec.steps.length} 步)`
+        : (activeRecipeSpec.isCustom
+          ? '執行自訂配方溫度曲線'
+          : `執行 ${activeRecipeSpec.patentId} 溫度曲線`);
     }
     if (el.recipeSpecPatentLink) {
       if (activeRecipeSpec.patentUrl) {
@@ -508,6 +604,197 @@
         el.recipeSpecPatentLink.style.display = 'none';
       }
     }
+  }
+
+  // =========================================================================
+  // Phase 3.1: Custom Multi-Step Recipe Editor
+  // =========================================================================
+  function renderRecipeEditorTable() {
+    if (!el.recipeStepsTbody) return;
+    el.recipeStepsTbody.textContent = '';
+    const ch = solver.getChamber();
+    const isVulcan = ch.heatingSide === 'bottom';
+
+    customRecipeSteps.forEach((step, idx) => {
+      const tr = document.createElement('tr');
+      tr.dataset.stepIndex = String(idx);
+      if (spikeActive && useCustomRecipeSteps && activeRecipeStepIdx === idx) {
+        tr.classList.add('active-step');
+      }
+
+      const tdIdx = document.createElement('td');
+      tdIdx.className = 'col-idx';
+      tdIdx.textContent = String(idx + 1);
+      tr.appendChild(tdIdx);
+
+      const makeInputTd = (field, type, val, attrs) => {
+        const td = document.createElement('td');
+        const inp = document.createElement('input');
+        inp.type = type;
+        inp.className = field === 'name' ? 'cre-input cre-input-name' : 'cre-input';
+        inp.value = String(val);
+        if (attrs) {
+          for (const [k, v] of Object.entries(attrs)) {
+            if (k === 'disabled') inp.disabled = !!v;
+            else inp.setAttribute(k, String(v));
+          }
+        }
+        const commit = () => {
+          if (field === 'name') {
+            customRecipeSteps[idx].name = inp.value || `Step ${idx + 1}`;
+          } else {
+            const num = parseFloat(inp.value);
+            if (!Number.isFinite(num)) return;
+            if (field === 'durationSec') customRecipeSteps[idx].durationSec = Math.max(0.1, Math.min(600, num));
+            else if (field === 'targetTempC') customRecipeSteps[idx].targetTempC = Math.max(50, Math.min(1350, num));
+            else if (field === 'carrierFlowSlm') customRecipeSteps[idx].carrierFlowSlm = Math.max(0.5, Math.min(100, num));
+            else if (field === 'rpm') customRecipeSteps[idx].rpm = Math.max(0, Math.min(ch.maxRpm || 240, num));
+            else if (field === 'heQuenchSccm') customRecipeSteps[idx].heQuenchSccm = Math.max(0, Math.min(500, Math.round(num)));
+          }
+          useCustomRecipeSteps = true;
+          updateRecipeSpecPanel();
+          if (bottomChartMode === 'recipe') recipeChart.render();
+        };
+        inp.addEventListener('change', commit);
+        if (field !== 'name') inp.addEventListener('input', commit);
+        td.appendChild(inp);
+        return td;
+      };
+
+      tr.appendChild(makeInputTd('name', 'text', step.name || `Step ${idx + 1}`));
+      tr.appendChild(makeInputTd('durationSec', 'number', step.durationSec, { min: 0.1, max: 600, step: 0.5 }));
+      tr.appendChild(makeInputTd('targetTempC', 'number', Math.round(step.targetTempC), { min: 50, max: 1350, step: 10 }));
+      tr.appendChild(makeInputTd('carrierFlowSlm', 'number', step.carrierFlowSlm, { min: 0.5, max: 100, step: 0.5 }));
+      tr.appendChild(makeInputTd('rpm', 'number', Math.round(step.rpm), { min: 0, max: ch.maxRpm || 240, step: 10 }));
+      tr.appendChild(makeInputTd('heQuenchSccm', 'number', Math.round(step.heQuenchSccm || 0), {
+        min: 0,
+        max: 500,
+        step: 10,
+        disabled: !isVulcan,
+        title: isVulcan ? 'Vulcan 上反射板 2 孔 He 急冷 (0–500 sccm)' : 'Radiance 腔體無上反射板 He 急冷孔'
+      }));
+
+      const tdDel = document.createElement('td');
+      tdDel.className = 'col-act';
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'cre-row-del';
+      delBtn.textContent = '×';
+      delBtn.title = '刪除此步驟';
+      delBtn.addEventListener('click', () => {
+        if (customRecipeSteps.length <= 1) return;
+        customRecipeSteps.splice(idx, 1);
+        useCustomRecipeSteps = true;
+        renderRecipeEditorTable();
+        updateRecipeSpecPanel();
+        if (bottomChartMode === 'recipe') recipeChart.render();
+      });
+      tdDel.appendChild(delBtn);
+      tr.appendChild(tdDel);
+
+      el.recipeStepsTbody.appendChild(tr);
+    });
+  }
+
+  function toggleRecipeEditor(forceOpen) {
+    recipeEditorOpen = typeof forceOpen === 'boolean' ? forceOpen : !recipeEditorOpen;
+    if (el.customRecipeEditor) el.customRecipeEditor.classList.toggle('hidden', !recipeEditorOpen);
+    if (el.recipeSpecBody) el.recipeSpecBody.classList.toggle('hidden', recipeEditorOpen);
+    if (el.btnToggleRecipeEditor) {
+      el.btnToggleRecipeEditor.classList.toggle('active-toggle', recipeEditorOpen);
+      el.btnToggleRecipeEditor.textContent = recipeEditorOpen ? '規格說明' : '自訂步驟編輯器';
+    }
+    if (el.bottomRightTitle) {
+      el.bottomRightTitle.textContent = recipeEditorOpen
+        ? 'Custom Recipe Editor  自訂步驟編輯器'
+        : 'Table 1  Recipe 製程功能與規格說明';
+    }
+    if (recipeEditorOpen) {
+      renderRecipeEditorTable();
+    }
+  }
+
+  function setCustomRecipeSteps(steps, activate) {
+    if (!Array.isArray(steps) || steps.length === 0) return;
+    customRecipeSteps = C.recipeSpecToSteps({ steps }, solver.params);
+    if (activate !== false) {
+      useCustomRecipeSteps = true;
+    }
+    updateRecipeSpecPanel();
+    if (recipeEditorOpen) renderRecipeEditorTable();
+    if (bottomChartMode === 'recipe') recipeChart.render();
+  }
+
+  function applyCustomRecipe(runNow) {
+    if (!Array.isArray(customRecipeSteps) || customRecipeSteps.length === 0) {
+      customRecipeSteps = C.recipeSpecToSteps(activeRecipeSpec, solver.params);
+    }
+    useCustomRecipeSteps = true;
+    updateRecipeSpecPanel();
+    if (bottomChartMode !== 'recipe' && el.bottomChartModeSelect) {
+      el.bottomChartModeSelect.value = 'recipe';
+      bottomChartMode = 'recipe';
+      if (el.bottomLeftTitle) el.bottomLeftTitle.textContent = 'Fig. 2  Recipe 溫度曲線 T(t)';
+      if (el.btnRunRecipe) el.btnRunRecipe.style.display = 'inline-block';
+    }
+    if (recipeEditorOpen) renderRecipeEditorTable();
+    recipeChart.render();
+    if (runNow) {
+      startRecipePlayback();
+    }
+  }
+
+  if (el.btnToggleRecipeEditor) {
+    el.btnToggleRecipeEditor.addEventListener('click', () => toggleRecipeEditor());
+  }
+  if (el.btnRecipeAddStep) {
+    el.btnRecipeAddStep.addEventListener('click', () => {
+      const last = customRecipeSteps[customRecipeSteps.length - 1] || {
+        targetTempC: solver.params.waferTempC,
+        carrierFlowSlm: solver.params.carrierFlowSlm,
+        rpm: solver.params.rpm,
+        heQuenchSccm: 0
+      };
+      customRecipeSteps.push({
+        name: `Step ${customRecipeSteps.length + 1}`,
+        durationSec: 3.0,
+        targetTempC: Math.round(last.targetTempC),
+        carrierFlowSlm: last.carrierFlowSlm,
+        rpm: Math.round(last.rpm),
+        heQuenchSccm: 0
+      });
+      useCustomRecipeSteps = true;
+      renderRecipeEditorTable();
+      updateRecipeSpecPanel();
+      if (bottomChartMode === 'recipe') recipeChart.render();
+    });
+  }
+  if (el.btnRecipeDelStep) {
+    el.btnRecipeDelStep.addEventListener('click', () => {
+      if (customRecipeSteps.length <= 1) return;
+      customRecipeSteps.pop();
+      useCustomRecipeSteps = true;
+      renderRecipeEditorTable();
+      updateRecipeSpecPanel();
+      if (bottomChartMode === 'recipe') recipeChart.render();
+    });
+  }
+  if (el.btnRecipeLoadPreset) {
+    el.btnRecipeLoadPreset.addEventListener('click', () => {
+      const ch = solver.getChamber();
+      const basePresetId = (activePresetId && C.PRESETS[activePresetId])
+        ? activePresetId
+        : (ch.defaultPresetId || 'us7414224');
+      const presetSpec = C.getRecipeSpec(basePresetId, solver.params);
+      customRecipeSteps = C.recipeSpecToSteps(presetSpec, solver.params);
+      useCustomRecipeSteps = true;
+      renderRecipeEditorTable();
+      updateRecipeSpecPanel();
+      if (bottomChartMode === 'recipe') recipeChart.render();
+    });
+  }
+  if (el.btnRecipeApplyRun) {
+    el.btnRecipeApplyRun.addEventListener('click', () => applyCustomRecipe(true));
   }
 
   function updateChipActive(container, val) {
@@ -536,6 +823,9 @@
   function stepSingleUnified(maxDt) {
     solver.step(maxDt);
     const dt = solver.lastDt;
+    if (solver.params.pcvStuckEnabled) {
+      topSolver.setEffectivePressureTorr(solver.getEffectivePressureTorr());
+    }
     if (thermalModel && thermalModel.controlMode === 'pid' && typeof solver.metrics.waferMeanTempC === 'number') {
       topSolver.params.waferTempC = solver.metrics.waferMeanTempC;
     } else {
@@ -582,6 +872,8 @@
     const preset = C.PRESETS[presetId];
     if (!preset) return;
     activePresetId = presetId;
+    useCustomRecipeSteps = false;
+    activeRecipeStepIdx = -1;
     spikeActive = false;
     purgeTestActive = false;
     recipeChart.playbackTime = -1;
@@ -620,6 +912,8 @@
     }
     solver.resetFields();
     topSolver.resetFields();
+    customRecipeSteps = C.recipeSpecToSteps(C.getRecipeSpec(presetId, solver.params), solver.params);
+    if (recipeEditorOpen) renderRecipeEditorTable();
     stepBoth(28);
     renderer.initParticles(420);
     topRenderer.initParticles(320);
@@ -752,6 +1046,307 @@
     });
   }
 
+  // Event Listeners — Phase 3.2: Gas Insert Controls (wired to solver & topSolver)
+  function setGasInsert(patch) {
+    if (!patch) return;
+    solver.setParams(patch);
+    topSolver.setParams(patch);
+    syncControlsFromSolver();
+    updateTelemetry();
+  }
+  if (el.insertTypeSelect) {
+    el.insertTypeSelect.addEventListener('change', () => {
+      setGasInsert({ insertType: el.insertTypeSelect.value });
+    });
+  }
+  if (el.insertHolesSlider) {
+    el.insertHolesSlider.addEventListener('input', () => {
+      setGasInsert({ insertHoles: parseInt(el.insertHolesSlider.value, 10) });
+    });
+  }
+  if (el.insertHolesChips) {
+    el.insertHolesChips.addEventListener('click', (e) => {
+      if (e.target.classList.contains('chip')) {
+        setGasInsert({ insertHoles: parseInt(e.target.dataset.val, 10) });
+      }
+    });
+  }
+  if (el.insertFeedModeSelect) {
+    el.insertFeedModeSelect.addEventListener('change', () => {
+      setGasInsert({ insertFeedMode: el.insertFeedModeSelect.value });
+    });
+  }
+  if (el.insertHoleDiaSlider) {
+    el.insertHoleDiaSlider.addEventListener('input', () => {
+      setGasInsert({ insertHoleDiaMm: parseFloat(el.insertHoleDiaSlider.value) });
+    });
+  }
+  if (el.insertAngleSlider) {
+    el.insertAngleSlider.addEventListener('input', () => {
+      setGasInsert({ insertAngleDeg: parseFloat(el.insertAngleSlider.value) });
+    });
+  }
+
+  // =========================================================================
+  // Phase 3.3: Fault Injection Panel & APIs (5 Independent RCA Faults)
+  // =========================================================================
+  function getFaultState() {
+    const thF = thermalModel ? thermalModel.getFaults() : {
+      lampZoneEfficiency: [1, 1, 1, 1, 1, 1, 1],
+      pyroOffsetC: [0, 0, 0, 0, 0, 0, 0],
+      reflectorContamEnabled: false,
+      reflectorContamDrop: 0.25,
+      effectiveReflectorReflectivity: 0.90,
+      hasLampFault: false,
+      hasPyroFault: false,
+      anyActive: false
+    };
+    const cfF = solver.getFaults();
+    let count = 0;
+    if (thF.hasLampFault) count++;
+    if (thF.hasPyroFault) count++;
+    if (thF.reflectorContamEnabled) count++;
+    if (cfF.o2LeakPpm > 0.01) count++;
+    if (cfF.pcvStuckEnabled) count++;
+    return {
+      thermal: thF,
+      cfd: cfF,
+      activeCount: count,
+      anyActive: count > 0
+    };
+  }
+
+  function syncFaultControlsFromModels() {
+    const st = getFaultState();
+    const thF = st.thermal;
+    const cfF = st.cfd;
+
+    // 1. Lamp zone efficiency
+    if (el.faultLampZoneSelect && el.faultLampEffSlider) {
+      const z = Math.max(0, Math.min(6, parseInt(el.faultLampZoneSelect.value, 10) || 0));
+      const pct = Math.round((thF.lampZoneEfficiency[z] !== undefined ? thF.lampZoneEfficiency[z] : 1) * 100);
+      el.faultLampEffSlider.value = pct;
+      if (el.faultLampEffVal) el.faultLampEffVal.textContent = pct === 0 ? '0% (斷絲)' : `${pct}%`;
+      if (el.faultLampEffChips) updateChipActive(el.faultLampEffChips, pct);
+    }
+    if (el.faultItemLamp) el.faultItemLamp.classList.toggle('active', !!thF.hasLampFault);
+
+    // 2. Pyrometer offset
+    if (el.faultPyroZoneSelect && el.faultPyroOffsetSlider) {
+      const z = Math.max(0, Math.min(6, parseInt(el.faultPyroZoneSelect.value, 10) || 0));
+      const off = Math.round(thF.pyroOffsetC[z] || 0);
+      el.faultPyroOffsetSlider.value = off;
+      if (el.faultPyroOffsetVal) el.faultPyroOffsetVal.textContent = `${off > 0 ? '+' : ''}${off} °C`;
+      if (el.faultPyroOffsetChips) updateChipActive(el.faultPyroOffsetChips, off);
+    }
+    if (el.faultItemPyro) el.faultItemPyro.classList.toggle('active', !!thF.hasPyroFault);
+
+    // 3. Reflector contamination
+    if (el.faultReflContamToggle) {
+      el.faultReflContamToggle.querySelectorAll('.chip').forEach((b) => {
+        b.classList.toggle('active', (b.dataset.val === 'on') === !!thF.reflectorContamEnabled);
+      });
+    }
+    if (el.faultReflDropSlider) {
+      el.faultReflDropSlider.value = thF.reflectorContamDrop.toFixed(2);
+    }
+    if (el.faultReflDropVal) {
+      el.faultReflDropVal.textContent = `−${thF.reflectorContamDrop.toFixed(2)} (R_eff ${thF.effectiveReflectorReflectivity.toFixed(2)})`;
+    }
+    if (el.faultItemRefl) el.faultItemRefl.classList.toggle('active', !!thF.reflectorContamEnabled);
+
+    // 4. O2 micro-leak
+    if (el.faultO2LeakSlider) {
+      const leak = Math.round(cfF.o2LeakPpm || 0);
+      el.faultO2LeakSlider.value = leak;
+      if (el.faultO2LeakVal) el.faultO2LeakVal.textContent = `${leak} ppm`;
+      if (el.faultO2LeakChips) updateChipActive(el.faultO2LeakChips, leak);
+    }
+    if (el.faultItemO2Leak) el.faultItemO2Leak.classList.toggle('active', cfF.o2LeakPpm > 0.01);
+
+    // 5. Stuck PCV
+    if (el.faultPcvStuckToggle) {
+      el.faultPcvStuckToggle.querySelectorAll('.chip').forEach((b) => {
+        b.classList.toggle('active', (b.dataset.val === 'on') === !!cfF.pcvStuckEnabled);
+      });
+    }
+    if (el.faultPcvOpenSlider) {
+      const pct = Math.round(cfF.pcvStuckOpenPct || 35);
+      el.faultPcvOpenSlider.value = pct;
+      if (el.faultPcvOpenVal) el.faultPcvOpenVal.textContent = `${pct}%`;
+    }
+    if (el.faultItemPcv) el.faultItemPcv.classList.toggle('active', !!cfF.pcvStuckEnabled);
+
+    // Global Fault Active indicators (topbar banner + collapsible panel badge)
+    if (el.faultSection) el.faultSection.classList.toggle('has-fault', st.anyActive);
+    if (el.faultCountBadge) {
+      el.faultCountBadge.textContent = `${st.activeCount} 項啟用`;
+      el.faultCountBadge.classList.toggle('hidden', !st.anyActive);
+    }
+    if (el.faultActiveBanner) {
+      el.faultActiveBanner.textContent = `⚠ 故障注入中 (Fault Active · ${st.activeCount})`;
+      el.faultActiveBanner.classList.toggle('hidden', !st.anyActive);
+    }
+  }
+
+  function setFaultPanelOpen(open) {
+    faultPanelOpen = !!open;
+    if (el.faultPanelBody) el.faultPanelBody.classList.toggle('hidden', !faultPanelOpen);
+    if (el.faultPanelChevron) el.faultPanelChevron.textContent = faultPanelOpen ? '▾' : '▸';
+    if (el.btnToggleFaultPanel) el.btnToggleFaultPanel.setAttribute('aria-expanded', String(faultPanelOpen));
+  }
+
+  function setFaults(opts) {
+    if (!opts) return;
+    if (thermalModel) {
+      thermalModel.setFaults(opts);
+      solver.thermalState = thermalModel.getState();
+      solver.metrics.thermal = solver.thermalState;
+    }
+    const cfdPatch = {};
+    if (typeof opts.o2LeakPpm === 'number') cfdPatch.o2LeakPpm = opts.o2LeakPpm;
+    if (typeof opts.pcvStuckEnabled === 'boolean') cfdPatch.pcvStuckEnabled = opts.pcvStuckEnabled;
+    if (typeof opts.pcvStuckOpenPct === 'number') cfdPatch.pcvStuckOpenPct = opts.pcvStuckOpenPct;
+    if (Object.keys(cfdPatch).length > 0) {
+      solver.setFaults(cfdPatch);
+      topSolver.setParams(cfdPatch);
+      if (cfdPatch.pcvStuckEnabled === false) {
+        topSolver.setEffectivePressureTorr(solver.params.pressureTorr);
+      }
+    }
+    syncFaultControlsFromModels();
+    updateTelemetry();
+  }
+
+  function clearAllFaults() {
+    if (thermalModel) {
+      thermalModel.clearFaults();
+      solver.thermalState = thermalModel.getState();
+      solver.metrics.thermal = solver.thermalState;
+    }
+    solver.clearFaults();
+    topSolver.setParams({ o2LeakPpm: 0, pcvStuckEnabled: false });
+    topSolver.setEffectivePressureTorr(solver.params.pressureTorr);
+    syncFaultControlsFromModels();
+    updateTelemetry();
+  }
+
+  if (el.btnToggleFaultPanel) {
+    el.btnToggleFaultPanel.addEventListener('click', () => setFaultPanelOpen(!faultPanelOpen));
+  }
+  if (el.faultActiveBanner) {
+    el.faultActiveBanner.addEventListener('click', () => {
+      setFaultPanelOpen(true);
+      if (el.faultSection && typeof el.faultSection.scrollIntoView === 'function') {
+        el.faultSection.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+    });
+  }
+  if (el.btnClearAllFaults) {
+    el.btnClearAllFaults.addEventListener('click', clearAllFaults);
+  }
+
+  // Fault 1 UI listeners
+  if (el.faultLampZoneSelect) {
+    el.faultLampZoneSelect.addEventListener('change', syncFaultControlsFromModels);
+  }
+  function applyLampEffFromUI(pct) {
+    if (!thermalModel || !el.faultLampZoneSelect) return;
+    const z = Math.max(0, Math.min(6, parseInt(el.faultLampZoneSelect.value, 10) || 0));
+    const eff = Math.max(0, Math.min(1, (parseFloat(pct) || 0) / 100));
+    thermalModel.setLampZoneEfficiency(z, eff);
+    solver.thermalState = thermalModel.getState();
+    solver.metrics.thermal = solver.thermalState;
+    syncFaultControlsFromModels();
+    updateTelemetry();
+  }
+  if (el.faultLampEffSlider) {
+    el.faultLampEffSlider.addEventListener('input', () => applyLampEffFromUI(el.faultLampEffSlider.value));
+  }
+  if (el.faultLampEffChips) {
+    el.faultLampEffChips.addEventListener('click', (e) => {
+      if (e.target.classList.contains('chip')) applyLampEffFromUI(e.target.dataset.val);
+    });
+  }
+
+  // Fault 2 UI listeners
+  if (el.faultPyroZoneSelect) {
+    el.faultPyroZoneSelect.addEventListener('change', syncFaultControlsFromModels);
+  }
+  function applyPyroOffsetFromUI(offC) {
+    if (!thermalModel || !el.faultPyroZoneSelect) return;
+    const z = Math.max(0, Math.min(6, parseInt(el.faultPyroZoneSelect.value, 10) || 0));
+    const v = Math.max(-50, Math.min(50, parseFloat(offC) || 0));
+    thermalModel.setPyroOffset(z, v);
+    solver.thermalState = thermalModel.getState();
+    solver.metrics.thermal = solver.thermalState;
+    syncFaultControlsFromModels();
+    updateTelemetry();
+  }
+  if (el.faultPyroOffsetSlider) {
+    el.faultPyroOffsetSlider.addEventListener('input', () => applyPyroOffsetFromUI(el.faultPyroOffsetSlider.value));
+  }
+  if (el.faultPyroOffsetChips) {
+    el.faultPyroOffsetChips.addEventListener('click', (e) => {
+      if (e.target.classList.contains('chip')) applyPyroOffsetFromUI(e.target.dataset.val);
+    });
+  }
+
+  // Fault 3 UI listeners
+  if (el.faultReflContamToggle) {
+    el.faultReflContamToggle.addEventListener('click', (e) => {
+      if (!e.target.classList.contains('chip') || !thermalModel) return;
+      const en = e.target.dataset.val === 'on';
+      const drop = el.faultReflDropSlider ? parseFloat(el.faultReflDropSlider.value) : 0.25;
+      thermalModel.setReflectorContamination(en, drop);
+      solver.thermalState = thermalModel.getState();
+      solver.metrics.thermal = solver.thermalState;
+      syncFaultControlsFromModels();
+      updateTelemetry();
+    });
+  }
+  if (el.faultReflDropSlider) {
+    el.faultReflDropSlider.addEventListener('input', () => {
+      if (!thermalModel) return;
+      const drop = parseFloat(el.faultReflDropSlider.value);
+      thermalModel.setReflectorContamination(thermalModel.reflectorContamEnabled, drop);
+      solver.thermalState = thermalModel.getState();
+      solver.metrics.thermal = solver.thermalState;
+      syncFaultControlsFromModels();
+      updateTelemetry();
+    });
+  }
+
+  // Fault 4 UI listeners
+  function applyO2LeakFromUI(ppm) {
+    const v = Math.max(0, Math.min(500, Math.round(parseFloat(ppm) || 0)));
+    setFaults({ o2LeakPpm: v });
+  }
+  if (el.faultO2LeakSlider) {
+    el.faultO2LeakSlider.addEventListener('input', () => applyO2LeakFromUI(el.faultO2LeakSlider.value));
+  }
+  if (el.faultO2LeakChips) {
+    el.faultO2LeakChips.addEventListener('click', (e) => {
+      if (e.target.classList.contains('chip')) applyO2LeakFromUI(e.target.dataset.val);
+    });
+  }
+
+  // Fault 5 UI listeners
+  if (el.faultPcvStuckToggle) {
+    el.faultPcvStuckToggle.addEventListener('click', (e) => {
+      if (!e.target.classList.contains('chip')) return;
+      const stuck = e.target.dataset.val === 'on';
+      const openPct = el.faultPcvOpenSlider ? parseFloat(el.faultPcvOpenSlider.value) : 35;
+      setFaults({ pcvStuckEnabled: stuck, pcvStuckOpenPct: openPct });
+    });
+  }
+  if (el.faultPcvOpenSlider) {
+    el.faultPcvOpenSlider.addEventListener('input', () => {
+      const openPct = parseFloat(el.faultPcvOpenSlider.value);
+      setFaults({ pcvStuckOpenPct: openPct });
+    });
+  }
+
   // Event Listeners — Thermal & RPM
   el.waferTempSlider.addEventListener('input', () => {
     spikeActive = false;
@@ -833,6 +1428,7 @@
       solver.thermalState = thermalModel.getState();
       solver.metrics.thermal = solver.thermalState;
       if (el.reflVal) el.reflVal.textContent = v.toFixed(2);
+      syncFaultControlsFromModels();
       updateTelemetry();
     });
   }
@@ -1006,46 +1602,93 @@
     el.experimentStatus.textContent = `O₂ 吹掃測試進行中（${solver.params.pressureTorr} Torr / ${solver.params.carrierFlowSlm} SLM）：起始 20,000 ppm → 追蹤降至 < 5 ppm...`;
   });
 
-  // Dynamic Experiment 2: Live Thermal Recipe Curve Execution (plays active AMAT recipe T(t)!)
-  function toggleRecipePlayback() {
-    spikeActive = !spikeActive;
-    if (spikeActive) {
-      spikeElapsed = 0;
-      activeRecipeSpec = C.getRecipeSpec(activePresetId, solver.params);
-      recipeChart.recipe = activeRecipeSpec;
-      recipeChart.playbackTime = 0;
-      const startSample = C.sampleRecipeTemp(activeRecipeSpec, 0);
-      spikeLastTargetC = startSample.tempC;
-      solver.params.waferTempC = startSample.tempC;
-      topSolver.params.waferTempC = startSample.tempC;
-      if (thermalModel) {
-        thermalModel.reset(startSample.tempC, startSample.tempC);
-        solver.thermalState = thermalModel.getState();
-        solver.waferTempProfileC = solver.thermalState.T_trueC.slice();
-        solver.applyScalarBC();
+  // Dynamic Experiment 2: Live Thermal Recipe Curve Execution (plays active preset or Custom Multi-Step Recipe!)
+  function applyRecipeStepActuators(sample) {
+    const patch = {};
+    const ch = solver.getChamber();
+    if (typeof sample.carrierFlowSlm === 'number' && Number.isFinite(sample.carrierFlowSlm)) {
+      const fClamped = Math.max(0.5, Math.min(100, sample.carrierFlowSlm));
+      if (Math.abs(solver.params.carrierFlowSlm - fClamped) > 1e-3) {
+        patch.carrierFlowSlm = fClamped;
       }
-      el.waferTempInput.value = Math.round(startSample.tempC);
-      el.waferTempSlider.value = Math.round(startSample.tempC);
-      el.btnSpikeRun.classList.add('running');
-      if (el.btnRunRecipe) {
-        el.btnRunRecipe.classList.add('running');
-        el.btnRunRecipe.textContent = '停止執行';
-      }
-      isRunning = true;
-      el.btnPlayPause.textContent = '暫停';
-      setViewMode('temperature');
-      el.experimentStatus.textContent = `正在執行 ${activeRecipeSpec.patentId} 溫度曲線...`;
-    } else {
-      recipeChart.playbackTime = -1;
-      if (thermalModel) thermalModel.setSetpoint(solver.params.waferTempC, 0);
-      el.btnSpikeRun.classList.remove('running');
-      if (el.btnRunRecipe) {
-        el.btnRunRecipe.classList.remove('running');
-        el.btnRunRecipe.textContent = '執行曲線';
-      }
-      el.experimentStatus.textContent = '已停止 Recipe 溫控循環。';
-      if ((solver.params.heQuenchSccm || 0) > 0) setHeQuench(0);
+      if (el.carrierInput) el.carrierInput.value = fClamped;
+      if (el.carrierSlider) el.carrierSlider.value = fClamped;
+      if (el.carrierChips) updateChipActive(el.carrierChips, fClamped);
     }
+    if (typeof sample.rpm === 'number' && Number.isFinite(sample.rpm)) {
+      const rClamped = Math.max(0, Math.min(ch.maxRpm || 240, Math.round(sample.rpm)));
+      if (Math.abs(solver.params.rpm - rClamped) > 0.5) {
+        patch.rpm = rClamped;
+      }
+      if (el.rpmInput) el.rpmInput.value = rClamped;
+      if (el.rpmSlider) el.rpmSlider.value = rClamped;
+    }
+    const targetHe = (ch.heatingSide === 'bottom' && sample.heQuenchActive) ? (sample.heQuenchSccm || 300) : 0;
+    if (Math.abs((solver.params.heQuenchSccm || 0) - targetHe) > 0.5) {
+      patch.heQuenchSccm = targetHe;
+      if (el.heQuenchSlider) {
+        el.heQuenchSlider.value = targetHe;
+        el.heQuenchVal.textContent = targetHe > 0 ? `${targetHe} sccm (急冷中)` : '0 sccm (待機)';
+        updateChipActive(el.heQuenchChips, targetHe);
+      }
+    }
+    if (Object.keys(patch).length > 0) {
+      solver.setParams(patch);
+      topSolver.setParams(patch);
+    }
+    return targetHe;
+  }
+
+  function startRecipePlayback() {
+    spikeActive = true;
+    spikeElapsed = 0;
+    activeRecipeStepIdx = 0;
+    activeRecipeSpec = resolveActiveRecipeSpec();
+    recipeChart.recipe = activeRecipeSpec;
+    recipeChart.playbackTime = 0;
+    const startSample = C.sampleRecipeTemp(activeRecipeSpec, 0);
+    spikeLastTargetC = startSample.tempC;
+    solver.params.waferTempC = startSample.tempC;
+    topSolver.params.waferTempC = startSample.tempC;
+    applyRecipeStepActuators(startSample);
+    if (thermalModel) {
+      thermalModel.reset(startSample.tempC, startSample.tempC);
+      solver.thermalState = thermalModel.getState();
+      solver.waferTempProfileC = solver.thermalState.T_trueC.slice();
+      solver.applyScalarBC();
+    }
+    el.waferTempInput.value = Math.round(startSample.tempC);
+    el.waferTempSlider.value = Math.round(startSample.tempC);
+    el.btnSpikeRun.classList.add('running');
+    if (el.btnRunRecipe) {
+      el.btnRunRecipe.classList.add('running');
+      el.btnRunRecipe.textContent = '停止執行';
+    }
+    isRunning = true;
+    el.btnPlayPause.textContent = '暫停';
+    setViewMode('temperature');
+    if (recipeEditorOpen) renderRecipeEditorTable();
+    el.experimentStatus.textContent = `正在執行 ${activeRecipeSpec.patentId} 溫度曲線...`;
+  }
+
+  function stopRecipePlayback() {
+    spikeActive = false;
+    activeRecipeStepIdx = -1;
+    recipeChart.playbackTime = -1;
+    if (thermalModel) thermalModel.setSetpoint(solver.params.waferTempC, 0);
+    el.btnSpikeRun.classList.remove('running');
+    if (el.btnRunRecipe) {
+      el.btnRunRecipe.classList.remove('running');
+      el.btnRunRecipe.textContent = '執行曲線';
+    }
+    el.experimentStatus.textContent = '已停止 Recipe 溫控循環。';
+    if ((solver.params.heQuenchSccm || 0) > 0) setHeQuench(0);
+    if (recipeEditorOpen) renderRecipeEditorTable();
+  }
+
+  function toggleRecipePlayback() {
+    if (!spikeActive) startRecipePlayback();
+    else stopRecipePlayback();
   }
 
   el.btnSpikeRun.addEventListener('click', toggleRecipePlayback);
@@ -1055,10 +1698,11 @@
 
   /**
    * 依統一物理時間增量 physDt 推進 Recipe 溫度曲線（無任何失真加速；與 CFD、熱模型、O₂ 吹掃共用同一時間軸）。
+   * 同步驅動閉迴路熱模型目標溫度、載氣流量（SLM）、磁浮轉速（RPM）與上反射板 He 急冷（sccm）。
    */
   function advanceRecipeByPhysDt(physDt) {
     if (!spikeActive || physDt <= 0) return;
-    const rec = activeRecipeSpec || C.getRecipeSpec(activePresetId, solver.params);
+    const rec = activeRecipeSpec || resolveActiveRecipeSpec();
     spikeElapsed += physDt;
     recipeChart.playbackTime = spikeElapsed;
 
@@ -1077,20 +1721,21 @@
     el.waferTempInput.value = Math.round(targetT);
     el.waferTempSlider.value = Math.round(targetT);
 
-    // Automatically fire Vulcan Upper Reflector 2-Hole Micro-He Quench right after Spike Peak!
-    const targetHe = sample.heQuenchActive ? (sample.heQuenchSccm || 300) : 0;
-    if (Math.abs((solver.params.heQuenchSccm || 0) - targetHe) > 0.5) {
-      solver.setParams({ heQuenchSccm: targetHe });
-      topSolver.setParams({ heQuenchSccm: targetHe });
-      if (el.heQuenchSlider) {
-        el.heQuenchSlider.value = targetHe;
-        el.heQuenchVal.textContent = targetHe > 0 ? `${targetHe} sccm (急冷中)` : '0 sccm (待機)';
-        updateChipActive(el.heQuenchChips, targetHe);
+    // Synchronize Carrier Flow (SLM), RPM, and Vulcan Upper Reflector 2-Hole Micro-He Quench (sccm)
+    const targetHe = applyRecipeStepActuators(sample);
+
+    if (typeof sample.stepIndex === 'number' && sample.stepIndex !== activeRecipeStepIdx) {
+      activeRecipeStepIdx = sample.stepIndex;
+      if (recipeEditorOpen && el.recipeStepsTbody) {
+        el.recipeStepsTbody.querySelectorAll('tr').forEach((tr) => {
+          tr.classList.toggle('active-step', Number(tr.dataset.stepIndex) === activeRecipeStepIdx);
+        });
       }
     }
 
     if (sample.done) {
       spikeActive = false;
+      activeRecipeStepIdx = -1;
       recipeChart.playbackTime = -1;
       if (thermalModel) thermalModel.setSetpoint(targetT, 0);
       if ((solver.params.heQuenchSccm || 0) > 0) setHeQuench(0);
@@ -1099,13 +1744,15 @@
         el.btnRunRecipe.classList.remove('running');
         el.btnRunRecipe.textContent = '執行曲線';
       }
+      if (recipeEditorOpen) renderRecipeEditorTable();
       el.experimentStatus.textContent = `${rec.patentId} 溫度循環完成 (${rec.peakSpec})`;
     } else {
-      const heTag = sample.heQuenchActive ? ` · 反射板 He ${targetHe} sccm (2孔)` : '';
+      const heTag = targetHe > 0 ? ` · He ${targetHe} sccm` : '';
+      const flowTag = typeof sample.carrierFlowSlm === 'number' ? ` · ${sample.carrierFlowSlm}SLM/${Math.round(sample.rpm || 0)}RPM` : '';
       const actTag = (thermalModel && thermalModel.controlMode === 'pid' && solver.metrics.thermal)
         ? ` · 實溫 ${Math.round(solver.metrics.thermal.meanTempC)}°C`
         : '';
-      el.experimentStatus.textContent = `${rec.patentId} · t=${spikeElapsed.toFixed(1)}s (${timeScale}×) · ${sample.phase}${heTag} (目標 ${Math.round(targetT)}°C${actTag})`;
+      el.experimentStatus.textContent = `${rec.patentId} · t=${spikeElapsed.toFixed(1)}s (${timeScale}×) · ${sample.phase}${flowTag}${heTag} (目標 ${Math.round(targetT)}°C${actTag})`;
     }
   }
 
@@ -1232,14 +1879,64 @@
     el.kpiNu.textContent = `${m.wiwnuPct.toFixed(1)}%`;
     el.kpiHeatFlux.textContent = `${p.rpm > 0 ? '旋轉1σ' : '靜止1σ'} · ${(m.qMeanFlux / 1000).toFixed(1)}kW/m²`;
 
-    // Pump / Atmospheric Exhaust & PCV (cooled manifold flow + equal-percentage butterfly angle)
+    // Pump / Atmospheric Exhaust & PCV (cooled manifold flow + equal-percentage butterfly angle + Stuck PCV alarm)
     const pcvDeg = (m.pcvAngleDeg || m.pcvOpenPct * 0.9).toFixed(0);
+    const pAct = Number.isFinite(m.actualPressureTorr) ? m.actualPressureTorr : p.pressureTorr;
+    const pActStr = pAct < 20 ? pAct.toFixed(1) : Math.round(pAct).toString();
+    const pDrift = Number.isFinite(m.pressureDriftTorr) ? m.pressureDriftTorr : 0;
+    const driftSign = pDrift >= 0 ? '+' : '';
     el.kpiPump.textContent = m.qTotalLps < 2 ? `${m.qTotalLps.toFixed(2)} L/s` : `${m.qTotalLps.toFixed(1)} L/s`;
-    el.kpiPcvSub.textContent = `PCV ${m.pcvOpenPct.toFixed(0)}%(${pcvDeg}°) / ${m.maxPumpLps}L/s`;
-    el.pcvPctText.textContent = `${m.pcvOpenPct.toFixed(0)}% (${pcvDeg}°)`;
+    el.kpiPcvSub.textContent = m.pcvAlarm
+      ? `PCV 鎖定 ${m.pcvOpenPct.toFixed(0)}% · P ${pActStr}T`
+      : `PCV ${m.pcvOpenPct.toFixed(0)}%(${pcvDeg}°) / ${m.maxPumpLps}L/s`;
+    el.kpiPcvSub.className = m.pcvAlarm ? 'kpi-sub mono alert' : 'kpi-sub mono';
+    el.pcvPctText.textContent = m.pcvAlarm
+      ? `鎖定 ${m.pcvOpenPct.toFixed(0)}% (${pcvDeg}°)`
+      : `${m.pcvOpenPct.toFixed(0)}% (${pcvDeg}°)`;
     el.pcvBar.style.width = `${Math.min(100, m.pcvOpenPct).toFixed(1)}%`;
-    el.pcvBar.classList.toggle('overload', !!m.pumpOverloaded);
-    el.pumpWarnBadge.classList.toggle('hidden', !m.pumpOverloaded);
+    el.pcvBar.classList.toggle('overload', !!(m.pumpOverloaded || m.pcvAlarm));
+    el.pumpWarnBadge.textContent = m.pcvAlarm ? (m.pcvAlarmText || 'PCV 卡滯') : '排氣達上限';
+    el.pumpWarnBadge.classList.toggle('hidden', !(m.pumpOverloaded || m.pcvAlarm));
+
+    if (el.actualPressureNote) {
+      if (m.pcvAlarm) {
+        el.actualPressureNote.classList.remove('hidden', 'off');
+        el.actualPressureNote.classList.add('danger');
+        el.actualPressureNote.textContent = `實測腔壓 ${pActStr} Torr (目標 ${p.pressureTorr}T · ${driftSign}${pDrift.toFixed(1)}T)`;
+      } else {
+        el.actualPressureNote.classList.add('hidden');
+        el.actualPressureNote.classList.remove('danger');
+      }
+    }
+    if (el.faultPcvDriftInfo) {
+      if (m.pcvAlarm) {
+        el.faultPcvDriftInfo.classList.remove('off');
+        el.faultPcvDriftInfo.classList.add('danger');
+        const qInStr = (m.qInflowLps || 0) < 2 ? (m.qInflowLps || 0).toFixed(2) : (m.qInflowLps || 0).toFixed(1);
+        const qOutStr = m.qTotalLps < 2 ? m.qTotalLps.toFixed(2) : m.qTotalLps.toFixed(1);
+        el.faultPcvDriftInfo.textContent = `P=${pActStr}T (${driftSign}${pDrift.toFixed(1)}T) · 進 ${qInStr}/排 ${qOutStr} L/s`;
+      } else {
+        el.faultPcvDriftInfo.classList.add('off');
+        el.faultPcvDriftInfo.classList.remove('danger');
+        el.faultPcvDriftInfo.textContent = '正常閉迴路控壓中（V_eff 12 L 工程可調）';
+      }
+    }
+
+    // Gas Insert 1D Manifold Live Readout
+    if (el.insertManifoldInfo) {
+      const insM = m.insertManifold;
+      if (!insM || !insM.hasInsert || p.insertType === 'none') {
+        el.insertManifoldInfo.classList.add('off');
+        el.insertManifoldInfo.textContent = `開放狹縫進氣 · V_in ${(m.uInlet || 0).toFixed(2)} m/s`;
+      } else {
+        el.insertManifoldInfo.classList.remove('off');
+        const dpStr = insM.meanDeltaPPa >= 1000
+          ? `${(insM.meanDeltaPPa / 1000).toFixed(2)}kPa`
+          : `${insM.meanDeltaPPa.toFixed(0)}Pa`;
+        const chokeStr = insM.anyChoked ? ' · CHOKED' : '';
+        el.insertManifoldInfo.textContent = `V_jet ${insM.meanExitSpeed.toFixed(1)}m/s · ΔP ${dpStr} · Span ${insM.spanPct.toFixed(1)}%${chokeStr}`;
+      }
+    }
 
     // Lower-Cavity Purge Pressure Balance (deltaP_upperLowerPa = P_lower - P_upper) & Backstreaming Status
     if (el.kpiLowerDp && el.kpiBackstream) {
@@ -1280,12 +1977,16 @@
         const z = th.zones[k];
         const ze = pyroZoneEls[k];
         ze.tempSpan.textContent = `${Math.round(z.tempPyroC)}°`;
-        ze.barFill.style.width = `${Math.max(0, Math.min(100, z.lampPowerPct)).toFixed(0)}%`;
-        ze.pwrSpan.textContent = `${Math.round(z.lampPowerPct)}%`;
+        const effPwr = z.lampEffectivePowerPct !== undefined ? z.lampEffectivePowerPct : z.lampPowerPct;
+        ze.barFill.style.width = `${Math.max(0, Math.min(100, effPwr)).toFixed(0)}%`;
+        const hasLampFault = z.lampEfficiencyPct !== undefined && z.lampEfficiencyPct < 99.5;
+        ze.pwrSpan.textContent = hasLampFault
+          ? `${Math.round(z.lampPowerPct)}%×${Math.round(z.lampEfficiencyPct)}%`
+          : `${Math.round(z.lampPowerPct)}%`;
         ze.trueSpan.textContent = Math.abs(z.pyroOffsetC) >= 0.5
           ? `實${Math.round(z.tempTrueC)}°`
           : `r${Math.round(z.rPyroMm)}`;
-        ze.cell.title = `${z.id} (r=${z.rPyroMm.toFixed(1)} mm) | T_true=${z.tempTrueC.toFixed(1)}°C, T_pyro=${z.tempPyroC.toFixed(1)}°C (Δ=${z.pyroOffsetC >= 0 ? '+' : ''}${z.pyroOffsetC.toFixed(1)}°C) | Lamp=${z.lampPowerPct.toFixed(0)}% | q_lamp=${(z.qLampWm2 / 1000).toFixed(1)}, q_rad=${(z.qRadLossWm2 / 1000).toFixed(1)}, q_conv=${(z.qConvWm2 / 1000).toFixed(1)} kW/m²`;
+        ze.cell.title = `${z.id} (r=${z.rPyroMm.toFixed(1)} mm) | T_true=${z.tempTrueC.toFixed(1)}°C, T_pyro=${z.tempPyroC.toFixed(1)}°C (Δ=${z.pyroOffsetC >= 0 ? '+' : ''}${z.pyroOffsetC.toFixed(1)}°C) | Lamp=${z.lampPowerPct.toFixed(0)}% (效${(z.lampEfficiencyPct !== undefined ? z.lampEfficiencyPct : 100).toFixed(0)}%) | q_lamp=${(z.qLampWm2 / 1000).toFixed(1)}, q_rad=${(z.qRadLossWm2 / 1000).toFixed(1)}, q_conv=${(z.qConvWm2 / 1000).toFixed(1)} kW/m²`;
       }
     }
 
@@ -1347,6 +2048,25 @@
 
   requestAnimationFrame(animate);
 
-  // Expose debug handle
-  window.__rtpApp = { solver, topSolver, thermalModel, renderer, topRenderer, applyPreset, setViewMode, setPerspective, setTimeScale };
+  // Expose debug & verification handle
+  window.__rtpApp = {
+    solver,
+    topSolver,
+    thermalModel,
+    renderer,
+    topRenderer,
+    applyPreset,
+    setViewMode,
+    setPerspective,
+    setTimeScale,
+    setGasInsert,
+    setFaults,
+    clearAllFaults,
+    getFaultState,
+    getCustomRecipeSteps: () => customRecipeSteps.map((s) => Object.assign({}, s)),
+    setCustomRecipeSteps,
+    applyCustomRecipe,
+    startRecipePlayback,
+    stopRecipePlayback
+  };
 })();

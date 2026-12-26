@@ -4,13 +4,15 @@
  * Solves coupled:
  *   1. Incompressible / Low-Mach Navier-Stokes Momentum (u, v on staggered MAC faces)
  *      with Ideal-Gas Boussinesq Buoyancy f_y = g * (T - T_ref) / T
- *      and von Karman Rotating-Wafer Centrifugal Pumping in boundary layer
- *   2. Discrete Pressure-Projection Poisson Equation (Red-Black SOR, exact anisotropic dx, dy)
+ *      and True Azimuthal Swirl Transport w = u_theta (m/s) + Centrifugal Body Force
+ *      f_r = +sign(x - x_c) * rho * u_theta^2 / max(r, r_min) (Von Karman centrifugal pumping)
+ *   2. Lower-Cavity Inert Gas Purge (lowerPurgeSlm) & Upper/Lower Pressure Balance (deltaP_upperLowerPa)
+ *   3. Discrete Pressure-Projection Poisson Equation (Red-Black SOR, exact anisotropic dx, dy)
  *      with Dirichlet P = 0 at exhaust ports and exact mass conservation
- *   3. Thermal Energy Transport (RK2 Semi-Lagrangian Advection + Implicit Diffusion)
- *   4. O2 Trace Species Transport (ppm, RK2 Advection + Implicit Binary Diffusion)
- *   5. Local Mean Age / Residence Time Field (tau, dead-zone detection)
- *   6. Closed-loop PCV (Pressure Control Valve 84) & MFC telemetry model (US6897131B2 Fig. 2)
+ *   4. Thermal Energy Transport (RK2 Semi-Lagrangian Advection + Implicit Diffusion)
+ *   5. O2 Trace Species Transport (ppm, RK2 Advection + Implicit Binary Diffusion)
+ *   6. Local Mean Age / Residence Time Field (tau, dead-zone detection)
+ *   7. Closed-loop PCV (Pressure Control Valve 84) & MFC telemetry model (US6897131B2 Fig. 2)
  */
 (function (global) {
   'use strict';
@@ -38,6 +40,20 @@
   const FACE_INLET_PURGE = 4;
   const FACE_OUTLET_PURGE = 5;
   const FACE_INLET_HE_QUENCH = 6; // Vulcan upper reflector 2-hole micro-He quench ports (sccm scale, US8980767B2)
+
+  /**
+   * 判斷格點是否屬於隨磁浮轉子同步旋轉之固體構件：
+   * 晶圓 (Wafer)、Uni Ring / Edge Ring、Support Ring、Support Cylinder、Rotor。
+   * 其表面施加無滑移旋轉切向邊界 u_theta = omega * r；其餘靜止壁面施加 u_theta = 0。
+   */
+  function isRotatingSolid(ct) {
+    return ct === CELL_WAFER ||
+           ct === CELL_UNI_RING ||
+           ct === CELL_EDGE_RING ||
+           ct === CELL_SUPPORT_RING ||
+           ct === CELL_SUPPORT ||
+           ct === CELL_ROTOR;
+  }
 
   class RTPCFDSolver {
     constructor(params, options) {
@@ -75,6 +91,10 @@
       this.uTmp = new Float32Array(this.nU);
       this.vTmp = new Float32Array(this.nV);
 
+      // Cell-centered azimuthal / tangential velocity field w = u_theta (m/s)
+      this.w = new Float32Array(this.nCells);
+      this.wTmp = new Float32Array(this.nCells);
+
       // Cell-centered fields
       this.p = new Float32Array(this.nCells);       // kinematic pressure p'/rho0 (m^2/s^2)
       this.div = new Float32Array(this.nCells);     // divergence (1/s)
@@ -98,6 +118,7 @@
         gasId: 'N2',
         pressureTorr: initCh.defaultPressureTorr || 760,
         carrierFlowSlm: 15,
+        lowerPurgeSlm: initCh.defaultLowerPurgeSlm !== undefined ? initCh.defaultLowerPurgeSlm : 2.0, // 工程可調參數：下腔惰性氣體 Purge 流量 (0–20 SLM)
         heQuenchSccm: 0, // Vulcan upper reflector 2-hole He quench (0..500 sccm; US8980767B2 ΔP < 2 Torr)
         o2SetPpm: 50,
         waferTempC: 1050,
@@ -755,6 +776,26 @@
         hePorts.push(iMidL - rHeCells + 1, iMidR + rHeCells - 1);
       }
 
+      // 下腔保護區惰性氣體 Purge 進氣口（工程可調參數：對稱雙口設於 j = 0 底面）：
+      //   - Vulcan：位於內嵌下石英窗／燈頭外壁旁與轉子內徑之間的下腔保護區，經轉子底部與 Support Ring—腔壁 3 mm 旋轉間隙往上排氣；
+      //   - Radiance：位於轉子井外側壁旁底部，經轉子周邊與 Edge Ring—Rotor Cover 3 mm 旋轉間隙往上形成正壓防倒灌屏障。
+      const lowerPurgePorts = [];
+      if (isNested) {
+        const iPurgeL1 = Math.max(iRotorL1 + 2, iLampL - 2);
+        const iPurgeL0 = Math.max(iRotorL1 + 1, iPurgeL1 - 5);
+        const iPurgeR0 = Math.min(iRotorR0 - 2, iLampR + 2);
+        const iPurgeR1 = Math.min(iRotorR0 - 1, iPurgeR0 + 5);
+        if (iPurgeL1 >= iPurgeL0) lowerPurgePorts.push([iPurgeL0, iPurgeL1]);
+        if (iPurgeR1 >= iPurgeR0) lowerPurgePorts.push([iPurgeR0, iPurgeR1]);
+      } else {
+        const iPurgeL0 = iChamL + 1;
+        const iPurgeL1 = Math.max(iPurgeL0, Math.min(iRotorL0 - 1, iChamL + 4));
+        const iPurgeR1 = nx - 2;
+        const iPurgeR0 = Math.min(iPurgeR1, Math.max(iRotorR1 + 1, nx - 5));
+        if (iPurgeL1 >= iPurgeL0) lowerPurgePorts.push([iPurgeL0, iPurgeL1]);
+        if (iPurgeR1 >= iPurgeR0) lowerPurgePorts.push([iPurgeR0, iPurgeR1]);
+      }
+
       this.geom = {
         W: this.W,
         Wchamber: Wcham,
@@ -773,6 +814,7 @@
         heatingSide: ch.heatingSide || 'top',
         hePorts,
         jHeFace,
+        lowerPurgePorts,
         iLampL, iLampR, jWindowBot, jWindowTop,
         iCoolL, iCoolR, jCoolBot,
         iChamL,
@@ -909,10 +951,11 @@
       const Tmean = 0.55 * Twin + 0.45 * Tw;
       const ch = this.getChamber();
 
-      // Total process gas flow (Carrier MFC 81 + O2 MFC 80 + optional Vulcan Upper Reflector 2-hole He Quench in sccm)
+      // Total process gas flow (Carrier MFC 81 + O2 MFC 80 + optional Vulcan Upper Reflector 2-hole He Quench in sccm + lowerPurgeSlm)
       const o2Fraction = Math.min(0.5, Math.max(0, p.o2SetPpm * 1e-6));
       const o2FlowSlm = p.carrierFlowSlm * (o2Fraction / Math.max(0.5, 1.0 - o2Fraction));
       const totalTopSlm = Math.max(0.05, p.carrierFlowSlm + o2FlowSlm);
+      const lowerPurgeSlm = Math.max(0, Math.min(20, Number(p.lowerPurgeSlm !== undefined ? p.lowerPurgeSlm : (ch.defaultLowerPurgeSlm || 2.0)) || 0));
       const heQuenchSccm = (ch.heatingSide === 'bottom') ? Math.max(0, Math.min(500, p.heQuenchSccm || 0)) : 0;
       const heQuenchSlm = heQuenchSccm / 1000.0;
       const heMoleFrac = heQuenchSlm / Math.max(1e-6, totalTopSlm + heQuenchSlm);
@@ -925,6 +968,7 @@
       this.heQuenchSlm = heQuenchSlm;
       this.heMoleFrac = heMoleFrac;
       this.heGapFrac = heGapFrac;
+      this.lowerPurgeSlm = lowerPurgeSlm;
       this.gasProps = C.computeGasMixtureProperties
         ? C.computeGasMixtureProperties(p.gasId, p.pressureTorr, Tmean, heMoleFrac, heGapFrac)
         : C.computeGasProperties(p.gasId, p.pressureTorr, Tmean);
@@ -933,13 +977,46 @@
       const scaleActBulk = (1 / 60000) * (C.STD_PRESS_TORR / Math.max(0.5, p.pressureTorr)) * (Tmean / C.STD_TEMP_K);
       const qTopAct = totalTopSlm * scaleActBulk; // m^3/s
       const qHeAct = heQuenchSlm * scaleActBulk;  // m^3/s
+      const qPurgeAct = lowerPurgeSlm * scaleActBulk; // m^3/s
 
       // 2D planar volumetric flux per unit effective depth (m^2/s)
       const fluxTop2D = qTopAct / this.effDepth;
       const fluxHe2D = qHeAct / this.effDepth;
+      const fluxPurge2D = qPurgeAct / this.effDepth;
 
       this.uBC.fill(0);
       this.vBC.fill(0);
+
+      // Reset & assign Lower-Cavity Inert Purge inlet faces (j = 0) to establish positive lower-to-upper pressure seal
+      if (g.lowerPurgePorts && g.lowerPurgePorts.length > 0) {
+        for (const [i0, i1] of g.lowerPurgePorts) {
+          for (let i = i0; i <= i1; i++) {
+            this.vFlag[this.vIdx(i, 0)] = FACE_SOLID;
+          }
+        }
+        if (lowerPurgeSlm > 0.01) {
+          let wPurgeSum = 0;
+          const activeFaces = [];
+          for (const [i0, i1] of g.lowerPurgePorts) {
+            const span = Math.max(1, i1 - i0 + 1);
+            for (let i = i0; i <= i1; i++) {
+              if (this.cellType[this.idx(i, 0)] !== CELL_FLUID) continue;
+              const s = span > 1 ? (((i - i0 + 0.5) / span) * 2 - 1) : 0;
+              const wt = Math.max(0.25, 1.0 - 0.65 * s * s);
+              wPurgeSum += wt * this.dx;
+              activeFaces.push({ i, wt });
+            }
+          }
+          if (wPurgeSum > 1e-9) {
+            const vPurgePeak = fluxPurge2D / wPurgeSum;
+            for (const f of activeFaces) {
+              const vid = this.vIdx(f.i, 0);
+              this.vFlag[vid] = FACE_INLET_PURGE;
+              this.vBC[vid] = vPurgePeak * f.wt; // Upward inert purge flow (+y)
+            }
+          }
+        }
+      }
 
       // Reset Vulcan 2-Hole He Quench port faces (at jHeFace on upper cooling plate 180 / MWBC cover 28, or j=ny otherwise)
       const jHe = typeof g.jHeFace === 'number' ? g.jHeFace : ny;
@@ -1016,8 +1093,9 @@
       this.uBulkRef = (fluxTop2D + 0.65 * fluxHe2D) / upperHeightM;
       this.qTopAct = qTopAct + qHeAct;
       this.qHeAct = qHeAct;
-      this.qPurgeAct = 0;
+      this.qPurgeAct = qPurgeAct;
       this.totalTopSlm = totalTopSlm + heQuenchSlm;
+      this.totalExhaustSlm = totalTopSlm + heQuenchSlm + lowerPurgeSlm;
       this.o2FlowSlm = o2FlowSlm;
       this.TmeanRef = Tmean;
     }
@@ -1035,6 +1113,8 @@
 
       this.u.fill(0);
       this.v.fill(0);
+      this.w.fill(0);
+      this.wTmp.fill(0);
       this.p.fill(0);
       this.age.fill(0);
       this.vort.fill(0);
@@ -1117,6 +1197,7 @@
       }
 
       this.applyVelocityBC();
+      this.applySwirlBC();
       this.applyScalarBC();
       if (this.thermalModel) {
         this.thermalState = this.thermalModel.getState();
@@ -1175,9 +1256,17 @@
         this.params.slitValveType = C.normalizeSlitValveType(this.params.slitValveType, ch.slitValveType);
       }
 
-      // Clamp RPM & pressure to authentic chamber operating window (Vulcan = atmospheric ~700–800 Torr!)
+      // Clamp RPM, lowerPurgeSlm & pressure to authentic chamber operating window (Vulcan = atmospheric ~700–800 Torr!)
       if (this.params.rpm > ch.maxRpm) {
         this.params.rpm = ch.maxRpm;
+      }
+      if (this.params.rpm < 0 || !Number.isFinite(this.params.rpm)) {
+        this.params.rpm = 0;
+      }
+      if (this.params.lowerPurgeSlm === undefined || !Number.isFinite(Number(this.params.lowerPurgeSlm))) {
+        this.params.lowerPurgeSlm = ch.defaultLowerPurgeSlm !== undefined ? ch.defaultLowerPurgeSlm : 2.0;
+      } else {
+        this.params.lowerPurgeSlm = Math.max(0, Math.min(20, Number(this.params.lowerPurgeSlm)));
       }
       const pMin = ch.minPressureTorr || 1;
       const pMax = ch.maxPressureTorr || 900;
@@ -1211,10 +1300,12 @@
           }
         }
         this.applyVelocityBC();
+        this.applySwirlBC();
         this.applyScalarBC();
         this.computeDerivedAndMetrics();
       } else {
         this.updateBoundaryVelocities();
+        this.applySwirlBC();
       }
     }
 
@@ -1248,6 +1339,34 @@
             this.v[vid] = this.vBC[vid];
           } else if (fl === FACE_OUTLET_TOP || fl === FACE_OUTLET_PURGE) {
             // Outlet velocities are determined by Dirichlet p=0 projection
+          }
+        }
+      }
+    }
+
+    /**
+     * 施加旋轉切向速度場 w (= u_theta, m/s) 之固體無滑移邊界條件：
+     *   - 所有旋轉固體（Wafer、Uni Ring / Edge Ring、Support Ring、Support Cylinder、Rotor）：u_theta = omega * r
+     *   - 所有靜止固體壁面（Chamber Wall、Rotor Cover、Lamphead、Cooling Plate、MWBC Cover）：u_theta = 0
+     */
+    applySwirlBC() {
+      const nx = this.nx;
+      const ny = this.ny;
+      const dx = this.dx;
+      const xCenter = this.xCenter;
+      const omega = (2 * Math.PI * Math.max(0, this.params.rpm || 0)) / 60.0;
+
+      for (let j = 0; j < ny; j++) {
+        const rowBase = j * nx;
+        for (let i = 0; i < nx; i++) {
+          const id = rowBase + i;
+          const ct = this.cellType[id];
+          if (ct === CELL_FLUID) continue;
+          if (omega > 0 && isRotatingSolid(ct)) {
+            const r = Math.abs((i + 0.5) * dx - xCenter);
+            this.w[id] = omega * r;
+          } else {
+            this.w[id] = 0;
           }
         }
       }
@@ -1474,7 +1593,174 @@
       }
 
       // -----------------------------------------------------------------------
-      // 2. Body Forces: Ideal-Gas Boussinesq Buoyancy + Rotating Wafer Pumping
+      // 1b. Azimuthal / Tangential Velocity Field w (= u_theta, m/s) Transport
+      //     對流體格點解對流−擴散方程，含旋轉黏滯擴散、柱座標徑向曲率項與速度上限防發散。
+      //     旋轉固體表面（Wafer / Uni Ring / Edge Ring / Support Ring / Support Cyl / Rotor）
+      //     施加無滑移邊界 u_theta = omega * r；靜止壁面與進氣口施加 u_theta = 0。
+      // -----------------------------------------------------------------------
+      const omegaRot = (2 * Math.PI * Math.max(0, p.rpm || 0)) / 60.0;
+      const RwM = (this.getChamber().waferDiaMm * 0.5) * 1e-3;
+      let hasSwirl = omegaRot > 1e-6;
+      if (!hasSwirl) {
+        for (let k = 0; k < this.nCells; k++) {
+          if (Math.abs(this.w[k]) > 1e-7) { hasSwirl = true; break; }
+        }
+        if (!hasSwirl) {
+          this.w.fill(0);
+          this.wTmp.fill(0);
+        }
+      }
+
+      if (hasSwirl) {
+        this.applySwirlBC();
+        // 工程可調參數：切向速度數值穩定上限（1.25 倍腔壁最大線速度）與軸心曲率平滑半徑
+        const wMaxClamp = omegaRot > 1e-6
+          ? Math.max(0.5, omegaRot * (this.Wchamber * 0.5) * 1.25)
+          : 15.0;
+        const rMinW = Math.max(2.5 * dx, 0.004); // 工程可調參數：柱座標軸心平滑半徑 (m)
+
+        // RK2 Semi-Lagrangian Advection of w = u_theta
+        for (let j = 0; j < ny; j++) {
+          const y = (j + 0.5) * dy;
+          for (let i = 0; i < nx; i++) {
+            const id = this.idx(i, j);
+            if (this.cellType[id] !== CELL_FLUID) {
+              this.wTmp[id] = this.w[id];
+              continue;
+            }
+            const x = (i + 0.5) * dx;
+            const u0 = 0.5 * (this.u[this.uIdx(i, j)] + this.u[this.uIdx(i + 1, j)]);
+            const v0 = 0.5 * (this.v[this.vIdx(i, j)] + this.v[this.vIdx(i, j + 1)]);
+            const xm = x - 0.5 * dt * u0;
+            const ym = y - 0.5 * dt * v0;
+            const um = this.sampleU(xm, ym);
+            const vm = this.sampleV(xm, ym);
+            const xs = x - dt * um;
+            const ys = y - dt * vm;
+
+            const topFaceW = this.vFlag[this.vIdx(i, j + 1)];
+            const botFaceW = this.vFlag[this.vIdx(i, j)];
+            const leftFaceW = i === 0 ? this.uFlag[this.uIdx(0, j)] : FACE_INTERIOR;
+            if ((topFaceW === FACE_INLET_TOP || topFaceW === FACE_INLET_HE_QUENCH) && ys > (j + 1) * dy) {
+              this.wTmp[id] = 0;
+            } else if ((botFaceW === FACE_INLET_TOP || botFaceW === FACE_INLET_PURGE) && ys < j * dy) {
+              this.wTmp[id] = 0;
+            } else if (xs < 0 && (leftFaceW === FACE_INLET_TOP || leftFaceW === FACE_INLET_PURGE)) {
+              this.wTmp[id] = 0;
+            } else {
+              const wAdv = this.sampleCell(this.w, xs, ys);
+              this.wTmp[id] = Number.isFinite(wAdv) ? Math.max(-wMaxClamp, Math.min(wMaxClamp, wAdv)) : 0;
+            }
+          }
+        }
+
+        // Copy advected w into fluid cells while preserving exact solid BCs
+        for (let k = 0; k < this.nCells; k++) {
+          if (this.cellType[k] === CELL_FLUID) this.w[k] = this.wTmp[k];
+        }
+
+        // Implicit Viscous Diffusion of w (Red-Black GS) with cylindrical radial metric (1/r)*dw/dr - w/r^2
+        // and exact half-cell no-slip boundary on rotating/stationary solids (unconditionally stable M-matrix)
+        const aWx = nu * dt * invDx2;
+        const aWy = nu * dt * invDy2;
+        const wIters = 12;
+
+        for (let iter = 0; iter < wIters; iter++) {
+          for (let color = 0; color < 2; color++) {
+            for (let j = 0; j < ny; j++) {
+              const iStart = (j + color) & 1;
+              for (let i = iStart; i < nx; i += 2) {
+                const id = this.idx(i, j);
+                if (this.cellType[id] !== CELL_FLUID) continue;
+
+                const dxC = (i + 0.5) * dx - this.xCenter;
+                const rAbs = Math.abs(dxC);
+                const rEff = Math.max(rAbs, rMinW);
+                const axisBlend = rAbs >= rMinW ? 1.0 : (rAbs / rMinW);
+                const sR = (dxC >= 0 ? 1.0 : -1.0) * axisBlend;
+                // Because rEff >= 2.5*dx, |radDrift| <= 0.2*aWx -> aWxL > 0 and aWxR > 0 strictly
+                const radDrift = ((nu * dt) / (2.0 * rEff * dx)) * sR;
+                const aWxL = aWx - radDrift;
+                const aWxR = aWx + radDrift;
+                const metricSink = ((nu * dt) / (rEff * rEff)) * (axisBlend * axisBlend);
+
+                let sum = this.wTmp[id];
+                let denom = 1.0 + metricSink;
+
+                // Left neighbor
+                if (i > 0) {
+                  if (this.cellType[id - 1] === CELL_FLUID) {
+                    sum += aWxL * this.w[id - 1];
+                    denom += aWxL;
+                  } else {
+                    sum += 2.0 * aWx * this.w[id - 1];
+                    denom += 2.0 * aWx;
+                  }
+                } else {
+                  denom += 2.0 * aWx; // Stationary left wall / inlet: w = 0
+                }
+
+                // Right neighbor
+                if (i < nx - 1) {
+                  if (this.cellType[id + 1] === CELL_FLUID) {
+                    sum += aWxR * this.w[id + 1];
+                    denom += aWxR;
+                  } else {
+                    sum += 2.0 * aWx * this.w[id + 1];
+                    denom += 2.0 * aWx;
+                  }
+                } else {
+                  const flR = this.uFlag[this.uIdx(nx, j)];
+                  if (flR !== FACE_OUTLET_TOP && flR !== FACE_OUTLET_PURGE) {
+                    denom += 2.0 * aWx; // Stationary right chamber wall: w = 0
+                  }
+                }
+
+                // Bottom neighbor
+                const botFl = this.vFlag[this.vIdx(i, j)];
+                if (botFl === FACE_INLET_TOP || botFl === FACE_INLET_PURGE) {
+                  denom += 2.0 * aWy; // Non-swirling inlet: w = 0
+                } else if (j > 0) {
+                  if (this.cellType[id - nx] === CELL_FLUID) {
+                    sum += aWy * this.w[id - nx];
+                    denom += aWy;
+                  } else {
+                    sum += 2.0 * aWy * this.w[id - nx];
+                    denom += 2.0 * aWy;
+                  }
+                } else {
+                  denom += 2.0 * aWy; // Stationary chamber floor: w = 0
+                }
+
+                // Top neighbor
+                const topFl = this.vFlag[this.vIdx(i, j + 1)];
+                if (topFl === FACE_INLET_TOP || topFl === FACE_INLET_HE_QUENCH) {
+                  denom += 2.0 * aWy; // Non-swirling top inlet: w = 0
+                } else if (j < ny - 1) {
+                  if (this.cellType[id + nx] === CELL_FLUID) {
+                    sum += aWy * this.w[id + nx];
+                    denom += aWy;
+                  } else {
+                    sum += 2.0 * aWy * this.w[id + nx];
+                    denom += 2.0 * aWy;
+                  }
+                } else {
+                  denom += 2.0 * aWy; // Stationary upper window/lid: w = 0
+                }
+
+                const wNext = sum / denom;
+                this.w[id] = Number.isFinite(wNext)
+                  ? Math.max(-wMaxClamp, Math.min(wMaxClamp, wNext))
+                  : 0;
+              }
+            }
+          }
+        }
+        this.applySwirlBC();
+      }
+
+      // -----------------------------------------------------------------------
+      // 2. Body Forces: Ideal-Gas Boussinesq Buoyancy + True Centrifugal Force
       // -----------------------------------------------------------------------
       // Compute upper-chamber fluid reference temperature so hydrostatic baseline is zeroed
       let tSum = 0;
@@ -1507,8 +1793,6 @@
       const Hgap = this.getChamber().upperGapMm * 1e-3;
       const Hinlet = Math.max(1, g.jInletTop - g.jInletBot + 1) * dy;
       const ReJet = (Math.abs(this.uInletAvg) * Hinlet) / Math.max(1e-12, nu);
-      const omegaRot = (2 * Math.PI * p.rpm) / 60;
-      const RwM = (this.getChamber().waferDiaMm * 0.5) * 1e-3;
       const ReRot = (omegaRot * RwM * RwM) / Math.max(1e-12, nu);
       const RaNow = (C.GRAVITY * (Math.abs(Tw - Twin) / Math.max(300, this.TmeanRef)) * Math.pow(Hgap, 3)) / Math.max(1e-16, nu * alpha);
 
@@ -1600,37 +1884,38 @@
         }
       }
 
-      // Apply von Karman centrifugal pumping in rotating wafer boundary layer
-      if (p.rpm > 0.5) {
-        const omega = (2 * Math.PI * p.rpm) / 60; // rad/s
-        const ekmanDelta = Math.max(1.8 * dy, Math.min(0.42 * (this.H - g.jWaferTop * dy), 2.2 * Math.sqrt(nu / Math.max(0.5, omega))));
+      // 真實離心體積力項加入水平（徑向）動量方程：
+      //   F_r = +sign(x - x_c) * rho * u_theta^2 / max(r, r_min)  [N/m^3]
+      //   a_r = F_r / rho = +sign(x - x_c) * u_theta^2 / max(r, r_min)  [m/s^2]
+      // 由真實求解之切向速度場 w (= u_theta) 驅動，呈現 Von Kármán 離心抽氣與邊界層壓制效應。
+      if (hasSwirl) {
+        const rhoGas = Math.max(1e-9, props.rho);
+        const rMinCentrif = Math.max(3.0 * dx, 0.005); // 工程可調參數：離心力軸心奇異點保護半徑 r_min (m)
+        // 工程可調參數：離心加速度與單步速度增量之數值穩定上限，防止極端轉速下 2D 切片發散
+        const maxCentrifAcc = Math.min(200.0, Math.max(25.0, omegaRot * omegaRot * (this.Wchamber * 0.5) * 1.25));
+        const maxCentrifDu = Math.max(0.5, 0.45 * Math.max(omegaRot * RwM, 1.0));
         const xCenter = this.xCenter;
-        const yWaferTop = (g.jWaferTop + 1) * dy;
-        const yWaferBot = g.jWaferBot * dy;
 
         for (let j = 0; j < ny; j++) {
-          const y = (j + 0.5) * dy;
-          let d = -1;
-          let strength = 0;
-          if (y > yWaferTop && (y - yWaferTop) < 3.5 * ekmanDelta) {
-            d = y - yWaferTop;
-            strength = 0.28; // Upper surface centrifugal pumping
-          } else if (y < yWaferBot && (yWaferBot - y) < 3.0 * ekmanDelta) {
-            d = yWaferBot - y;
-            strength = 0.14; // Weaker backside cavity drag
-          }
-          if (d < 0) continue;
-
-          const eta = d / ekmanDelta;
-          const shape = Math.pow(eta * Math.exp(1 - eta), 2);
-          const iRotL = g.isFourLayer ? g.iSuppRingOutL : g.iEdgeL;
-          const iRotR = g.isFourLayer ? g.iSuppRingOutR : g.iEdgeR;
-          for (let i = iRotL; i <= iRotR + 1; i++) {
+          for (let i = g.iChamL; i < nx; i++) {
             const uid = this.uIdx(i, j);
             if (this.uFlag[uid] !== FACE_INTERIOR) continue;
-            const r = i * dx - xCenter;
-            const accel = strength * omega * omega * r * shape;
-            this.uTmp[uid] += dt * accel;
+            const wFace = 0.5 * (this.w[this.idx(i - 1, j)] + this.w[this.idx(i, j)]);
+            if (Math.abs(wFace) < 1e-6) continue;
+
+            const dxCenter = i * dx - xCenter;
+            const rAbs = Math.abs(dxCenter);
+            const rEff = Math.max(rAbs, rMinCentrif);
+            // r >= r_min 時為嚴格 sign(x - x_c)；r < r_min 內線性過零避免軸心數值跳變
+            const signR = rAbs >= rMinCentrif ? (dxCenter >= 0 ? 1.0 : -1.0) : (dxCenter / rMinCentrif);
+
+            const fCentrifVol = signR * rhoGas * (wFace * wFace) / rEff; // 體積力 N/m^3
+            let aCentrif = fCentrifVol / rhoGas;                         // 徑向加速度 m/s^2
+            aCentrif = Math.max(-maxCentrifAcc, Math.min(maxCentrifAcc, aCentrif));
+            const duCentrif = Math.max(-maxCentrifDu, Math.min(maxCentrifDu, dt * aCentrif));
+            if (Number.isFinite(duCentrif)) {
+              this.uTmp[uid] += duCentrif;
+            }
           }
         }
       }
@@ -1861,7 +2146,8 @@
 
           const topFaceT = this.vFlag[this.vIdx(i, j + 1)];
           const topInlet = topFaceT === FACE_INLET_TOP || topFaceT === FACE_INLET_HE_QUENCH;
-          const botInlet = this.vFlag[this.vIdx(i, j)] === FACE_INLET_TOP;
+          const botFaceT = this.vFlag[this.vIdx(i, j)];
+          const botInlet = botFaceT === FACE_INLET_TOP || botFaceT === FACE_INLET_PURGE;
           if (topInlet && ys > (j + 1) * dy) {
             this.TTmp[id] = TinletK;
           } else if (botInlet && ys < j * dy) {
@@ -1983,8 +2269,10 @@
           const topFaceO2 = this.vFlag[this.vIdx(i, j + 1)];
           const topInlet = topFaceO2 === FACE_INLET_TOP;
           const topHeInlet = topFaceO2 === FACE_INLET_HE_QUENCH;
-          const botInlet = this.vFlag[this.vIdx(i, j)] === FACE_INLET_TOP;
-          if (topHeInlet && ys > (j + 1) * dy) {
+          const botFaceO2 = this.vFlag[this.vIdx(i, j)];
+          const botInlet = botFaceO2 === FACE_INLET_TOP;
+          const botPurgeInlet = botFaceO2 === FACE_INLET_PURGE;
+          if ((topHeInlet && ys > (j + 1) * dy) || (botPurgeInlet && ys < j * dy)) {
             this.O2Tmp[id] = o2InPurge;
             this.ageTmp[id] = 0;
           } else if ((topInlet && ys > (j + 1) * dy) || (botInlet && ys < j * dy) ||
@@ -2041,8 +2329,12 @@
               }
 
               // Bottom
-              if (this.vFlag[this.vIdx(i, j)] === FACE_INLET_TOP) {
+              const botFlagD = this.vFlag[this.vIdx(i, j)];
+              if (botFlagD === FACE_INLET_TOP) {
                 sumO += aDy * o2InTop;
+                denom += aDy;
+              } else if (botFlagD === FACE_INLET_PURGE) {
+                sumO += aDy * o2InPurge;
                 denom += aDy;
               } else if (j > 0 && this.cellType[id - nx] === CELL_FLUID) {
                 sumO += aDy * this.O2[id - nx];
@@ -2111,6 +2403,7 @@
       const props = this.gasProps;
 
       let maxSpeed = 0;
+      let maxSwirlSpeed = 0;
       let minP = Infinity;
       let maxP = -Infinity;
       let maxVort = 0;
@@ -2118,6 +2411,12 @@
       let upperO2Sum = 0;
       let upperO2Max = 0;
       let upperFluidCnt = 0;
+      let upperPSum = 0;
+      let upperPCnt = 0;
+      let lowerPSum = 0;
+      let lowerPCnt = 0;
+      let lowerO2Sum = 0;
+      let lowerO2Cnt = 0;
       let maxDiv = 0;
 
       for (let j = 0; j < ny; j++) {
@@ -2133,6 +2432,9 @@
           const sp = Math.hypot(uc, vc);
           this.speed[id] = sp;
           if (sp > maxSpeed) maxSpeed = sp;
+
+          const aw = Math.abs(this.w[id]);
+          if (aw > maxSwirlSpeed) maxSwirlSpeed = aw;
 
           // Vorticity dv/dx - du/dy
           let dvdx = 0;
@@ -2167,52 +2469,28 @@
             upperO2Sum += this.O2[id];
             if (this.O2[id] > upperO2Max) upperO2Max = this.O2[id];
             upperFluidCnt++;
+            if (i >= g.iChamL) {
+              upperPSum += pPa;
+              upperPCnt++;
+            }
+          } else if (i >= g.iChamL) {
+            // 下腔保護區平均壓力量測區域（與旋轉間隙通聯之下腔／轉子井流體）：
+            //   - Vulcan：Support Ring 下方整體下腔與轉子井（j < jSupportRingBot）
+            //   - Radiance：轉子蓋環下方且位於支撐筒外側之轉子井區（j < jRcBot 且 i < iCylOutL || i > iCylOutR）
+            const inLowerProtZone = g.isNestedBackside
+              ? (j < g.jSupportRingBot)
+              : (j < g.jRcBot && (i < g.iCylOutL || i > g.iCylOutR));
+            if (inLowerProtZone) {
+              lowerPSum += pPa;
+              lowerPCnt++;
+              lowerO2Sum += this.O2[id];
+              lowerO2Cnt++;
+            }
           }
         }
       }
 
-      // Extract Wafer Surface Boundary-Layer Radial Profile (at ~2 mm above wafer top)
-      const jProbe = Math.min(ny - 2, g.jWaferTop + Math.max(2, Math.round(2e-3 / dy)));
-      const jProbe2 = Math.min(ny - 2, g.jWaferTop + 1);
-      const profile = [];
-      let qFluxSum = 0;
-      let qFluxSqSum = 0;
-
-      for (let i = g.iWaferL; i <= g.iWaferR; i++) {
-        const id1 = this.idx(i, jProbe2);
-        const id2 = this.idx(i, jProbe);
-        const rMm = ((i + 0.5) * dx - this.xCenter) * 1000;
-        const vel = this.speed[id2];
-        const tempC = this.T[id2] - 273.15;
-        const o2 = this.O2[id1];
-        const TwCol = this.getWaferTempKAtCol(i);
-        // Convective wall heat flux q'' = k * (T_wafer(r) - T_near) / (0.5 * dy) (W/m^2)
-        const qFlux = props.k * Math.max(0, TwCol - this.T[id1]) / (0.5 * dy);
-        qFluxSum += qFlux;
-        qFluxSqSum += qFlux * qFlux;
-        profile.push({ rMm, vel, tempC, waferTempC: TwCol - 273.15, o2, qFlux });
-      }
-
-      const nProf = Math.max(1, profile.length);
-      const qMean = qFluxSum / nProf;
-      const qVarStatic = Math.max(0, qFluxSqSum / nProf - qMean * qMean);
-      const wiwnuStaticPct = qMean > 1e-3 ? (Math.sqrt(qVarStatic) / qMean) * 100 : 0;
-
-      // Azimuthally-averaged thermal uniformity accounting for wafer rotation:
-      // Rotating wafer averages +r and -r profiles smoothly as RPM increases
-      const rotBlend = p.rpm > 0 ? (p.rpm / (p.rpm + 35)) : 0;
-      let qRotVarSum = 0;
-      for (let k = 0; k < nProf; k++) {
-        const mirror = nProf - 1 - k;
-        const qSym = 0.5 * (profile[k].qFlux + profile[mirror].qFlux);
-        const qEff = profile[k].qFlux * (1 - rotBlend) + qSym * rotBlend;
-        profile[k].qFluxEff = qEff;
-        const d = qEff - qMean;
-        qRotVarSum += d * d;
-      }
-      const wiwnuPct = qMean > 1e-3 ? (Math.sqrt(qRotVarSum / nProf) / qMean) * 100 : 0;
-
-      // Characteristic Dimensionless Numbers (using effective upper gap H_gap & inlet slit H_inlet)
+      // Characteristic upper-gap geometry & temperature reference needed for boundary-layer uniformity physics
       const waferMeanTempC = this.getEffectiveWaferMeanK() - 273.15;
       const mwbcCoverTempC = Math.min(400, p.windowTempC + 0.17 * Math.max(0, waferMeanTempC - p.windowTempC));
       const Hgap = (g.isNestedBackside && g.hasMwbc)
@@ -2222,7 +2500,122 @@
       const topSurfTempC = (g.isNestedBackside && g.hasMwbc) ? mwbcCoverTempC : p.windowTempC;
       const dT = Math.abs(waferMeanTempC - topSurfTempC);
       const Tref = Math.max(300, this.TmeanRef);
+      const omega = (2 * Math.PI * Math.max(0, p.rpm || 0)) / 60.0;
+      const Rw = (ch.waferDiaMm * 0.5) * 1e-3;
 
+      // Extract Wafer Surface Boundary-Layer Radial Profile (at ~2 mm above wafer top)
+      const jProbe = Math.min(ny - 2, g.jWaferTop + Math.max(2, Math.round(2e-3 / dy)));
+      const jProbe2 = Math.min(ny - 2, g.jWaferTop + 1);
+      const profile = [];
+      let qFluxSum = 0;
+      let qFluxSqSum = 0;
+      let swirlProbeSum = 0;
+      let shearThetaSum = 0;
+
+      for (let i = g.iWaferL; i <= g.iWaferR; i++) {
+        const id1 = this.idx(i, jProbe2);
+        const id2 = this.idx(i, jProbe);
+        const rM = (i + 0.5) * dx - this.xCenter;
+        const rMm = rM * 1000;
+        const vel = this.speed[id2];
+        const uWallNear = 0.5 * (this.u[this.uIdx(i, jProbe2)] + this.u[this.uIdx(i + 1, jProbe2)]);
+        const wNear1 = this.w[id1];
+        const wNear2 = this.w[id2];
+        const wWall = omega * Math.abs(rM);
+        // 晶圓近壁切向剪率 gamma_theta = |du_theta / dy|_wall (1/s) 與橫流剪率 gamma_xy (1/s)
+        const gammaTheta = Math.abs(wWall - wNear1) / (0.5 * dy);
+        const gammaXy = Math.abs(uWallNear) / (0.5 * dy);
+        const tempC = this.T[id2] - 273.15;
+        const o2 = this.O2[id1];
+        const TwCol = this.getWaferTempKAtCol(i);
+        // Convective wall heat flux q'' = k * (T_wafer(r) - T_near) / (0.5 * dy) (W/m^2)
+        const qFlux = props.k * Math.max(0, TwCol - this.T[id1]) / (0.5 * dy);
+        qFluxSum += qFlux;
+        qFluxSqSum += qFlux * qFlux;
+        swirlProbeSum += Math.abs(wNear2);
+        shearThetaSum += gammaTheta;
+        profile.push({ rMm, rM, vel, wVel: wNear2, wNear1, gammaTheta, gammaXy, tempC, waferTempC: TwCol - 273.15, o2, qFlux });
+      }
+
+      const nProf = Math.max(1, profile.length);
+      const qMean = qFluxSum / nProf;
+      const qVarStatic = Math.max(0, qFluxSqSum / nProf - qMean * qMean);
+      const wiwnuStaticPct = qMean > 1e-3 ? (Math.sqrt(qVarStatic) / qMean) * 100 : 0;
+      const meanWaferSwirl = swirlProbeSum / nProf;
+      const meanTangentialShear = shearThetaSum / nProf;
+
+      // =========================================================================
+      // 物理基準旋轉均勻性指標（取代舊版無物理依據之經驗式 rpm / (rpm + 35)）：
+      //   物理意義：晶圓在非對稱橫向流場（+r 與 -r 熱通量不同）中旋轉時，
+      //   周向不對稱熱通量分量之平滑程度由三個真實物理機制共同決定：
+      //     (1) 邊界層實測切向流／橫流速度比 S_swirl(r) = |u_theta| / (|V_xy| + nu / H_gap)
+      //     (2) 晶圓壁面切向剪率／橫流剪率比 Gamma_theta(r) = gamma_theta / (gamma_xy + nu / H_gap^2)
+      //     (3) 晶圓熱容慣性對流體旋轉頻率之一階諧波衰減：omega_fluid(r) * tau_th_wafer，
+      //         其中 omega_fluid(r) = |u_theta(r, y_1)| / max(|r|, r_min) 取自真實求解之 w 場，
+      //         tau_th_wafer = (rho_Si * cp_Si * t_Si) / h_eff 為 300mm 矽晶圓表面熱響應時間常數。
+      //   綜合無因次旋轉均化數 Omega_rot(r) 經一階諧波衰減公式：
+      //     alpha_avg(r) = 1 - 1 / sqrt(1 + Omega_rot(r)^2)
+      //   將非對稱分量平滑至周向平均 q_sym(r) = 0.5*(q(+r)+q(-r))，同時完整保留真實徑向（中心至邊緣）差異。
+      //   當 rpm = 0 時 w = 0、gamma_theta = 0 => Omega_rot = 0 => alpha_avg = 0（嚴格退化為靜止分佈）。
+      // =========================================================================
+      const rhoCpSi = 1.63e6; // 工程可調參數：高溫矽晶圓體積熱容 rho_Si * cp_Si [J/(m^3·K)]
+      const tWaferSi = 7.75e-4; // 工程可調參數：標準 300mm 矽晶圓厚度 [m]
+      const epsEffEst = (this.thermalModel && typeof this.thermalModel.waferEmissivity === 'number')
+        ? this.thermalModel.waferEmissivity
+        : 0.65; // 工程可調參數：矽晶圓輻射放射率估計值
+      const TwMeanK = Math.max(300, waferMeanTempC + 273.15);
+      const hConvMean = qMean / Math.max(20.0, dT);
+      const hRadLin = 4.0 * epsEffEst * 5.670374e-8 * Math.pow(TwMeanK, 3);
+      const hEffWafer = Math.max(15.0, hConvMean + hRadLin);
+      const tauThWafer = (rhoCpSi * tWaferSi) / hEffWafer; // 矽晶圓表面熱慣性時間常數 [s]
+      const cShearMix = 0.50; // 工程可調參數：壁面切向剪率對周向混合貢獻權重
+      const cThermalAvg = 0.25; // 工程可調參數：晶圓熱慣性諧波平滑係數
+      const rMinRot = Math.max(0.01, 4.0 * dx); // 工程可調參數：近軸心角速度平滑半徑 [m]
+      const velFloor = Math.max(0.02, props.nu / Math.max(0.01, Hgap));
+      const shearFloor = Math.max(1.0, props.nu / Math.max(1e-4, Hgap * Hgap));
+
+      let qRotVarSum = 0;
+      for (let k = 0; k < nProf; k++) {
+        const pt = profile[k];
+        const mirror = nProf - 1 - k;
+        const qSym = 0.5 * (pt.qFlux + profile[mirror].qFlux);
+
+        const sSwirl = Math.abs(pt.wVel) / (pt.vel + velFloor);
+        const sShear = pt.gammaTheta / (pt.gammaXy + shearFloor);
+        const omegaFluidLocal = Math.abs(pt.wNear1) / Math.max(Math.abs(pt.rM), rMinRot);
+        const omegaThermal = omegaFluidLocal * tauThWafer;
+        const omegaRotEff = Math.hypot(sSwirl, cShearMix * sShear, cThermalAvg * omegaThermal);
+        const rotAvgWeight = omegaRotEff > 1e-6 ? (1.0 - 1.0 / Math.sqrt(1.0 + omegaRotEff * omegaRotEff)) : 0.0;
+
+        const qEff = pt.qFlux * (1.0 - rotAvgWeight) + qSym * rotAvgWeight;
+        pt.qFluxEff = qEff;
+        pt.rotAvgWeight = rotAvgWeight;
+        const d = qEff - qMean;
+        qRotVarSum += d * d;
+      }
+      const wiwnuPct = qMean > 1e-3 ? (Math.sqrt(qRotVarSum / nProf) / qMean) * 100 : 0;
+
+      // 上下腔平均壓差與防倒灌狀態（Pa）：
+      //   定義：deltaP_upperLowerPa = P_lower_avg - P_upper_avg
+      //   下腔相對上腔為正 (> 0) 時代表下腔保護區壓力較高，氣體由下往上經旋轉間隙外逸、有利阻止上腔製程氣體／O2 倒灌；
+      //   為零或負 (<= 0) 時代表缺乏正向壓差屏障，上腔製程氣體／O2 可能倒灌至下方轉子／下石英窗區。
+      const upperMeanPPa = upperPCnt > 0 ? (upperPSum / upperPCnt) : 0;
+      const lowerMeanPPa = lowerPCnt > 0 ? (lowerPSum / lowerPCnt) : 0;
+      const deltaP_upperLowerPa = (lowerPCnt > 0 && upperPCnt > 0) ? (lowerMeanPPa - upperMeanPPa) : 0;
+      const lowerO2MeanPpm = lowerO2Cnt > 0 ? (lowerO2Sum / lowerO2Cnt) : 0;
+      const backstreamDpThreshPa = 0.01; // 工程可調參數：正壓防倒灌判定壓差門檻 (Pa)
+      const activeLowerPurgeSlm = this.lowerPurgeSlm || 0;
+      let backstreamStatus = '可能倒灌';
+      let backstreamLevel = 'alert'; // good | warn | alert
+      if (deltaP_upperLowerPa >= backstreamDpThreshPa && activeLowerPurgeSlm > 0.05) {
+        backstreamStatus = '正壓防護中';
+        backstreamLevel = 'good';
+      } else if (deltaP_upperLowerPa > 0 && activeLowerPurgeSlm > 0.05) {
+        backstreamStatus = '弱正壓 (臨界)';
+        backstreamLevel = 'warn';
+      }
+
+      // Characteristic Dimensionless Numbers (using effective upper gap H_gap & inlet slit H_inlet)
       const Re = (this.uBulkRef * Hgap) / Math.max(1e-12, props.nu);
       // Effective jet Reynolds number reflects Gas Insert orifice constriction (higher u_jet through smaller holes!)
       const hasInsert = p.insertType && p.insertType !== 'none';
@@ -2232,8 +2625,6 @@
         (this.uInletAvg * Hinlet) / Math.max(1e-12, props.nu),
         (uJetChar * dJetChar) / Math.max(1e-12, props.nu)
       );
-      const omega = (2 * Math.PI * p.rpm) / 60;
-      const Rw = (ch.waferDiaMm * 0.5) * 1e-3;
       const ReRot = (omega * Rw * Rw) / Math.max(1e-12, props.nu);
       const Gr = (C.GRAVITY * (dT / Tref) * Math.pow(Hgap, 3)) / Math.max(1e-16, props.nu * props.nu);
       const Ra = Gr * props.Pr;
@@ -2250,7 +2641,7 @@
       // PCV (Pressure Control Valve 84) realistic MKS/VAT equal-percentage butterfly throttle model:
       // 1. Exhaust gas cools down in water-cooled exhaust manifold to ~325 K before reaching PCV
       const TpcvK = 325.0;
-      const slmTotal = this.totalTopSlm || p.carrierFlowSlm;
+      const slmTotal = this.totalExhaustSlm || this.totalTopSlm || p.carrierFlowSlm;
       const qPcvLps = (slmTotal / 60.0) * (C.STD_PRESS_TORR / Math.max(0.5, p.pressureTorr)) * (TpcvK / C.STD_TEMP_K);
       // 2. Series conductance: 1/S_eff = 1/S_pump + 1/C_valve(theta)
       const sPump = ch.pumpSpeedLps || 220;
@@ -2322,9 +2713,19 @@
         insertChoked: !!this.insertChoked,
         insertManifold: this.insertManifold || null,
         maxSpeed,
+        maxSwirlSpeed,
+        meanWaferSwirl,
+        meanTangentialShear,
         deltaPPa: isFinite(maxP - minP) ? (maxP - minP) : 0,
         minPPa: isFinite(minP) ? minP : 0,
         maxPPa: isFinite(maxP) ? maxP : 0,
+        lowerPurgeSlm: activeLowerPurgeSlm,
+        upperMeanPPa,
+        lowerMeanPPa,
+        deltaP_upperLowerPa,
+        lowerO2MeanPpm,
+        backstreamStatus,
+        backstreamLevel,
         maxVort,
         maxAge,
         tauUpper,
@@ -2414,6 +2815,7 @@
         yFromWaferMm,
         u: ct === CELL_FLUID ? uc : 0,
         v: ct === CELL_FLUID ? vc : 0,
+        w: (ct === CELL_FLUID || isRotatingSolid(ct)) ? this.w[id] : 0,
         speed: ct === CELL_FLUID ? this.speed[id] : 0,
         tempC: this.T[id] - 273.15,
         deltaPPa: ct === CELL_FLUID ? this.p[id] * this.gasProps.rho : 0,

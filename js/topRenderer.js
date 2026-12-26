@@ -105,7 +105,7 @@
       };
     }
 
-    updateParticles(visualDt) {
+    updateParticles(visualDt, physDt) {
       const s = this.solver;
       const refSpeed = Math.max(0.08, s.metrics.maxSpeed || 0.2);
       const advectDt = (s.D / (2.3 * refSpeed)) * visualDt;
@@ -137,8 +137,9 @@
         }
       }
 
-      // CCW visual rotation matching solver Couette swirl (-omega*z, +omega*x)
-      this.rotPhase = (this.rotPhase + (s.params.rpm / 60) * visualDt * 2 * Math.PI) % (2 * Math.PI);
+      // CCW visual rotation matching solver Couette swirl (-omega*z, +omega*x) on unified physical time
+      const rotDt = physDt !== undefined ? physDt : visualDt;
+      this.rotPhase = (this.rotPhase + (s.params.rpm / 60) * rotDt * 2 * Math.PI) % (2 * Math.PI);
     }
 
     physToCanvas(x, z) {

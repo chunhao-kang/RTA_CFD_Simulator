@@ -41,6 +41,7 @@
       this.regionType = new Uint8Array(this.nCells);
       this.baseRingSink = new Uint8Array(this.nCells);
       this.inletSource = new Float32Array(this.nCells); // Volumetric depth-averaged Gas Insert source (1/s)
+      this.purgeSource = new Float32Array(this.nCells); // Volumetric depth-averaged Lower-Cavity Purge upwelling along 360° rotating gap (1/s)
       this.uFlag = new Uint8Array(this.nU);
       this.vFlag = new Uint8Array(this.nV);
       this.uBC = new Float32Array(this.nU);
@@ -70,6 +71,7 @@
         gasId: 'N2',
         pressureTorr: initCh.defaultPressureTorr || 760,
         carrierFlowSlm: 15,
+        lowerPurgeSlm: initCh.defaultLowerPurgeSlm !== undefined ? initCh.defaultLowerPurgeSlm : 2.0, // 工程可調參數：下腔惰性氣體 Purge 流量 (0–20 SLM)
         heQuenchSccm: 0,
         o2SetPpm: 50,
         waferTempC: 1050,
@@ -173,6 +175,7 @@
       this.regionType.fill(REG_ANNULUS);
       this.baseRingSink.fill(0);
       this.inletSource.fill(0);
+      this.purgeSource.fill(0);
 
       for (let j = 0; j < n; j++) {
         const z = (j + 0.5) * this.dx - cz;
@@ -262,6 +265,7 @@
       const o2Frac = Math.min(0.5, Math.max(0, p.o2SetPpm * 1e-6));
       const o2FlowSlm = p.carrierFlowSlm * (o2Frac / Math.max(0.5, 1 - o2Frac));
       const totalTopSlm = Math.max(0.05, p.carrierFlowSlm + o2FlowSlm);
+      const lowerPurgeSlm = Math.max(0, Math.min(20, Number(p.lowerPurgeSlm !== undefined ? p.lowerPurgeSlm : (ch.defaultLowerPurgeSlm || 2.0)) || 0));
       const heQuenchSccm = (ch.heatingSide === 'bottom') ? Math.max(0, Math.min(500, p.heQuenchSccm || 0)) : 0;
       const heQuenchSlm = heQuenchSccm / 1000.0;
       const heMoleFrac = heQuenchSlm / Math.max(1e-6, totalTopSlm + heQuenchSlm);
@@ -273,6 +277,7 @@
       this.heQuenchSlm = heQuenchSlm;
       this.heMoleFrac = heMoleFrac;
       this.heGapFrac = heGapFrac;
+      this.lowerPurgeSlm = lowerPurgeSlm;
       this.gasProps = C.computeGasMixtureProperties
         ? C.computeGasMixtureProperties(p.gasId, p.pressureTorr, Tmean, heMoleFrac, heGapFrac)
         : C.computeGasProperties(p.gasId, p.pressureTorr, Tmean);
@@ -281,8 +286,10 @@
       const scaleAct = (1 / 60000) * (C.STD_PRESS_TORR / Math.max(0.5, p.pressureTorr)) * (Tmean / C.STD_TEMP_K);
       const qTopAct = totalTopSlm * scaleAct;
       const qHeAct = heQuenchSlm * scaleAct;
+      const qPurgeAct = lowerPurgeSlm * scaleAct;
       const flux2D = qTopAct / this.Hgap; // m^2/s
       const fluxHe2D = qHeAct / this.Hgap;
+      const fluxPurge2D = qPurgeAct / this.Hgap;
 
       this.uBC.fill(0);
       const inletHalfAngle = 32 * (Math.PI / 180);
@@ -428,8 +435,42 @@
         }
       }
 
-      this.uBulkRef = (flux2D + 0.65 * fluxHe2D) / (this.D * 0.85);
+      // 下腔惰性氣體 Purge 經 360° 旋轉間隙上湧至上視流場（維持與剖面求解器一致之質量守恆與 O2 稀釋效應）：
+      //   - Vulcan：沿 Support Ring 外緣與腔壁間 3 mm 旋轉間隙均勻上湧
+      //   - Radiance：沿 Edge Ring 與 Rotor Cover 間 3 mm 旋轉間隙均勻上湧
+      this.purgeSource.fill(0);
+      if (lowerPurgeSlm > 0.01) {
+        const rGapCenter = this.isFourLayer
+          ? Math.min(this.rFluidMax - 0.6 * this.dx, this.RsuppRingOut)
+          : (0.5 * (this.Redge + this.RbaffleIn));
+        const sigmaGap = Math.max(0.85 * this.dx, 0.004); // 工程可調參數：上視圖旋轉間隙上湧環帶寬度 (m)
+        let pRawSum = 0;
+        for (let j = 1; j < n - 1; j++) {
+          const z = (j + 0.5) * this.dx - this.cz;
+          for (let i = 1; i < n - 1; i++) {
+            const id = this.idx(i, j);
+            if (this.cellType[id] !== TOP_FLUID || this.regionType[id] === REG_SLIT_VALVE) continue;
+            const x = (i + 0.5) * this.dx - this.cx;
+            const dr = Math.hypot(x, z) - rGapCenter;
+            if (Math.abs(dr) > 3.0 * sigmaGap) continue;
+            const w = Math.exp(-0.5 * (dr * dr) / (sigmaGap * sigmaGap));
+            if (w > 1e-4) {
+              this.purgeSource[id] = w;
+              pRawSum += w * this.dx * this.dx;
+            }
+          }
+        }
+        if (pRawSum > 1e-9) {
+          const pScale = fluxPurge2D / pRawSum;
+          for (let k = 0; k < this.nCells; k++) {
+            if (this.purgeSource[k] > 0) this.purgeSource[k] *= pScale;
+          }
+        }
+      }
+
+      this.uBulkRef = (flux2D + 0.65 * fluxHe2D + 0.35 * fluxPurge2D) / (this.D * 0.85);
       this.qTopAct = qTopAct + qHeAct;
+      this.qPurgeAct = qPurgeAct;
       this.TmeanRef = Tmean;
     }
 
@@ -505,6 +546,11 @@
       this.params.chamberId = C.normalizeChamberId(this.params.chamberId);
       const ch = this.getChamber();
       if (this.params.rpm > ch.maxRpm) this.params.rpm = ch.maxRpm;
+      if (this.params.lowerPurgeSlm === undefined || !Number.isFinite(Number(this.params.lowerPurgeSlm))) {
+        this.params.lowerPurgeSlm = ch.defaultLowerPurgeSlm !== undefined ? ch.defaultLowerPurgeSlm : 2.0;
+      } else {
+        this.params.lowerPurgeSlm = Math.max(0, Math.min(20, Number(this.params.lowerPurgeSlm)));
+      }
       const pMin = ch.minPressureTorr || 1;
       const pMax = ch.maxPressureTorr || 900;
       if (this.params.pressureTorr < pMin || this.params.pressureTorr > pMax) {
@@ -861,7 +907,7 @@
           }
           const du = (this.u[this.uIdx(i + 1, j)] - this.u[this.uIdx(i, j)]) * invDx;
           const dv = (this.v[this.vIdx(i, j + 1)] - this.v[this.vIdx(i, j)]) * invDx;
-          this.div[id] = (du + dv - this.inletSource[id]) * invDt;
+          this.div[id] = (du + dv - this.inletSource[id] - this.purgeSource[id]) * invDt;
         }
       }
 
@@ -1014,11 +1060,14 @@
                       : (reg === REG_SLIT_VALVE ? TeqSlitValve : TeqAnn))));
 
               const sInRate = this.inletSource[id] * dt;
-              let sumT = this.TTmp[id] + vRelax * Teq + sInRate * TinletK;
-              let denT = 1.0 + vRelax + sInRate;
-              let sumO = this.O2Tmp[id] + sInRate * o2In;
-              let sumA = this.ageTmp[id]; // fresh inlet gas has age 0
-              let denD = 1.0 + sInRate;
+              const sPurgeRate = this.purgeSource[id] * dt;
+              const TpurgeUpK = 0.65 * Twin + 0.35 * Tw; // 工程可調參數：下腔惰氣 Purge 經旋轉間隙上湧時之等效預熱溫度
+              const o2InPurge = 0.05;
+              let sumT = this.TTmp[id] + vRelax * Teq + sInRate * TinletK + sPurgeRate * TpurgeUpK;
+              let denT = 1.0 + vRelax + sInRate + sPurgeRate;
+              let sumO = this.O2Tmp[id] + sInRate * o2In + sPurgeRate * o2InPurge;
+              let sumA = this.ageTmp[id]; // fresh inlet / purge gas has age 0
+              let denD = 1.0 + sInRate + sPurgeRate;
 
               // Left
               const fL = this.uFlag[this.uIdx(i, j)];
@@ -1147,6 +1196,7 @@
         maxAge,
         o2MeanPpm: fluidCnt > 0 ? o2Sum / fluidCnt : 0,
         o2MaxPpm: o2Max,
+        lowerPurgeSlm: this.lowerPurgeSlm || 0,
         waferTempNuPct: wTMean > 1 ? (Math.sqrt(wTVar) / wTMean) * 100 : 0
       };
     }

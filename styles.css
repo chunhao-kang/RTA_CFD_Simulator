@@ -223,6 +223,26 @@ html, body {
   color: #ffffff;
 }
 
+.time-scale-group .btn-timescale {
+  padding: 5px 8px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.time-scale-group .btn-timescale.active {
+  background: var(--accent);
+  border-color: #1e40af;
+  color: #ffffff;
+  position: relative;
+  z-index: 2;
+}
+
+.recipe-scale-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
 .btn-full {
   width: 100%;
   text-align: left;
@@ -694,7 +714,7 @@ html, body {
 /* Structured LaTeX / Academic Table Telemetry Strip */
 .kpi-grid {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 0;
   background: #ffffff;
   border: 1px solid var(--border);
@@ -752,6 +772,10 @@ html, body {
 .kpi-regime.good { color: var(--ok); }
 .kpi-regime.warn { color: var(--warn); }
 .kpi-regime.alert { color: var(--danger); }
+
+.kpi-value.good, .kpi-sub.good { color: var(--ok); }
+.kpi-value.warn, .kpi-sub.warn { color: var(--warn); }
+.kpi-value.alert, .kpi-sub.alert { color: var(--danger); }
 
 /* 7-Point Pyrometer (P1–P7), Multi-Zone Lamp Power & Slip Risk Strip */
 .thermal-strip {
@@ -1295,12 +1319,12 @@ html, body {
     min-width: 256px;
   }
   .kpi-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
-  .kpi-card:nth-child(3) {
+  .kpi-card:nth-child(4) {
     border-right: none;
   }
-  .kpi-card:nth-child(-n+3) {
+  .kpi-card:nth-child(-n+4) {
     border-bottom: 1px solid var(--border-soft);
   }
 }

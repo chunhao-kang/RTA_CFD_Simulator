@@ -65,6 +65,7 @@
       const g = s.geom;
       let x, y;
       let isHe = false;
+      let isPurge = false;
       if (randomDomain) {
         for (let tries = 0; tries < 25; tries++) {
           x = Math.random() * s.W;
@@ -78,6 +79,9 @@
         const heSccm = s.heQuenchSccm || 0;
         const heActive = heSccm > 0.5 && g.hePorts && g.hePorts.length > 0;
         const heProb = heActive ? (0.06 + 0.10 * Math.min(1, heSccm / 500)) : 0;
+        const purgeSlm = s.lowerPurgeSlm || 0;
+        const purgeActive = purgeSlm > 0.05 && g.lowerPurgePorts && g.lowerPurgePorts.length > 0;
+        const purgeProb = purgeActive ? (0.05 + 0.08 * Math.min(1, purgeSlm / 10)) : 0;
         const rnd = Math.random();
         if (heActive && rnd < heProb) {
           // Spawn subtle ice-cyan He micro-plume particles directly out of Vulcan's 2 Upper Reflector ports!
@@ -86,6 +90,12 @@
           x = (portI + 0.15 + Math.random() * 0.7) * s.dx;
           y = (jHe - 0.35 - Math.random() * 0.4) * s.dy;
           isHe = true;
+        } else if (purgeActive && rnd < (heProb + purgeProb)) {
+          // Spawn emerald-tinted lower-cavity inert purge tracer particles out of bottom purge ports
+          const span = g.lowerPurgePorts[Math.floor(Math.random() * g.lowerPurgePorts.length)];
+          x = (span[0] + Math.random() * (span[1] - span[0] + 1)) * s.dx;
+          y = (0.45 + Math.random() * 0.6) * s.dy;
+          isPurge = true;
         } else if (rnd < 0.80) {
           x = (g.iIns0 + Math.random() * (g.iIns1 - g.iIns0 + 1)) * s.dx;
           y = s.insertMountTop
@@ -109,13 +119,14 @@
         x, y,
         px: x, py: y,
         isHe,
+        isPurge,
         life: 0.4 + Math.random() * 0.6,
         age: 0,
         maxAge: 2.0 + Math.random() * 3.0
       };
     }
 
-    updateParticles(visualDt) {
+    updateParticles(visualDt, physDt) {
       const s = this.solver;
       const m = s.metrics;
       // Scale particle advection speed smoothly so particles are clearly legible across 0.05 m/s to 25 m/s
@@ -156,8 +167,9 @@
         }
       }
 
-      // Advance wafer visual rotation
-      this.rotPhase = (this.rotPhase + (s.params.rpm / 60) * visualDt * 2 * Math.PI) % (2 * Math.PI);
+      // Advance wafer visual rotation synchronized with unified physical time
+      const rotDt = physDt !== undefined ? physDt : visualDt;
+      this.rotPhase = (this.rotPhase + (s.params.rpm / 60) * rotDt * 2 * Math.PI) % (2 * Math.PI);
     }
 
     /**
@@ -1541,6 +1553,47 @@
         ctx.restore();
       }
 
+      // Lower-Cavity Inert Gas Purge Inlet Ports (j = 0 floor, symmetric pair in lower protection zone)
+      if (g.lowerPurgePorts && g.lowerPurgePorts.length > 0) {
+        const purgeSlm = s.lowerPurgeSlm || 0;
+        const purgeOn = purgeSlm > 0.05;
+        const purgeFrac = Math.min(1, purgeSlm / 12);
+        const botWallY = r.y + r.h;
+        const stubDepth = isBottomHeat ? 14 : 26;
+        ctx.save();
+        for (const [i0, i1] of g.lowerPurgePorts) {
+          const pxL = r.x + i0 * cellW;
+          const pxR = r.x + (i1 + 1) * cellW;
+          const pxMid = 0.5 * (pxL + pxR);
+          const pw = Math.max(4.5, pxR - pxL);
+
+          // Vertical supply passage passing through bottom base plate
+          ctx.fillStyle = purgeOn ? '#d1fae5' : '#f1f5f9';
+          ctx.strokeStyle = purgeOn ? '#047857' : '#64748b';
+          ctx.lineWidth = 1.0;
+          ctx.fillRect(pxMid - pw * 0.42, botWallY, pw * 0.84, stubDepth);
+          ctx.strokeRect(pxMid - pw * 0.42, botWallY, pw * 0.84, stubDepth);
+
+          // Flush nozzle lip at chamber floor
+          ctx.fillStyle = purgeOn ? '#059669' : '#64748b';
+          ctx.fillRect(pxL - 0.8, botWallY - 1.6, Math.max(5.5, pxR - pxL + 1.6), 2.4);
+
+          if (purgeOn) {
+            const jetLen = Math.min(16, 7 + 8 * purgeFrac);
+            const pGrad = ctx.createRadialGradient(pxMid, botWallY - 2, 1, pxMid, botWallY - jetLen * 0.55, jetLen * 0.95);
+            pGrad.addColorStop(0, `rgba(16, 185, 129, ${0.32 + 0.25 * purgeFrac})`);
+            pGrad.addColorStop(1, 'rgba(16, 185, 129, 0)');
+            ctx.fillStyle = pGrad;
+            ctx.beginPath();
+            ctx.arc(pxMid, botWallY - jetLen * 0.45, jetLen * 0.95, 0, Math.PI * 2);
+            ctx.fill();
+
+            this.drawFlowArrow(ctx, pxMid, botWallY + stubDepth - 2, pxMid, botWallY - jetLen, '#059669', 1.45);
+          }
+        }
+        ctx.restore();
+      }
+
       // Faint optical sensing beams from the 7 radial pyrometers (P1-P7):
       const probes = (global.RTPConstants && global.RTPConstants.PYROMETER_PROBES) || [];
       const waferHalfM = (s.getChamber().waferDiaMm * 1e-3) * 0.5;
@@ -1586,18 +1639,24 @@
 
         ctx.strokeStyle = pt.isHe
           ? `rgba(103, 232, 249, ${Math.min(1, alpha * 1.45)})`
-          : (mode === 'temperature'
-            ? `rgba(224, 242, 254, ${alpha})`
-            : `rgba(248, 250, 252, ${alpha})`);
-        ctx.lineWidth = pt.isHe ? 1.85 : 1.65;
+          : (pt.isPurge
+            ? `rgba(52, 211, 153, ${Math.min(1, alpha * 1.45)})`
+            : (mode === 'temperature'
+              ? `rgba(224, 242, 254, ${alpha})`
+              : `rgba(248, 250, 252, ${alpha})`));
+        ctx.lineWidth = (pt.isHe || pt.isPurge) ? 1.85 : 1.65;
         ctx.beginPath();
         ctx.moveTo(p0.cx, p0.cy);
         ctx.lineTo(p1.cx, p1.cy);
         ctx.stroke();
 
-        ctx.fillStyle = pt.isHe ? `rgba(165, 243, 252, ${Math.min(1, alpha * 1.5)})` : `rgba(255, 255, 255, ${alpha})`;
+        ctx.fillStyle = pt.isHe
+          ? `rgba(165, 243, 252, ${Math.min(1, alpha * 1.5)})`
+          : (pt.isPurge
+            ? `rgba(167, 243, 208, ${Math.min(1, alpha * 1.5)})`
+            : `rgba(255, 255, 255, ${alpha})`);
         ctx.beginPath();
-        ctx.arc(p1.cx, p1.cy, pt.isHe ? 1.5 : 1.35, 0, Math.PI * 2);
+        ctx.arc(p1.cx, p1.cy, (pt.isHe || pt.isPurge) ? 1.5 : 1.35, 0, Math.PI * 2);
         ctx.fill();
       }
       ctx.restore();
@@ -2296,6 +2355,26 @@
       const sinkTxt = ch.isAtmospheric ? `${s.params.pressureTorr}T → Exh` : `${s.params.pressureTorr}T → Pump`;
       ctx.fillText(sinkTxt, Math.min(cw - 30, pumpCx), pumpY);
 
+      // Lower-Cavity Inert Gas Purge Inlet Callout (clear of bottom caption, lead screw, and P1–P7 pyrometers!)
+      if (g.lowerPurgePorts && g.lowerPurgePorts.length > 0) {
+        const pSlm = s.lowerPurgeSlm || 0;
+        const pOn = pSlm > 0.05;
+        const leftPort = g.lowerPurgePorts[0];
+        const portCx = this.physToCanvas((0.5 * (leftPort[0] + leftPort[1] + 1)) * s.dx, 0).cx;
+        const purgeLblY = isBottomHeat
+          ? (r.y + r.h + 21)
+          : (r.y + r.h + 36);
+        ctx.textAlign = isBottomHeat ? 'center' : 'left';
+        ctx.fillStyle = pOn ? '#047857' : '#b91c1c';
+        ctx.font = '700 8.3px "SF Mono", "JetBrains Mono", monospace';
+        const purgeLblX = isBottomHeat ? Math.max(xChamPx + 42, portCx) : Math.max(xChamPx - 2, portCx - 2);
+        ctx.fillText(
+          pOn ? `↑ 下腔 Purge ${pSlm.toFixed(1)} SLM` : `下腔 Purge 0 SLM`,
+          purgeLblX,
+          purgeLblY
+        );
+      }
+
       // Bottom architecture caption strictly BELOW bottom hardware (guaranteed zero overlap with lamphead/pyrometers/pump)
       ctx.textAlign = 'center';
       ctx.fillStyle = '#4b5563';
@@ -2343,13 +2422,13 @@
       // MATLAB-style crisp white Data Cursor box
       const lines = [
         `${probe.regionName}  (r=${probe.xMm >= 0 ? '+' : ''}${probe.xMm.toFixed(1)} mm, z=${probe.yFromWaferMm >= 0 ? '+' : ''}${probe.yFromWaferMm.toFixed(1)} mm)`,
-        `|V| = ${probe.speed.toFixed(3)} m/s   (u=${probe.u.toFixed(2)}, v=${probe.v.toFixed(2)})`,
+        `|V| = ${probe.speed.toFixed(3)} m/s  (u=${probe.u.toFixed(2)}, v=${probe.v.toFixed(2)}, u_θ=${(probe.w || 0).toFixed(2)})`,
         `T = ${probe.tempC.toFixed(1)} °C   |   ΔP = ${probe.deltaPPa.toFixed(3)} Pa`,
         `O₂ = ${probe.o2Ppm < 10 ? probe.o2Ppm.toFixed(2) : Math.round(probe.o2Ppm)} ppm   |   τ = ${probe.ageSec.toFixed(2)} s`
       ];
 
       ctx.font = '500 10.5px "SF Mono", "JetBrains Mono", monospace';
-      const boxW = 326;
+      const boxW = 362;
       const boxH = 74;
       let bx = cx + 14;
       let by = cy - boxH - 12;

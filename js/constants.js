@@ -230,6 +230,7 @@
       rotorBotMm: 3.0,                 // 可調參數，非實測機台尺寸（磁浮轉子 Rotor 底部距腔底懸浮高度）
       rotorTopMm: 20.5,                // 可調參數，非實測機台尺寸（磁浮轉子 Rotor 上緣／Support Cylinder 下緣交界高度）
       maxRpm: 240,
+      defaultLowerPurgeSlm: 2.0,       // 工程可調參數：下腔保護區惰性氣體 Purge 預設流量 (SLM，範圍 0–20 SLM，非實測機台常數)
       inletSlitHeightMm: 11,
       exhaustMode: 'side',   // Opposite upper-right side exhaust (166, US8939760B2 Fig. 1A) down to atmospheric throttle valve (164)
       exhaustArcDeg: 16,     // ~118 mm exhaust flange width
@@ -267,6 +268,7 @@
       rotorCoverGapMm: 3.0,         // 專利推估／可調參數，非實測機台尺寸（同心 Rotor Cover 與 Edge Ring／肩部間之窄間隙）
       rotorCoverThickMm: 6.2,       // 專利推估／可調參數，非實測機台尺寸（同心 Rotor Cover 垂直厚度，涵蓋晶圓至肩部下緣）
       maxRpm: 240,
+      defaultLowerPurgeSlm: 2.0,       // 工程可調參數：下腔保護區惰性氣體 Purge 預設流量 (SLM，範圍 0–20 SLM，非實測機台常數)
       inletSlitHeightMm: 12,
       exhaustMode: 'side',
       exhaustArcDeg: 14,     // ~104 mm Centura 300mm exhaust manifold port

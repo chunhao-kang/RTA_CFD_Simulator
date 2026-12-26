@@ -83,9 +83,9 @@
   const profileChart = new Charts.ProfileChartRenderer(profileCanvas, solver);
   const transientChart = new Charts.TransientChartRenderer(profileCanvas, solver);
 
-  // App state
+  // App state — 統一真實物理時間軸（預設 1× 實時，可切換 1× / 2× / 5×）
   let isRunning = true;
-  let speedMult = 2;
+  let timeScale = 1; // 統一物理時間倍率：1 (實時) | 2 | 5
   let activePresetId = defaultPreset.id;
   let activeRecipeSpec = C.getRecipeSpec(activePresetId, solver.params);
   let bottomChartMode = 'recipe'; // recipe | heatflux | velocity | temp | o2 | transient
@@ -125,6 +125,10 @@
     o2Input: document.getElementById('o2Input'),
     o2Chips: document.getElementById('o2Chips'),
 
+    lowerPurgeSlider: document.getElementById('lowerPurgeSlider'),
+    lowerPurgeInput: document.getElementById('lowerPurgeInput'),
+    lowerPurgeChips: document.getElementById('lowerPurgeChips'),
+
     heQuenchGroup: document.getElementById('heQuenchGroup'),
     heQuenchSlider: document.getElementById('heQuenchSlider'),
     heQuenchVal: document.getElementById('heQuenchVal'),
@@ -157,7 +161,8 @@
     btnPlayPause: document.getElementById('btnPlayPause'),
     btnStep: document.getElementById('btnStep'),
     btnReset: document.getElementById('btnReset'),
-    speedSelect: document.getElementById('speedSelect'),
+    timeScaleGroup: document.getElementById('timeScaleGroup'),
+    recipeTimeScaleGroup: document.getElementById('recipeTimeScaleGroup'),
     btnExportPng: document.getElementById('btnExportPng'),
     btnExportCsv: document.getElementById('btnExportCsv'),
     btnPurgeTest: document.getElementById('btnPurgeTest'),
@@ -202,6 +207,8 @@
     kpiHeatFlux: document.getElementById('kpiHeatFlux'),
     kpiPump: document.getElementById('kpiPump'),
     kpiPcvSub: document.getElementById('kpiPcvSub'),
+    kpiLowerDp: document.getElementById('kpiLowerDp'),
+    kpiBackstream: document.getElementById('kpiBackstream'),
     kpiGasProp: document.getElementById('kpiGasProp'),
     kpiKn: document.getElementById('kpiKn')
   };
@@ -380,6 +387,13 @@
     el.o2Slider.value = o2ToSlider(p.o2SetPpm);
     updateChipActive(el.o2Chips, p.o2SetPpm);
 
+    if (el.lowerPurgeSlider && el.lowerPurgeInput) {
+      const lpVal = Number.isFinite(Number(p.lowerPurgeSlm)) ? Number(p.lowerPurgeSlm) : (ch.defaultLowerPurgeSlm || 2.0);
+      el.lowerPurgeInput.value = lpVal.toFixed(1);
+      el.lowerPurgeSlider.value = lpVal;
+      if (el.lowerPurgeChips) updateChipActive(el.lowerPurgeChips, lpVal);
+    }
+
     if (el.heQuenchGroup) {
       const isVulcan = ch.heatingSide === 'bottom';
       el.heQuenchGroup.classList.toggle('hidden', !isVulcan);
@@ -503,37 +517,65 @@
     });
   }
 
+  /**
+   * Advance topSolver by exact physical increment targetDt so Top-Down and Side solvers stay locked on one clock.
+   */
+  function stepTopSolverExact(targetDt) {
+    let rem = targetDt;
+    for (let s = 0; s < 4 && rem > 1e-6; s++) {
+      const tBefore = topSolver.simTime;
+      topSolver.step(rem);
+      const advanced = Math.max(1e-6, topSolver.simTime - tBefore);
+      rem -= advanced;
+    }
+  }
+
+  /**
+   * Advance one unified physical substep (CFD + Thermal Model + O2 + Top-Down + Recipe) by the EXACT same dt.
+   */
+  function stepSingleUnified(maxDt) {
+    solver.step(maxDt);
+    const dt = solver.lastDt;
+    if (thermalModel && thermalModel.controlMode === 'pid' && typeof solver.metrics.waferMeanTempC === 'number') {
+      topSolver.params.waferTempC = solver.metrics.waferMeanTempC;
+    } else {
+      topSolver.params.waferTempC = solver.params.waferTempC;
+    }
+    stepTopSolverExact(dt);
+    if (spikeActive) {
+      advanceRecipeByPhysDt(dt);
+    }
+    return dt;
+  }
+
   function stepBoth(nSteps) {
     let dtSum = 0;
     for (let i = 0; i < nSteps; i++) {
-      solver.step();
-      dtSum += solver.lastDt;
-      if (thermalModel && thermalModel.controlMode === 'pid' && typeof solver.metrics.waferMeanTempC === 'number') {
-        topSolver.params.waferTempC = solver.metrics.waferMeanTempC;
-      } else {
-        topSolver.params.waferTempC = solver.params.waferTempC;
-      }
-      topSolver.step(solver.lastDt);
+      dtSum += stepSingleUnified(0.04);
     }
     return dtSum;
   }
 
   /**
-   * Keep physical thermal time synchronized with real-time / recipe clock when CFD CFL timesteps are tiny
-   * (e.g., high-velocity low-pressure Radiance runs where dt_CFL ~ 1 ms).
+   * Advance the unified physical timeline by up to targetPhysDt (= wallDt * timeScale),
+   * bounded by a smooth per-frame CPU budget so all subsystems share the exact same physical clock.
    */
-  function syncThermalRealtime(extraDt) {
-    if (!thermalModel || thermalModel.controlMode !== 'pid' || extraDt <= 1e-4) return;
-    solver.thermalState = thermalModel.step(extraDt, {
-      zoneFluxWm2: solver.zoneConvFluxWm2,
-      ringFluxWm2: solver.ringConvFluxWm2,
-      envTempC: solver.params.windowTempC
-    });
-    solver.waferTempProfileC = solver.thermalState.T_trueC.slice();
-    solver.applyScalarBC();
-    solver.metrics.thermal = solver.thermalState;
-    solver.metrics.waferMeanTempC = solver.thermalState.meanTempC;
-    topSolver.params.waferTempC = solver.thermalState.meanTempC;
+  function advanceUnifiedTime(targetPhysDt) {
+    const frameStart = performance.now();
+    const maxSubsteps = Math.max(2, Math.min(20, Math.round(timeScale * 4)));
+    const budgetMs = 26;
+    let remaining = Math.max(0, targetPhysDt);
+    let advanced = 0;
+    let steps = 0;
+
+    while (remaining > 1e-4 && steps < maxSubsteps) {
+      if (steps > 0 && (performance.now() - frameStart) >= budgetMs) break;
+      const dt = stepSingleUnified(Math.min(0.04, remaining));
+      advanced += dt;
+      remaining -= dt;
+      steps++;
+    }
+    return advanced;
   }
 
   function applyPreset(presetId) {
@@ -556,6 +598,7 @@
       gasId: preset.gasId,
       pressureTorr: preset.pressureTorr,
       carrierFlowSlm: preset.carrierFlowSlm,
+      lowerPurgeSlm: preset.lowerPurgeSlm !== undefined ? preset.lowerPurgeSlm : (chPreset.defaultLowerPurgeSlm !== undefined ? chPreset.defaultLowerPurgeSlm : 2.0),
       heQuenchSccm: 0,
       o2SetPpm: preset.o2SetPpm,
       waferTempC: preset.waferTempC,
@@ -673,6 +716,25 @@
       setCustomParam({ o2SetPpm: parseFloat(e.target.dataset.val) });
     }
   });
+
+  // Event Listeners — Lower-Cavity Inert Gas Purge (0–20 SLM, 工程可調參數)
+  function setLowerPurge(val) {
+    const v = Math.max(0, Math.min(20, Math.round((parseFloat(val) || 0) * 2) / 2));
+    solver.setParams({ lowerPurgeSlm: v });
+    topSolver.setParams({ lowerPurgeSlm: v });
+    syncControlsFromSolver();
+  }
+  if (el.lowerPurgeSlider) {
+    el.lowerPurgeSlider.addEventListener('input', () => setLowerPurge(el.lowerPurgeSlider.value));
+  }
+  if (el.lowerPurgeInput) {
+    el.lowerPurgeInput.addEventListener('change', () => setLowerPurge(el.lowerPurgeInput.value));
+  }
+  if (el.lowerPurgeChips) {
+    el.lowerPurgeChips.addEventListener('click', (e) => {
+      if (e.target.classList.contains('chip')) setLowerPurge(e.target.dataset.val);
+    });
+  }
 
   // Event Listeners — Vulcan Upper Reflector 2-Hole Micro-He Quench (sccm)
   function setHeQuench(val) {
@@ -801,9 +863,9 @@
   el.btnStep.addEventListener('click', () => {
     isRunning = false;
     el.btnPlayPause.textContent = '執行';
-    stepBoth(1);
-    renderer.updateParticles(0.025);
-    topRenderer.updateParticles(0.025);
+    const dt = stepSingleUnified(0.04);
+    renderer.updateParticles(0.025, dt);
+    topRenderer.updateParticles(0.025, dt);
     renderAll();
   });
 
@@ -828,9 +890,33 @@
     renderAll();
   });
 
-  el.speedSelect.addEventListener('change', () => {
-    speedMult = parseInt(el.speedSelect.value, 10) || 2;
-  });
+  // 統一物理時間軸倍率切換（1× 實時、2×、5×），同步於頂部工具列與 Recipe 控制列
+  function setTimeScale(scale) {
+    const allowed = [1, 2, 5];
+    const parsed = Number(scale);
+    timeScale = allowed.includes(parsed) ? parsed : 1;
+    const syncButtons = (container) => {
+      if (!container) return;
+      container.querySelectorAll('[data-scale]').forEach((btn) => {
+        btn.classList.toggle('active', Number(btn.dataset.scale) === timeScale);
+      });
+    };
+    syncButtons(el.timeScaleGroup);
+    syncButtons(el.recipeTimeScaleGroup);
+  }
+
+  if (el.timeScaleGroup) {
+    el.timeScaleGroup.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-scale]');
+      if (btn) setTimeScale(btn.dataset.scale);
+    });
+  }
+  if (el.recipeTimeScaleGroup) {
+    el.recipeTimeScaleGroup.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-scale]');
+      if (btn) setTimeScale(btn.dataset.scale);
+    });
+  }
 
   // Perspective Switcher (Split / Side / Top)
   function setPerspective(mode) {
@@ -967,19 +1053,18 @@
     el.btnRunRecipe.addEventListener('click', toggleRecipePlayback);
   }
 
-  function updateSpikeAnneal(visualDt) {
-    if (!spikeActive) return 0;
+  /**
+   * 依統一物理時間增量 physDt 推進 Recipe 溫度曲線（無任何失真加速；與 CFD、熱模型、O₂ 吹掃共用同一時間軸）。
+   */
+  function advanceRecipeByPhysDt(physDt) {
+    if (!spikeActive || physDt <= 0) return;
     const rec = activeRecipeSpec || C.getRecipeSpec(activePresetId, solver.params);
-    const totalSec = rec.points[rec.points.length - 1][0] || 20;
-    // Scale visual playback speed slightly for long 45-60s soak recipes so user watches full cycle in ~12-16s
-    const timeScale = totalSec > 25 ? (totalSec / 16.0) : 1.35;
-    const recipeDt = visualDt * timeScale;
-    spikeElapsed += recipeDt;
+    spikeElapsed += physDt;
     recipeChart.playbackTime = spikeElapsed;
 
     const sample = C.sampleRecipeTemp(rec, spikeElapsed);
     const targetT = sample.tempC;
-    const rampRate = (targetT - spikeLastTargetC) / Math.max(1e-3, recipeDt);
+    const rampRate = (targetT - spikeLastTargetC) / Math.max(1e-4, physDt);
     spikeLastTargetC = targetT;
 
     solver.params.waferTempC = targetT;
@@ -1020,9 +1105,8 @@
       const actTag = (thermalModel && thermalModel.controlMode === 'pid' && solver.metrics.thermal)
         ? ` · 實溫 ${Math.round(solver.metrics.thermal.meanTempC)}°C`
         : '';
-      el.experimentStatus.textContent = `${rec.patentId} · t=${spikeElapsed.toFixed(1)}s · ${sample.phase}${heTag} (目標 ${Math.round(targetT)}°C${actTag})`;
+      el.experimentStatus.textContent = `${rec.patentId} · t=${spikeElapsed.toFixed(1)}s (${timeScale}×) · ${sample.phase}${heTag} (目標 ${Math.round(targetT)}°C${actTag})`;
     }
-    return recipeDt;
   }
 
   // Hover Probes on BOTH Side Cross-Section & Top-Down Canvases
@@ -1086,8 +1170,8 @@
     const rows = [
       '# AMAT Vantage Vulcan / Radiance RTP Chamber 2D CFD Export (Side x-y & Top-Down x-z)',
       `# Chamber,${solver.getChamber().shortName}`,
-      `# Gas,${p.gasId},Pressure_Torr,${p.pressureTorr},Carrier_SLM,${p.carrierFlowSlm},O2_Set_ppm,${p.o2SetPpm}`,
-      `# WaferTemp_C,${p.waferTempC},WindowTemp_C,${p.windowTempC},RPM,${p.rpm}`,
+      `# Gas,${p.gasId},Pressure_Torr,${p.pressureTorr},Carrier_SLM,${p.carrierFlowSlm},LowerPurge_SLM,${(p.lowerPurgeSlm || 0).toFixed(1)},O2_Set_ppm,${p.o2SetPpm}`,
+      `# WaferTemp_C,${p.waferTempC},WindowTemp_C,${p.windowTempC},RPM,${p.rpm},DeltaP_LowerUpper_Pa,${(m.deltaP_upperLowerPa || 0).toFixed(4)},Backstream_Status,${m.backstreamStatus || ''}`,
       `# Re,${m.Re.toFixed(2)},Gr,${m.Gr.toExponential(3)},Ra,${m.Ra.toExponential(3)},Ri,${m.Ri.toFixed(3)},WIWNU_pct,${m.wiwnuPct.toFixed(2)},TopView_T_NU_pct,${topSolver.metrics.waferTempNuPct.toFixed(2)}`,
       '',
       'Radius_mm,NearWafer_Velocity_m_s,BoundaryGas_Temp_C,Surface_O2_ppm,HeatFlux_Static_W_m2,HeatFlux_RotAvg_W_m2'
@@ -1157,6 +1241,18 @@
     el.pcvBar.classList.toggle('overload', !!m.pumpOverloaded);
     el.pumpWarnBadge.classList.toggle('hidden', !m.pumpOverloaded);
 
+    // Lower-Cavity Purge Pressure Balance (deltaP_upperLowerPa = P_lower - P_upper) & Backstreaming Status
+    if (el.kpiLowerDp && el.kpiBackstream) {
+      const dpUL = Number.isFinite(m.deltaP_upperLowerPa) ? m.deltaP_upperLowerPa : 0;
+      const dpSign = dpUL >= 0 ? '+' : '';
+      const dpText = Math.abs(dpUL) >= 10 ? dpUL.toFixed(1) : dpUL.toFixed(2);
+      const bsLevel = m.backstreamLevel || 'alert';
+      el.kpiLowerDp.textContent = `${dpSign}${dpText} Pa`;
+      el.kpiLowerDp.className = `kpi-value mono ${bsLevel}`;
+      el.kpiBackstream.textContent = `${m.backstreamStatus || '可能倒灌'} · Purge ${(m.lowerPurgeSlm || 0).toFixed(1)}`;
+      el.kpiBackstream.className = `kpi-sub mono ${bsLevel}`;
+    }
+
     // Gas properties & Knudsen
     el.kpiGasProp.textContent = `${m.rho.toFixed(4)} kg/m³`;
     el.kpiKn.textContent = `ν ${(m.nu * 1e6).toFixed(0)} · Kn ${m.Kn.toExponential(1)}`;
@@ -1224,26 +1320,25 @@
   // Initial Setup & Pre-Warm both solvers
   setViewMode('velocity');
   setPerspective('split');
+  setTimeScale(1);
   syncControlsFromSolver();
   stepBoth(30);
   renderAll();
 
-  // Main Real-Time Animation Loop
+  // Main Unified Real-Time Physical Simulation Loop
+  // 所有子系統（CFD、切向流、熱模型、O₂ 吹掃、Recipe 曲線）皆同步於同一個物理時間軸 physDt，
+  // timeScale（1× 實時 / 2× / 5×）僅改變同一條物理時間軸的播放倍率。
   let lastTs = performance.now();
   function animate(ts) {
     const rawDt = Math.min(0.05, Math.max(0.005, (ts - lastTs) / 1000));
     lastTs = ts;
 
     if (isRunning) {
-      const recipeDt = updateSpikeAnneal(rawDt);
-      const cfdDtSum = stepBoth(speedMult);
-      // Keep thermal response 1:1 with recipe time (or responsive real-time) when CFD CFL dt is very small
-      const targetThermalDt = spikeActive ? recipeDt : (rawDt * Math.max(0.6, speedMult * 0.45));
-      if (targetThermalDt > cfdDtSum) {
-        syncThermalRealtime(targetThermalDt - cfdDtSum);
-      }
-      if (perspectiveMode !== 'top') renderer.updateParticles(rawDt);
-      if (perspectiveMode !== 'side') topRenderer.updateParticles(rawDt);
+      const targetPhysDt = rawDt * timeScale;
+      const physDt = advanceUnifiedTime(targetPhysDt);
+      const particleVisDt = rawDt * Math.min(2.5, Math.sqrt(timeScale));
+      if (perspectiveMode !== 'top') renderer.updateParticles(particleVisDt, physDt);
+      if (perspectiveMode !== 'side') topRenderer.updateParticles(particleVisDt, physDt);
     }
 
     renderAll();
@@ -1253,5 +1348,5 @@
   requestAnimationFrame(animate);
 
   // Expose debug handle
-  window.__rtpApp = { solver, topSolver, thermalModel, renderer, topRenderer, applyPreset, setViewMode, setPerspective };
+  window.__rtpApp = { solver, topSolver, thermalModel, renderer, topRenderer, applyPreset, setViewMode, setPerspective, setTimeScale };
 })();

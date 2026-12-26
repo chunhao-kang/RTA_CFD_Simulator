@@ -8,7 +8,8 @@
  *   - Non-uniform finite-volume depth grid (0–775 µm):
  *       * High-resolution surface layer 0–150 µm (46 cells, Δz starting at ~1.0 µm)
  *       * Smoothly stretched bulk substrate 150–775 µm (26 cells)
- *       * Bottom boundary (z = 775 µm): Heated Chuck isothermal preheat boundary T_preheat
+ *       * Bottom boundary (z = 775 µm): Heated Vacuum Chuck uniform backside thermal contact
+ *         boundary (Robin/convective-contact coupling h_c with T_preheat; engineering parameter)
  *   - Unconditionally stable Implicit Backward Euler solver with exact harmonic interface
  *     conductance and Thomas tridiagonal elimination (strict M-matrix, zero NaN risk).
  *   - Temperature-dependent crystalline silicon properties cp(T), k_Si(T), rho_Si = 2329 kg/m^3
@@ -44,11 +45,19 @@
     rhoSi: 2329.0,                   // 單晶矽密度 [kg/m^3]
 
     // Adjustable DSA process parameters
-    preheatTempC: 350.0,             // Heated Chuck 預熱溫度 (100–500 °C)
+    preheatTempC: 350.0,             // Heated Vacuum Chuck 預熱溫度 (100–500 °C)
     laserPowerDensityKwCm2: 180.0,   // 線光束功率密度 (50–350 kW/cm²，參考 US7494272B2 例示 220 kW/cm²)
     scanSpeedMmS: 150.0,             // 掃描速度 (30–500 mm/s)
     beamWidthUm: 75.0,               // 線光束寬度 (30–200 µm，參考 US7494272B2 例示 66 µm)
     laserAbsorptance: 0.55,          // 文獻／工程可調參數：表層光學吸收率 (0.20–0.90)
+
+    // Heated Vacuum Chuck backside clamping & uniform thermal contact parameters
+    // 工程參數：真空吸附使 300 mm 晶圓背面緊密貼合 Heated Vacuum Chuck，建立高且均勻之背面熱接觸熱導 h_c
+    vacuumChuckClamped: true,                 // 真空吸盤吸附狀態 (ON = Clamped / OFF = Unclamped)
+    chuckContactConductanceWm2K: 8000.0,      // 工程參數：真空吸附狀態（Clamped）背面接觸熱導 h_c [W/(m^2·K)]
+    chuckUnclampedConductanceWm2K: 600.0,     // 工程參數：未吸附狀態（Unclamped）氣隙背面接觸熱導 [W/(m^2·K)]
+    chuckClampedUniformityPct: 99.5,          // 工程參數：真空吸附下背面熱接觸均勻度指標 [%]
+    chuckUnclampedUniformityPct: 86.0,        // 工程參數：未吸附下背面熱接觸均勻度指標 [%]
 
     // Engineering-tunable optical & boundary coupling constants
     // 文獻／工程可調參數：光學系統傳輸損耗與 2D 掃描方向側向熱擴散（低 Peclet 數）等效耦合係數，
@@ -236,6 +245,9 @@
       this.beamWidthUm = clamp(this.cfg.beamWidthUm, 30.0, 200.0);
       this.laserAbsorptance = clamp(this.cfg.laserAbsorptance, 0.20, 0.90);
       this.envTempC = clamp(this.cfg.envTempC, 20.0, 200.0);
+      this.vacuumChuckClamped = this.cfg.vacuumChuckClamped !== false;
+      this.chuckContactConductanceWm2K = clamp(this.cfg.chuckContactConductanceWm2K || 8000.0, 200.0, 50000.0);
+      this.chuckUnclampedConductanceWm2K = clamp(this.cfg.chuckUnclampedConductanceWm2K || 600.0, 50.0, 10000.0);
 
       // Build non-uniform 1D depth mesh & allocate Thomas solver scratch buffers
       this.grid = buildDepthGrid(
@@ -322,6 +334,17 @@
           changed = true;
         }
       }
+      if (typeof opts.vacuumChuckClamped === 'boolean' && opts.vacuumChuckClamped !== this.vacuumChuckClamped) {
+        this.vacuumChuckClamped = opts.vacuumChuckClamped;
+        changed = true;
+      }
+      if (typeof opts.chuckContactConductanceWm2K === 'number' && Number.isFinite(opts.chuckContactConductanceWm2K)) {
+        const val = clamp(opts.chuckContactConductanceWm2K, 200.0, 50000.0);
+        if (Math.abs(val - this.chuckContactConductanceWm2K) > 1e-9) {
+          this.chuckContactConductanceWm2K = val;
+          changed = true;
+        }
+      }
 
       if (changed) {
         this._dirty = true;
@@ -371,6 +394,10 @@
       const TenvK = this.envTempC + KELVIN_OFFSET;
       const epsSurf = this.cfg.surfaceEmissivity || 0.65;
       const hConv = this.cfg.convectionCoeffWm2K || 35.0;
+      // 工程參數：Heated Vacuum Chuck 背面熱接觸熱導 h_c（真空吸附 Clamped 提供均勻高熱導接觸，維持嚴格 M-matrix 穩定性）
+      const hChuckContact = this.vacuumChuckClamped
+        ? Math.max(200.0, this.chuckContactConductanceWm2K || 8000.0)
+        : Math.max(50.0, this.chuckUnclampedConductanceWm2K || 600.0);
 
       // Peak absorbed surface heat flux [W/m^2]:
       //   1 kW/cm^2 = 1e7 W/m^2; multiplied by absorptance & engineering optical/2D-spreading coupling factor
@@ -427,8 +454,9 @@
           if (i < N - 1) {
             gDn = 1.0 / (0.5 * dzM[i] / kArr[i] + 0.5 * dzM[i + 1] / kArr[i + 1]);
           } else {
-            // Bottom boundary z = 775 µm: Heated Chuck Dirichlet boundary T = T_preheat
-            gDn = kArr[i] / (0.5 * dzM[i]);
+            // Bottom boundary z = 775 µm: Heated Vacuum Chuck backside thermal contact resistance (1/h_c) in series with bottom half-cell
+            // 工程參數：保留嚴格正對角優勢（M-matrix），不破壞毫秒熱曲線穩定性
+            gDn = 1.0 / (0.5 * dzM[i] / kArr[i] + 1.0 / hChuckContact);
           }
 
           lower[i] = i > 0 ? -gUp : 0.0;
@@ -624,9 +652,19 @@
         this.solvePulse();
       }
       const sol = this.solution;
+      const activeChuckHc = this.vacuumChuckClamped
+        ? (this.chuckContactConductanceWm2K || 8000.0)
+        : (this.chuckUnclampedConductanceWm2K || 600.0);
+      const backsideUniformityPct = this.vacuumChuckClamped
+        ? (this.cfg.chuckClampedUniformityPct || 99.5)
+        : (this.cfg.chuckUnclampedUniformityPct || 86.0);
       return {
         simTime: this.simTime,
         preheatTempC: this.preheatTempC,
+        vacuumChuckClamped: !!this.vacuumChuckClamped,
+        chuckVacStatusLabel: this.vacuumChuckClamped ? 'Chuck Vac: ON (Clamped)' : 'Chuck Vac: OFF (Unclamped)',
+        chuckContactConductanceWm2K: activeChuckHc,
+        chuckBacksideUniformityPct: backsideUniformityPct,
         laserPowerDensityKwCm2: this.laserPowerDensityKwCm2,
         scanSpeedMmS: this.scanSpeedMmS,
         beamWidthUm: this.beamWidthUm,

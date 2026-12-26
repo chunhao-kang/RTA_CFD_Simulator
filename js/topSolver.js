@@ -71,6 +71,8 @@
       this.params = Object.assign({
         chamberId: initChId,
         gasId: 'N2',
+        ambientAtmTorr: initCh.defaultAmbientAtmTorr !== undefined ? initCh.defaultAmbientAtmTorr : 760.0,
+        gaugePressureTorr: initCh.defaultGaugePressureTorr !== undefined ? initCh.defaultGaugePressureTorr : 2.0,
         pressureTorr: initCh.defaultPressureTorr || 760,
         carrierFlowSlm: 15,
         lowerPurgeSlm: initCh.defaultLowerPurgeSlm !== undefined ? initCh.defaultLowerPurgeSlm : 2.0, // 工程可調參數：下腔惰性氣體 Purge 流量 (0–20 SLM)
@@ -96,6 +98,15 @@
       this.params.slitValveType = C.normalizeSlitValveType(this.params.slitValveType, initCh.slitValveType);
       if (this.params.dsaThermalModel) delete this.params.dsaThermalModel;
       if (this.params.thermalModel) delete this.params.thermalModel;
+      if (initCh.isDifferentialPressure) {
+        const ambMin = initCh.minAmbientAtmTorr !== undefined ? initCh.minAmbientAtmTorr : 740.0;
+        const ambMax = initCh.maxAmbientAtmTorr !== undefined ? initCh.maxAmbientAtmTorr : 780.0;
+        const gMin = initCh.minGaugePressureTorr !== undefined ? initCh.minGaugePressureTorr : 0.0;
+        const gMax = initCh.maxGaugePressureTorr !== undefined ? initCh.maxGaugePressureTorr : 10.0;
+        this.params.ambientAtmTorr = Math.max(ambMin, Math.min(ambMax, Number(this.params.ambientAtmTorr) || 760.0));
+        this.params.gaugePressureTorr = Math.max(gMin, Math.min(gMax, Number(this.params.gaugePressureTorr !== undefined ? this.params.gaugePressureTorr : 2.0)));
+        this.params.pressureTorr = +(this.params.ambientAtmTorr + this.params.gaugePressureTorr).toFixed(2);
+      }
       this.actualPressureTorr = this.params.pressureTorr;
       this.o2LeakCells = [];
       this.o2LeakAreaM2 = 0;
@@ -158,6 +169,9 @@
       this.R = gMm.chamberRadMm * 1e-3;
       this.Rwafer = gMm.waferRadMm * 1e-3;
       this.Rchuck = (gMm.chuckRadMm || gMm.edgeOutRadMm) * 1e-3;
+      this.Rwin = (gMm.laserWindowHalfWidthMm || 72.0) * 1e-3;
+      this.RshieldIn = (gMm.shieldInRadMm || 80.0) * 1e-3;
+      this.RshieldOut = (gMm.shieldOutRadMm || 186.0) * 1e-3;
       this.RledgeIn = gMm.ledgeInRadMm * 1e-3;
       this.RsuppRingIn = (gMm.supportRingInRadMm || gMm.waferRadMm) * 1e-3;
       this.RsuppRingOut = (gMm.supportRingOutRadMm || gMm.edgeOutRadMm) * 1e-3;
@@ -172,9 +186,11 @@
       this.hasMwbc = hasMwbc;
       this.RbaffleIn = gMm.outerBaffleInRadMm * 1e-3;
       this.RrcIn = this.RbaffleIn;
-      this.Hgap = (ch.chamberArch === 'nested_backside' && hasMwbc)
-        ? Math.max(0.012, (ch.upperGapMm - (ch.mwbcCoverThickMm || 2.25)) * 1e-3)
-        : (ch.upperGapMm * 1e-3);
+      this.Hgap = this.isLaserDsa
+        ? Math.max(0.007, (gMm.shieldWaferGapMm || 7.0) * 1e-3)
+        : ((ch.chamberArch === 'nested_backside' && hasMwbc)
+          ? Math.max(0.012, (ch.upperGapMm - (ch.mwbcCoverThickMm || 2.25)) * 1e-3)
+          : (ch.upperGapMm * 1e-3));
 
       // Expanded domain width leaves ~64 mm on left (9 o'clock) for authentic Vulcan SVB / Centura 45° Slit Valve housing
       this.Ldom = this.D * 1.25;
@@ -228,8 +244,13 @@
               this.regionType[id] = r <= this.RsuppRingOut ? REG_SUPPORT_RING : REG_ANNULUS;
             } else if (r <= this.RbaffleIn) this.regionType[id] = REG_ANNULUS;
             else this.regionType[id] = REG_ROTOR_COVER;
-          } else if (xPhys >= this.xSvFluidLeft && x <= 0 && Math.abs(z) <= this.svHalfW) {
-            // Closed Slit Valve recessed transfer tunnel pocket at 9 o'clock (trimmed if Door Plug is installed!)
+
+            // Astra DSA (US20130087547A1 / US9557111B2): 360° Shield Perimeter Exhaust outside shield OD & wafer outer edge
+            if (this.isLaserDsa && r >= this.RshieldOut) {
+              this.baseRingSink[id] = 1;
+            }
+          } else if (!this.isLaserDsa && xPhys >= this.xSvFluidLeft && x <= 0 && Math.abs(z) <= this.svHalfW) {
+            // Closed Slit Valve recessed transfer tunnel pocket at 9 o'clock (Vulcan / Radiance ONLY; Astra DSA transfer slot is closed flush wall)
             this.cellType[id] = TOP_FLUID;
             this.regionType[id] = REG_SLIT_VALVE;
           }
@@ -255,7 +276,7 @@
 
           if (leftFluid && rightFluid) {
             this.uFlag[uid] = TFACE_INTERIOR;
-          } else if (leftFluid && !rightFluid) {
+          } else if (!this.isLaserDsa && leftFluid && !rightFluid) {
             const x = i * this.dx - cx;
             const angFromPosX = Math.abs(Math.atan2(z, x));
             if (x > 0 && angFromPosX <= exhaustHalfAngle) {
@@ -274,7 +295,7 @@
           const vid = this.vIdx(i, j);
           if (botFluid && topFluid) {
             this.vFlag[vid] = TFACE_INTERIOR;
-          } else if (botFluid !== topFluid) {
+          } else if (!this.isLaserDsa && botFluid !== topFluid) {
             const x = (i + 0.5) * this.dx - cx;
             const angFromPosX = Math.abs(Math.atan2(z, x));
             if (x > 0 && angFromPosX <= exhaustHalfAngle) {
@@ -286,7 +307,7 @@
       }
 
       this.rFluidMax = rFluidMax;
-      this.rSinkInner = rFluidMax;
+      this.rSinkInner = this.isLaserDsa ? this.RshieldOut : rFluidMax;
       this.updateBoundaryVelocities();
     }
 
@@ -329,6 +350,75 @@
       this.flux2D = flux2D;
 
       this.uBC.fill(0);
+
+      // Astra DSA (US20130087547A1 / US9557111B2):
+      //   - Inlet near central optical window / opening (Window-side Inlet + Lower Shield Inlet openings 220/230)
+      //   - Radially outward laminar flow across 300 mm wafer to 360° Shield Perimeter Exhaust (baseRingSink at r >= RshieldOut)
+      //   - NO left Slit Valve Gas Insert, NO right-side single exhaust
+      if (this.isLaserDsa) {
+        const n = this.n;
+        this.insertManifold = null;
+        this.insertOrifices = [];
+        this.heNozzles = [];
+        this.inletSource.fill(0);
+        this.purgeSource.fill(0);
+        this.inletSourceCells = [];
+
+        const rInCenter = 0.5 * (this.Rwin + this.RshieldIn + 0.014); // ~83 mm ring right around central optical opening
+        const sigmaRing = Math.max(1.4 * this.dx, 0.011);
+        let rawSum = 0;
+        for (let j = 1; j < n - 1; j++) {
+          const z = (j + 0.5) * this.dx - this.cz;
+          for (let i = 1; i < n - 1; i++) {
+            const id = this.idx(i, j);
+            if (this.cellType[id] !== TOP_FLUID) continue;
+            const x = (i + 0.5) * this.dx - this.cx;
+            const r = Math.hypot(x, z);
+            if (r > this.RshieldIn + 0.036) continue;
+            const dr = r - rInCenter;
+            const wRing = Math.exp(-0.5 * (dr * dr) / (sigmaRing * sigmaRing));
+            // Gentle inner window purge core so optical aperture center stays swept without stagnation
+            const wCore = r < this.Rwin ? 0.16 * Math.exp(-0.5 * (r * r) / Math.max(1e-4, 0.45 * this.Rwin * this.Rwin)) : 0;
+            const w = wRing + wCore;
+            if (w > 1e-3) {
+              this.inletSource[id] = w;
+              rawSum += w * this.dx * this.dx;
+            }
+          }
+        }
+        const srcScale = flux2D / Math.max(1e-9, rawSum);
+        for (let j = 1; j < n - 1; j++) {
+          for (let i = 1; i < n - 1; i++) {
+            const id = this.idx(i, j);
+            if (this.inletSource[id] > 0) {
+              this.inletSource[id] *= srcScale;
+              this.inletSourceCells.push({ i, j, id, src: this.inletSource[id] });
+            }
+          }
+        }
+
+        this.uBulkRef = flux2D / Math.max(0.05, 2.0 * Math.PI * this.Rwafer * 0.72);
+        this.qTopAct = qTopAct;
+        this.qPurgeAct = 0;
+        this.TmeanRef = Tmean;
+
+        // Fault 4 O2 micro-leak cells along inner edge of closed left Slit Valve seal
+        const leakCellsDsa = [];
+        for (let j = 1; j < n - 1; j++) {
+          const z = (j + 0.5) * this.dx - this.cz;
+          if (Math.abs(z) > this.Rwafer * 0.42) continue;
+          for (let i = 1; i < n - 1; i++) {
+            const id = this.idx(i, j);
+            if (this.cellType[id] !== TOP_FLUID) continue;
+            const x = (i + 0.5) * this.dx - this.cx;
+            if (x < -this.R + 3.2 * this.dx) leakCellsDsa.push(id);
+          }
+        }
+        this.o2LeakCells = leakCellsDsa;
+        this.o2LeakAreaM2 = leakCellsDsa.length * this.dx * this.dx;
+        return;
+      }
+
       const inletHalfAngle = 32 * (Math.PI / 180);
       const insertType = p.insertType || 'uniform';
       const nHoles = Math.max(5, Math.min(40, p.insertHoles || 30));
@@ -561,14 +651,41 @@
         }
       }
 
-      // Seed mild initial horizontal flow for rapid startup
-      for (let j = 0; j < this.n; j++) {
-        for (let i = 1; i < this.n; i++) {
-          const uid = this.uIdx(i, j);
-          if (this.uFlag[uid] === TFACE_INTERIOR) {
-            this.u[uid] = this.uBulkRef * 0.7;
-          } else if (this.uFlag[uid] === TFACE_INLET) {
-            this.u[uid] = this.uBC[uid];
+      // Seed mild initial flow for rapid startup:
+      //   - Astra DSA: symmetric radially outward flow from central optical opening to outer Shield Perimeter Exhaust
+      //   - Vulcan / Radiance: horizontal left-to-right cross-flow
+      if (this.isLaserDsa) {
+        for (let j = 0; j < this.n; j++) {
+          const rz = (j + 0.5) * this.dx - this.cz;
+          for (let i = 1; i < this.n; i++) {
+            const uid = this.uIdx(i, j);
+            if (this.uFlag[uid] === TFACE_INTERIOR) {
+              const rx = i * this.dx - this.cx;
+              const r = Math.hypot(rx, rz);
+              if (r > 0.015) this.u[uid] = (rx / r) * this.uBulkRef * 0.55;
+            }
+          }
+        }
+        for (let j = 1; j < this.n; j++) {
+          const rz = j * this.dx - this.cz;
+          for (let i = 0; i < this.n; i++) {
+            const vid = this.vIdx(i, j);
+            if (this.vFlag[vid] === TFACE_INTERIOR) {
+              const rx = (i + 0.5) * this.dx - this.cx;
+              const r = Math.hypot(rx, rz);
+              if (r > 0.015) this.v[vid] = (rz / r) * this.uBulkRef * 0.55;
+            }
+          }
+        }
+      } else {
+        for (let j = 0; j < this.n; j++) {
+          for (let i = 1; i < this.n; i++) {
+            const uid = this.uIdx(i, j);
+            if (this.uFlag[uid] === TFACE_INTERIOR) {
+              this.u[uid] = this.uBulkRef * 0.7;
+            } else if (this.uFlag[uid] === TFACE_INLET) {
+              this.u[uid] = this.uBC[uid];
+            }
           }
         }
       }
@@ -606,7 +723,39 @@
       }
       const pMin = ch.minPressureTorr || 1;
       const pMax = ch.maxPressureTorr || 900;
-      if (this.params.pressureTorr < pMin || this.params.pressureTorr > pMax) {
+      if (ch.isDifferentialPressure) {
+        const ambMin = ch.minAmbientAtmTorr !== undefined ? ch.minAmbientAtmTorr : 740.0;
+        const ambMax = ch.maxAmbientAtmTorr !== undefined ? ch.maxAmbientAtmTorr : 780.0;
+        const gMin = ch.minGaugePressureTorr !== undefined ? ch.minGaugePressureTorr : 0.0;
+        const gMax = ch.maxGaugePressureTorr !== undefined ? ch.maxGaugePressureTorr : 10.0;
+        const hasAmbPatch = newParams && typeof newParams.ambientAtmTorr === 'number' && Number.isFinite(newParams.ambientAtmTorr);
+        const hasGaugePatch = newParams && typeof newParams.gaugePressureTorr === 'number' && Number.isFinite(newParams.gaugePressureTorr);
+        const hasAbsPatch = newParams && typeof newParams.pressureTorr === 'number' && Number.isFinite(newParams.pressureTorr);
+
+        let amb = hasAmbPatch
+          ? newParams.ambientAtmTorr
+          : (prevChamber !== this.params.chamberId
+            ? (ch.defaultAmbientAtmTorr !== undefined ? ch.defaultAmbientAtmTorr : 760.0)
+            : (Number.isFinite(Number(this.params.ambientAtmTorr)) ? Number(this.params.ambientAtmTorr) : 760.0));
+        amb = Math.max(ambMin, Math.min(ambMax, amb));
+
+        let gauge;
+        if (hasGaugePatch) {
+          gauge = newParams.gaugePressureTorr;
+        } else if (hasAmbPatch) {
+          gauge = Number.isFinite(Number(this.params.gaugePressureTorr)) ? Number(this.params.gaugePressureTorr) : (ch.defaultGaugePressureTorr !== undefined ? ch.defaultGaugePressureTorr : 2.0);
+        } else if (hasAbsPatch) {
+          gauge = newParams.pressureTorr - amb;
+        } else if (prevChamber !== this.params.chamberId) {
+          gauge = ch.defaultGaugePressureTorr !== undefined ? ch.defaultGaugePressureTorr : 2.0;
+        } else {
+          gauge = Number.isFinite(Number(this.params.gaugePressureTorr)) ? Number(this.params.gaugePressureTorr) : 2.0;
+        }
+        gauge = Math.max(gMin, Math.min(gMax, gauge));
+        this.params.ambientAtmTorr = +amb.toFixed(2);
+        this.params.gaugePressureTorr = +gauge.toFixed(2);
+        this.params.pressureTorr = +(this.params.ambientAtmTorr + this.params.gaugePressureTorr).toFixed(2);
+      } else if (this.params.pressureTorr < pMin || this.params.pressureTorr > pMax) {
         this.params.pressureTorr = Math.max(pMin, Math.min(pMax, this.params.pressureTorr));
       }
 
@@ -901,12 +1050,33 @@
         }
       }
 
-      // Gentle rightward curtain momentum from Gas Insert injection into chamber (while allowing natural back-spill eddies into closed Slit Valve pocket!)
-      for (const sc of this.inletSourceCells) {
-        const uidR = this.uIdx(sc.i + 1, sc.j);
-        if (this.uFlag[uidR] === TFACE_INTERIOR) {
-          const uJetKick = sc.src * dx * 0.55;
-          this.uTmp[uidR] += (uJetKick - this.uTmp[uidR]) * Math.min(0.45, dt * 18);
+      // Momentum kick from active gas inlet:
+      //   - Astra DSA (US9557111B2): gentle radially outward momentum from central optical-opening shield inlets
+      //   - Vulcan / Radiance: gentle rightward curtain momentum from left Slit Valve Gas Insert
+      if (this.isLaserDsa) {
+        const blendRad = Math.min(0.35, dt * 14);
+        for (const sc of this.inletSourceCells) {
+          const rx = (sc.i + 0.5) * dx - cx;
+          const rz = (sc.j + 0.5) * dx - cz;
+          const r = Math.hypot(rx, rz);
+          if (r < 0.025) continue;
+          const vRad = sc.src * dx * 0.42;
+          const uid = this.uIdx(rx >= 0 ? sc.i + 1 : sc.i, sc.j);
+          const vid = this.vIdx(sc.i, rz >= 0 ? sc.j + 1 : sc.j);
+          if (this.uFlag[uid] === TFACE_INTERIOR) {
+            this.uTmp[uid] += ((rx / r) * vRad - this.uTmp[uid]) * blendRad;
+          }
+          if (this.vFlag[vid] === TFACE_INTERIOR) {
+            this.vTmp[vid] += ((rz / r) * vRad - this.vTmp[vid]) * blendRad;
+          }
+        }
+      } else {
+        for (const sc of this.inletSourceCells) {
+          const uidR = this.uIdx(sc.i + 1, sc.j);
+          if (this.uFlag[uidR] === TFACE_INTERIOR) {
+            const uJetKick = sc.src * dx * 0.55;
+            this.uTmp[uidR] += (uJetKick - this.uTmp[uidR]) * Math.min(0.45, dt * 18);
+          }
         }
       }
 
@@ -1315,9 +1485,17 @@
       if (isFluid) {
         const reg = this.regionType[id];
         if (reg === REG_WAFER) {
-          regionName = isLaserDsa ? '300 mm 晶圓上方流場 (Astra DSA Wafer)' : '晶圓上方流場 (Over Wafer)';
+          if (isLaserDsa) {
+            const rWinMm = gMm.laserWindowHalfWidthMm || 72;
+            const rShldInMm = gMm.shieldInRadMm || 80;
+            if (rMm <= rWinMm) regionName = '中央雷射光學視窗下方 (Central Optics Window)';
+            else if (rMm <= rShldInMm + 16) regionName = '遮罩進氣環區 (Window-side / Lower Shield Inlet)';
+            else regionName = '300 mm 晶圓上方徑向吹掃區 (Over Wafer · US9557111B2)';
+          } else {
+            regionName = '晶圓上方流場 (Over Wafer)';
+          }
         } else if (reg === REG_HEATED_CHUCK) {
-          regionName = '加熱承載台外緣上方 (Over Heated Chuck)';
+          regionName = '加熱真空吸盤外緣上方 (Over Heated Vacuum Chuck)';
         } else if (reg === REG_EDGE_RING) {
           regionName = isNested
             ? 'Uni Ring 上方（下為 Support Ring 內側承載區）'
@@ -1340,7 +1518,9 @@
             : 'Vulcan L-Motion 獨立閥箱死區 (SVB)';
         } else {
           regionName = isLaserDsa
-            ? '腔體外環流道 (DSA Outer Annulus)'
+            ? (rMm >= (gMm.shieldOutRadMm || 186)
+              ? '遮罩外周排氣環 (Perimeter Shield Exhaust · US9557111B2)'
+              : '遮罩外緣徑向流道 (DSA Outer Shield Gap)')
             : (isNested
               ? 'Support Ring—腔壁 3mm 旋轉間隙 (Wall Gap)'
               : '邊緣環—遮板窄間隙 (Annular Gap)');

@@ -145,6 +145,15 @@
     gasSelect: document.getElementById('gasSelect'),
 
     pressureSectionTitle: document.getElementById('pressureSectionTitle'),
+    rtpPressureControls: document.getElementById('rtpPressureControls'),
+    dsaPressureControls: document.getElementById('dsaPressureControls'),
+    dsaGaugeSlider: document.getElementById('dsaGaugeSlider'),
+    dsaGaugeInput: document.getElementById('dsaGaugeInput'),
+    dsaGaugeChips: document.getElementById('dsaGaugeChips'),
+    dsaAmbientSlider: document.getElementById('dsaAmbientSlider'),
+    dsaAmbientInput: document.getElementById('dsaAmbientInput'),
+    dsaAmbientChips: document.getElementById('dsaAmbientChips'),
+    dsaPressureSummary: document.getElementById('dsaPressureSummary'),
     pressureSlider: document.getElementById('pressureSlider'),
     pressureInput: document.getElementById('pressureInput'),
     pressureChips: document.getElementById('pressureChips'),
@@ -171,6 +180,8 @@
     dsaPreheatSlider: document.getElementById('dsaPreheatSlider'),
     dsaPreheatInput: document.getElementById('dsaPreheatInput'),
     dsaPreheatChips: document.getElementById('dsaPreheatChips'),
+    dsaChuckVacToggle: document.getElementById('dsaChuckVacToggle'),
+    dsaChuckVacInfo: document.getElementById('dsaChuckVacInfo'),
     dsaPowerSlider: document.getElementById('dsaPowerSlider'),
     dsaPowerInput: document.getElementById('dsaPowerInput'),
     dsaPowerChips: document.getElementById('dsaPowerChips'),
@@ -204,6 +215,8 @@
     dsaKpiShockBadge: document.getElementById('dsaKpiShockBadge'),
     dsaKpiPassText: document.getElementById('dsaKpiPassText'),
     dsaKpiScanSub: document.getElementById('dsaKpiScanSub'),
+    dsaKpiChuckVac: document.getElementById('dsaKpiChuckVac'),
+    dsaKpiChuckSub: document.getElementById('dsaKpiChuckSub'),
     dsaDepthWrap: document.getElementById('dsaDepthWrap'),
     btnToggleDsaSpec: document.getElementById('btnToggleDsaSpec'),
     kpiLowerPurgeCard: document.getElementById('kpiLowerPurgeCard'),
@@ -376,6 +389,12 @@
   }
 
   function formatChamberPressureRange(ch) {
+    if (ch && ch.isDifferentialPressure) {
+      const defG = ch.defaultGaugePressureTorr !== undefined ? ch.defaultGaugePressureTorr : 2.0;
+      const pMin = ch.minPressureTorr !== undefined ? ch.minPressureTorr : 740;
+      const pMax = ch.maxPressureTorr !== undefined ? ch.maxPressureTorr : 790;
+      return `+${defG.toFixed(1)}T Gauge (${pMin}–${pMax}T)`;
+    }
     const pMin = ch.minPressureTorr !== undefined ? ch.minPressureTorr : (ch.isAtmospheric ? 700 : 1);
     const pMax = ch.maxPressureTorr !== undefined ? ch.maxPressureTorr : (ch.isAtmospheric ? 800 : 900);
     return `${pMin}–${pMax} Torr`;
@@ -827,9 +846,23 @@
 
   let renderedPressureMode = null;
   function renderPressureControlsForChamber(ch) {
-    const mode = ch.isAtmospheric ? 'atm' : 'vac';
+    const isDiff = !!ch.isDifferentialPressure;
+    const mode = isDiff ? 'dsa_diff' : (ch.isAtmospheric ? 'atm' : 'vac');
     if (renderedPressureMode === mode) return;
     renderedPressureMode = mode;
+
+    if (el.rtpPressureControls) el.rtpPressureControls.classList.toggle('hidden', isDiff);
+    if (el.dsaPressureControls) el.dsaPressureControls.classList.toggle('hidden', !isDiff);
+
+    if (isDiff) {
+      if (el.pressureSectionTitle) {
+        el.pressureSectionTitle.textContent = '3. 腔體差壓 · Gauge (+2T vs Atm)';
+      }
+      if (el.pcvLabelText) {
+        el.pcvLabelText.textContent = 'Shield 排氣控壓閥 (Diff. Exhaust)';
+      }
+      return;
+    }
 
     el.pressureInput.min = ch.minPressureTorr || (ch.isAtmospheric ? 700 : 1);
     el.pressureInput.max = ch.maxPressureTorr || (ch.isAtmospheric ? 800 : 900);
@@ -934,9 +967,14 @@
 
     updateActiveToolCard(ch);
     el.chamberDesc.textContent = ch.description;
-    el.platformBadge.textContent = isDsa
-      ? `${ch.platform} 常壓`
-      : (ch.isAtmospheric ? `${ch.platform} 常壓` : `${ch.platform} 真空`);
+    if (isDsa && ch.isDifferentialPressure) {
+      const gNow = Number.isFinite(p.gaugePressureTorr) ? p.gaugePressureTorr : 2.0;
+      el.platformBadge.textContent = `${ch.platform} ${gNow >= 0 ? '+' : ''}${gNow.toFixed(1)}T`;
+    } else {
+      el.platformBadge.textContent = isDsa
+        ? `${ch.platform} 常壓`
+        : (ch.isAtmospheric ? `${ch.platform} 常壓` : `${ch.platform} 真空`);
+    }
     if (toolGalleryOpen) {
       renderToolGalleryCards();
     }
@@ -961,12 +999,22 @@
         : '5. 熱場與旋轉 · Thermal & Maglev';
     }
 
-    // Sync DSA Laser & Preheat sliders when in Astra DSA mode
+    // Sync DSA Laser, Preheat & Vacuum Chuck controls when in Astra DSA mode
     if (isDsa && dsaThermalModel) {
       const dst = dsaThermalModel.getState();
       if (el.dsaPreheatInput) el.dsaPreheatInput.value = Math.round(dst.preheatTempC);
       if (el.dsaPreheatSlider) el.dsaPreheatSlider.value = Math.round(dst.preheatTempC);
       if (el.dsaPreheatChips) updateChipActive(el.dsaPreheatChips, dst.preheatTempC);
+
+      if (el.dsaChuckVacToggle) {
+        el.dsaChuckVacToggle.querySelectorAll('.chip').forEach((b) => {
+          b.classList.toggle('active', (b.dataset.val === 'on') === !!dst.vacuumChuckClamped);
+        });
+      }
+      if (el.dsaChuckVacInfo) {
+        el.dsaChuckVacInfo.classList.toggle('off', !dst.vacuumChuckClamped);
+        el.dsaChuckVacInfo.textContent = `${dst.chuckVacStatusLabel} · 均勻度 ${dst.chuckBacksideUniformityPct.toFixed(1)}% · h_c ${(dst.chuckContactConductanceWm2K / 1000).toFixed(1)} kW/m²K`;
+      }
 
       if (el.dsaPowerInput) el.dsaPowerInput.value = Math.round(dst.laserPowerDensityKwCm2);
       if (el.dsaPowerSlider) el.dsaPowerSlider.value = Math.round(dst.laserPowerDensityKwCm2);
@@ -1002,9 +1050,24 @@
 
     el.gasSelect.value = p.gasId;
 
-    el.pressureInput.value = p.pressureTorr;
-    el.pressureSlider.value = pressureToSlider(p.pressureTorr, ch);
-    updateChipActive(el.pressureChips, p.pressureTorr);
+    if (ch.isDifferentialPressure) {
+      const amb = Number.isFinite(p.ambientAtmTorr) ? p.ambientAtmTorr : (ch.defaultAmbientAtmTorr || 760.0);
+      const gauge = Number.isFinite(p.gaugePressureTorr) ? p.gaugePressureTorr : (ch.defaultGaugePressureTorr || 2.0);
+      const absP = +(amb + gauge).toFixed(2);
+      if (el.dsaAmbientInput) el.dsaAmbientInput.value = amb.toFixed(1);
+      if (el.dsaAmbientSlider) el.dsaAmbientSlider.value = amb.toFixed(1);
+      if (el.dsaAmbientChips) updateChipActive(el.dsaAmbientChips, amb);
+      if (el.dsaGaugeInput) el.dsaGaugeInput.value = gauge.toFixed(1);
+      if (el.dsaGaugeSlider) el.dsaGaugeSlider.value = gauge.toFixed(1);
+      if (el.dsaGaugeChips) updateChipActive(el.dsaGaugeChips, gauge);
+      if (el.dsaPressureSummary) {
+        el.dsaPressureSummary.textContent = `${gauge >= 0 ? '+' : ''}${gauge.toFixed(1)} Torr (Gauge) · ${absP.toFixed(1)} Torr Abs`;
+      }
+    } else {
+      el.pressureInput.value = p.pressureTorr;
+      el.pressureSlider.value = pressureToSlider(p.pressureTorr, ch);
+      updateChipActive(el.pressureChips, p.pressureTorr);
+    }
 
     el.carrierInput.value = p.carrierFlowSlm;
     el.carrierSlider.value = p.carrierFlowSlm;
@@ -1445,6 +1508,13 @@
       exhaustArcDeg: chPreset.exhaustArcDeg || 16,
       slitValveType: chPreset.slitValveType || 'vulcan_lmotion'
     };
+    if (chPreset.isDifferentialPressure) {
+      const amb = preset.ambientAtmTorr !== undefined ? preset.ambientAtmTorr : (chPreset.defaultAmbientAtmTorr || 760.0);
+      const gauge = preset.gaugePressureTorr !== undefined ? preset.gaugePressureTorr : (chPreset.defaultGaugePressureTorr || 2.0);
+      patch.ambientAtmTorr = amb;
+      patch.gaugePressureTorr = gauge;
+      patch.pressureTorr = +(amb + gauge).toFixed(2);
+    }
     if (isDsaPreset && dsaThermalModel) {
       dsaThermalModel.reset({
         preheatTempC: preset.preheatTempC !== undefined ? preset.preheatTempC : 350,
@@ -1452,6 +1522,7 @@
         scanSpeedMmS: preset.scanSpeedMmS !== undefined ? preset.scanSpeedMmS : 150,
         beamWidthUm: preset.beamWidthUm !== undefined ? preset.beamWidthUm : 75,
         laserAbsorptance: preset.laserAbsorptance !== undefined ? preset.laserAbsorptance : 0.55,
+        vacuumChuckClamped: true,
         envTempC: preset.windowTempC !== undefined ? preset.windowTempC : 45
       });
       dsaShowSpecTable = false;
@@ -1604,6 +1675,63 @@
     });
   }
 
+  // Event Listeners — Astra DSA Differential Pressure (Ambient Atm 740–780 Torr + Positive Gauge 0.0–+10.0 Torr)
+  function setDsaDifferentialPressure(diffPatch) {
+    const ch = solver.getChamber();
+    if (!ch || !ch.isDifferentialPressure) return;
+    const ambMin = ch.minAmbientAtmTorr !== undefined ? ch.minAmbientAtmTorr : 740.0;
+    const ambMax = ch.maxAmbientAtmTorr !== undefined ? ch.maxAmbientAtmTorr : 780.0;
+    const gMin = ch.minGaugePressureTorr !== undefined ? ch.minGaugePressureTorr : 0.0;
+    const gMax = ch.maxGaugePressureTorr !== undefined ? ch.maxGaugePressureTorr : 10.0;
+    const rawAmb = (diffPatch && typeof diffPatch.ambientAtmTorr === 'number' && Number.isFinite(diffPatch.ambientAtmTorr))
+      ? diffPatch.ambientAtmTorr
+      : (Number.isFinite(solver.params.ambientAtmTorr) ? solver.params.ambientAtmTorr : 760.0);
+    const rawGauge = (diffPatch && typeof diffPatch.gaugePressureTorr === 'number' && Number.isFinite(diffPatch.gaugePressureTorr))
+      ? diffPatch.gaugePressureTorr
+      : (Number.isFinite(solver.params.gaugePressureTorr) ? solver.params.gaugePressureTorr : 2.0);
+    const amb = +Math.max(ambMin, Math.min(ambMax, rawAmb)).toFixed(2);
+    const gauge = +Math.max(gMin, Math.min(gMax, rawGauge)).toFixed(2);
+    const absP = +(amb + gauge).toFixed(2);
+    setCustomParam({ ambientAtmTorr: amb, gaugePressureTorr: gauge, pressureTorr: absP });
+  }
+
+  if (el.dsaGaugeSlider) {
+    el.dsaGaugeSlider.addEventListener('input', () => {
+      setDsaDifferentialPressure({ gaugePressureTorr: parseFloat(el.dsaGaugeSlider.value) });
+    });
+  }
+  if (el.dsaGaugeInput) {
+    el.dsaGaugeInput.addEventListener('change', () => {
+      const v = parseFloat(el.dsaGaugeInput.value);
+      setDsaDifferentialPressure({ gaugePressureTorr: Number.isFinite(v) ? v : 2.0 });
+    });
+  }
+  if (el.dsaGaugeChips) {
+    el.dsaGaugeChips.addEventListener('click', (e) => {
+      if (e.target.classList.contains('chip')) {
+        setDsaDifferentialPressure({ gaugePressureTorr: parseFloat(e.target.dataset.val) });
+      }
+    });
+  }
+  if (el.dsaAmbientSlider) {
+    el.dsaAmbientSlider.addEventListener('input', () => {
+      setDsaDifferentialPressure({ ambientAtmTorr: parseFloat(el.dsaAmbientSlider.value) });
+    });
+  }
+  if (el.dsaAmbientInput) {
+    el.dsaAmbientInput.addEventListener('change', () => {
+      const v = parseFloat(el.dsaAmbientInput.value);
+      setDsaDifferentialPressure({ ambientAtmTorr: Number.isFinite(v) ? v : 760.0 });
+    });
+  }
+  if (el.dsaAmbientChips) {
+    el.dsaAmbientChips.addEventListener('click', (e) => {
+      if (e.target.classList.contains('chip')) {
+        setDsaDifferentialPressure({ ambientAtmTorr: parseFloat(e.target.dataset.val) });
+      }
+    });
+  }
+
   // Event Listeners — Pressure (chamber-aware atmospheric 700–800 Torr on Vulcan vs 1–900 Torr on Radiance)
   el.pressureSlider.addEventListener('input', () => {
     setCustomParam({ pressureTorr: sliderToPressure(parseFloat(el.pressureSlider.value), solver.getChamber()) });
@@ -1694,6 +1822,13 @@
   if (el.dsaPreheatChips) {
     el.dsaPreheatChips.addEventListener('click', (e) => {
       if (e.target.classList.contains('chip')) applyDsaParam({ preheatTempC: parseFloat(e.target.dataset.val) });
+    });
+  }
+
+  if (el.dsaChuckVacToggle) {
+    el.dsaChuckVacToggle.addEventListener('click', (e) => {
+      if (!e.target.classList.contains('chip')) return;
+      applyDsaParam({ vacuumChuckClamped: e.target.dataset.val === 'on' });
     });
   }
 
@@ -2486,9 +2621,11 @@
     const p = solver.params;
     const m = solver.metrics;
     const rows = [
-      '# AMAT Vantage Vulcan / Radiance RTP Chamber 2D CFD Export (Side x-y & Top-Down x-z)',
+      '# AMAT Vantage Vulcan / Radiance RTP & Astra DSA 2D CFD Export (Side x-y & Top-Down x-z)',
       `# Chamber,${solver.getChamber().shortName}`,
-      `# Gas,${p.gasId},Pressure_Torr,${p.pressureTorr},Carrier_SLM,${p.carrierFlowSlm},LowerPurge_SLM,${(p.lowerPurgeSlm || 0).toFixed(1)},O2_Set_ppm,${p.o2SetPpm}`,
+      isDsaChamber()
+        ? `# Gas,${p.gasId},AmbientAtm_Torr,${(p.ambientAtmTorr || 760).toFixed(1)},GaugePressure_Torr,${(p.gaugePressureTorr || 2).toFixed(1)},Pressure_Abs_Torr,${p.pressureTorr.toFixed(1)},Carrier_SLM,${p.carrierFlowSlm},O2_Set_ppm,${p.o2SetPpm}`
+        : `# Gas,${p.gasId},Pressure_Torr,${p.pressureTorr},Carrier_SLM,${p.carrierFlowSlm},LowerPurge_SLM,${(p.lowerPurgeSlm || 0).toFixed(1)},O2_Set_ppm,${p.o2SetPpm}`,
       `# WaferTemp_C,${p.waferTempC},WindowTemp_C,${p.windowTempC},RPM,${p.rpm},DeltaP_LowerUpper_Pa,${(m.deltaP_upperLowerPa || 0).toFixed(4)},Backstream_Status,${m.backstreamStatus || ''}`,
       `# Re,${m.Re.toFixed(2)},Gr,${m.Gr.toExponential(3)},Ra,${m.Ra.toExponential(3)},Ri,${m.Ri.toFixed(3)},WIWNU_pct,${m.wiwnuPct.toFixed(2)},TopView_T_NU_pct,${topSolver.metrics.waferTempNuPct.toFixed(2)}`,
       '',
@@ -2593,16 +2730,27 @@
       }
     }
 
-    // Lower-Cavity Purge Pressure Balance (RTP) OR Laser Optics Window Purge (Astra DSA)
+    // Lower-Cavity Purge Pressure Balance (RTP) OR Differential Gauge Pressure (Astra DSA)
     const isDsaNow = isDsaChamber();
+    const ambTorr = Number.isFinite(m.ambientAtmTorr) ? m.ambientAtmTorr : (Number.isFinite(p.ambientAtmTorr) ? p.ambientAtmTorr : 760.0);
+    const actGaugeTorr = Number.isFinite(m.actualGaugePressureTorr) ? m.actualGaugePressureTorr : (pAct - ambTorr);
+    const gaugeSign = actGaugeTorr >= 0 ? '+' : '';
+
+    if (isDsaNow && el.dsaPressureSummary) {
+      el.dsaPressureSummary.classList.toggle('danger', !!m.pcvAlarm);
+      el.dsaPressureSummary.textContent = m.pcvAlarm
+        ? `實測 ${gaugeSign}${actGaugeTorr.toFixed(1)} Torr (Gauge) · ${pAct.toFixed(1)} Torr Abs`
+        : `${(p.gaugePressureTorr || 0) >= 0 ? '+' : ''}${(p.gaugePressureTorr || 0).toFixed(1)} Torr (Gauge) · ${p.pressureTorr.toFixed(1)} Torr Abs`;
+    }
+
     if (el.kpiLowerDp && el.kpiBackstream) {
       if (isDsaNow) {
-        if (el.kpiLowerPurgeLabel) el.kpiLowerPurgeLabel.textContent = '視窗 Purge / 光學防護';
-        const wpSlm = Number.isFinite(m.windowPurgeSlm) ? m.windowPurgeSlm : 2.5;
-        el.kpiLowerDp.textContent = `${wpSlm.toFixed(1)} SLM`;
-        el.kpiLowerDp.className = 'kpi-value mono good';
-        el.kpiBackstream.textContent = '視窗氣幕防護中 · 0 RPM';
-        el.kpiBackstream.className = 'kpi-sub mono good';
+        if (el.kpiLowerPurgeLabel) el.kpiLowerPurgeLabel.textContent = '差壓控壓 · Gauge / Abs';
+        const diffAlert = !!m.pcvAlarm && Math.abs(pDrift) > 1.0;
+        el.kpiLowerDp.textContent = `${gaugeSign}${actGaugeTorr.toFixed(1)} Torr (Gauge)`;
+        el.kpiLowerDp.className = `kpi-value mono ${diffAlert ? 'alert' : 'good'}`;
+        el.kpiBackstream.textContent = `${pAct.toFixed(1)} Torr Abs · Atm ${ambTorr.toFixed(1)}`;
+        el.kpiBackstream.className = `kpi-sub mono ${diffAlert ? 'alert' : 'good'}`;
       } else {
         if (el.kpiLowerPurgeLabel) el.kpiLowerPurgeLabel.textContent = '下腔壓差 / 防倒灌';
         const dpUL = Number.isFinite(m.deltaP_upperLowerPa) ? m.deltaP_upperLowerPa : 0;
@@ -2641,8 +2789,15 @@
         const sz = dsa.scanZMm >= 0 ? `+${Math.round(dsa.scanZMm)}` : `${Math.round(dsa.scanZMm)}`;
         el.dsaKpiScanSub.textContent = `x ${sx} mm · z ${sz} mm`;
       }
+      if (el.dsaKpiChuckVac && el.dsaKpiChuckSub) {
+        const vacOn = dsa.vacuumChuckClamped !== false;
+        el.dsaKpiChuckVac.textContent = vacOn ? 'Chuck Vac: ON' : 'Chuck Vac: OFF';
+        el.dsaKpiChuckVac.className = `kpi-value mono ${vacOn ? 'good' : 'warn'}`;
+        el.dsaKpiChuckSub.textContent = `${vacOn ? 'Clamped' : 'Unclamped'} · 均勻 ${dsa.chuckBacksideUniformityPct.toFixed(1)}% · h_c ${(dsa.chuckContactConductanceWm2K / 1000).toFixed(1)}`;
+        el.dsaKpiChuckSub.className = `kpi-sub mono ${vacOn ? 'good' : 'warn'}`;
+      }
       if (el.dsaInfoLine) {
-        el.dsaInfoLine.textContent = `Dwell ${dsa.dwellTimeMs.toFixed(2)} ms · T_peak ${Math.round(dsa.peakTempC)}°C · z₅₀ ${dsa.thermalDepthUm.toFixed(0)}µm · Pass #${dsa.passIndex}`;
+        el.dsaInfoLine.textContent = `Dwell ${dsa.dwellTimeMs.toFixed(2)} ms · T_peak ${Math.round(dsa.peakTempC)}°C · z₅₀ ${dsa.thermalDepthUm.toFixed(0)}µm · ${dsa.vacuumChuckClamped !== false ? 'Vac ON' : 'Vac OFF'} · Pass #${dsa.passIndex}`;
       }
     }
 
@@ -2755,6 +2910,7 @@
     topRenderer,
     applyPreset,
     selectChamber,
+    setDsaDifferentialPressure,
     openToolGallery,
     closeToolGallery,
     setViewMode,

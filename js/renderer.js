@@ -75,30 +75,47 @@
           const cj = Math.min(s.ny - 1, Math.floor(y / s.dy));
           if (s.cellType[s.idx(ci, cj)] === F.CELL_FLUID) break;
         }
-      } else {
-        const heSccm = s.heQuenchSccm || 0;
-        const heActive = heSccm > 0.5 && g.hePorts && g.hePorts.length > 0;
-        const heProb = heActive ? (0.06 + 0.10 * Math.min(1, heSccm / 500)) : 0;
-        const winPurgeActive = !!(g.isLaserDsa && g.windowPurgePorts && g.windowPurgePorts.length > 0 && (s.windowPurgeSlm || 0) > 0.05);
-        const winPurgeProb = winPurgeActive ? 0.14 : 0;
-        const purgeSlm = s.lowerPurgeSlm || 0;
-        const purgeActive = purgeSlm > 0.05 && g.lowerPurgePorts && g.lowerPurgePorts.length > 0;
-        const purgeProb = purgeActive ? (0.05 + 0.08 * Math.min(1, purgeSlm / 10)) : 0;
-        const rnd = Math.random();
-        if (winPurgeActive && rnd < winPurgeProb) {
-          // Spawn Window Purge gas-curtain particles flanking top Laser Optics Window on Astra DSA
+      } else if (g.isLaserDsa) {
+        // Astra DSA (US20130087547A1 / US9557111B2): spawn particles ONLY from patent Shield Inlets (never left Slit Valve!)
+        const rndDsa = Math.random();
+        if (rndDsa < 0.42 && g.windowPurgePorts && g.windowPurgePorts.length > 0) {
+          // Window-side Inlet (port 238 / openings 230): downward purge flanking Laser Optics Window
           const span = g.windowPurgePorts[Math.floor(Math.random() * g.windowPurgePorts.length)];
           x = (span[0] + Math.random() * (span[1] - span[0] + 1)) * s.dx;
           y = (s.ny - 0.45 - Math.random() * 0.5) * s.dy;
           isHe = true;
-        } else if (heActive && rnd < (winPurgeProb + heProb)) {
+        } else if (rndDsa < 0.67 && typeof g.jLowerInBot === 'number') {
+          // Lower Shield Throat Inlet (port 242): symmetric left & right inner shield sidewalls
+          const leftSide = Math.random() < 0.5;
+          x = leftSide
+            ? (g.iShieldInL + 1.3 + Math.random() * 0.6) * s.dx
+            : (g.iShieldInR - 0.3 - Math.random() * 0.6) * s.dx;
+          y = (g.jLowerInBot + Math.random() * Math.max(1, g.jLowerInTop - g.jLowerInBot + 1)) * s.dy;
+        } else if (g.dsaUnderShieldInletPorts && g.dsaUnderShieldInletPorts.length > 0) {
+          // Under-Shield Wafer-Gap Inlet (openings 220): radial outward purge over 300 mm wafer
+          const span = g.dsaUnderShieldInletPorts[Math.floor(Math.random() * g.dsaUnderShieldInletPorts.length)];
+          x = (span[0] + Math.random() * (span[1] - span[0] + 1)) * s.dx;
+          y = (g.jShieldBot - 0.35 - Math.random() * 0.5) * s.dy;
+        } else {
+          x = g.xChamL + Math.random() * g.Wchamber;
+          y = (g.jWaferTop + 1 + Math.random() * Math.max(2, (g.jShieldBot || s.ny) - g.jWaferTop - 1)) * s.dy;
+        }
+      } else {
+        const heSccm = s.heQuenchSccm || 0;
+        const heActive = heSccm > 0.5 && g.hePorts && g.hePorts.length > 0;
+        const heProb = heActive ? (0.06 + 0.10 * Math.min(1, heSccm / 500)) : 0;
+        const purgeSlm = s.lowerPurgeSlm || 0;
+        const purgeActive = purgeSlm > 0.05 && g.lowerPurgePorts && g.lowerPurgePorts.length > 0;
+        const purgeProb = purgeActive ? (0.05 + 0.08 * Math.min(1, purgeSlm / 10)) : 0;
+        const rnd = Math.random();
+        if (heActive && rnd < heProb) {
           // Spawn subtle ice-cyan He micro-plume particles directly out of Vulcan's 2 Upper Reflector ports!
           const portI = g.hePorts[Math.floor(Math.random() * g.hePorts.length)];
           const jHe = typeof g.jHeFace === 'number' ? g.jHeFace : s.ny;
           x = (portI + 0.15 + Math.random() * 0.7) * s.dx;
           y = (jHe - 0.35 - Math.random() * 0.4) * s.dy;
           isHe = true;
-        } else if (purgeActive && rnd < (winPurgeProb + heProb + purgeProb)) {
+        } else if (purgeActive && rnd < (heProb + purgeProb)) {
           // Spawn emerald-tinted lower-cavity inert purge tracer particles out of bottom purge ports
           const span = g.lowerPurgePorts[Math.floor(Math.random() * g.lowerPurgePorts.length)];
           x = (span[0] + Math.random() * (span[1] - span[0] + 1)) * s.dx;
@@ -533,7 +550,7 @@
         ctx.textBaseline = 'middle';
         ctx.fillText('DIODE LASER OPTICS HEAD', optMidX, headY + 13.2);
 
-        // Window Purge supply passages flanking the laser optics head through chamber lid
+        // Window-side Inlet supply passages flanking Laser Optics Head (US20130087547A1 port 238 / US9557111B2 openings 230)
         if (g.windowPurgePorts && g.windowPurgePorts.length > 0) {
           for (const [i0, i1] of g.windowPurgePorts) {
             const pxL = this.physToCanvas(i0 * s.dx, 0).cx;
@@ -545,6 +562,34 @@
             ctx.fillRect(pxL, lidTopY - 8, Math.max(4, pxR - pxL), lidH + 8);
             ctx.strokeRect(pxL, lidTopY - 8, Math.max(4, pxR - pxL), lidH + 8);
             this.drawFlowArrow(ctx, pxMid, lidTopY - 13, pxMid, lidTopY + 3, '#0891b2', 1.25);
+          }
+        }
+
+        // Symmetric Shield Exhaust risers & Peripheral Exhaust risers through upper lid (US20130087547A1 channel 246 / US9557111B2)
+        if (g.dsaPerimExhPorts && g.dsaPerimExhPorts.length > 0) {
+          for (const [i0, i1] of g.dsaPerimExhPorts) {
+            const pxL = this.physToCanvas(i0 * s.dx, 0).cx;
+            const pxR = this.physToCanvas((i1 + 1) * s.dx, 0).cx;
+            const pxMid = 0.5 * (pxL + pxR);
+            ctx.fillStyle = '#f3e8ff';
+            ctx.strokeStyle = '#6d28d9';
+            ctx.lineWidth = 1.0;
+            ctx.fillRect(pxL + 1, lidTopY - 7, Math.max(5, pxR - pxL - 2), lidH + 7);
+            ctx.strokeRect(pxL + 1, lidTopY - 7, Math.max(5, pxR - pxL - 2), lidH + 7);
+            this.drawFlowArrow(ctx, pxMid, lidTopY + 4, pxMid, lidTopY - 12, '#6d28d9', 1.25);
+          }
+        }
+        // Symmetric Shield Exhaust top exit stubs rising from left & right shield exhaust channels (246)
+        if (typeof g.iShieldOutL === 'number' && typeof g.iShieldInL === 'number') {
+          const shExhMidL = this.physToCanvas(0.5 * (g.iShieldOutL + g.iShieldInL) * s.dx, 0).cx;
+          const shExhMidR = this.physToCanvas(0.5 * (g.iShieldInR + g.iShieldOutR) * s.dx, 0).cx;
+          for (const sx of [shExhMidL, shExhMidR]) {
+            ctx.fillStyle = '#ede9fe';
+            ctx.strokeStyle = '#5b21b6';
+            ctx.lineWidth = 1.0;
+            ctx.fillRect(sx - 4, lidTopY - 9, 8, lidH + 9);
+            ctx.strokeRect(sx - 4, lidTopY - 9, 8, lidH + 9);
+            this.drawFlowArrow(ctx, sx, lidTopY + 3, sx, lidTopY - 13, '#5b21b6', 1.25);
           }
         }
 
@@ -840,12 +885,12 @@
         this.drawHatchedRect(ctx, r.x + r.w + 3, stTopY, 13, stH, '#fef3c7', '#d97706', '#b45309', 4);
       }
 
-      // --- F. Exhaust Manifold (32 / 148) directly ABOVE Right Rotor Cover, curving 90° downward to PCV 84 & Pump ---
+      // --- F. Exhaust Manifold & Pressure Throttle Valve ---
+      //   - Vulcan / Radiance: Right-side process exhaust (Port 32 / 166) curving 90° down to PCV 84
+      //   - Astra DSA (US20130087547A1 / US9557111B2): NO right-side single exhaust!
+      //     Top Shield Exhaust (ports 244/246) + Perimeter Exhaust collect into overhead exhaust header -> Gauge Pressure Damper
       const pcvPct = s.metrics.pcvOpenPct || 25;
       const pcvOver = !!(s.metrics.pumpOverloaded || s.metrics.pcvAlarm);
-      const eTopY = this.physToCanvas(s.W, (g.jExhSideTop + 1) * s.dy).cy;
-      const eBotY = this.physToCanvas(s.W, g.jExhSideBot * s.dy).cy;
-      const eMidY = 0.5 * (eTopY + eBotY);
       const availR = this.padR || 88;
       const dropOffset = Math.max(22, Math.min(34, availR * 0.34));
       const dropX = r.x + r.w + dropOffset;
@@ -853,48 +898,100 @@
       this.exhaustDropCenterX = dropX + dropW * 0.5;
       this.exhaustDropEndY = dropEndY;
 
-      // L-shaped exhaust plenum: horizontal exit above right Rotor Cover -> 90° downward drop-leg to PCV & dry pump
-      ctx.fillStyle = '#f1f5f9';
-      ctx.strokeStyle = pcvOver ? '#dc2626' : '#334155';
-      ctx.lineWidth = 1.4;
-      ctx.beginPath();
-      ctx.moveTo(r.x + r.w, eTopY);
-      ctx.lineTo(dropX + dropW, eTopY);
-      ctx.lineTo(dropX + dropW, dropEndY);
-      ctx.lineTo(dropX, dropEndY);
-      ctx.lineTo(dropX, eBotY);
-      ctx.lineTo(r.x + r.w, eBotY);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
+      if (g.isLaserDsa) {
+        // Overhead collector duct from top right Shield/Perimeter Exhaust down to differential-pressure throttle damper
+        const colTopY = r.y - 23;
+        const colH = 12;
+        const rightExhX = (g.dsaPerimExhPorts && g.dsaPerimExhPorts.length > 1)
+          ? this.physToCanvas(g.dsaPerimExhPorts[1][0] * s.dx, 0).cx
+          : (r.x + r.w - 18);
+        ctx.fillStyle = '#f5f3ff';
+        ctx.strokeStyle = pcvOver ? '#dc2626' : '#5b21b6';
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.moveTo(rightExhX, colTopY);
+        ctx.lineTo(dropX + dropW, colTopY);
+        ctx.lineTo(dropX + dropW, dropEndY);
+        ctx.lineTo(dropX, dropEndY);
+        ctx.lineTo(dropX, colTopY + colH);
+        ctx.lineTo(rightExhX, colTopY + colH);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
 
-      // Horizontal exit arrow + downward drop arrow
-      this.drawFlowArrow(ctx, r.x + r.w + 5, eMidY, dropX + 2, eMidY, '#334155', 1.6);
-      const vx = dropX + dropW * 0.5;
-      const vy = Math.min(dropEndY - 22, Math.max(eBotY + 26, stMidOrCenter(eBotY, dropEndY)));
-      this.drawFlowArrow(ctx, vx, eMidY + 8, vx, vy - 13, '#334155', 1.5);
+        const vx = dropX + dropW * 0.5;
+        const vy = Math.min(dropEndY - 22, Math.max(r.y + 30, 0.5 * (r.y + dropEndY)));
+        this.drawFlowArrow(ctx, r.x + r.w + 4, colTopY + colH * 0.5, dropX + 2, colTopY + colH * 0.5, '#5b21b6', 1.4);
+        this.drawFlowArrow(ctx, vx, colTopY + colH + 8, vx, vy - 13, '#5b21b6', 1.4);
 
-      // Animated Butterfly Pressure Control Valve (PCV 84) inside vertical exhaust drop-leg
-      const angle = (((pcvPct / 100) * 90) * Math.PI) / 180; // 0° horizontal = closed across vertical pipe, 90° vertical = full open
-      const bladeR = dropW * 0.42;
-      ctx.save();
-      ctx.translate(vx, vy);
-      ctx.rotate(angle);
-      ctx.strokeStyle = pcvOver ? '#dc2626' : '#c2410c';
-      ctx.lineWidth = 2.8;
-      ctx.beginPath();
-      ctx.moveTo(-bladeR, 0);
-      ctx.lineTo(bladeR, 0);
-      ctx.stroke();
-      ctx.fillStyle = '#1e293b';
-      ctx.beginPath();
-      ctx.arc(0, 0, 2.5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#ffffff';
-      ctx.beginPath();
-      ctx.arc(0, 0, 1.0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
+        const angle = (((pcvPct / 100) * 90) * Math.PI) / 180;
+        const bladeR = dropW * 0.42;
+        ctx.save();
+        ctx.translate(vx, vy);
+        ctx.rotate(angle);
+        ctx.strokeStyle = pcvOver ? '#dc2626' : '#7c3aed';
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.moveTo(-bladeR, 0);
+        ctx.lineTo(bladeR, 0);
+        ctx.stroke();
+        ctx.fillStyle = '#1e293b';
+        ctx.beginPath();
+        ctx.arc(0, 0, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(0, 0, 1.0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      } else {
+        const eTopY = this.physToCanvas(s.W, (g.jExhSideTop + 1) * s.dy).cy;
+        const eBotY = this.physToCanvas(s.W, g.jExhSideBot * s.dy).cy;
+        const eMidY = 0.5 * (eTopY + eBotY);
+
+        // L-shaped exhaust plenum: horizontal exit above right Rotor Cover -> 90° downward drop-leg to PCV & dry pump
+        ctx.fillStyle = '#f1f5f9';
+        ctx.strokeStyle = pcvOver ? '#dc2626' : '#334155';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(r.x + r.w, eTopY);
+        ctx.lineTo(dropX + dropW, eTopY);
+        ctx.lineTo(dropX + dropW, dropEndY);
+        ctx.lineTo(dropX, dropEndY);
+        ctx.lineTo(dropX, eBotY);
+        ctx.lineTo(r.x + r.w, eBotY);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Horizontal exit arrow + downward drop arrow
+        this.drawFlowArrow(ctx, r.x + r.w + 5, eMidY, dropX + 2, eMidY, '#334155', 1.6);
+        const vx = dropX + dropW * 0.5;
+        const vy = Math.min(dropEndY - 22, Math.max(eBotY + 26, stMidOrCenter(eBotY, dropEndY)));
+        this.drawFlowArrow(ctx, vx, eMidY + 8, vx, vy - 13, '#334155', 1.5);
+
+        // Animated Butterfly Pressure Control Valve (PCV 84) inside vertical exhaust drop-leg
+        const angle = (((pcvPct / 100) * 90) * Math.PI) / 180; // 0° horizontal = closed across vertical pipe, 90° vertical = full open
+        const bladeR = dropW * 0.42;
+        ctx.save();
+        ctx.translate(vx, vy);
+        ctx.rotate(angle);
+        ctx.strokeStyle = pcvOver ? '#dc2626' : '#c2410c';
+        ctx.lineWidth = 2.8;
+        ctx.beginPath();
+        ctx.moveTo(-bladeR, 0);
+        ctx.lineTo(bladeR, 0);
+        ctx.stroke();
+        ctx.fillStyle = '#1e293b';
+        ctx.beginPath();
+        ctx.arc(0, 0, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(0, 0, 1.0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
 
       function stMidOrCenter(yA, yB) {
         return 0.5 * (yA + yB);
@@ -940,11 +1037,16 @@
 
       if (g.isLaserDsa) {
         // =========================================================================
-        // AMAT VANTAGE® ASTRA™ DSA INTERNAL HARDWARE + MOVING FOCUSED LASER BEAM:
-        //   1. Top Laser Optics Window (CELL_LASER_WINDOW) + Window Purge Gas Curtain
-        //   2. Focused Laser Line-Beam Cone tracking scanXMm + glowing wafer focal spot
-        //   3. 300 mm Wafer shaded with preheat base + moving red-hot focal zone
-        //   4. Heated Chuck (100–500°C preheat coils) supporting entire wafer bottom
+        // AMAT VANTAGE® ASTRA™ DSA INTERNAL HARDWARE + PATENT SHIELD INLETS/EXHAUST + HEATED VACUUM CHUCK:
+        //   依據 US20130087547A1 Fig. 2 & US9557111B2 Fig. 2A–2C：
+        //   1. Symmetric Upper Shield (CELL_DSA_SHIELD) flanking central optical opening:
+        //      - Window-side Inlet (port 238 / openings 230): downward purge flanking Laser Optics Window
+        //      - Shield Exhaust (ports 244 / channel 246 / openings 226): mid-height sidewall exhaust BETWEEN upper & lower inlets
+        //      - Lower Shield Inlet (port 242 / openings 220): lower sidewall + under-shield radial wafer-gap purge
+        //      - Peripheral Shield Exhaust (US9557111B2): symmetric outer ceiling collection beyond wafer edge
+        //   2. Top Laser Optics Window (CELL_LASER_WINDOW, window 114)
+        //   3. Focused Diode Laser Line-Beam Cone tracking scanXMm + glowing focal hotspot
+        //   4. Heated Vacuum Chuck (100–500°C heater coils + top vacuum grooves + suction channels + Chuck Vac status)
         //   5. Precision X-Y Scanning Stage base with linear guide rails
         // =========================================================================
         const dsa = (s.metrics && s.metrics.dsa) || (s.dsaThermalModel ? s.dsaThermalModel.getState() : null);
@@ -952,6 +1054,7 @@
         const peakC = dsa ? dsa.peakTempC : 1100;
         const scanXMm = dsa ? dsa.scanXMm : 0;
         const scanDir = dsa ? dsa.scanDirection : 1;
+        const vacClamped = dsa ? (dsa.vacuumChuckClamped !== false) : true;
 
         const wL = r.x + g.iWaferL * cellW;
         const wR = r.x + (g.iWaferR + 1) * cellW;
@@ -963,17 +1066,123 @@
         const winR = r.x + (g.iLaserWinR + 1) * cellW;
         const winTopY = r.y;
         const winBotY = r.y + (s.ny - g.jLaserWinBot) * cellH;
-        const winH = Math.max(6, winBotY - winTopY);
+        const winH = Math.max(5, winBotY - winTopY);
         const winMidX = 0.5 * (winL + winR);
 
-        // 1. Focused Diode Laser Beam Cone (Laser Optics Window -> moving wafer focal point scanXMm)
+        // 1. Symmetric Upper Shield Blocks (CELL_DSA_SHIELD, US20130087547A1 / US9557111B2)
+        const shBotY = r.y + (s.ny - g.jShieldBot) * cellH;
+        const shOutL = r.x + g.iShieldOutL * cellW;
+        const shInL = r.x + (g.iShieldInL + 1) * cellW;
+        const shInR = r.x + g.iShieldInR * cellW;
+        const shOutR = r.x + (g.iShieldOutR + 1) * cellW;
+        const shH = Math.max(12, shBotY - r.y);
+
+        const exhTopY = r.y + (s.ny - 1 - g.jShieldExhTop) * cellH;
+        const exhBotY = r.y + (s.ny - g.jShieldExhBot) * cellH;
+        const exhMidY = 0.5 * (exhTopY + exhBotY);
+        const lowInTopY = r.y + (s.ny - 1 - g.jLowerInTop) * cellH;
+        const lowInBotY = r.y + (s.ny - g.jLowerInBot) * cellH;
+        const lowInMidY = 0.5 * (lowInTopY + lowInBotY);
+
+        const drawShieldBlock = (xLeft, xRight, isLeftSide) => {
+          const bw = xRight - xLeft;
+          const grad = ctx.createLinearGradient(xLeft, r.y, xLeft, shBotY);
+          grad.addColorStop(0, '#e2e8f0');
+          grad.addColorStop(0.55, '#cbd5e1');
+          grad.addColorStop(1, '#94a3b8');
+          ctx.fillStyle = grad;
+          ctx.fillRect(xLeft, r.y, bw, shH);
+          ctx.strokeStyle = '#334155';
+          ctx.lineWidth = 1.25;
+          ctx.strokeRect(xLeft, r.y, bw, shH);
+
+          // Internal Exhaust Gas Channel (246) & Mid-height Gas Outlet Port (244 / openings 226)
+          const innerWallX = isLeftSide ? xRight : xLeft;
+          const dirIn = isLeftSide ? -1 : 1; // direction INTO shield body
+          const midChanX = 0.5 * (xLeft + xRight);
+          ctx.fillStyle = '#ede9fe';
+          ctx.strokeStyle = '#6d28d9';
+          ctx.lineWidth = 0.95;
+          // Horizontal port passage from throat sidewall into internal vertical riser
+          const pX0 = Math.min(innerWallX, midChanX);
+          const pW = Math.abs(midChanX - innerWallX) + 3.5;
+          ctx.fillRect(pX0, exhTopY, pW, Math.max(5, exhBotY - exhTopY));
+          ctx.strokeRect(pX0, exhTopY, pW, Math.max(5, exhBotY - exhTopY));
+          // Vertical exhaust riser channel (246) up to top collector
+          ctx.fillRect(midChanX - 3.5, r.y, 7, Math.max(4, exhBotY - r.y));
+          ctx.strokeRect(midChanX - 3.5, r.y, 7, Math.max(4, exhBotY - r.y));
+          // Outward exhaust flow arrow entering Shield Exhaust port (244)
+          this.drawFlowArrow(ctx, innerWallX - dirIn * 11, exhMidY, innerWallX + dirIn * 5, exhMidY, '#6d28d9', 1.4);
+
+          // Internal Lower Shield Inlet Channel (234B) feeding port 242 & under-shield openings 220
+          const lowChanX = innerWallX + dirIn * Math.min(18, bw * 0.28);
+          ctx.fillStyle = '#dbeafe';
+          ctx.strokeStyle = '#1d4ed8';
+          ctx.lineWidth = 0.9;
+          const lX0 = Math.min(innerWallX, lowChanX);
+          const lW = Math.abs(lowChanX - innerWallX) + 2.5;
+          ctx.fillRect(lX0, lowInTopY, lW, Math.max(4, lowInBotY - lowInTopY));
+          ctx.strokeRect(lX0, lowInTopY, lW, Math.max(4, lowInBotY - lowInTopY));
+          // Inward arrow from Lower Shield Inlet (port 242) into optical opening toward Shield Exhaust
+          this.drawFlowArrow(ctx, innerWallX + dirIn * 2, lowInMidY, innerWallX - dirIn * 12, lowInMidY, '#1d4ed8', 1.35);
+
+          // Crisp subtle SHIELD identifier on outer shield half
+          ctx.fillStyle = '#1e293b';
+          ctx.font = '700 7.4px "SF Mono", "JetBrains Mono", monospace';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          const lblX = isLeftSide ? (xLeft + bw * 0.26) : (xRight - bw * 0.26);
+          ctx.fillText('SHIELD', lblX, r.y + shH * 0.36);
+        };
+
+        drawShieldBlock(shOutL, shInL, true);
+        drawShieldBlock(shInR, shOutR, false);
+
+        // Under-shield openings 220 (US9557111B2): downward purge nozzles feeding wafer-shield gap
+        if (g.dsaUnderShieldInletPorts && g.dsaUnderShieldInletPorts.length > 0) {
+          for (const [i0, i1] of g.dsaUnderShieldInletPorts) {
+            const uxL = r.x + i0 * cellW;
+            const uxR = r.x + (i1 + 1) * cellW;
+            const uMid = 0.5 * (uxL + uxR);
+            ctx.fillStyle = '#2563eb';
+            ctx.fillRect(uxL, shBotY - 2.2, Math.max(5, uxR - uxL), 2.8);
+            this.drawFlowArrow(ctx, uMid, shBotY - 1, uMid, Math.min(wTopY - 3, shBotY + 11), '#1d4ed8', 1.35);
+          }
+        }
+
+        // Window-side Inlet downward gas-curtain arrows flanking Laser Optics Window (US20130087547A1 port 238 / US9557111B2 openings 230)
+        if (g.windowPurgePorts && g.windowPurgePorts.length > 0) {
+          ctx.save();
+          for (const [i0, i1] of g.windowPurgePorts) {
+            const pMid = this.physToCanvas(0.5 * (i0 + i1 + 1) * s.dx, 0).cx;
+            const curLen = Math.min(20, Math.max(11, (exhTopY - r.y) * 0.72));
+            const curGrad = ctx.createRadialGradient(pMid, r.y + 3, 1, pMid, r.y + curLen * 0.6, curLen);
+            curGrad.addColorStop(0, 'rgba(34, 211, 238, 0.42)');
+            curGrad.addColorStop(1, 'rgba(34, 211, 238, 0)');
+            ctx.fillStyle = curGrad;
+            ctx.beginPath();
+            ctx.arc(pMid, r.y + curLen * 0.45, curLen, 0, Math.PI * 2);
+            ctx.fill();
+            this.drawFlowArrow(ctx, pMid, r.y + 1, pMid, r.y + curLen, '#0891b2', 1.45);
+          }
+          ctx.restore();
+        }
+
+        // Peripheral Shield Exhaust upward suction cues outside shield OD (US9557111B2)
+        if (g.dsaPerimExhPorts && g.dsaPerimExhPorts.length > 0) {
+          for (const [i0, i1] of g.dsaPerimExhPorts) {
+            const pxMid = this.physToCanvas(0.5 * (i0 + i1 + 1) * s.dx, 0).cx;
+            this.drawFlowArrow(ctx, pxMid, r.y + 14, pxMid, r.y + 2, '#6d28d9', 1.35);
+          }
+        }
+
+        // 2. Focused Diode Laser Beam Cone (Laser Optics Window -> moving wafer focal point scanXMm)
         const focalPhysX = g.xCenter + scanXMm * 1e-3;
         const focalPx = Math.max(wL + 2, Math.min(wR - 2, this.physToCanvas(focalPhysX, 0).cx));
-        const beamTopHalfW = Math.min(26, (winR - winL) * 0.22);
-        const beamTopCx = Math.max(winL + beamTopHalfW + 2, Math.min(winR - beamTopHalfW - 2, focalPx * 0.65 + winMidX * 0.35));
+        const beamTopHalfW = Math.min(24, (winR - winL) * 0.22);
+        const beamTopCx = Math.max(winL + beamTopHalfW + 2, Math.min(winR - beamTopHalfW - 2, focalPx * 0.55 + winMidX * 0.45));
 
         ctx.save();
-        // Outer translucent ruby-orange laser optical cone
         const coneGrad = ctx.createLinearGradient(beamTopCx, winBotY, focalPx, wTopY);
         coneGrad.addColorStop(0, 'rgba(244, 63, 94, 0.24)');
         coneGrad.addColorStop(0.65, 'rgba(249, 115, 22, 0.36)');
@@ -987,7 +1196,6 @@
         ctx.closePath();
         ctx.fill();
 
-        // Crisp high-intensity core ray
         ctx.strokeStyle = 'rgba(254, 249, 195, 0.92)';
         ctx.lineWidth = 2.0;
         ctx.beginPath();
@@ -995,7 +1203,6 @@
         ctx.lineTo(focalPx, wTopY);
         ctx.stroke();
 
-        // Glowing surface focal hotspot halo right at beam impact point
         const hotRad = Math.max(10, Math.min(22, (wR - wL) * 0.06));
         const hotGrad = ctx.createRadialGradient(focalPx, wTopY, 1.5, focalPx, wTopY, hotRad);
         hotGrad.addColorStop(0, 'rgba(255, 255, 255, 0.95)');
@@ -1008,7 +1215,7 @@
         ctx.fill();
         ctx.restore();
 
-        // 2. Top Laser Optics Window (CELL_LASER_WINDOW)
+        // 3. Top Laser Optics Window (CELL_LASER_WINDOW, US20130087547A1 window 114)
         const qWinGrad = ctx.createLinearGradient(winL, winTopY, winL, winBotY);
         qWinGrad.addColorStop(0, '#bae6fd');
         qWinGrad.addColorStop(0.5, '#f0f9ff');
@@ -1029,25 +1236,7 @@
         }
         ctx.restore();
 
-        // Window Purge Gas Curtain downward arrows flanking the optics window
-        if (g.windowPurgePorts && g.windowPurgePorts.length > 0) {
-          ctx.save();
-          for (const [i0, i1] of g.windowPurgePorts) {
-            const pMid = this.physToCanvas(0.5 * (i0 + i1 + 1) * s.dx, 0).cx;
-            const curLen = Math.min(20, Math.max(11, (wTopY - r.y) * 0.30));
-            const curGrad = ctx.createRadialGradient(pMid, r.y + 3, 1, pMid, r.y + curLen * 0.6, curLen);
-            curGrad.addColorStop(0, 'rgba(34, 211, 238, 0.42)');
-            curGrad.addColorStop(1, 'rgba(34, 211, 238, 0)');
-            ctx.fillStyle = curGrad;
-            ctx.beginPath();
-            ctx.arc(pMid, r.y + curLen * 0.45, curLen, 0, Math.PI * 2);
-            ctx.fill();
-            this.drawFlowArrow(ctx, pMid, r.y + 1, pMid, r.y + curLen, '#0891b2', 1.45);
-          }
-          ctx.restore();
-        }
-
-        // 3. Precision X-Y Scanning Stage Base (CELL_XY_STAGE)
+        // 4. Precision X-Y Scanning Stage Base (CELL_XY_STAGE)
         const stL = r.x + g.iStageL * cellW;
         const stR = r.x + (g.iStageR + 1) * cellW;
         const stTopY = r.y + (s.ny - g.jChuckBot) * cellH;
@@ -1063,52 +1252,111 @@
         ctx.lineWidth = 1.25;
         ctx.strokeRect(stL, stTopY, stR - stL, stHDraw);
 
-        // Linear guide rails & bidirectional X-Y scan motion indicator inside stage
-        const railY = stTopY + stHDraw * 0.55;
+        const railY = stTopY + stHDraw * 0.62;
         ctx.strokeStyle = '#e2e8f0';
-        ctx.lineWidth = 1.4;
+        ctx.lineWidth = 1.3;
         ctx.beginPath();
         ctx.moveTo(stL + 12, railY);
         ctx.lineTo(stR - 12, railY);
         ctx.stroke();
         const stMidX = 0.5 * (stL + stR);
         ctx.fillStyle = '#0f172a';
-        ctx.font = '700 8.0px "SF Mono", "JetBrains Mono", monospace';
+        ctx.font = '700 7.8px "SF Mono", "JetBrains Mono", monospace';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(scanDir > 0 ? '↔ X-Y SCAN STAGE  (→)' : '↔ X-Y SCAN STAGE  (←)', stMidX, stTopY + stHDraw * 0.5);
+        ctx.fillText(scanDir > 0 ? '↔ X-Y SCAN STAGE  (→)' : '↔ X-Y SCAN STAGE  (←)', stMidX, stTopY + stHDraw * 0.45);
 
-        // 4. Heated Chuck (CELL_HEATED_CHUCK, 100–500°C preheat supporting entire 300 mm wafer)
+        // 5. Heated Vacuum Chuck (CELL_HEATED_CHUCK):
+        //    - Embedded resistive heater coils / elements
+        //    - Top-surface vacuum clamping grooves beneath 300 mm wafer backside
+        //    - Internal vacuum exhaust manifold channels + vacuum suction stub
         const chL = r.x + g.iChuckL * cellW;
         const chR = r.x + (g.iChuckR + 1) * cellW;
         const chTopY = wBotY;
         const chBotY = stTopY;
-        const chHDraw = Math.max(7, chBotY - chTopY);
+        const chHDraw = Math.max(12, chBotY - chTopY);
         const preNorm = Math.max(0, Math.min(1, (preheatC - 100) / 400));
         const chGrad = ctx.createLinearGradient(chL, chTopY, chL, chBotY);
-        chGrad.addColorStop(0, `rgb(${Math.round(140 + 75 * preNorm)}, ${Math.round(88 + 38 * preNorm)}, ${Math.round(62 - 20 * preNorm)})`);
+        chGrad.addColorStop(0, `rgb(${Math.round(145 + 72 * preNorm)}, ${Math.round(92 + 36 * preNorm)}, ${Math.round(64 - 22 * preNorm)})`);
         chGrad.addColorStop(1, '#475569');
         ctx.fillStyle = chGrad;
         ctx.fillRect(chL, chTopY, chR - chL, chHDraw);
         ctx.strokeStyle = '#1e293b';
-        ctx.lineWidth = 1.2;
+        ctx.lineWidth = 1.25;
         ctx.strokeRect(chL, chTopY, chR - chL, chHDraw);
 
-        // Embedded resistive heater coil dots inside Heated Chuck
+        // Top-surface vacuum clamping grooves + vertical micro-suction channels + internal horizontal vacuum manifold
+        const vacHeaderY = chTopY + Math.min(chHDraw * 0.44, 9.5);
+        const vacGrooveDepth = Math.max(2.6, Math.min(4.2, chHDraw * 0.20));
+        const nGrooves = 6;
+        const grooveSpanL = wL + 14;
+        const grooveSpanR = wR - 14;
+        const vacLineCol = vacClamped ? '#38bdf8' : '#94a3b8';
+
+        // Horizontal internal vacuum manifold gallery inside Heated Vacuum Chuck
+        ctx.fillStyle = vacClamped ? '#0c4a6e' : '#334155';
+        ctx.fillRect(grooveSpanL, vacHeaderY - 1.3, Math.max(10, grooveSpanR - grooveSpanL), 2.6);
+        ctx.strokeStyle = vacLineCol;
+        ctx.lineWidth = 0.85;
+        ctx.beginPath();
+        ctx.moveTo(grooveSpanL, vacHeaderY);
+        ctx.lineTo(grooveSpanR, vacHeaderY);
+        ctx.stroke();
+
+        // Top vacuum grooves recessed directly under wafer backside + vertical suction risers
+        for (let gk = 0; gk < nGrooves; gk++) {
+          const gx = grooveSpanL + (gk / (nGrooves - 1)) * Math.max(10, grooveSpanR - grooveSpanL);
+          // Recessed vacuum groove slot on chuck top surface
+          ctx.fillStyle = vacClamped ? '#0284c7' : '#475569';
+          ctx.strokeStyle = '#0f172a';
+          ctx.lineWidth = 0.7;
+          ctx.fillRect(gx - 3.0, chTopY, 6.0, vacGrooveDepth);
+          ctx.strokeRect(gx - 3.0, chTopY, 6.0, vacGrooveDepth);
+          // Vertical suction passage to internal vacuum header
+          ctx.strokeStyle = vacLineCol;
+          ctx.lineWidth = 1.3;
+          ctx.beginPath();
+          ctx.moveTo(gx, chTopY + vacGrooveDepth);
+          ctx.lineTo(gx, vacHeaderY);
+          ctx.stroke();
+        }
+
+        // Vacuum exhaust port exiting chuck underside/right edge toward vacuum line
+        const vacStubX = grooveSpanR - 4;
+        ctx.fillStyle = vacClamped ? '#0369a1' : '#475569';
+        ctx.fillRect(vacStubX - 1.6, vacHeaderY, 3.2, chBotY - vacHeaderY + 4);
+        if (vacClamped) {
+          this.drawFlowArrow(ctx, vacStubX, vacHeaderY + 1, vacStubX, chBotY + 5, '#38bdf8', 1.15);
+        }
+
+        // Embedded resistive heater coils / elements in lower-middle chuck body (below vacuum manifold)
+        const coilY = chTopY + chHDraw * 0.76;
         const nCoils = 11;
+        ctx.strokeStyle = `rgba(254, 215, 170, ${0.42 + 0.45 * preNorm})`;
+        ctx.lineWidth = 1.0;
+        ctx.beginPath();
+        ctx.moveTo(chL + 12, coilY);
+        ctx.lineTo(chR - 12, coilY);
+        ctx.stroke();
         for (let ck = 0; ck < nCoils; ck++) {
           const cxCoil = chL + 14 + (ck / (nCoils - 1)) * Math.max(10, (chR - chL) - 28);
-          const cyCoil = chTopY + chHDraw * 0.52;
-          ctx.fillStyle = `rgba(251, 146, 60, ${0.45 + 0.50 * preNorm})`;
+          ctx.fillStyle = `rgba(251, 146, 60, ${0.55 + 0.42 * preNorm})`;
           ctx.strokeStyle = '#7c2d12';
-          ctx.lineWidth = 0.8;
+          ctx.lineWidth = 0.85;
           ctx.beginPath();
-          ctx.arc(cxCoil, cyCoil, 2.3, 0, Math.PI * 2);
+          ctx.arc(cxCoil, coilY, 2.3, 0, Math.PI * 2);
           ctx.fill();
           ctx.stroke();
         }
 
-        // 5. 300 mm Silicon Wafer with live moving Gaussian hot-spot + trailing thermal wake
+        // Crisp VACUUM CHUCK label centered cleanly inside chuck body
+        ctx.fillStyle = '#fefce8';
+        ctx.font = '700 7.6px "SF Mono", "JetBrains Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('VACUUM CHUCK', 0.5 * (chL + chR), chTopY + chHDraw * 0.58);
+
+        // 6. 300 mm Silicon Wafer with live moving Gaussian hot-spot + trailing thermal wake
         const wGrad = ctx.createLinearGradient(wL, wTopY, wR, wTopY);
         const nStops = 32;
         const waferHalfMm = s.getChamber().waferDiaMm * 0.5;
@@ -1139,10 +1387,18 @@
 
         this.dsaFocalPx = focalPx;
         this.dsaWaferTopY = wTopY;
+        this.dsaChuckL = chL;
+        this.dsaChuckR = chR;
+        this.dsaChuckTopY = chTopY;
         this.dsaChuckMidY = chTopY + chHDraw * 0.5;
         this.dsaStageMidY = stTopY + stHDraw * 0.5;
         this.dsaWinMidX = winMidX;
         this.dsaWinBotY = winBotY;
+        this.dsaShieldBotY = shBotY;
+        this.dsaShieldInR = shInR;
+        this.dsaShieldOutR = shOutR;
+        this.dsaExhMidY = exhMidY;
+        this.dsaLowInMidY = lowInMidY;
         return;
       }
 
@@ -2159,20 +2415,22 @@
         seeds.push([c.x, c.y + 1.8 * s.dy, true]);
         seeds.push([c.x + 2.5 * s.dx, c.y, true]);
       }
-      const svSeedStepI = Math.max(4, Math.round(11e-3 / s.dx));
-      const svSeedStepJ = Math.max(2, Math.round(2.2e-3 / s.dy));
-      const svSeedEndI = g.iChamL + Math.max(4, Math.round(11e-3 / s.dx));
-      for (let sj = g.jSvBot + 1; sj <= g.jSvTop - 1; sj += svSeedStepJ) {
-        for (let si = 2; si < svSeedEndI; si += svSeedStepI) {
-          if (s.cellType[s.idx(si, sj)] === F.CELL_FLUID) {
-            seeds.push([(si + 0.5) * s.dx, (sj + 0.5) * s.dy, true]);
+      if (!g.isLaserDsa) {
+        const svSeedStepI = Math.max(4, Math.round(11e-3 / s.dx));
+        const svSeedStepJ = Math.max(2, Math.round(2.2e-3 / s.dy));
+        const svSeedEndI = g.iChamL + Math.max(4, Math.round(11e-3 / s.dx));
+        for (let sj = g.jSvBot + 1; sj <= g.jSvTop - 1; sj += svSeedStepJ) {
+          for (let si = 2; si < svSeedEndI; si += svSeedStepI) {
+            if (s.cellType[s.idx(si, sj)] === F.CELL_FLUID) {
+              seeds.push([(si + 0.5) * s.dx, (sj + 0.5) * s.dy, true]);
+            }
           }
         }
       }
-      // 2. Stratified seeds across upper process channel (reveals cross-flow & buoyancy rolls)
+      // 2. Stratified seeds across upper process channel (reveals cross-flow, DSA symmetric shield flow & buoyancy rolls)
       const mainSeedStepI = Math.max(12, Math.round(34e-3 / s.dx));
       const mainSeedStepJ = Math.max(4, Math.round(4.2e-3 / s.dy));
-      const mainSeedStartI = g.iChamL + Math.max(6, Math.round(16e-3 / s.dx));
+      const mainSeedStartI = g.isLaserDsa ? (g.iChamL + 4) : (g.iChamL + Math.max(6, Math.round(16e-3 / s.dx)));
       for (let sj = g.jWaferTop + 2; sj < s.ny - 1; sj += mainSeedStepJ) {
         for (let si = mainSeedStartI; si < s.nx - 4; si += mainSeedStepI) {
           if (s.cellType[s.idx(si, sj)] === F.CELL_FLUID) {
@@ -2193,7 +2451,13 @@
           const v0 = s.sampleV(x, y);
           const sp0 = Math.hypot(u0, v0);
           if (sp0 < minSp) break;
-          if (u0 < -0.0025 * maxSp) hasBackflow = true;
+          if (g.isLaserDsa) {
+            if (Math.abs(x - g.xCenter) > 0.03 && ((x - g.xCenter) * u0) < -0.0025 * maxSp * Math.abs(x - g.xCenter)) {
+              hasBackflow = true;
+            }
+          } else if (u0 < -0.0025 * maxSp) {
+            hasBackflow = true;
+          }
 
           const ux0 = (u0 / sp0) * dirSign;
           const vy0 = (v0 / sp0) * dirSign;
@@ -2334,8 +2598,11 @@
         const ang = Math.atan2(dyA, dxA);
         const hl = Math.max(3.6, Math.min(5.0, len * 0.38));
 
-        // Backflow (u < 0) highlights overturning recirculation eddies & Slit Valve vortices!
-        const isBackflow = u < -0.002 * maxSp;
+        // Backflow highlights overturning recirculation eddies (on symmetric Astra DSA, radial outward on both sides is forward flow!)
+        const xPhys = (i + 0.5) * s.dx;
+        const isBackflow = g.isLaserDsa
+          ? (Math.abs(xPhys - g.xCenter) > 0.03 && ((xPhys - g.xCenter) * u) < -0.002 * maxSp * Math.abs(xPhys - g.xCenter))
+          : (u < -0.002 * maxSp);
 
         // Dark casing stroke for contrast over bright colormap zones
         ctx.strokeStyle = 'rgba(15, 23, 42, 0.58)';
@@ -2368,13 +2635,15 @@
       ctx.rect(r.x, r.y, r.w, r.h);
       ctx.clip();
 
-      // 1. High-density grid inside recessed Slit Valve dead-zone pocket & inlet shear zone
-      const svEndI = Math.min(s.nx - 2, g.iChamL + Math.max(8, Math.round(22e-3 / s.dx)));
-      const svStepX = Math.max(3, Math.round(8.5e-3 / s.dx));
-      const svStepY = Math.max(2, Math.round(2.1e-3 / s.dy));
-      for (let j = g.jSvBot; j <= g.jSvTop; j += svStepY) {
-        for (let i = 2; i < svEndI; i += svStepX) {
-          drawArrowAt(i, j, 6.5, 11.5);
+      // 1. High-density grid inside recessed Slit Valve dead-zone pocket & inlet shear zone (Vulcan / Radiance ONLY)
+      const svEndI = g.isLaserDsa ? g.iChamL : Math.min(s.nx - 2, g.iChamL + Math.max(8, Math.round(22e-3 / s.dx)));
+      if (!g.isLaserDsa) {
+        const svStepX = Math.max(3, Math.round(8.5e-3 / s.dx));
+        const svStepY = Math.max(2, Math.round(2.1e-3 / s.dy));
+        for (let j = g.jSvBot; j <= g.jSvTop; j += svStepY) {
+          for (let i = 2; i < svEndI; i += svStepX) {
+            drawArrowAt(i, j, 6.5, 11.5);
+          }
         }
       }
 
@@ -2524,29 +2793,56 @@
       ctx.fillStyle = '#334155';
       ctx.fillText(metaTxt, pillX + metaW - 5, pillY + 9.5);
 
-      // Astra DSA Dedicated Hardware & Focused Laser Beam Callouts
+      // Astra DSA Dedicated Hardware, Patent Shield Inlets/Exhaust & Heated Vacuum Chuck Callouts
+      // (US20130087547A1 Fig. 2 & US9557111B2 Fig. 2A–2C — completely replaces old left-in/right-out RTP labels!)
       if (g.isLaserDsa) {
         const dsa = (s.metrics && s.metrics.dsa) || (s.dsaThermalModel ? s.dsaThermalModel.getState() : null);
         const preC = dsa ? Math.round(dsa.preheatTempC) : Math.round(s.params.waferTempC);
         const peakC = dsa ? Math.round(dsa.peakTempC) : 1100;
         const dwellStr = dsa ? dsa.dwellTimeMs.toFixed(2) : '0.50';
         const scanX = dsa ? dsa.scanXMm : 0;
+        const vacClamped = dsa ? (dsa.vacuumChuckClamped !== false) : true;
+        const vacTxt = vacClamped ? 'Chuck Vac: ON (Clamped)' : 'Chuck Vac: OFF (Unclamped)';
 
-        // Top Laser Optics Head & Window + Window Purge callout
+        // Top Laser Optics Head & Window callout
         const headTopY = this.upperLidTopY || (r.y - 40);
         const winCx = this.dsaWinMidX || chamMidX;
         ctx.textAlign = 'center';
         ctx.fillStyle = '#0f172a';
-        ctx.font = '700 8.8px "Helvetica Neue", "Inter", sans-serif';
-        ctx.fillText('Laser Optics Head & Window', winCx, Math.max(25, headTopY - 6));
+        ctx.font = '700 8.5px "Helvetica Neue", "Inter", sans-serif';
+        ctx.fillText('Laser Optics Head & Window (114)', winCx, Math.max(24, headTopY - 6));
 
+        // Patent Inlet/Exhaust Callouts cleanly positioned above left/right shield ports
         if (g.windowPurgePorts && g.windowPurgePorts.length > 0) {
-          const wpRight = g.windowPurgePorts[g.windowPurgePorts.length - 1];
-          const wpPx = this.physToCanvas(0.5 * (wpRight[0] + wpRight[1] + 1) * s.dx, 0).cx;
-          ctx.textAlign = 'left';
+          const wpLeft = g.windowPurgePorts[0];
+          const wpPxL = this.physToCanvas(0.5 * (wpLeft[0] + wpLeft[1] + 1) * s.dx, 0).cx;
+          ctx.textAlign = 'right';
           ctx.fillStyle = '#0e7490';
-          ctx.font = '700 8.3px "Helvetica Neue", "Inter", sans-serif';
-          ctx.fillText('Window Purge 氣幕', Math.min(r.x + r.w - 78, wpPx + 5), Math.max(29, r.y - 22));
+          ctx.font = '700 8.0px "Helvetica Neue", "Inter", sans-serif';
+          ctx.fillText('Window-side Inlet', Math.max(xChamPx + 72, wpPxL - 5), Math.max(30, r.y - 29));
+        }
+
+        // Shield Exhaust & Lower Shield Inlet callouts right beside/above shield
+        const shExhY = this.dsaExhMidY || (r.y + 24);
+        const shLowY = this.dsaLowInMidY || (r.y + 44);
+        const shInRX = this.dsaShieldInR || (chamMidX + 45);
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#5b21b6';
+        ctx.font = '700 7.9px "Helvetica Neue", "Inter", sans-serif';
+        ctx.fillText('Shield Exhaust', Math.min(r.x + r.w - 60, shInRX + 4), Math.max(r.y + 8, shExhY - 12));
+
+        ctx.fillStyle = '#1d4ed8';
+        ctx.font = '700 7.9px "Helvetica Neue", "Inter", sans-serif';
+        ctx.fillText('Lower Shield Inlet', Math.min(r.x + r.w - 72, shInRX + 4), Math.min(r.y + r.h - 20, shLowY + 8));
+
+        // Left Peripheral Exhaust callout above left outer lid
+        if (g.dsaPerimExhPorts && g.dsaPerimExhPorts.length > 0) {
+          const peLeft = g.dsaPerimExhPorts[0];
+          const pePxL = this.physToCanvas(0.5 * (peLeft[0] + peLeft[1] + 1) * s.dx, 0).cx;
+          ctx.textAlign = 'right';
+          ctx.fillStyle = '#6d28d9';
+          ctx.font = '700 7.8px "Helvetica Neue", "Inter", sans-serif';
+          ctx.fillText('Perimeter Exh', Math.max(58, pePxL - 6), Math.max(30, r.y - 26));
         }
 
         // Focused Laser Beam live focal callout inside upper chamber (auto-flips side near edges)
@@ -2554,14 +2850,14 @@
         const wTopY = this.dsaWaferTopY || (r.y + r.h * 0.5);
         const calloutRight = focalPx < chamMidX;
         const lblX = calloutRight ? Math.min(r.x + r.w - 8, focalPx + 14) : Math.max(xChamPx + 8, focalPx - 14);
-        const lblY = Math.max(r.y + 18, wTopY - 22);
+        const lblY = Math.max(r.y + 18, wTopY - 18);
         ctx.save();
         ctx.textAlign = calloutRight ? 'left' : 'right';
-        ctx.font = '700 8.4px "SF Mono", "JetBrains Mono", monospace';
-        const beamTxt = `聚焦雷射光束 · ${peakC}°C (${dwellStr}ms)`;
+        ctx.font = '700 8.2px "SF Mono", "JetBrains Mono", monospace';
+        const beamTxt = `雷射光束 · ${peakC}°C (${dwellStr}ms)`;
         const tw = ctx.measureText(beamTxt).width + 8;
         const bx = calloutRight ? lblX - 4 : lblX - tw + 4;
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.90)';
         ctx.strokeStyle = '#f97316';
         ctx.lineWidth = 0.9;
         this.roundRect(ctx, bx, lblY - 7, tw, 14, 2);
@@ -2571,17 +2867,49 @@
         ctx.fillText(beamTxt, lblX, lblY + 0.5);
         ctx.restore();
 
-        // Left-side legend for Heated Chuck & X-Y Stage (cleanly below Slit Valve housing)
+        // Closed Slit Valve Wall label (strictly closed wall, NOT process gas inlet!)
+        const svTopY = this.physToCanvas(0, (g.jSvTop + 1) * s.dy).cy;
         const svBotY = this.physToCanvas(0, g.jSvBot * s.dy).cy;
+        const svMidY = 0.5 * (svTopY + svBotY);
+        const svLeftEdge = (typeof this.svLeftMostX === 'number') ? this.svLeftMostX : (xChamPx - 14);
+        const svLabelX = Math.max(60, svLeftEdge - 5);
+        ctx.textAlign = 'right';
+        ctx.fillStyle = '#64748b';
+        ctx.font = '700 8.5px "Helvetica Neue", "Inter", sans-serif';
+        ctx.fillText('Slit Valve (閉)', svLabelX, svMidY - 5);
+        ctx.font = '500 7.8px "Helvetica Neue", "Inter", sans-serif';
+        ctx.fillText('僅傳片·非進氣', svLabelX, svMidY + 6);
+
+        // Fault 4 O2 micro-leak callout along closed Slit Valve seal if active
+        const o2LeakNow = Math.round(s.params.o2LeakPpm || 0);
+        if (o2LeakNow > 0) {
+          ctx.save();
+          ctx.fillStyle = 'rgba(220, 38, 38, 0.16)';
+          ctx.beginPath();
+          ctx.arc(xChamPx, svMidY, 7.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = '#dc2626';
+          ctx.lineWidth = 1.1;
+          ctx.stroke();
+          this.drawFlowArrow(ctx, xChamPx - 2, svMidY, xChamPx + 11, svMidY, '#dc2626', 1.35);
+          ctx.textAlign = 'right';
+          ctx.fillStyle = '#b91c1c';
+          ctx.font = '700 8.2px "SF Mono", "JetBrains Mono", monospace';
+          ctx.fillText(`⚠ O₂微漏 +${o2LeakNow}ppm`, svLabelX, svMidY + 17);
+          ctx.restore();
+        }
+
+        // Left-side compact legend for DSA Shield & Heated Vacuum Chuck
         const dsaLegItems = [
-          { label: `300mm 晶圓 (焦點紅熱)`, fill: '#ef4444', stroke: '#7f1d1d' },
-          { label: `Heated Chuck (${preC}°C)`, fill: '#b45309', stroke: '#451a03' },
+          { label: 'Shield (進/排氣)', fill: '#cbd5e1', stroke: '#334155' },
+          { label: '300mm 晶圓 (焦點)', fill: '#ef4444', stroke: '#7f1d1d' },
+          { label: `Heated Vac Chuck`, fill: '#b45309', stroke: '#451a03' },
           { label: 'X-Y Scanning Stage', fill: '#94a3b8', stroke: '#1e293b' }
         ];
-        const rowH = 11.2;
+        const rowH = 10.6;
         const padV = 4;
         const legH = dsaLegItems.length * rowH + padV * 2;
-        const legW = Math.min(108, Math.max(82, xChamPx - 8));
+        const legW = Math.min(104, Math.max(82, xChamPx - 8));
         const legX = Math.max(4, xChamPx - legW - 6);
         const legY = Math.max(svBotY + 20, r.y + r.h - legH + 4);
 
@@ -2593,30 +2921,77 @@
         ctx.stroke();
 
         ctx.textAlign = 'left';
-        ctx.font = '600 7.9px "Helvetica Neue", "Inter", sans-serif';
+        ctx.font = '600 7.7px "Helvetica Neue", "Inter", sans-serif';
         for (let k = 0; k < dsaLegItems.length; k++) {
           const item = dsaLegItems[k];
           const iy = legY + padV + (k + 0.5) * rowH;
           ctx.fillStyle = item.fill;
           ctx.strokeStyle = item.stroke;
           ctx.lineWidth = 0.9;
-          ctx.fillRect(legX + 4.5, iy - 3.2, 6.2, 6.2);
-          ctx.strokeRect(legX + 4.5, iy - 3.2, 6.2, 6.2);
+          ctx.fillRect(legX + 4.5, iy - 3.0, 6.0, 6.0);
+          ctx.strokeRect(legX + 4.5, iy - 3.0, 6.0, 6.0);
           ctx.fillStyle = '#1e293b';
-          ctx.fillText(item.label, legX + 13.2, iy + 0.3);
+          ctx.fillText(item.label, legX + 13.0, iy + 0.3);
         }
+
+        // Chuck Vacuum Status Badge right beside Heated Vacuum Chuck inside lower-right cavity
+        const chuckBadgeY = this.dsaChuckMidY || (r.y + r.h * 0.72);
+        ctx.save();
+        ctx.font = '700 7.9px "SF Mono", "JetBrains Mono", monospace';
+        const vtw = ctx.measureText(vacTxt).width + 8;
+        const vbx = Math.min(r.x + r.w - vtw - 4, Math.max(xChamPx + 4, (this.dsaChuckR || (chamMidX + 70)) - vtw + 14));
+        const vby = Math.min(r.y + r.h - 15, chuckBadgeY + 12);
+        ctx.fillStyle = vacClamped ? 'rgba(236, 253, 245, 0.94)' : 'rgba(255, 251, 235, 0.94)';
+        ctx.strokeStyle = vacClamped ? '#059669' : '#d97706';
+        ctx.lineWidth = 0.95;
+        this.roundRect(ctx, vbx, vby, vtw, 13.5, 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = vacClamped ? '#047857' : '#b45309';
+        ctx.textAlign = 'center';
+        ctx.fillText(vacTxt, vbx + vtw * 0.5, vby + 7.0);
+        ctx.restore();
+
+        // Right Overhead Collector + Differential Pressure Throttle Damper Callout
+        const pcvPct = (s.metrics.pcvOpenPct || 0).toFixed(0);
+        const pcvStuckOn = !!s.metrics.pcvAlarm;
+        const effP = Number.isFinite(s.metrics.actualPressureTorr) ? s.metrics.actualPressureTorr : s.params.pressureTorr;
+        const effG = Number.isFinite(s.metrics.actualGaugePressureTorr) ? s.metrics.actualGaugePressureTorr : (s.params.gaugePressureTorr || 2.0);
+        const gSign = effG >= 0 ? '+' : '';
+        const pumpCx = this.exhaustDropCenterX || (r.x + r.w + 42);
+        const exLabelX = Math.max(r.x + r.w + 4, Math.min(r.x + r.w + 6, (cw || 500) - 82));
+
+        ctx.textAlign = 'left';
+        ctx.fillStyle = pcvStuckOn ? '#dc2626' : '#5b21b6';
+        ctx.font = '700 8.8px "Helvetica Neue", "Inter", sans-serif';
+        ctx.fillText('Shield 排氣總管', exLabelX, r.y + 10);
+        ctx.font = '600 8.4px "SF Mono", "JetBrains Mono", monospace';
+        ctx.fillStyle = pcvStuckOn ? '#dc2626' : '#111827';
+        ctx.fillText(pcvStuckOn ? `閥卡滯 ${pcvPct}%` : `控壓閥 ${pcvPct}%`, exLabelX, r.y + 21);
+        ctx.fillStyle = '#047857';
+        ctx.fillText(`${gSign}${effG.toFixed(1)}T Gauge`, exLabelX, r.y + 33);
+        ctx.fillStyle = '#475569';
+        ctx.fillText(`${effP.toFixed(1)}T Abs`, exLabelX, r.y + 44);
+
+        ctx.textAlign = 'center';
+        ctx.fillStyle = pcvStuckOn ? '#b91c1c' : '#5b21b6';
+        ctx.font = '600 8.4px "SF Mono", "JetBrains Mono", monospace';
+        const pumpY = Math.min((chH || 450) - 9, (this.exhaustDropEndY || (r.y + r.h + 34)) + 10);
+        ctx.fillText(`${gSign}${effG.toFixed(1)}T → Exh`, Math.min((cw || 500) - 34, pumpCx), pumpY);
 
         // Bottom architecture caption strictly BELOW bottom hardware
         ctx.textAlign = 'center';
         ctx.fillStyle = '#4b5563';
-        ctx.font = '500 8.8px "Helvetica Neue", "Inter", sans-serif';
+        ctx.font = '500 8.5px "Helvetica Neue", "Inter", sans-serif';
         const minBotY = (this.bottomHardwareY || (r.y + r.h + 24)) + 12;
         const botY = Math.min((chH || 450) - 8, minBotY);
         ctx.fillText(
-          `Astra™ DSA · Laser Optics Window ＋ Window Purge · 300mm 晶圓 (x=${scanX >= 0 ? '+' : ''}${Math.round(scanX)}mm) · Heated Chuck (${preC}°C) · X-Y Stage`,
+          `Astra™ DSA (US20130087547A1/US9557111B2) · Window-side / Lower Shield Inlet & Shield Exhaust · Heated Vacuum Chuck (${preC}°C · x=${scanX >= 0 ? '+' : ''}${Math.round(scanX)}mm)`,
           chamMidX,
           botY
         );
+        ctx.restore();
+        return;
       }
 
       // Vulcan Upper Reflector 2-Hole Micro-He Quench callout (cleanly left of P1–P7 with guaranteed clearance!)
@@ -2911,6 +3286,25 @@
       const g = s.geom;
       const r = this.chamberRect;
       const xChamPx = this.physToCanvas(g.xChamL, 0).cx;
+
+      // Astra DSA (US20130087547A1 / US9557111B2): Transfer slot is a CLOSED flush wall ONLY (no Gas Insert, no process gas inlet!)
+      if (g.isLaserDsa) {
+        const svTopY = this.physToCanvas(0, (g.jSvTop + 1) * s.dy).cy;
+        const svBotY = this.physToCanvas(0, g.jSvBot * s.dy).cy;
+        const svH = Math.max(12, svBotY - svTopY);
+        const doorW = 10;
+        const doorX = xChamPx - doorW - 2;
+        this.svLeftMostX = doorX;
+        this.drawHatchedRect(ctx, doorX, svTopY - 4, doorW, svH + 8, '#cbd5e1', '#64748b', '#1e293b', 4.5);
+        // Twin crimson O-ring seal dots against closed transfer wall
+        ctx.fillStyle = '#dc2626';
+        ctx.beginPath();
+        ctx.arc(xChamPx - 2.2, svTopY - 1.5, 1.9, 0, Math.PI * 2);
+        ctx.arc(xChamPx - 2.2, svBotY + 1.5, 1.9, 0, Math.PI * 2);
+        ctx.fill();
+        return;
+      }
+
       const xFlangePx = this.physToCanvas(g.iSvFlange * s.dx, 0).cx;
       const svTopY = this.physToCanvas(0, (g.jSvTop + 1) * s.dy).cy;
       const svBotY = this.physToCanvas(0, g.jSvBot * s.dy).cy;

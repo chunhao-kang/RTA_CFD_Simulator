@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>AMAT Vantage® Vulcan® / Radiance® RTP &amp; Astra™ DSA — 2D Coupled CFD Solver</title>
-  <link rel="stylesheet" href="styles.css?v=59" />
+  <link rel="stylesheet" href="styles.css?v=60" />
 </head>
 <body>
   <div class="app-shell">
@@ -118,27 +118,70 @@
           <div id="presetNote" class="hint-text preset-note"></div>
         </section>
 
-        <!-- 3. Pressure Control (ATM Throttle on Vulcan / PCV 84 Vacuum on Radiance) -->
+        <!-- 3. Pressure Control (ATM Throttle on Vulcan / PCV 84 Vacuum on Radiance / Differential +2T Gauge on Astra DSA) -->
         <section class="panel-section">
           <div class="section-title">
             <span id="pressureSectionTitle">3. 腔體壓力 · ATM Pressure (~760T)</span>
             <span id="pumpWarnBadge" class="tag tag-danger hidden">排氣達上限</span>
           </div>
 
-          <div class="control-row">
-            <label for="pressureSlider">目標腔壓 Setpoint (Torr)</label>
-            <div class="num-input-wrap">
-              <input id="pressureInput" type="number" min="700" max="800" step="1" value="760" />
-              <span class="unit">Torr</span>
+          <div id="rtpPressureControls">
+            <div class="control-row">
+              <label for="pressureSlider">目標腔壓 Setpoint (Torr)</label>
+              <div class="num-input-wrap">
+                <input id="pressureInput" type="number" min="700" max="800" step="1" value="760" />
+                <span class="unit">Torr</span>
+              </div>
+            </div>
+            <input id="pressureSlider" type="range" min="0" max="1000" step="1" value="600" class="slider slider-purple" />
+            <div class="quick-chips" id="pressureChips">
+              <button type="button" class="chip" data-val="740">740</button>
+              <button type="button" class="chip" data-val="750">750</button>
+              <button type="button" class="chip active" data-val="760">760 atm</button>
+              <button type="button" class="chip" data-val="770">770</button>
+              <button type="button" class="chip" data-val="775">775</button>
             </div>
           </div>
-          <input id="pressureSlider" type="range" min="0" max="1000" step="1" value="600" class="slider slider-purple" />
-          <div class="quick-chips" id="pressureChips">
-            <button type="button" class="chip" data-val="740">740</button>
-            <button type="button" class="chip" data-val="750">750</button>
-            <button type="button" class="chip active" data-val="760">760 atm</button>
-            <button type="button" class="chip" data-val="770">770</button>
-            <button type="button" class="chip" data-val="775">775</button>
+
+          <!-- Astra DSA Differential Pressure Control (Ambient Atm 740–780 Torr + Positive Gauge 0.0–+10.0 Torr) -->
+          <div id="dsaPressureControls" class="dsa-pressure-controls hidden">
+            <div class="control-group">
+              <div class="control-row">
+                <label for="dsaGaugeSlider" title="相對環境大氣壓之正壓差壓設定（預設 +2.0 Torr，範圍 0.0–+10.0 Torr）">正壓差壓 Gauge (Torr)</label>
+                <div class="num-input-wrap">
+                  <input id="dsaGaugeInput" type="number" min="0" max="10" step="0.1" value="2.0" />
+                  <span class="unit">Torr</span>
+                </div>
+              </div>
+              <input id="dsaGaugeSlider" type="range" min="0" max="10" step="0.1" value="2.0" class="slider slider-purple" />
+              <div class="quick-chips" id="dsaGaugeChips">
+                <button type="button" class="chip" data-val="0">0</button>
+                <button type="button" class="chip" data-val="1">+1</button>
+                <button type="button" class="chip active" data-val="2">+2.0</button>
+                <button type="button" class="chip" data-val="5">+5</button>
+                <button type="button" class="chip" data-val="10">+10</button>
+              </div>
+            </div>
+
+            <div class="control-group">
+              <div class="control-row">
+                <label for="dsaAmbientSlider" title="環境大氣壓基準（預設 760.0 Torr，範圍 740–780 Torr）；大氣壓變化時絕對腔壓自動連動">環境大氣壓 Ambient Atm</label>
+                <div class="num-input-wrap">
+                  <input id="dsaAmbientInput" type="number" min="740" max="780" step="0.5" value="760.0" />
+                  <span class="unit">Torr</span>
+                </div>
+              </div>
+              <input id="dsaAmbientSlider" type="range" min="740" max="780" step="0.5" value="760.0" class="slider" />
+              <div class="quick-chips" id="dsaAmbientChips">
+                <button type="button" class="chip" data-val="745">745</button>
+                <button type="button" class="chip" data-val="755">755</button>
+                <button type="button" class="chip active" data-val="760">760</button>
+                <button type="button" class="chip" data-val="770">770</button>
+                <button type="button" class="chip" data-val="775">775</button>
+              </div>
+            </div>
+
+            <div id="dsaPressureSummary" class="mwbc-info-line mono dsa-pressure-summary">+2.0 Torr (Gauge) · 762.0 Torr Abs</div>
           </div>
 
           <div class="pcv-meter">
@@ -247,7 +290,7 @@
 
           <div class="control-group">
             <div class="control-row">
-              <label for="dsaPreheatSlider" title="Heated Chuck 預熱承載台溫度（100–500 °C）">Heated Chuck 預熱溫度</label>
+              <label for="dsaPreheatSlider" title="Heated Vacuum Chuck 真空加熱承載台預熱溫度（100–500 °C）">Heated Vacuum Chuck 預熱</label>
               <div class="num-input-wrap">
                 <input id="dsaPreheatInput" type="number" min="100" max="500" step="5" value="350" />
                 <span class="unit">°C</span>
@@ -261,6 +304,17 @@
               <button type="button" class="chip active" data-val="350">350</button>
               <button type="button" class="chip" data-val="400">400</button>
             </div>
+          </div>
+
+          <div class="control-group">
+            <div class="control-row">
+              <label title="工程參數：Heated Vacuum Chuck 背面真空吸附提供均勻高熱導接觸（h_c = 8.0 kW/m²K）">真空吸附 Vacuum Chuck</label>
+              <div class="quick-chips" id="dsaChuckVacToggle">
+                <button type="button" class="chip active" data-val="on">ON (Clamped)</button>
+                <button type="button" class="chip" data-val="off">OFF</button>
+              </div>
+            </div>
+            <div id="dsaChuckVacInfo" class="mwbc-info-line mono">Chuck Vac: ON (Clamped) · 均勻度 99.5% · h_c 8.0 kW/m²K</div>
           </div>
 
           <div class="control-group">
@@ -639,6 +693,11 @@
             </div>
             <div id="dsaKpiScanSub" class="kpi-sub mono">x +0 mm · z +0 mm</div>
           </div>
+          <div class="dsa-kpi-card" title="工程參數：Heated Vacuum Chuck 頂面真空吸附溝槽建立均勻背面熱接觸">
+            <div class="kpi-label">真空加熱台 Vacuum Chuck</div>
+            <div id="dsaKpiChuckVac" class="kpi-value mono good">Chuck Vac: ON</div>
+            <div id="dsaKpiChuckSub" class="kpi-sub mono">Clamped · 均勻 99.5% · h_c 8.0</div>
+          </div>
         </section>
 
         <!-- Viewport Toolbar -->
@@ -828,15 +887,15 @@
   </div>
 
   <!-- Scripts loaded in clean dependency order (works over both HTTP and direct file://) -->
-  <script src="js/constants.js?v=59"></script>
-  <script src="js/colormaps.js?v=59"></script>
-  <script src="js/thermalModel.js?v=59"></script>
-  <script src="js/dsaThermalModel.js?v=59"></script>
-  <script src="js/solver.js?v=59"></script>
-  <script src="js/topSolver.js?v=59"></script>
-  <script src="js/renderer.js?v=59"></script>
-  <script src="js/topRenderer.js?v=59"></script>
-  <script src="js/charts.js?v=59"></script>
-  <script src="js/app.js?v=59"></script>
+  <script src="js/constants.js?v=60"></script>
+  <script src="js/colormaps.js?v=60"></script>
+  <script src="js/thermalModel.js?v=60"></script>
+  <script src="js/dsaThermalModel.js?v=60"></script>
+  <script src="js/solver.js?v=60"></script>
+  <script src="js/topSolver.js?v=60"></script>
+  <script src="js/renderer.js?v=60"></script>
+  <script src="js/topRenderer.js?v=60"></script>
+  <script src="js/charts.js?v=60"></script>
+  <script src="js/app.js?v=60"></script>
 </body>
 </html>

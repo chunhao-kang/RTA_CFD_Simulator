@@ -343,13 +343,26 @@ html, body {
 /* Astra DSA Millisecond Laser Telemetry Strip */
 .dsa-kpi-strip {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 0;
   background: #ffffff;
   border: 1px solid #fdba74;
   border-radius: 2px;
   flex-shrink: 0;
   overflow: hidden;
+}
+
+.dsa-pressure-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.dsa-pressure-summary {
+  color: #047857;
+  background: #ecfdf5;
+  border-color: #a7f3d0;
+  font-weight: 700;
 }
 
 .dsa-kpi-card {

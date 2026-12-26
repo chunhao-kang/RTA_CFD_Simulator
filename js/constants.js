@@ -303,44 +303,55 @@
       heatingTag: '雷射掃描',
       pressureTag: '常壓',
       image: 'assets/tools/astra_dsa.jpg',
-      shortSpecs: ['300 mm', '雷射掃描', '常壓 N₂/NH₃', '<1 ms Dwell'],
-      summary: '連續波二極體線光束掃描退火，100–500°C 預熱承載台搭配 <1 ms 表層尖峰加熱與本體急冷，用於先進 NiSi 矽化物、HKMG 與 USJ 活化。',
+      shortSpecs: ['300 mm', '雷射掃描', '常壓 +2T', '<1 ms Dwell'],
+      summary: '連續波二極體線光束掃描退火，Heated Vacuum Chuck 預熱真空吸附搭配專利對稱遮罩進排氣（US20130087547A1 / US9557111B2）與相對大氣壓 +2.0 Torr 差壓控制。',
       chamberArch: 'laser_dsa',
       isAtmospheric: true,
-      minPressureTorr: 700,
-      maxPressureTorr: 800,
-      defaultPressureTorr: 760,
+      isDifferentialPressure: true,  // 相對環境大氣壓正壓差壓控制（pressureTorr = ambientAtmTorr + gaugePressureTorr）
+      minAmbientAtmTorr: 740.0,
+      maxAmbientAtmTorr: 780.0,
+      defaultAmbientAtmTorr: 760.0,
+      minGaugePressureTorr: 0.0,
+      maxGaugePressureTorr: 10.0,
+      defaultGaugePressureTorr: 2.0,
+      minPressureTorr: 740.0,
+      maxPressureTorr: 790.0,
+      defaultPressureTorr: 762.0,
       defaultPresetId: 'dsa_nisi',
-      heatingSide: 'laser_top',      // 頂部雷射光學視窗＋視窗 Purge 氣幕（非 Vulcan 下燈頭，亦非 Radiance 蜂巢燈頭）
+      heatingSide: 'laser_top',      // 頂部雷射光學視窗＋專利對稱遮罩進排氣（US20130087547A1 / US9557111B2）
       waferDiaMm: 300,
       chamberDiaMm: 430,             // 文獻／工程可調參數：300 mm 腔體外徑（非實測機台尺寸）
       reflectorDiaMm: 300,
       upperGapMm: 26,                // 文獻／工程可調參數：晶圓上表面至頂部雷射光學視窗間距
       waferThickMm: 2.5,             // 2D CFD 網格視覺厚度表示（1D 雷射熱模型採用精確 775 µm）
-      lowerGapMm: 24,                // 文獻／工程可調參數：Heated Chuck 與 X-Y Scanning Stage 垂直總高
-      chuckDiaMm: 324,               // 文獻／工程可調參數：Heated Chuck 加熱承載台外徑（完整托住 300 mm 晶圓）
-      chuckThickMm: 10.0,            // 文獻／工程可調參數：Heated Chuck 垂直厚度
+      lowerGapMm: 24,                // 文獻／工程可調參數：Heated Vacuum Chuck 與 X-Y Scanning Stage 垂直總高
+      chuckDiaMm: 324,               // 文獻／工程可調參數：Heated Vacuum Chuck 真空加熱承載台外徑（完整托住 300 mm 晶圓）
+      chuckThickMm: 10.5,            // 文獻／工程可調參數：Heated Vacuum Chuck 垂直厚度（內嵌加熱元素與真空抽氣溝槽）
       stageWidthMm: 256,             // 文獻／工程可調參數：X-Y Scanning Stage 底座寬度
-      laserWindowWidthMm: 150,       // 文獻／工程可調參數：頂部雷射光學視窗寬度
-      laserWindowThickMm: 4.0,       // 文獻／工程可調參數：頂部雷射光學視窗厚度
-      windowPurgeSlm: 2.5,           // 文獻／工程可調參數：頂部光學視窗保護氣幕 Purge 流量 (SLM)
-      maxRpm: 0,                     // DSA 晶圓平放於 X-Y 加熱台，不旋轉
+      laserWindowWidthMm: 144,       // 文獻／工程可調參數：頂部雷射光學視窗寬度（US20130087547A1 window 114）
+      laserWindowThickMm: 3.0,       // 文獻／工程可調參數：頂部雷射光學視窗厚度
+      shieldInDiaMm: 160,            // 文獻／工程可調參數：雷射遮罩中央圓柱光學開口內徑（US20130087547A1 / US9557111B2）
+      shieldOutDiaMm: 372,           // 文獻／工程可調參數：平坦遮罩外徑（超出 300 mm 晶圓外緣至周邊排氣環，US9557111B2）
+      shieldWaferGapMm: 7.0,         // 文獻／工程可調參數：平坦遮罩底面至晶圓上表面間距（供徑向層流吹掃）
+      windowPurgeSlm: 6.0,           // 文獻／工程可調參數：窗旁上進氣參考流量（實時按總進氣比例分配）
+      maxRpm: 0,                     // DSA 晶圓由 Heated Vacuum Chuck 真空吸附固定於 X-Y 平台，不旋轉
       defaultLowerPurgeSlm: 0,
       inletSlitHeightMm: 11,
-      exhaustMode: 'side',
+      exhaustMode: 'shield_dual',    // US20130087547A1 遮罩側壁排氣 (ports 244) ＋ US9557111B2 周邊排氣（非左進右排）
       exhaustArcDeg: 16,
       slitValveType: 'vulcan_lmotion',
       pyrometerCount: 0,
       pumpSpeedLps: 2.8,
       valveCmaxLps: 4.2,
       mwbcCoverThickMm: 0,
-      // 預設 DSA 雷射與預熱參數
+      // 預設 DSA 雷射、預熱與真空吸附參數
       defaultPreheatTempC: 350,
       defaultLaserPowerDensityKwCm2: 180,
       defaultScanSpeedMmS: 150,
       defaultBeamWidthUm: 75,
       defaultLaserAbsorptance: 0.55,
-      description: '300mm AMAT Vantage® Astra™ DSA 毫秒級動態表面退火腔體（~760 Torr 常壓，參考 US7494272B2 / Sharma et al. 2018 / US20230411183A1）：晶圓平放於 100–500°C Heated Chuck 加熱承載台與 X-Y 掃描平台（0 RPM 不旋轉），頂部配置雷射光學視窗與視窗 Purge 氣幕，連續波二極體線光束以 <1 ms 駐留時間掃描晶圓表層達成 ~10⁵–2×10⁶ °C/s 超快升溫與本體自冷（未公開細部腔體尺寸為文獻／工程可調參數）。'
+      defaultVacuumChuckClamped: true,
+      description: '300mm AMAT Vantage® Astra™ DSA 毫秒級動態表面退火腔體（相對大氣壓 +2.0 Torr 正壓差壓控制，預設 762.0 Torr Abs，參考 US20130087547A1 / US9557111B2 / US7494272B2 / US20230411183A1）：晶圓由 100–500°C Heated Vacuum Chuck 均勻真空吸附並由 X-Y 平台掃描（0 RPM）；頂部透明光學窗兩側設向下 Window-side Inlet 保護視窗，遮罩靠晶圓側設對稱 Lower Shield Inlet，兩層進氣間之遮罩側壁設 Shield Exhaust 並於遮罩外周設 Perimeter Exhaust，左側傳片口僅作關閉壁面不作製程進氣（未公開細部尺寸為文獻／工程可調參數）。'
     }
   };
 
@@ -400,18 +411,25 @@
     const waferRadMm = ch.waferDiaMm * 0.5;
 
     if (isLaserDsa) {
-      // AMAT Vantage® Astra™ DSA: Heated Chuck (full 300mm wafer support) + X-Y Stage + Top Laser Optics Window
-      // Zero rotating rings / rotor / support cylinder / outer baffle / lower lamphead.
+      // AMAT Vantage® Astra™ DSA (US20130087547A1 Fig. 2 & US9557111B2 Fig. 2A-2C):
+      //   - Heated Vacuum Chuck (full 300mm wafer vacuum clamping) + X-Y Stage
+      //   - Top Laser Optics Window + Symmetric Shield with Window-side Inlet, Lower Shield Inlet,
+      //     mid-height Shield Exhaust (ports 244 / openings 226) & outer Perimeter Exhaust
+      //   - Zero rotating rings / rotor / support cylinder / outer baffle / lower lamphead.
       const totalHeightMm = ch.upperGapMm + ch.waferThickMm + ch.lowerGapMm;
       const waferBotMm = ch.lowerGapMm;
       const waferTopMm = waferBotMm + ch.waferThickMm;
       const chuckRadMm = (ch.chuckDiaMm || 324) * 0.5;
-      const chuckThickMm = ch.chuckThickMm !== undefined ? ch.chuckThickMm : 10.0;
+      const chuckThickMm = ch.chuckThickMm !== undefined ? ch.chuckThickMm : 10.5;
       const chuckTopMm = waferBotMm;
       const chuckBotMm = Math.max(4.0, chuckTopMm - chuckThickMm);
       const stageHalfWidthMm = (ch.stageWidthMm || 256) * 0.5;
-      const laserWindowHalfWidthMm = (ch.laserWindowWidthMm || 150) * 0.5;
-      const laserWindowThickMm = ch.laserWindowThickMm !== undefined ? ch.laserWindowThickMm : 4.0;
+      const laserWindowHalfWidthMm = (ch.laserWindowWidthMm || 144) * 0.5;
+      const laserWindowThickMm = ch.laserWindowThickMm !== undefined ? ch.laserWindowThickMm : 3.0;
+      const shieldInRadMm = (ch.shieldInDiaMm || 160) * 0.5;
+      const shieldOutRadMm = (ch.shieldOutDiaMm || 372) * 0.5;
+      const shieldWaferGapMm = ch.shieldWaferGapMm !== undefined ? ch.shieldWaferGapMm : 7.0;
+      const shieldBotMm = waferTopMm + shieldWaferGapMm;
 
       return {
         isLaserDsa: true,
@@ -444,7 +462,7 @@
         outerBaffleThickMm: 0,
         outerBaffleTopMm: 0,
         outerBaffleBotMm: 0,
-        // DSA-specific geometry (mm, 文獻／工程可調參數)
+        // DSA-specific geometry (mm, 文獻／工程可調參數；參考 US20130087547A1 & US9557111B2)
         chuckRadMm,
         chuckThickMm,
         chuckTopMm,
@@ -454,6 +472,10 @@
         stageBotMm: 0,
         laserWindowHalfWidthMm,
         laserWindowThickMm,
+        shieldInRadMm,
+        shieldOutRadMm,
+        shieldWaferGapMm,
+        shieldBotMm,
         // Safe numeric placeholders for shared consumers
         uniRingWidthMm: 0,
         uniRingLedgeOverlapMm: 0,
@@ -927,7 +949,7 @@
       note: 'AMAT 2023 真空熱氮化專利，於 0.2–5 Torr（4T）、700°C 氨氣 NH₃ 環境中對金屬／矽化物表面進行氮化形成低阻金屬矽氮化物阻障層。'
     },
 
-    // --- ASTRA DSA 300mm MILLISECOND LASER ANNEAL PRESETS (~760 Torr) ---
+    // --- ASTRA DSA 300mm MILLISECOND LASER ANNEAL PRESETS (+2.0 Torr Gauge · 762.0 Torr Abs) ---
     dsa_nisi: {
       id: 'dsa_nisi',
       patentId: 'US7494272B2',
@@ -938,7 +960,9 @@
       name: 'NiSi 先進矽化物毫秒退火 (300°C)',
       chamberId: 'astra_dsa_300',
       gasId: 'N2',
-      pressureTorr: 760,
+      ambientAtmTorr: 760,
+      gaugePressureTorr: 2.0,
+      pressureTorr: 762,
       carrierFlowSlm: 15,
       lowerPurgeSlm: 0,
       o2SetPpm: 5,
@@ -950,7 +974,7 @@
       scanSpeedMmS: 150,
       beamWidthUm: 75,
       laserAbsorptance: 0.55,
-      note: 'NiSi 先進金屬矽化物毫秒退火（常壓 N₂、300°C Heated Chuck 預熱、0.50 ms 駐留）：表層瞬時加熱至 ~890°C 形成低阻單矽化鎳相，本體低溫熱沉於毫秒內急冷抑制 Ni 異常擴散與團聚。'
+      note: 'NiSi 先進金屬矽化物毫秒退火（+2.0 Torr 差壓 · 762.0 Torr Abs N₂、300°C Heated Vacuum Chuck 真空吸附預熱、0.50 ms 駐留）：表層瞬時加熱至 ~890°C 形成低阻單矽化鎳相，本體低溫熱沉於毫秒內急冷抑制 Ni 異常擴散與團聚；進排氣依 US20130087547A1 / US9557111B2 遮罩架構配置。'
     },
     dsa_hkmg_nh3: {
       id: 'dsa_hkmg_nh3',
@@ -962,7 +986,9 @@
       name: 'HKMG 毫秒 NH₃ 氮化退火 (200°C)',
       chamberId: 'astra_dsa_300',
       gasId: 'NH3',
-      pressureTorr: 760,
+      ambientAtmTorr: 760,
+      gaugePressureTorr: 2.0,
+      pressureTorr: 762,
       carrierFlowSlm: 12,
       lowerPurgeSlm: 0,
       o2SetPpm: 0,
@@ -974,7 +1000,7 @@
       scanSpeedMmS: 120,
       beamWidthUm: 90,
       laserAbsorptance: 0.58,
-      note: '參考 Sharma et al. (2018) HKMG 毫秒 NH₃ 氮化退火：採 200°C 低預熱搭配常壓 NH₃/N₂ 與 0.75 ms 掃描（峰溫 ~1050°C），在極低整體熱預算下完成高介電常數閘極介面氮化。'
+      note: '參考 Sharma et al. (2018) HKMG 毫秒 NH₃ 氮化退火：採 200°C Heated Vacuum Chuck 低預熱搭配 +2.0 Torr 差壓（762.0 Torr Abs）NH₃/N₂ 與 0.75 ms 掃描（峰溫 ~1050°C），於窗旁向下氣幕保護與遮罩對稱排氣下完成高介電常數閘極介面氮化。'
     },
     dsa_usj_spike: {
       id: 'dsa_usj_spike',
@@ -986,7 +1012,9 @@
       name: 'USJ 高溫摻雜活化 DSA (400°C)',
       chamberId: 'astra_dsa_300',
       gasId: 'N2',
-      pressureTorr: 760,
+      ambientAtmTorr: 760,
+      gaugePressureTorr: 2.0,
+      pressureTorr: 762,
       carrierFlowSlm: 20,
       lowerPurgeSlm: 0,
       o2SetPpm: 10,
@@ -998,7 +1026,7 @@
       scanSpeedMmS: 165,
       beamWidthUm: 66,
       laserAbsorptance: 0.55,
-      note: '參考 US7494272B2 例示條件（220 kW/cm²、66 µm 光束寬、0.40 ms 駐留）：400°C 預熱結合高功率密度掃描達 ~1250°C 表層峰溫，實現先進 CMOS 超淺接面近無擴散（Diffusionless）摻雜活化。'
+      note: '參考 US7494272B2 例示條件（220 kW/cm²、66 µm 光束寬、0.40 ms 駐留、+2.0 Torr 差壓 · 762.0 Torr Abs）：400°C Heated Vacuum Chuck 均勻預熱結合高功率密度掃描達 ~1250°C 表層峰溫，實現先進 CMOS 超淺接面近無擴散（Diffusionless）摻雜活化。'
     },
     dsa_oxy_dopant: {
       id: 'dsa_oxy_dopant',
@@ -1010,7 +1038,9 @@
       name: '含氧毫秒退火 Oxygenated DSA (250°C)',
       chamberId: 'astra_dsa_300',
       gasId: 'N2',
-      pressureTorr: 760,
+      ambientAtmTorr: 760,
+      gaugePressureTorr: 2.0,
+      pressureTorr: 762,
       carrierFlowSlm: 18,
       lowerPurgeSlm: 0,
       o2SetPpm: 5000,
@@ -1022,7 +1052,7 @@
       scanSpeedMmS: 125,
       beamWidthUm: 80,
       laserAbsorptance: 0.56,
-      note: '參考 US20230411183A1 含氧毫秒退火（Oxygenated DSA）：250°C 預熱、常壓 N₂ 混入微量 O₂（5,000 ppm）搭配 0.64 ms 掃描（峰溫 ~1110°C），同步活化摻質並以微量氧鈍化表層缺陷。'
+      note: '參考 US20230411183A1 含氧毫秒退火（Oxygenated DSA）：250°C Heated Vacuum Chuck 預熱、+2.0 Torr 正壓差壓（762.0 Torr Abs）N₂ 混入微量 O₂（5,000 ppm）搭配 0.64 ms 掃描（峰溫 ~1110°C），同步活化摻質並以微量氧鈍化表層缺陷。'
     }
   };
 
@@ -1690,9 +1720,9 @@
       title: 'NiSi 先進矽化物毫秒雷射退火 (Astra™ DSA)',
       category: 'Millisecond Diode Line-Beam Silicide Formation',
       peakSpec: '~890 °C · Dwell 0.50 ms',
-      rampSpec: '~1.2×10⁶ °C/s · 300°C 預熱',
-      ambientSpec: '760 Torr · N₂ 15 SLM + 視窗 Purge',
-      targetMetric: '淺熱擴散 <100 µm · 0 RPM X-Y 掃描',
+      rampSpec: '~1.2×10⁶ °C/s · 300°C Vacuum Chuck',
+      ambientSpec: '+2.0T Gauge (762.0T Abs) · N₂ 15 SLM',
+      targetMetric: '淺熱擴散 <100 µm · Chuck Vac ON · 0 RPM',
       points: [
         [0, 300, 'Chuck Preheat'],
         [0.5, 300, 'Preheat'],
@@ -1702,16 +1732,16 @@
       ],
       soakWindow: [0.65, 1.15],
       coolStart: 1.15,
-      objective: '以 0.50 ms 連續波線光束於 300°C Heated Chuck 預熱平台上局部加熱表層至 ~890°C，精準形成低阻單矽化鎳（NiSi）並以晶圓本體自冷抑制高阻 NiSi₂ 相變與異常擴散。',
-      flowRationale: '晶圓平放於 X-Y 平台不旋轉（0 RPM）；頂部雷射視窗配置 Window Purge 氣幕阻絕氣相微粒污染光學鏡面，左側層流 N₂ 帶走移動焦點所激發之局域上升熱羽流。'
+      objective: '以 0.50 ms 連續波線光束於 300°C Heated Vacuum Chuck 均勻真空吸附平台上局部加熱表層至 ~890°C，精準形成低阻單矽化鎳（NiSi）並以晶圓本體自冷抑制高阻 NiSi₂ 相變與異常擴散。',
+      flowRationale: '依 US20130087547A1 與 US9557111B2 遮罩結構：雷射窗兩側 Window-side Inlet 向下保護視窗、下側 Lower Shield Inlet 進氣並由兩層間 Shield Exhaust 抽除，同時經遮罩下方徑向向外至周邊 Perimeter Exhaust，維持相對大氣壓 +2.0 Torr 正壓防外氣滲入。'
     },
     dsa_hkmg_nh3: {
       title: 'HKMG 毫秒 NH₃ 氮化退火 (Sharma et al. 2018)',
       category: 'Low-Preheat Millisecond NH₃ Gate-Stack Nitridation',
       peakSpec: '~1050 °C · Dwell 0.75 ms',
-      rampSpec: '~1.1×10⁶ °C/s · 200°C 低預熱',
-      ambientSpec: '760 Torr · NH₃/N₂ 12 SLM + 視窗 Purge',
-      targetMetric: '超低熱預算 · 高 ΔT 表層氮化',
+      rampSpec: '~1.1×10⁶ °C/s · 200°C Vacuum Chuck',
+      ambientSpec: '+2.0T Gauge (762.0T Abs) · NH₃/N₂ 12 SLM',
+      targetMetric: '超低熱預算 · Chuck Vac ON · 高 ΔT 氮化',
       points: [
         [0, 200, 'Low Preheat'],
         [0.7, 200, 'Preheat'],
@@ -1721,16 +1751,16 @@
       ],
       soakWindow: [1.0, 1.75],
       coolStart: 1.75,
-      objective: '參考 Sharma et al. (2018)，於 200°C 低溫預熱平台上執行 0.75 ms NH₃ 毫秒退火，僅於表層數十微米內達成 ~1050°C 氮化反應，保護下方金屬閘極與淺接面不受熱預算劣化。',
-      flowRationale: '常壓 NH₃/N₂ 橫向掃氣配合頂部視窗惰氣 Purge 保護光學窗口免受氮化副產物沉積，局部移動熱斑驅動跟隨光束的上升對流羽流。'
+      objective: '參考 Sharma et al. (2018)，於 200°C Heated Vacuum Chuck 低溫真空吸附平台上執行 0.75 ms NH₃ 毫秒退火，僅於表層數十微米內達成 ~1050°C 氮化反應，保護下方金屬閘極與淺接面不受熱預算劣化。',
+      flowRationale: '依 US20130087547A1 / US9557111B2，窗旁 Window-side Inlet 向下純氣幕防止 NH₃ 反應副產物沉積於光學視窗，下層 Lower Shield Inlet 供應均勻氮化氣氛並由遮罩側壁 Shield Exhaust 與外周排氣抽出。'
     },
     dsa_usj_spike: {
       title: 'USJ 高溫摻雜活化 DSA (US7494272B2)',
       category: 'Diffusionless Ultra-Shallow Junction Laser Activation',
       peakSpec: '~1255 °C · Dwell 0.40 ms',
-      rampSpec: '~2.0×10⁶ °C/s · 400°C 預熱',
-      ambientSpec: '760 Torr · N₂ 20 SLM + 視窗 Purge',
-      targetMetric: '220 kW/cm² · 66 µm · 零擴散活化',
+      rampSpec: '~2.0×10⁶ °C/s · 400°C Vacuum Chuck',
+      ambientSpec: '+2.0T Gauge (762.0T Abs) · N₂ 20 SLM',
+      targetMetric: '220 kW/cm² · 66 µm · Chuck Vac ON',
       points: [
         [0, 400, 'Chuck Preheat'],
         [0.4, 400, 'Preheat'],
@@ -1740,16 +1770,16 @@
       ],
       soakWindow: [0.55, 0.95],
       coolStart: 0.95,
-      objective: '參考 US7494272B2（220 kW/cm²、66 µm 線寬）：透過 400°C 預熱壓低單次溫升 ΔT 減緩熱衝擊應力，同時於 0.40 ms 駐留內衝上 ~1255°C 極大化超淺接面摻雜電性活化並抑制瞬態增強擴散。',
-      flowRationale: '高溫焦點（~1255°C）與常壓 N₂ 產生強烈局域浮力羽流，20 SLM 橫向層流搭配頂部 Window Purge 氣幕可迅速掃離熱羽流避免光束熱暈效應。'
+      objective: '參考 US7494272B2（220 kW/cm²、66 µm 線寬）：透過 400°C Heated Vacuum Chuck 均勻背面預熱壓低單次溫升 ΔT 減緩熱衝擊應力，同時於 0.40 ms 駐留內衝上 ~1255°C 極大化超淺接面摻雜電性活化並抑制瞬態增強擴散。',
+      flowRationale: '高溫焦點（~1255°C）激發強局域熱羽流，藉由 US20130087547A1 窗旁上下對向氣幕與中層 Shield Exhaust 迅速抽離熱羽流，搭配 US9557111B2 遮罩下徑向外流至周邊排氣，避免光學窗熱暈與微粒回流。'
     },
     dsa_oxy_dopant: {
       title: '含氧毫秒退火 Oxygenated DSA (US20230411183A1)',
       category: 'Trace-O₂ Millisecond Dynamic Surface Anneal',
       peakSpec: '~1110 °C · Dwell 0.64 ms',
-      rampSpec: '~1.3×10⁶ °C/s · 250°C 預熱',
-      ambientSpec: '760 Torr · N₂ + 5,000 ppm O₂',
-      targetMetric: '微量 O₂ 介面鈍化 · 0 RPM 掃描',
+      rampSpec: '~1.3×10⁶ °C/s · 250°C Vacuum Chuck',
+      ambientSpec: '+2.0T Gauge (762.0T Abs) · N₂ + 5k ppm O₂',
+      targetMetric: '微量 O₂ 鈍化 · Chuck Vac ON · 0 RPM',
       points: [
         [0, 250, 'Chuck Preheat'],
         [0.6, 250, 'Preheat'],
@@ -1759,8 +1789,8 @@
       ],
       soakWindow: [0.88, 1.52],
       coolStart: 1.52,
-      objective: '參考 US20230411183A1 含氧毫秒退火（Oxygenated DSA）：在 250°C 預熱與常壓 N₂＋微量 O₂ 環境下以 0.64 ms 雷射掃描活化表層摻質並同步修補介面氧空位與抑制表面蝕坑。',
-      flowRationale: '常壓 18 SLM N₂/O₂ 混合氣幕穩定控制晶圓表面微量氧濃度分布，頂部視窗純惰氣 Purge 維持雷射光學視窗潔淨透光率。'
+      objective: '參考 US20230411183A1 含氧毫秒退火（Oxygenated DSA）：在 250°C Heated Vacuum Chuck 預熱與 +2.0 Torr 正壓差壓 N₂＋微量 O₂ 環境下以 0.64 ms 雷射掃描活化表層摻質並同步修補介面氧空位與抑制表面蝕坑。',
+      flowRationale: '透過 US9557111B2 Lower Shield Inlet 將 5,000 ppm O₂/N₂ 均勻送入遮罩與晶圓間並徑向外流至周邊排氣，同時以 US20130087547A1 窗旁純惰氣 Window-side Inlet 向下吹掃保護雷射光學視窗。'
     }
   };
 

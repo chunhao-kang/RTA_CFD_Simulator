@@ -1162,7 +1162,7 @@
       ctx.lineWidth = 1;
       ctx.strokeRect(padL + 0.5, padT + 0.5, pw, ph);
 
-      // Heated Chuck preheat baseline
+      // Heated Vacuum Chuck preheat baseline
       const yPre = mapY(dsa.preheatTempC);
       ctx.save();
       ctx.strokeStyle = 'rgba(100, 116, 139, 0.72)';
@@ -1171,8 +1171,9 @@
       ctx.beginPath(); ctx.moveTo(padL, yPre); ctx.lineTo(padL + pw, yPre); ctx.stroke();
       ctx.fillStyle = '#475569';
       ctx.textAlign = 'right';
-      ctx.font = '600 8.4px "SF Mono", "JetBrains Mono", monospace';
-      ctx.fillText(`Heated Chuck 底面 ${Math.round(dsa.bottomTempC)}°C`, padL + pw - 5, yPre - 4);
+      ctx.font = '600 8.3px "SF Mono", "JetBrains Mono", monospace';
+      const vacTag = dsa.vacuumChuckClamped !== false ? 'Clamped' : 'Unclamped';
+      ctx.fillText(`Heated Vacuum Chuck ${Math.round(dsa.bottomTempC)}°C (${vacTag})`, padL + pw - 5, yPre - 4);
       ctx.restore();
 
       // 50% temperature rise thermal diffusion depth marker z_50

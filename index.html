@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>AMAT Vantage® Vulcan® / Radiance® RTP — 2D Coupled CFD Solver</title>
-  <link rel="stylesheet" href="styles.css?v=56" />
+  <link rel="stylesheet" href="styles.css?v=57" />
 </head>
 <body>
   <div class="app-shell">
@@ -199,58 +199,6 @@
               <button type="button" class="chip" data-val="200">200</button>
               <button type="button" class="chip" data-val="300">300</button>
               <button type="button" class="chip" data-val="500">500</button>
-            </div>
-          </div>
-
-          <!-- Slit-Valve Multi-Hole Gas Insert Controls -->
-          <div class="control-group">
-            <div class="insert-subcontrols">
-              <div class="control-row">
-                <label for="insertTypeSelect" title="Slit-Valve 多孔進氣鑲塊（Gas Insert）孔徑分佈型態">進氣鑲塊 Gas Insert</label>
-                <select id="insertTypeSelect" class="select-compact">
-                  <option value="uniform" selected>均勻多孔 (Uniform)</option>
-                  <option value="center">中央加重 (Center)</option>
-                  <option value="edge">邊緣加重 (Edge)</option>
-                  <option value="none">無 Insert (開放狹縫)</option>
-                </select>
-              </div>
-
-              <div id="insertDetailControls" class="insert-detail-controls">
-                <div class="control-row">
-                  <label for="insertHolesSlider" title="求解器支援範圍 5–40 孔（1D Dividing Manifold 計算各孔流量與壓降）">孔數 Holes <span class="mono val-meta">(5–40 孔)</span></label>
-                  <span id="insertHolesVal" class="mono val-accent">30 孔</span>
-                </div>
-                <input id="insertHolesSlider" type="range" min="5" max="40" step="1" value="30" class="slider" />
-                <div class="quick-chips" id="insertHolesChips">
-                  <button type="button" class="chip" data-val="10">10</button>
-                  <button type="button" class="chip" data-val="20">20</button>
-                  <button type="button" class="chip active" data-val="30">30</button>
-                  <button type="button" class="chip" data-val="40">40</button>
-                </div>
-
-                <div class="control-row">
-                  <label for="insertFeedModeSelect" title="歧管給氣端方向（決定 Bajura–Jones 靜壓回復與 Fanno 摩擦壓降偏斜方向）">給氣方式 Feed Mode</label>
-                  <select id="insertFeedModeSelect" class="select-compact">
-                    <option value="single_top" selected>單端上方 (Top)</option>
-                    <option value="single_bottom">單端下方 (Bottom)</option>
-                    <option value="dual">雙端對稱 (Dual)</option>
-                  </select>
-                </div>
-
-                <div class="control-row">
-                  <label for="insertHoleDiaSlider" title="單孔名義孔徑（0.5–3.0 mm，影響出口噴流速度與壅塞判別）">孔徑 Ø <span class="mono val-meta">(0.5–3.0 mm)</span></label>
-                  <span id="insertHoleDiaVal" class="mono val-accent">1.0 mm</span>
-                </div>
-                <input id="insertHoleDiaSlider" type="range" min="0.5" max="3.0" step="0.1" value="1.0" class="slider" />
-
-                <div class="control-row">
-                  <label for="insertAngleSlider" title="噴射傾角（-90° 朝下撞擊擋板；0° 水平；+90° 朝上，>0° 切換至下座安裝）">噴射傾角 <span class="mono val-meta">(-90°~+90°)</span></label>
-                  <span id="insertAngleVal" class="mono val-accent">-90°</span>
-                </div>
-                <input id="insertAngleSlider" type="range" min="-90" max="90" step="5" value="-90" class="slider" />
-              </div>
-
-              <div id="insertManifoldInfo" class="mwbc-info-line mono">V_jet -- m/s · ΔP -- Pa · Span --%</div>
             </div>
           </div>
         </section>
@@ -686,14 +634,14 @@
   </div>
 
   <!-- Scripts loaded in clean dependency order (works over both HTTP and direct file://) -->
-  <script src="js/constants.js?v=56"></script>
-  <script src="js/colormaps.js?v=56"></script>
-  <script src="js/thermalModel.js?v=56"></script>
-  <script src="js/solver.js?v=56"></script>
-  <script src="js/topSolver.js?v=56"></script>
-  <script src="js/renderer.js?v=56"></script>
-  <script src="js/topRenderer.js?v=56"></script>
-  <script src="js/charts.js?v=56"></script>
-  <script src="js/app.js?v=56"></script>
+  <script src="js/constants.js?v=57"></script>
+  <script src="js/colormaps.js?v=57"></script>
+  <script src="js/thermalModel.js?v=57"></script>
+  <script src="js/solver.js?v=57"></script>
+  <script src="js/topSolver.js?v=57"></script>
+  <script src="js/renderer.js?v=57"></script>
+  <script src="js/topRenderer.js?v=57"></script>
+  <script src="js/charts.js?v=57"></script>
+  <script src="js/app.js?v=57"></script>
 </body>
 </html>

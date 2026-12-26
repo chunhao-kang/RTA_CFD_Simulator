@@ -141,18 +141,6 @@
     heQuenchVal: document.getElementById('heQuenchVal'),
     heQuenchChips: document.getElementById('heQuenchChips'),
 
-    insertTypeSelect: document.getElementById('insertTypeSelect'),
-    insertDetailControls: document.getElementById('insertDetailControls'),
-    insertHolesSlider: document.getElementById('insertHolesSlider'),
-    insertHolesVal: document.getElementById('insertHolesVal'),
-    insertHolesChips: document.getElementById('insertHolesChips'),
-    insertFeedModeSelect: document.getElementById('insertFeedModeSelect'),
-    insertHoleDiaSlider: document.getElementById('insertHoleDiaSlider'),
-    insertHoleDiaVal: document.getElementById('insertHoleDiaVal'),
-    insertAngleSlider: document.getElementById('insertAngleSlider'),
-    insertAngleVal: document.getElementById('insertAngleVal'),
-    insertManifoldInfo: document.getElementById('insertManifoldInfo'),
-
     faultSection: document.getElementById('faultSection'),
     btnToggleFaultPanel: document.getElementById('btnToggleFaultPanel'),
     faultPanelChevron: document.getElementById('faultPanelChevron'),
@@ -459,34 +447,6 @@
       el.heQuenchSlider.value = heVal;
       el.heQuenchVal.textContent = heVal > 0 ? `${heVal} sccm (急冷中)` : '0 sccm (待機)';
       updateChipActive(el.heQuenchChips, heVal);
-    }
-
-    // Gas Insert UI synchronization (strictly matched to solver bounds)
-    if (el.insertTypeSelect) {
-      const iType = p.insertType || 'uniform';
-      el.insertTypeSelect.value = iType;
-      if (el.insertDetailControls) {
-        el.insertDetailControls.classList.toggle('disabled', iType === 'none');
-      }
-    }
-    if (el.insertHolesSlider) {
-      const nHoles = Math.max(5, Math.min(40, Math.round(p.insertHoles || 30)));
-      el.insertHolesSlider.value = nHoles;
-      if (el.insertHolesVal) el.insertHolesVal.textContent = `${nHoles} 孔`;
-      if (el.insertHolesChips) updateChipActive(el.insertHolesChips, nHoles);
-    }
-    if (el.insertFeedModeSelect) {
-      el.insertFeedModeSelect.value = p.insertFeedMode || 'single_top';
-    }
-    if (el.insertHoleDiaSlider) {
-      const dMm = Math.max(0.5, Math.min(3.0, Number(p.insertHoleDiaMm) || 1.0));
-      el.insertHoleDiaSlider.value = dMm.toFixed(1);
-      if (el.insertHoleDiaVal) el.insertHoleDiaVal.textContent = `${dMm.toFixed(1)} mm`;
-    }
-    if (el.insertAngleSlider) {
-      const ang = Math.max(-90, Math.min(90, Number(p.insertAngleDeg !== undefined ? p.insertAngleDeg : -90)));
-      el.insertAngleSlider.value = ang;
-      if (el.insertAngleVal) el.insertAngleVal.textContent = `${ang > 0 ? '+' : ''}${ang}°`;
     }
 
     el.waferTempInput.value = Math.round(p.waferTempC);
@@ -1043,47 +1003,6 @@
   if (el.heQuenchChips) {
     el.heQuenchChips.addEventListener('click', (e) => {
       if (e.target.classList.contains('chip')) setHeQuench(e.target.dataset.val);
-    });
-  }
-
-  // Event Listeners — Phase 3.2: Gas Insert Controls (wired to solver & topSolver)
-  function setGasInsert(patch) {
-    if (!patch) return;
-    solver.setParams(patch);
-    topSolver.setParams(patch);
-    syncControlsFromSolver();
-    updateTelemetry();
-  }
-  if (el.insertTypeSelect) {
-    el.insertTypeSelect.addEventListener('change', () => {
-      setGasInsert({ insertType: el.insertTypeSelect.value });
-    });
-  }
-  if (el.insertHolesSlider) {
-    el.insertHolesSlider.addEventListener('input', () => {
-      setGasInsert({ insertHoles: parseInt(el.insertHolesSlider.value, 10) });
-    });
-  }
-  if (el.insertHolesChips) {
-    el.insertHolesChips.addEventListener('click', (e) => {
-      if (e.target.classList.contains('chip')) {
-        setGasInsert({ insertHoles: parseInt(e.target.dataset.val, 10) });
-      }
-    });
-  }
-  if (el.insertFeedModeSelect) {
-    el.insertFeedModeSelect.addEventListener('change', () => {
-      setGasInsert({ insertFeedMode: el.insertFeedModeSelect.value });
-    });
-  }
-  if (el.insertHoleDiaSlider) {
-    el.insertHoleDiaSlider.addEventListener('input', () => {
-      setGasInsert({ insertHoleDiaMm: parseFloat(el.insertHoleDiaSlider.value) });
-    });
-  }
-  if (el.insertAngleSlider) {
-    el.insertAngleSlider.addEventListener('input', () => {
-      setGasInsert({ insertAngleDeg: parseFloat(el.insertAngleSlider.value) });
     });
   }
 
@@ -1922,22 +1841,6 @@
       }
     }
 
-    // Gas Insert 1D Manifold Live Readout
-    if (el.insertManifoldInfo) {
-      const insM = m.insertManifold;
-      if (!insM || !insM.hasInsert || p.insertType === 'none') {
-        el.insertManifoldInfo.classList.add('off');
-        el.insertManifoldInfo.textContent = `開放狹縫進氣 · V_in ${(m.uInlet || 0).toFixed(2)} m/s`;
-      } else {
-        el.insertManifoldInfo.classList.remove('off');
-        const dpStr = insM.meanDeltaPPa >= 1000
-          ? `${(insM.meanDeltaPPa / 1000).toFixed(2)}kPa`
-          : `${insM.meanDeltaPPa.toFixed(0)}Pa`;
-        const chokeStr = insM.anyChoked ? ' · CHOKED' : '';
-        el.insertManifoldInfo.textContent = `V_jet ${insM.meanExitSpeed.toFixed(1)}m/s · ΔP ${dpStr} · Span ${insM.spanPct.toFixed(1)}%${chokeStr}`;
-      }
-    }
-
     // Lower-Cavity Purge Pressure Balance (deltaP_upperLowerPa = P_lower - P_upper) & Backstreaming Status
     if (el.kpiLowerDp && el.kpiBackstream) {
       const dpUL = Number.isFinite(m.deltaP_upperLowerPa) ? m.deltaP_upperLowerPa : 0;
@@ -2059,7 +1962,6 @@
     setViewMode,
     setPerspective,
     setTimeScale,
-    setGasInsert,
     setFaults,
     clearAllFaults,
     getFaultState,

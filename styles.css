@@ -690,16 +690,6 @@ html, body {
   gap: 5px;
 }
 
-.insert-subcontrols {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  padding: 6px 7px;
-  background: #f8fafc;
-  border: 1px solid var(--border-soft);
-  border-radius: 2px;
-}
-
 /* Main Scientific Viewport Stage */
 .main-stage {
   flex: 1;
@@ -1338,20 +1328,6 @@ html, body {
 @keyframes faultPulse {
   0%, 100% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.35); }
   50% { box-shadow: 0 0 0 4px rgba(220, 38, 38, 0.08); }
-}
-
-/* Gas Insert Sub-Controls */
-.insert-detail-controls {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  padding-top: 4px;
-  border-top: 1px dashed var(--border-soft);
-}
-
-.insert-detail-controls.disabled {
-  opacity: 0.48;
-  pointer-events: none;
 }
 
 /* Collapsible Fault Injection Panel (RCA) */

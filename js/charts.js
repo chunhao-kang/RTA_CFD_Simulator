@@ -189,17 +189,171 @@
   }
 
   /**
-   * 2. Radial Wafer Surface Profile Chart (-R to +R)
+   * 2. Radial Wafer Surface Profile Chart (-R to +R, plus 7-Zone Wafer Temp & Lamp Power mode)
    */
   class ProfileChartRenderer {
     constructor(canvas, solver) {
       this.canvas = canvas;
       this.solver = solver;
-      this.metric = 'heatflux'; // heatflux | velocity | temp | o2
+      this.metric = 'heatflux'; // wafer_temp | heatflux | velocity | temp | o2
+    }
+
+    renderWaferThermalChart(ctx, w, h) {
+      const s = this.solver;
+      const th = s.metrics && s.metrics.thermal;
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, w, h);
+
+      const padL = 46;
+      const padR = 38;
+      const padT = 22;
+      const padB = 24;
+      const pw = Math.max(40, w - padL - padR);
+      const ph = Math.max(40, h - padT - padB);
+
+      if (!th || !th.zones || th.zones.length === 0) {
+        ctx.fillStyle = '#64748b';
+        ctx.font = '500 11px "Helvetica Neue", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('熱控模型未啟用', w * 0.5, h * 0.5);
+        return;
+      }
+
+      const zones = th.zones;
+      const rMax = (s.getChamber().waferDiaMm || 300) * 0.5;
+      let tMin = th.targetTempC;
+      let tMax = th.targetTempC;
+      for (const z of zones) {
+        if (z.tempTrueC < tMin) tMin = z.tempTrueC;
+        if (z.tempTrueC > tMax) tMax = z.tempTrueC;
+        if (z.tempPyroC < tMin) tMin = z.tempPyroC;
+        if (z.tempPyroC > tMax) tMax = z.tempPyroC;
+      }
+      const span = Math.max(20, tMax - tMin);
+      const yMin = Math.floor((tMin - span * 0.25) / 5) * 5;
+      const yMax = Math.ceil((tMax + span * 0.25) / 5) * 5;
+
+      const mapX = (rMm) => padL + (rMm / Math.max(1, rMax)) * pw;
+      const mapYT = (tC) => padT + ph - ((tC - yMin) / Math.max(1, yMax - yMin)) * ph;
+      const mapYPwr = (pct) => padT + ph - (Math.max(0, Math.min(100, pct)) / 100) * ph;
+
+      // Dashed horizontal gridlines
+      ctx.save();
+      ctx.strokeStyle = '#e5e7eb';
+      ctx.lineWidth = 1;
+      ctx.setLineDash([2, 2]);
+      for (let k = 1; k < 4; k++) {
+        const y = padT + (k / 4) * ph;
+        ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(padL + pw, y); ctx.stroke();
+      }
+      ctx.restore();
+
+      // Background lamp power bars (0-100%, right axis)
+      for (const z of zones) {
+        const x0 = mapX(z.rInMm) + 1.5;
+        const x1 = mapX(z.rOutMm) - 1.5;
+        const bw = Math.max(4, x1 - x0);
+        const yTop = mapYPwr(z.lampPowerPct);
+        ctx.fillStyle = 'rgba(245, 158, 11, 0.22)';
+        ctx.strokeStyle = 'rgba(217, 119, 6, 0.45)';
+        ctx.lineWidth = 0.8;
+        ctx.fillRect(x0, yTop, bw, (padT + ph) - yTop);
+        ctx.strokeRect(x0, yTop, bw, (padT + ph) - yTop);
+      }
+
+      // Target setpoint line
+      const ySet = mapYT(th.targetTempC);
+      if (ySet >= padT && ySet <= padT + ph) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(100, 116, 139, 0.7)';
+        ctx.lineWidth = 1.1;
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath(); ctx.moveTo(padL, ySet); ctx.lineTo(padL + pw, ySet); ctx.stroke();
+        ctx.restore();
+      }
+
+      // True wafer temperature curve T_true (solid crimson)
+      ctx.strokeStyle = '#b91c1c';
+      ctx.lineWidth = 2.0;
+      ctx.beginPath();
+      for (let k = 0; k < zones.length; k++) {
+        const x = mapX(zones[k].rPyroMm);
+        const y = mapYT(zones[k].tempTrueC);
+        if (k === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+
+      // Pyrometer reading curve T_pyro (dashed blue)
+      ctx.save();
+      ctx.strokeStyle = '#1d4ed8';
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([4, 2.5]);
+      ctx.beginPath();
+      for (let k = 0; k < zones.length; k++) {
+        const x = mapX(zones[k].rPyroMm);
+        const y = mapYT(zones[k].tempPyroC);
+        if (k === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+      ctx.restore();
+
+      // Point markers for P1..P7
+      for (let k = 0; k < zones.length; k++) {
+        const x = mapX(zones[k].rPyroMm);
+        const yt = mapYT(zones[k].tempTrueC);
+        const yp = mapYT(zones[k].tempPyroC);
+        ctx.fillStyle = '#b91c1c';
+        ctx.beginPath(); ctx.arc(x, yt, 2.8, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.strokeStyle = '#1d4ed8';
+        ctx.lineWidth = 1.3;
+        ctx.beginPath(); ctx.arc(x, yp, 2.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      }
+
+      // Crisp plot frame
+      ctx.strokeStyle = '#1f2937';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(padL + 0.5, padT + 0.5, pw, ph);
+
+      // Left axis (Temperature °C)
+      ctx.fillStyle = '#374151';
+      ctx.font = '500 9.5px "SF Mono", "JetBrains Mono", monospace';
+      ctx.textAlign = 'right';
+      ctx.fillText(`${Math.round(yMax)}°`, padL - 4, padT + 4);
+      ctx.fillText(`${Math.round(0.5 * (yMax + yMin))}°`, padL - 4, padT + ph * 0.5 + 3);
+      ctx.fillText(`${Math.round(yMin)}°`, padL - 4, padT + ph + 2);
+
+      // Right axis (Lamp Power %)
+      ctx.fillStyle = '#b45309';
+      ctx.textAlign = 'left';
+      ctx.fillText('100%', padL + pw + 4, padT + 4);
+      ctx.fillText('50%', padL + pw + 4, padT + ph * 0.5 + 3);
+      ctx.fillText('0%', padL + pw + 4, padT + ph + 2);
+
+      // X axis labels
+      ctx.fillStyle = '#374151';
+      ctx.textAlign = 'center';
+      ctx.fillText('P1 (0)', padL + 14, h - 6);
+      ctx.fillText('P4 (76mm)', padL + pw * 0.5, h - 6);
+      ctx.fillText(`P7 (${Math.round(rMax)}mm)`, padL + pw - 18, h - 6);
+
+      // Legend header
+      ctx.textAlign = 'left';
+      ctx.font = '600 9.8px "Helvetica Neue", "Inter", sans-serif';
+      ctx.fillStyle = '#b91c1c';
+      ctx.fillText(`— T_true  --- T_pyro  ▮ Lamp%`, padL, 12);
+      ctx.textAlign = 'right';
+      ctx.fillStyle = th.slipRisk.level === 'high' ? '#b91c1c' : (th.slipRisk.level === 'warn' ? '#b45309' : '#047857');
+      ctx.font = '600 9.6px "SF Mono", "JetBrains Mono", monospace';
+      ctx.fillText(`ΔT ${th.radialDeltaTC.toFixed(1)}°C (${th.slipRisk.label}) · ${th.ringName} ${Math.round(th.ringTempC)}°C`, padL + pw, 12);
     }
 
     render() {
       const { ctx, w, h } = setupHiDPI(this.canvas);
+      if (this.metric === 'wafer_temp') {
+        this.renderWaferThermalChart(ctx, w, h);
+        return;
+      }
       const s = this.solver;
       const prof = s.metrics.profile || [];
 
@@ -418,6 +572,20 @@
         }
         ctx.stroke();
 
+        // Target Setpoint curve (subtle dashed) when different from dynamic wafer temperature
+        ctx.save();
+        ctx.strokeStyle = 'rgba(180, 83, 9, 0.45)';
+        ctx.lineWidth = 1.1;
+        ctx.setLineDash([3, 2]);
+        ctx.beginPath();
+        for (let i = 0; i < hist.length; i++) {
+          const x = mapX(hist[i].t);
+          const y = mapYTemp(hist[i].targetTempC !== undefined ? hist[i].targetTempC : hist[i].waferTempC);
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+        ctx.restore();
+
         // Wafer Temp curve (burnt sienna right-axis)
         ctx.strokeStyle = '#c2410c';
         ctx.lineWidth = 1.65;
@@ -450,7 +618,10 @@
       ctx.fillText(`O₂ = ${curO2} ppm`, padL, 12);
       ctx.fillStyle = '#c2410c';
       ctx.textAlign = 'right';
-      ctx.fillText(`T_wafer = ${Math.round(s.params.waferTempC)} °C`, padL + pw, 12);
+      const dispT = (s.metrics && typeof s.metrics.waferMeanTempC === 'number')
+        ? s.metrics.waferMeanTempC
+        : s.params.waferTempC;
+      ctx.fillText(`T_wafer = ${Math.round(dispT)} °C`, padL + pw, 12);
     }
   }
 
@@ -686,6 +857,16 @@
         ctx.strokeStyle = '#ffffff';
         ctx.lineWidth = 1.4;
         ctx.stroke();
+        // Live actual wafer temperature dot on playback cursor (shows real PID tracking vs T_set!)
+        const thCur = this.solver.metrics && this.solver.metrics.thermal;
+        if (thCur && thCur.controlMode === 'pid') {
+          const cyAct = mapY(thCur.meanTempC);
+          ctx.fillStyle = '#ea580c';
+          ctx.beginPath(); ctx.arc(cx, cyAct, 3.8, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 1.2;
+          ctx.stroke();
+        }
         ctx.restore();
 
         // Live header readout
@@ -696,9 +877,14 @@
         ctx.fillText(`RUN  t=${this.playbackTime.toFixed(1)}s · ${phaseTxt}`, padL, 12);
         ctx.textAlign = 'right';
         ctx.fillStyle = '#b91c1c';
-        ctx.fillText(`T = ${Math.round(sample.tempC)} °C`, padL + pw, 12);
+        const actTxt = thCur && thCur.controlMode === 'pid'
+          ? `Set ${Math.round(sample.tempC)}° / 實 ${Math.round(thCur.meanTempC)}°C`
+          : `T = ${Math.round(sample.tempC)} °C`;
+        ctx.fillText(actTxt, padL + pw, 12);
       } else {
         // Static recipe summary header inside chart margin
+        const thStat = this.solver.metrics && this.solver.metrics.thermal;
+        const curT = thStat ? thStat.meanTempC : this.solver.params.waferTempC;
         ctx.font = '600 10px "Helvetica Neue", "Inter", sans-serif';
         ctx.fillStyle = '#b91c1c';
         ctx.textAlign = 'left';
@@ -706,7 +892,7 @@
         ctx.fillStyle = '#475569';
         ctx.textAlign = 'right';
         ctx.font = '500 9.5px "SF Mono", "JetBrains Mono", monospace';
-        ctx.fillText(`目前晶圓 ${Math.round(this.solver.params.waferTempC)} °C`, padL + pw, 12);
+        ctx.fillText(`晶圓實溫 ${Math.round(curT)} °C (目標 ${Math.round(this.solver.params.waferTempC)}°)`, padL + pw, 12);
       }
     }
   }
@@ -717,4 +903,4 @@
     TransientChartRenderer,
     RecipeTempChartRenderer
   };
-})(window);
+})(typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : this));

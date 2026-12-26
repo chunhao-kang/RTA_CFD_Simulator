@@ -8,6 +8,7 @@
 
   const C = window.RTPConstants;
   const CM = window.RTPColormaps;
+  const ThermalModel = window.RTPThermalModel;
   const Solver = window.RTPCFDSolver;
   const TopSolver = window.TopDownCFDSolver;
   const Renderer = window.ChamberRenderer;
@@ -54,9 +55,22 @@
     return Math.round(raw / 100) * 100;
   }
 
-  // Initialize coupled Side (x-y) and Top-Down (x-z) CFD Solvers on Vulcan's authentic atmospheric flagship patent!
+  // Initialize coupled Side (x-y), Top-Down (x-z) CFD Solvers & 7-Zone Radiation/PID Thermal Model
   const defaultPreset = C.PRESETS.us7414224;
-  const solver = new Solver(defaultPreset);
+  const defaultCh = C.getChamber(defaultPreset.chamberId);
+  const thermalModel = ThermalModel ? new ThermalModel({
+    chamberId: defaultCh.id,
+    heatingSide: defaultCh.heatingSide,
+    waferDiaMm: defaultCh.waferDiaMm,
+    targetTempC: defaultPreset.waferTempC,
+    initialTempC: defaultPreset.waferTempC,
+    envTempC: defaultPreset.windowTempC,
+    controlMode: 'pid',
+    waferEmissivity: 0.65,
+    pyroEmissivitySetting: 0.65,
+    reflectorReflectivity: 0.90
+  }) : null;
+  const solver = new Solver(defaultPreset, { thermalModel });
   const topSolver = new TopSolver(defaultPreset);
 
   const cfdCanvas = document.getElementById('cfdCanvas');
@@ -78,6 +92,7 @@
   let perspectiveMode = 'split'; // split | side | top
   let spikeActive = false;
   let spikeElapsed = 0;
+  let spikeLastTargetC = defaultPreset.waferTempC;
   let purgeTestActive = false;
   let purgeHit5ppmTime = null;
 
@@ -115,6 +130,7 @@
     heQuenchVal: document.getElementById('heQuenchVal'),
     heQuenchChips: document.getElementById('heQuenchChips'),
 
+    waferTempLabel: document.getElementById('waferTempLabel'),
     waferTempSlider: document.getElementById('waferTempSlider'),
     waferTempInput: document.getElementById('waferTempInput'),
     windowTempLabel: document.getElementById('windowTempLabel'),
@@ -122,6 +138,21 @@
     windowTempInput: document.getElementById('windowTempInput'),
     rpmSlider: document.getElementById('rpmSlider'),
     rpmInput: document.getElementById('rpmInput'),
+
+    thermalModeBadge: document.getElementById('thermalModeBadge'),
+    thermalModeToggle: document.getElementById('thermalModeToggle'),
+    waferEpsSlider: document.getElementById('waferEpsSlider'),
+    waferEpsVal: document.getElementById('waferEpsVal'),
+    pyroEpsSlider: document.getElementById('pyroEpsSlider'),
+    pyroEpsVal: document.getElementById('pyroEpsVal'),
+    btnSyncPyroEps: document.getElementById('btnSyncPyroEps'),
+    reflSlider: document.getElementById('reflSlider'),
+    reflVal: document.getElementById('reflVal'),
+    thermalCavityInfo: document.getElementById('thermalCavityInfo'),
+    thermalDeltaTVal: document.getElementById('thermalDeltaTVal'),
+    slipRiskBadge: document.getElementById('slipRiskBadge'),
+    thermalMeanRingText: document.getElementById('thermalMeanRingText'),
+    pyroZoneStrip: document.getElementById('pyroZoneStrip'),
 
     btnPlayPause: document.getElementById('btnPlayPause'),
     btnStep: document.getElementById('btnStep'),
@@ -189,6 +220,50 @@
     opt.value = g.id;
     opt.textContent = g.name;
     el.gasSelect.appendChild(opt);
+  }
+
+  // Build 7-Point Pyrometer & Lamp Power Strip DOM cells (P1..P7) once
+  const pyroZoneEls = [];
+  if (el.pyroZoneStrip) {
+    el.pyroZoneStrip.textContent = '';
+    for (let k = 0; k < 7; k++) {
+      const cell = document.createElement('div');
+      cell.className = 'pyro-zone-cell';
+      const head = document.createElement('div');
+      head.className = 'pz-head';
+      const idSpan = document.createElement('span');
+      idSpan.className = 'pz-id mono';
+      idSpan.textContent = `P${k + 1}`;
+      const tempSpan = document.createElement('span');
+      tempSpan.className = 'pz-temp mono';
+      tempSpan.textContent = '--°';
+      head.appendChild(idSpan);
+      head.appendChild(tempSpan);
+
+      const barTrack = document.createElement('div');
+      barTrack.className = 'pz-bar-track';
+      const barFill = document.createElement('div');
+      barFill.className = 'pz-bar-fill';
+      barFill.style.width = '0%';
+      barTrack.appendChild(barFill);
+
+      const foot = document.createElement('div');
+      foot.className = 'pz-foot mono';
+      const pwrSpan = document.createElement('span');
+      pwrSpan.className = 'pz-pwr';
+      pwrSpan.textContent = '0%';
+      const trueSpan = document.createElement('span');
+      trueSpan.className = 'pz-true';
+      trueSpan.textContent = '';
+      foot.appendChild(pwrSpan);
+      foot.appendChild(trueSpan);
+
+      cell.appendChild(head);
+      cell.appendChild(barTrack);
+      cell.appendChild(foot);
+      el.pyroZoneStrip.appendChild(cell);
+      pyroZoneEls.push({ cell, tempSpan, barFill, pwrSpan, trueSpan });
+    }
   }
 
   // Populate Verified AMAT Patent Presets Grid dynamically for active chamber (Vulcan 常壓 vs Radiance 真空)
@@ -330,6 +405,27 @@
     el.rpmInput.value = p.rpm;
     el.rpmSlider.value = p.rpm;
 
+    if (thermalModel) {
+      const isPid = thermalModel.controlMode === 'pid';
+      if (el.thermalModeToggle) {
+        el.thermalModeToggle.querySelectorAll('.chip').forEach((b) => {
+          b.classList.toggle('active', b.dataset.val === thermalModel.controlMode);
+        });
+      }
+      if (el.thermalModeBadge) {
+        el.thermalModeBadge.textContent = isPid ? 'PID 閉迴路' : '固定晶圓 T';
+      }
+      if (el.waferTempLabel) {
+        el.waferTempLabel.textContent = isPid ? '目標晶圓溫度 Target T' : '晶圓溫度 Wafer Temp';
+      }
+      if (el.waferEpsSlider) el.waferEpsSlider.value = thermalModel.waferEmissivity.toFixed(2);
+      if (el.waferEpsVal) el.waferEpsVal.textContent = thermalModel.waferEmissivity.toFixed(2);
+      if (el.pyroEpsSlider) el.pyroEpsSlider.value = thermalModel.pyroEmissivitySetting.toFixed(2);
+      if (el.pyroEpsVal) el.pyroEpsVal.textContent = thermalModel.pyroEmissivitySetting.toFixed(2);
+      if (el.reflSlider) el.reflSlider.value = thermalModel.reflectorReflectivity.toFixed(2);
+      if (el.reflVal) el.reflVal.textContent = thermalModel.reflectorReflectivity.toFixed(2);
+    }
+
     el.presetGrid.querySelectorAll('.preset-btn').forEach((b) => {
       b.classList.toggle('active', b.dataset.preset === activePresetId);
     });
@@ -408,10 +504,36 @@
   }
 
   function stepBoth(nSteps) {
+    let dtSum = 0;
     for (let i = 0; i < nSteps; i++) {
       solver.step();
+      dtSum += solver.lastDt;
+      if (thermalModel && thermalModel.controlMode === 'pid' && typeof solver.metrics.waferMeanTempC === 'number') {
+        topSolver.params.waferTempC = solver.metrics.waferMeanTempC;
+      } else {
+        topSolver.params.waferTempC = solver.params.waferTempC;
+      }
       topSolver.step(solver.lastDt);
     }
+    return dtSum;
+  }
+
+  /**
+   * Keep physical thermal time synchronized with real-time / recipe clock when CFD CFL timesteps are tiny
+   * (e.g., high-velocity low-pressure Radiance runs where dt_CFL ~ 1 ms).
+   */
+  function syncThermalRealtime(extraDt) {
+    if (!thermalModel || thermalModel.controlMode !== 'pid' || extraDt <= 1e-4) return;
+    solver.thermalState = thermalModel.step(extraDt, {
+      zoneFluxWm2: solver.zoneConvFluxWm2,
+      ringFluxWm2: solver.ringConvFluxWm2,
+      envTempC: solver.params.windowTempC
+    });
+    solver.waferTempProfileC = solver.thermalState.T_trueC.slice();
+    solver.applyScalarBC();
+    solver.metrics.thermal = solver.thermalState;
+    solver.metrics.waferMeanTempC = solver.thermalState.meanTempC;
+    topSolver.params.waferTempC = solver.thermalState.meanTempC;
   }
 
   function applyPreset(presetId) {
@@ -444,6 +566,15 @@
     };
     solver.setParams(patch);
     topSolver.setParams(patch);
+    if (thermalModel) {
+      thermalModel.setChamberConfig({
+        chamberId: chPreset.id,
+        heatingSide: chPreset.heatingSide,
+        waferDiaMm: chPreset.waferDiaMm
+      });
+      thermalModel.setEnvTemp(preset.windowTempC);
+      thermalModel.reset(preset.waferTempC, preset.waferTempC);
+    }
     solver.resetFields();
     topSolver.resetFields();
     stepBoth(28);
@@ -563,14 +694,86 @@
   el.waferTempSlider.addEventListener('input', () => {
     spikeActive = false;
     el.btnSpikeRun.classList.remove('running');
+    if (el.btnRunRecipe) {
+      el.btnRunRecipe.classList.remove('running');
+      el.btnRunRecipe.textContent = '執行曲線';
+    }
     setCustomParam({ waferTempC: parseFloat(el.waferTempSlider.value) });
   });
   el.waferTempInput.addEventListener('change', () => {
     spikeActive = false;
     el.btnSpikeRun.classList.remove('running');
+    if (el.btnRunRecipe) {
+      el.btnRunRecipe.classList.remove('running');
+      el.btnRunRecipe.textContent = '執行曲線';
+    }
     const v = Math.max(200, Math.min(1350, parseFloat(el.waferTempInput.value) || 1050));
     setCustomParam({ waferTempC: v });
   });
+
+  // Event Listeners — Thermal Radiation, Pyrometry & PID Controls
+  if (el.thermalModeToggle && thermalModel) {
+    el.thermalModeToggle.addEventListener('click', (e) => {
+      if (!e.target.classList.contains('chip')) return;
+      const mode = e.target.dataset.val === 'fixed' ? 'fixed' : 'pid';
+      if (thermalModel.controlMode === mode) return;
+      thermalModel.setControlMode(mode);
+      solver.thermalState = thermalModel.getState();
+      solver.waferTempProfileC = solver.thermalState.T_trueC.slice();
+      solver.applyScalarBC();
+      solver.computeDerivedAndMetrics();
+      if (mode === 'fixed') {
+        topSolver.params.waferTempC = solver.params.waferTempC;
+      }
+      syncControlsFromSolver();
+      updateTelemetry();
+    });
+  }
+
+  if (el.waferEpsSlider && thermalModel) {
+    el.waferEpsSlider.addEventListener('input', () => {
+      const v = parseFloat(el.waferEpsSlider.value);
+      thermalModel.setOpticalParams({ waferEmissivity: v });
+      solver.thermalState = thermalModel.getState();
+      solver.metrics.thermal = solver.thermalState;
+      if (el.waferEpsVal) el.waferEpsVal.textContent = v.toFixed(2);
+      updateTelemetry();
+    });
+  }
+
+  if (el.pyroEpsSlider && thermalModel) {
+    el.pyroEpsSlider.addEventListener('input', () => {
+      const v = parseFloat(el.pyroEpsSlider.value);
+      thermalModel.setOpticalParams({ pyroEmissivitySetting: v });
+      solver.thermalState = thermalModel.getState();
+      solver.metrics.thermal = solver.thermalState;
+      if (el.pyroEpsVal) el.pyroEpsVal.textContent = v.toFixed(2);
+      updateTelemetry();
+    });
+  }
+
+  if (el.btnSyncPyroEps && thermalModel) {
+    el.btnSyncPyroEps.addEventListener('click', () => {
+      const v = thermalModel.waferEmissivity;
+      thermalModel.setOpticalParams({ pyroEmissivitySetting: v });
+      solver.thermalState = thermalModel.getState();
+      solver.metrics.thermal = solver.thermalState;
+      if (el.pyroEpsSlider) el.pyroEpsSlider.value = v.toFixed(2);
+      if (el.pyroEpsVal) el.pyroEpsVal.textContent = v.toFixed(2);
+      updateTelemetry();
+    });
+  }
+
+  if (el.reflSlider && thermalModel) {
+    el.reflSlider.addEventListener('input', () => {
+      const v = parseFloat(el.reflSlider.value);
+      thermalModel.setOpticalParams({ reflectorReflectivity: v });
+      solver.thermalState = thermalModel.getState();
+      solver.metrics.thermal = solver.thermalState;
+      if (el.reflVal) el.reflVal.textContent = v.toFixed(2);
+      updateTelemetry();
+    });
+  }
 
   el.windowTempSlider.addEventListener('input', () => {
     setCustomParam({ windowTempC: parseFloat(el.windowTempSlider.value) });
@@ -614,6 +817,9 @@
       el.btnRunRecipe.textContent = '執行曲線';
     }
     el.experimentStatus.textContent = '';
+    if (thermalModel) {
+      thermalModel.reset(solver.params.waferTempC, solver.params.waferTempC);
+    }
     solver.resetFields();
     topSolver.resetFields();
     stepBoth(20);
@@ -688,6 +894,9 @@
         el.bottomLeftTitle.textContent = 'Fig. 2  Recipe 溫度曲線 T(t)';
       } else if (bottomChartMode === 'transient') {
         el.bottomLeftTitle.textContent = 'Fig. 2  瞬態歷程：O₂ 吹掃 (log₁₀) 與晶圓溫度';
+      } else if (bottomChartMode === 'wafer_temp') {
+        profileChart.metric = 'wafer_temp';
+        el.bottomLeftTitle.textContent = 'Fig. 2  晶圓徑向溫度 P1–P7 與 7 區燈管功率';
       } else {
         profileChart.metric = bottomChartMode;
         el.bottomLeftTitle.textContent = 'Fig. 2  晶圓徑向剖面 (−R → +R)';
@@ -719,6 +928,18 @@
       activeRecipeSpec = C.getRecipeSpec(activePresetId, solver.params);
       recipeChart.recipe = activeRecipeSpec;
       recipeChart.playbackTime = 0;
+      const startSample = C.sampleRecipeTemp(activeRecipeSpec, 0);
+      spikeLastTargetC = startSample.tempC;
+      solver.params.waferTempC = startSample.tempC;
+      topSolver.params.waferTempC = startSample.tempC;
+      if (thermalModel) {
+        thermalModel.reset(startSample.tempC, startSample.tempC);
+        solver.thermalState = thermalModel.getState();
+        solver.waferTempProfileC = solver.thermalState.T_trueC.slice();
+        solver.applyScalarBC();
+      }
+      el.waferTempInput.value = Math.round(startSample.tempC);
+      el.waferTempSlider.value = Math.round(startSample.tempC);
       el.btnSpikeRun.classList.add('running');
       if (el.btnRunRecipe) {
         el.btnRunRecipe.classList.add('running');
@@ -730,6 +951,7 @@
       el.experimentStatus.textContent = `正在執行 ${activeRecipeSpec.patentId} 溫度曲線...`;
     } else {
       recipeChart.playbackTime = -1;
+      if (thermalModel) thermalModel.setSetpoint(solver.params.waferTempC, 0);
       el.btnSpikeRun.classList.remove('running');
       if (el.btnRunRecipe) {
         el.btnRunRecipe.classList.remove('running');
@@ -746,19 +968,27 @@
   }
 
   function updateSpikeAnneal(visualDt) {
-    if (!spikeActive) return;
+    if (!spikeActive) return 0;
     const rec = activeRecipeSpec || C.getRecipeSpec(activePresetId, solver.params);
     const totalSec = rec.points[rec.points.length - 1][0] || 20;
     // Scale visual playback speed slightly for long 45-60s soak recipes so user watches full cycle in ~12-16s
     const timeScale = totalSec > 25 ? (totalSec / 16.0) : 1.35;
-    spikeElapsed += visualDt * timeScale;
+    const recipeDt = visualDt * timeScale;
+    spikeElapsed += recipeDt;
     recipeChart.playbackTime = spikeElapsed;
 
     const sample = C.sampleRecipeTemp(rec, spikeElapsed);
     const targetT = sample.tempC;
+    const rampRate = (targetT - spikeLastTargetC) / Math.max(1e-3, recipeDt);
+    spikeLastTargetC = targetT;
 
     solver.params.waferTempC = targetT;
-    topSolver.params.waferTempC = targetT;
+    if (thermalModel) {
+      thermalModel.setSetpoint(targetT, rampRate);
+    }
+    if (!thermalModel || thermalModel.controlMode !== 'pid') {
+      topSolver.params.waferTempC = targetT;
+    }
     el.waferTempInput.value = Math.round(targetT);
     el.waferTempSlider.value = Math.round(targetT);
 
@@ -777,6 +1007,7 @@
     if (sample.done) {
       spikeActive = false;
       recipeChart.playbackTime = -1;
+      if (thermalModel) thermalModel.setSetpoint(targetT, 0);
       if ((solver.params.heQuenchSccm || 0) > 0) setHeQuench(0);
       el.btnSpikeRun.classList.remove('running');
       if (el.btnRunRecipe) {
@@ -786,8 +1017,12 @@
       el.experimentStatus.textContent = `${rec.patentId} 溫度循環完成 (${rec.peakSpec})`;
     } else {
       const heTag = sample.heQuenchActive ? ` · 反射板 He ${targetHe} sccm (2孔)` : '';
-      el.experimentStatus.textContent = `${rec.patentId} · t=${spikeElapsed.toFixed(1)}s · ${sample.phase}${heTag} (${Math.round(targetT)}°C)`;
+      const actTag = (thermalModel && thermalModel.controlMode === 'pid' && solver.metrics.thermal)
+        ? ` · 實溫 ${Math.round(solver.metrics.thermal.meanTempC)}°C`
+        : '';
+      el.experimentStatus.textContent = `${rec.patentId} · t=${spikeElapsed.toFixed(1)}s · ${sample.phase}${heTag} (目標 ${Math.round(targetT)}°C${actTag})`;
     }
+    return recipeDt;
   }
 
   // Hover Probes on BOTH Side Cross-Section & Top-Down Canvases
@@ -926,6 +1161,38 @@
     el.kpiGasProp.textContent = `${m.rho.toFixed(4)} kg/m³`;
     el.kpiKn.textContent = `ν ${(m.nu * 1e6).toFixed(0)} · Kn ${m.Kn.toExponential(1)}`;
 
+    // 7-Point Pyrometer (P1–P7), Lamp Power & Slip Risk Strip
+    const th = m.thermal || (thermalModel ? thermalModel.getState() : null);
+    if (th) {
+      if (el.thermalDeltaTVal) {
+        el.thermalDeltaTVal.textContent = `${th.radialDeltaTC.toFixed(1)} °C`;
+      }
+      if (el.slipRiskBadge) {
+        el.slipRiskBadge.textContent = th.slipRisk.label;
+        el.slipRiskBadge.className = `slip-badge slip-${th.slipRisk.level}`;
+      }
+      if (el.thermalMeanRingText) {
+        el.thermalMeanRingText.textContent = `均溫 ${Math.round(th.meanTempC)}°C · ${th.ringName} ${Math.round(th.ringTempC)}°C`;
+      }
+      if (el.thermalCavityInfo) {
+        const meanOff = th.meanPyroTempC - th.meanTempC;
+        const offSign = meanOff >= 0 ? '+' : '';
+        const sideTxt = th.heatingSide === 'bottom' ? '背照加熱' : '正照加熱';
+        el.thermalCavityInfo.textContent = `腔體 ε_cav ${th.effectiveCavityEmissivity.toFixed(2)} · 偏移 ${offSign}${meanOff.toFixed(1)}°C · ${sideTxt}`;
+      }
+      for (let k = 0; k < pyroZoneEls.length && k < th.zones.length; k++) {
+        const z = th.zones[k];
+        const ze = pyroZoneEls[k];
+        ze.tempSpan.textContent = `${Math.round(z.tempPyroC)}°`;
+        ze.barFill.style.width = `${Math.max(0, Math.min(100, z.lampPowerPct)).toFixed(0)}%`;
+        ze.pwrSpan.textContent = `${Math.round(z.lampPowerPct)}%`;
+        ze.trueSpan.textContent = Math.abs(z.pyroOffsetC) >= 0.5
+          ? `實${Math.round(z.tempTrueC)}°`
+          : `r${Math.round(z.rPyroMm)}`;
+        ze.cell.title = `${z.id} (r=${z.rPyroMm.toFixed(1)} mm) | T_true=${z.tempTrueC.toFixed(1)}°C, T_pyro=${z.tempPyroC.toFixed(1)}°C (Δ=${z.pyroOffsetC >= 0 ? '+' : ''}${z.pyroOffsetC.toFixed(1)}°C) | Lamp=${z.lampPowerPct.toFixed(0)}% | q_lamp=${(z.qLampWm2 / 1000).toFixed(1)}, q_rad=${(z.qRadLossWm2 / 1000).toFixed(1)}, q_conv=${(z.qConvWm2 / 1000).toFixed(1)} kW/m²`;
+      }
+    }
+
     // Colorbar reflects active primary view
     const sr = perspectiveMode === 'top' ? topRenderer.scaleRange : renderer.scaleRange;
     el.cbLabel.textContent = sr.label;
@@ -968,8 +1235,13 @@
     lastTs = ts;
 
     if (isRunning) {
-      updateSpikeAnneal(rawDt);
-      stepBoth(speedMult);
+      const recipeDt = updateSpikeAnneal(rawDt);
+      const cfdDtSum = stepBoth(speedMult);
+      // Keep thermal response 1:1 with recipe time (or responsive real-time) when CFD CFL dt is very small
+      const targetThermalDt = spikeActive ? recipeDt : (rawDt * Math.max(0.6, speedMult * 0.45));
+      if (targetThermalDt > cfdDtSum) {
+        syncThermalRealtime(targetThermalDt - cfdDtSum);
+      }
       if (perspectiveMode !== 'top') renderer.updateParticles(rawDt);
       if (perspectiveMode !== 'side') topRenderer.updateParticles(rawDt);
     }
@@ -981,5 +1253,5 @@
   requestAnimationFrame(animate);
 
   // Expose debug handle
-  window.__rtpApp = { solver, topSolver, renderer, topRenderer, applyPreset, setViewMode, setPerspective };
+  window.__rtpApp = { solver, topSolver, thermalModel, renderer, topRenderer, applyPreset, setViewMode, setPerspective };
 })();

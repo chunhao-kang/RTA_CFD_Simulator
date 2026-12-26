@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>AMAT Vantage® Vulcan® / Radiance® RTP — 2D Coupled CFD Solver</title>
-  <link rel="stylesheet" href="styles.css?v=53" />
+  <link rel="stylesheet" href="styles.css?v=54" />
 </head>
 <body>
   <div class="app-shell">
@@ -190,7 +190,7 @@
 
           <div class="control-group">
             <div class="control-row">
-              <label for="waferTempSlider">晶圓溫度 Wafer Temp</label>
+              <label for="waferTempSlider" id="waferTempLabel">目標晶圓溫度 Target T</label>
               <div class="num-input-wrap">
                 <input id="waferTempInput" type="number" min="200" max="1350" step="10" value="1050" />
                 <span class="unit">°C</span>
@@ -222,10 +222,55 @@
           </div>
         </section>
 
-        <!-- 6. Dynamic Process Experiments -->
+        <!-- 6. Thermal Radiation, Pyrometry & Multi-Zone PID -->
         <section class="panel-section">
           <div class="section-title">
-            <span>6. 瞬態分析 · Transient Studies</span>
+            <span>6. 熱控與測溫 · Thermal &amp; Pyrometry</span>
+            <span id="thermalModeBadge" class="tag tag-blue">PID 閉迴路</span>
+          </div>
+
+          <div class="control-row">
+            <label title="閉迴路 PID 由多區燈管＋輻射／對流能量平衡動態控溫；固定模式維持純 CFD 固定晶圓邊界溫度">控溫模式 Control Mode</label>
+            <div class="quick-chips" id="thermalModeToggle">
+              <button type="button" class="chip active" data-val="pid">閉迴路 PID</button>
+              <button type="button" class="chip" data-val="fixed">固定晶圓 T</button>
+            </div>
+          </div>
+
+          <div class="control-group">
+            <div class="control-row">
+              <label for="waferEpsSlider" title="晶圓表面真實放射率 ε_w（文獻／工程可調參數，影響輻射吸收、散熱與高溫計光譜輻亮度）">晶圓放射率 ε_wafer</label>
+              <span id="waferEpsVal" class="mono val-accent">0.65</span>
+            </div>
+            <input id="waferEpsSlider" type="range" min="0.20" max="0.95" step="0.01" value="0.65" class="slider" />
+          </div>
+
+          <div class="control-group">
+            <div class="control-row">
+              <label for="pyroEpsSlider" title="高溫計控制器輸入之補償放射率 ε_set；與 ε_wafer 一致時測溫準確，有偏差時產生光譜測溫偏移">高溫計補償 ε_pyro</label>
+              <div class="inline-meta-actions">
+                <span id="pyroEpsVal" class="mono val-accent">0.65</span>
+                <button type="button" id="btnSyncPyroEps" class="chip chip-mini" title="將高溫計補償放射率同步至晶圓真實放射率">同步</button>
+              </div>
+            </div>
+            <input id="pyroEpsSlider" type="range" min="0.20" max="0.95" step="0.01" value="0.65" class="slider" />
+          </div>
+
+          <div class="control-group">
+            <div class="control-row">
+              <label for="reflSlider" title="反射板反射率 R_refl（多次反射虛擬黑體效應，影響有效放射率與輻射散熱）">反射板反射率 R_refl</label>
+              <span id="reflVal" class="mono val-accent">0.90</span>
+            </div>
+            <input id="reflSlider" type="range" min="0.50" max="0.98" step="0.01" value="0.90" class="slider" />
+          </div>
+
+          <div id="thermalCavityInfo" class="mwbc-info-line mono">有效腔體 ε_cav 0.90 · 測溫偏移 0.0°C · 背照加熱</div>
+        </section>
+
+        <!-- 7. Dynamic Process Experiments -->
+        <section class="panel-section">
+          <div class="section-title">
+            <span>7. 瞬態分析 · Transient Studies</span>
           </div>
           <div class="action-stack">
             <button id="btnPurgeTest" class="btn btn-emerald btn-full">執行 O₂ 吹掃測試 (20k → &lt;5 ppm)</button>
@@ -273,6 +318,24 @@
             <div class="kpi-label">氣體物性 &amp; Knudsen</div>
             <div id="kpiGasProp" class="kpi-value mono">0.007 kg/m³</div>
             <div id="kpiKn" class="kpi-sub mono">ν 3940 mm²/s · Kn 2.9e-4</div>
+          </div>
+        </section>
+
+        <!-- 7-Point Pyrometer (P1–P7), Multi-Zone Lamp Power & Slip Risk Strip -->
+        <section id="thermalStrip" class="thermal-strip" aria-label="7-Zone Pyrometry & Multi-Zone PID Telemetry">
+          <div class="thermal-summary-box">
+            <div class="ts-top-row">
+              <span class="ts-title">徑向溫差 ΔT</span>
+              <span id="thermalDeltaTVal" class="ts-dt mono">0.0 °C</span>
+              <span id="slipRiskBadge" class="slip-badge slip-low" title="工程參考閾值：ΔT &lt; 15°C 低、15–35°C 注意、&gt; 35°C 高風險">低風險</span>
+            </div>
+            <div class="ts-sub-row mono">
+              <span id="thermalMeanRingText">均溫 1050°C · Uni Ring 980°C</span>
+            </div>
+            <div class="ts-thresh-hint">Slip 工程參考閾值: &lt;15低 · 15–35注意 · &gt;35°C高</div>
+          </div>
+          <div id="pyroZoneStrip" class="pyro-zone-strip">
+            <!-- Populated dynamically by app.js for P1..P7 -->
           </div>
         </section>
 
@@ -337,6 +400,7 @@
                 <button id="btnRunRecipe" type="button" class="btn-mini-accent" title="依此 Recipe 溫度曲線即時驅動腔內流場">執行曲線</button>
                 <select id="bottomChartModeSelect" class="select-mini" title="切換下方圖表">
                   <option value="recipe" selected>Recipe 溫度曲線 T(t)</option>
+                  <option value="wafer_temp">晶圓徑向溫度 P1–P7 &amp; 燈功率</option>
                   <option value="heatflux">晶圓徑向熱通量 q"</option>
                   <option value="velocity">晶圓近壁流速 |V|</option>
                   <option value="temp">晶圓邊界氣溫 T</option>
@@ -390,13 +454,14 @@
   </div>
 
   <!-- Scripts loaded in clean dependency order (works over both HTTP and direct file://) -->
-  <script src="js/constants.js?v=53"></script>
-  <script src="js/colormaps.js?v=53"></script>
-  <script src="js/solver.js?v=53"></script>
-  <script src="js/topSolver.js?v=53"></script>
-  <script src="js/renderer.js?v=53"></script>
-  <script src="js/topRenderer.js?v=53"></script>
-  <script src="js/charts.js?v=53"></script>
-  <script src="js/app.js?v=53"></script>
+  <script src="js/constants.js?v=54"></script>
+  <script src="js/colormaps.js?v=54"></script>
+  <script src="js/thermalModel.js?v=54"></script>
+  <script src="js/solver.js?v=54"></script>
+  <script src="js/topSolver.js?v=54"></script>
+  <script src="js/renderer.js?v=54"></script>
+  <script src="js/topRenderer.js?v=54"></script>
+  <script src="js/charts.js?v=54"></script>
+  <script src="js/app.js?v=54"></script>
 </body>
 </html>

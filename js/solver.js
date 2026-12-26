@@ -40,7 +40,7 @@
   const FACE_INLET_HE_QUENCH = 6; // Vulcan upper reflector 2-hole micro-He quench ports (sccm scale, US8980767B2)
 
   class RTPCFDSolver {
-    constructor(params) {
+    constructor(params, options) {
       // High-resolution grid: dx = 430 mm / 430 = 1.00 mm exact, dy = 0.68–0.79 mm
       // Fully resolves <=2 mm Edge Ring inner ledge, 2.21 mm downward shoulder, rotating quartz cylinder wall,
       // and 2–3 mm Vulcan outer annular baffle / Radiance Rotor Cover clearance directly in the solver solid mask.
@@ -51,6 +51,14 @@
       this.nCells = this.nx * this.ny;
       this.nU = (this.nx + 1) * this.ny;
       this.nV = this.nx * (this.ny + 1);
+
+      // Optional coupled 7-zone thermal radiation + PID model & radial wafer temperature profile
+      this.thermalModel = (options && options.thermalModel) || (params && params.thermalModel) || null;
+      this.waferTempProfileC = null; // Optional length-7 radial wafer temperature array [°C] (P1..P7)
+      this.ringTempOverrideC = null;
+      this.zoneConvFluxWm2 = new Float64Array(7);
+      this.ringConvFluxWm2 = 0;
+      this.thermalState = null;
 
       // Grid masks & boundary flags
       this.cellType = new Uint8Array(this.nCells);
@@ -106,6 +114,7 @@
       }, params || {});
       this.params.chamberId = C.normalizeChamberId(this.params.chamberId);
       this.params.slitValveType = C.normalizeSlitValveType(this.params.slitValveType, initCh.slitValveType);
+      if (this.params.thermalModel) delete this.params.thermalModel;
 
       this.simTime = 0;
       this.stepCount = 0;
@@ -117,8 +126,189 @@
       this.history = [];
       this.lastHistoryTime = -1;
 
+      if (this.thermalModel) {
+        this._syncThermalChamberConfig();
+      }
       this.rebuildGeometry();
       this.resetFields();
+    }
+
+    /**
+     * Attach or detach an RTPThermalModel instance for coupled radiation + PID closed-loop wafer temperature.
+     */
+    attachThermalModel(thermalModel) {
+      this.thermalModel = thermalModel || null;
+      if (this.thermalModel) {
+        this._syncThermalChamberConfig();
+        this.thermalState = this.thermalModel.getState();
+        this.waferTempProfileC = this.thermalState.T_trueC.slice();
+      } else {
+        this.thermalState = null;
+      }
+      this.applyScalarBC();
+      this.computeDerivedAndMetrics();
+    }
+
+    _syncThermalChamberConfig() {
+      if (!this.thermalModel) return;
+      const ch = this.getChamber();
+      this.thermalModel.setChamberConfig({
+        chamberId: ch.id,
+        heatingSide: ch.heatingSide,
+        waferDiaMm: ch.waferDiaMm
+      });
+      this.thermalModel.setEnvTemp(this.params.windowTempC);
+      this.thermalModel.setSetpoint(this.params.waferTempC);
+    }
+
+    /**
+     * Directly specify a 7-zone radial wafer temperature profile (P1..P7, °C) without requiring a thermalModel.
+     */
+    setWaferTempProfile(profileC, ringTempC) {
+      if (Array.isArray(profileC) || ArrayBuffer.isView(profileC)) {
+        this.waferTempProfileC = Array.from(profileC);
+      } else {
+        this.waferTempProfileC = null;
+      }
+      this.ringTempOverrideC = (typeof ringTempC === 'number' && Number.isFinite(ringTempC)) ? ringTempC : null;
+      this.applyScalarBC();
+    }
+
+    /**
+     * Evaluate local wafer boundary temperature [K] at grid column i (interpolated from 7 zones if active,
+     * falling back cleanly to uniform this.params.waferTempC for full backward compatibility).
+     */
+    getWaferTempKAtCol(i) {
+      const rAbsMm = Math.abs((i + 0.5) * this.dx - this.xCenter) * 1000.0;
+      if (this.thermalModel && typeof this.thermalModel.sampleWaferTempC === 'function') {
+        return this.thermalModel.sampleWaferTempC(rAbsMm) + 273.15;
+      }
+      const prof = this.waferTempProfileC;
+      if (prof && prof.length === 7) {
+        const ch = this.getChamber();
+        const scale = ((ch && ch.waferDiaMm) || 300) / 300.0;
+        const probes = (C && C.PYROMETER_PROBES) || null;
+        const rNodes = probes && probes.length === 7
+          ? probes.map((pr) => pr.r300Mm * scale)
+          : [12.2, 25.1, 50.6, 76.2, 101.6, 127.0, 139.7].map((r) => r * scale);
+        if (rAbsMm <= rNodes[0]) return prof[0] + 273.15;
+        if (rAbsMm >= rNodes[6]) return prof[6] + 273.15;
+        for (let k = 0; k < 6; k++) {
+          if (rAbsMm >= rNodes[k] && rAbsMm <= rNodes[k + 1]) {
+            const f = (rAbsMm - rNodes[k]) / Math.max(1e-6, rNodes[k + 1] - rNodes[k]);
+            return prof[k] * (1.0 - f) + prof[k + 1] * f + 273.15;
+          }
+        }
+        return prof[6] + 273.15;
+      }
+      return this.params.waferTempC + 273.15;
+    }
+
+    /**
+     * Evaluate active mean wafer temperature [K] (uses thermalModel mean when attached).
+     */
+    getEffectiveWaferMeanK() {
+      if (this.thermalModel && this.thermalModel.tempK) {
+        let sum = 0;
+        const arr = this.thermalModel.tempK;
+        for (let k = 0; k < arr.length; k++) sum += arr[k];
+        return sum / Math.max(1, arr.length);
+      }
+      if (this.waferTempProfileC && this.waferTempProfileC.length > 0) {
+        let sum = 0;
+        for (let k = 0; k < this.waferTempProfileC.length; k++) sum += this.waferTempProfileC[k];
+        return (sum / this.waferTempProfileC.length) + 273.15;
+      }
+      return this.params.waferTempC + 273.15;
+    }
+
+    /**
+     * Evaluate Uni Ring (Vulcan) / Edge Ring (Radiance) boundary temperature [K].
+     */
+    getRingTempK() {
+      if (this.thermalModel && typeof this.thermalModel.ringTempK === 'number') {
+        return this.thermalModel.ringTempK;
+      }
+      if (typeof this.ringTempOverrideC === 'number') {
+        return this.ringTempOverrideC + 273.15;
+      }
+      const Tw = this.getEffectiveWaferMeanK();
+      const Twin = this.params.windowTempC + 273.15;
+      const ratio = this.geom && this.geom.isFourLayer ? 0.88 : 0.85;
+      return Twin + ratio * (Tw - Twin);
+    }
+
+    /**
+     * Compute 7-zone radial convective heat flux [W/m^2] leaving the wafer (top + bottom fluid interfaces)
+     * and ring convective flux for closed-loop coupling back into RTPThermalModel.
+     */
+    computeZoneConvectiveFlux() {
+      const g = this.geom;
+      const props = this.gasProps;
+      if (!props || !g) return this.zoneConvFluxWm2;
+
+      const ch = this.getChamber();
+      const scale = ((ch && ch.waferDiaMm) || 300) / 300.0;
+      const defaultEdges = [0, 18.65, 37.85, 63.40, 88.90, 114.30, 133.35, 150.0].map((v) => v * scale);
+      const zonesGeom = (this.thermalModel && this.thermalModel.zonesGeom) ? this.thermalModel.zonesGeom : null;
+
+      // Top side sees upper-gap gas conductivity (including Vulcan 2-hole He enrichment!);
+      // Bottom side uses bulk carrier gas conductivity (isolated from upper He micro-quench).
+      const kTop = props.k;
+      const kBot = (this.heGapFrac > 1e-4 && this.params.gasId !== 'He')
+        ? C.computeGasProperties(this.params.gasId, this.params.pressureTorr, Math.max(300, this.TmeanRef || 600)).k
+        : props.k;
+
+      const sumQ = new Float64Array(7);
+      const cntQ = new Uint32Array(7);
+      const jTop = Math.min(this.ny - 1, g.jWaferTop + 1);
+      const jBot = Math.max(0, g.jWaferBot - 1);
+      const invHalfDy = 1.0 / (0.5 * this.dy);
+
+      for (let i = g.iWaferL; i <= g.iWaferR; i++) {
+        const TwCol = this.getWaferTempKAtCol(i);
+        let qTot = 0.0;
+
+        const idTop = this.idx(i, jTop);
+        if (this.cellType[idTop] === CELL_FLUID) {
+          qTot += kTop * (TwCol - this.T[idTop]) * invHalfDy;
+        }
+        const idBot = this.idx(i, jBot);
+        if (this.cellType[idBot] === CELL_FLUID) {
+          qTot += kBot * (TwCol - this.T[idBot]) * invHalfDy;
+        }
+
+        const rAbsMm = Math.abs((i + 0.5) * this.dx - this.xCenter) * 1000.0;
+        let zIdx = 6;
+        for (let k = 0; k < 7; k++) {
+          const rOut = zonesGeom ? zonesGeom[k].rOutMm : defaultEdges[k + 1];
+          if (rAbsMm <= rOut || k === 6) {
+            zIdx = k;
+            break;
+          }
+        }
+        sumQ[zIdx] += qTot;
+        cntQ[zIdx] += 1;
+      }
+
+      for (let k = 0; k < 7; k++) {
+        this.zoneConvFluxWm2[k] = cntQ[k] > 0 ? (sumQ[k] / cntQ[k]) : 0.0;
+      }
+
+      // Ring convective heat flux (Uni Ring / Edge Ring top fluid face)
+      const Tring = this.getRingTempK();
+      let ringSum = 0;
+      let ringCnt = 0;
+      for (let i = g.iEdgeL; i <= g.iEdgeR; i++) {
+        if (i >= g.iWaferL && i <= g.iWaferR) continue;
+        const idTop = this.idx(i, jTop);
+        if (this.cellType[idTop] === CELL_FLUID) {
+          ringSum += kTop * (Tring - this.T[idTop]) * invHalfDy;
+          ringCnt++;
+        }
+      }
+      this.ringConvFluxWm2 = ringCnt > 0 ? (ringSum / ringCnt) : 0.0;
+      return this.zoneConvFluxWm2;
     }
 
     idx(i, j) {
@@ -838,8 +1028,9 @@
     resetFields(initialO2Ppm) {
       const p = this.params;
       const g = this.geom;
-      const Tw = p.waferTempC + 273.15;
+      const Tw = this.getEffectiveWaferMeanK();
       const Twin = p.windowTempC + 273.15;
+      const TuniRing = this.getRingTempK();
       const initO2 = typeof initialO2Ppm === 'number' ? initialO2Ppm : p.o2SetPpm;
 
       this.u.fill(0);
@@ -866,15 +1057,15 @@
           const id = this.idx(i, j);
           const ct = this.cellType[id];
           if (ct === CELL_WAFER) {
-            this.T[id] = Tw;
+            this.T[id] = this.getWaferTempKAtCol(i);
           } else if (ct === CELL_UNI_RING) {
-            this.T[id] = Twin + 0.88 * (Tw - Twin);
+            this.T[id] = TuniRing;
           } else if (ct === CELL_SUPPORT_RING) {
             const rMm = Math.abs((i + 0.5) * this.dx - this.xCenter) * 1000;
             const rFrac = Math.max(0, Math.min(1, (rMm - g.geomMm.uniRingOutRadMm) / Math.max(1, g.geomMm.supportRingOutRadMm - g.geomMm.uniRingOutRadMm)));
             this.T[id] = Twin + (0.76 - 0.24 * rFrac) * (Tw - Twin);
           } else if (ct === CELL_EDGE_RING) {
-            this.T[id] = Twin + 0.85 * (Tw - Twin);
+            this.T[id] = TuniRing;
           } else if (ct === CELL_ROTOR_COVER) {
             // Opaque / black-quartz Rotor Cover shielding rotor well from stray lamp IR
             this.T[id] = TrcInit;
@@ -927,6 +1118,10 @@
 
       this.applyVelocityBC();
       this.applyScalarBC();
+      if (this.thermalModel) {
+        this.thermalState = this.thermalModel.getState();
+        this.waferTempProfileC = this.thermalState.T_trueC.slice();
+      }
       this.computeDerivedAndMetrics();
       this.recordHistory(true);
     }
@@ -991,6 +1186,9 @@
       }
 
       const nextMwbc = this.params.mwbcKit !== false;
+      if (this.thermalModel) {
+        this._syncThermalChamberConfig();
+      }
       if (prevChamber !== this.params.chamberId) {
         this.rebuildGeometry();
         this.resetFields();
@@ -1060,12 +1258,12 @@
       const ny = this.ny;
       const g = this.geom;
       const p = this.params;
-      const Tw = p.waferTempC + 273.15;
+      const Tw = this.getEffectiveWaferMeanK();
       const Twin = p.windowTempC + 273.15;
       const isBottomHeat = g.heatingSide === 'bottom';
-      const Tuni = Twin + 0.88 * (Tw - Twin);
+      const Tuni = this.getRingTempK();
       const TsuppRing = Twin + 0.72 * (Tw - Twin);
-      const Tedge = Twin + 0.85 * (Tw - Twin);
+      const Tedge = Tuni;
       const Trc = Twin + (isBottomHeat ? 0.50 : 0.65) * (Tw - Twin);
       const TbotBase = isBottomHeat
         ? (Twin + 0.16 * Math.max(0, Tw - Twin))
@@ -1077,7 +1275,7 @@
           const id = this.idx(i, j);
           const ct = this.cellType[id];
           if (ct === CELL_WAFER) {
-            this.T[id] = Tw;
+            this.T[id] = this.getWaferTempKAtCol(i);
           } else if (ct === CELL_UNI_RING) {
             this.T[id] = Tuni;
           } else if (ct === CELL_SUPPORT_RING) {
@@ -1221,7 +1419,7 @@
         if (av > maxV) maxV = av;
       }
       // Also bound timestep by characteristic buoyancy velocity scale
-      const Tw = p.waferTempC + 273.15;
+      const Tw = this.getEffectiveWaferMeanK();
       const Twin = p.windowTempC + 273.15;
       const buoyVelScale = Math.sqrt(C.GRAVITY * Math.abs(Tw - Twin) / Math.max(300, this.TmeanRef) * (this.H * 0.5));
       // RK2 Semi-Lagrangian + Implicit Diffusion is unconditionally stable; CFL=1.8 keeps accuracy & speed balanced
@@ -1881,6 +2079,19 @@
       this.gasProps = C.computeGasMixtureProperties
         ? C.computeGasMixtureProperties(p.gasId, p.pressureTorr, TrefUpper, this.heMoleFrac || 0, this.heGapFrac || 0)
         : C.computeGasProperties(p.gasId, p.pressureTorr, TrefUpper);
+
+      // Extract 7-zone CFD convective heat flux and advance coupled thermal radiation + PID model if attached
+      this.computeZoneConvectiveFlux();
+      if (this.thermalModel) {
+        this.thermalState = this.thermalModel.step(dt, {
+          zoneFluxWm2: this.zoneConvFluxWm2,
+          ringFluxWm2: this.ringConvFluxWm2,
+          envTempC: p.windowTempC
+        });
+        this.waferTempProfileC = this.thermalState.T_trueC.slice();
+        this.applyScalarBC();
+      }
+
       this.computeDerivedAndMetrics();
       this.recordHistory(false);
     }
@@ -1966,7 +2177,6 @@
       const profile = [];
       let qFluxSum = 0;
       let qFluxSqSum = 0;
-      const Tw = p.waferTempC + 273.15;
 
       for (let i = g.iWaferL; i <= g.iWaferR; i++) {
         const id1 = this.idx(i, jProbe2);
@@ -1975,11 +2185,12 @@
         const vel = this.speed[id2];
         const tempC = this.T[id2] - 273.15;
         const o2 = this.O2[id1];
-        // Convective wall heat flux q'' = k * (T_wafer - T_near) / dy (W/m^2)
-        const qFlux = props.k * Math.max(0, Tw - this.T[id1]) / (0.5 * dy);
+        const TwCol = this.getWaferTempKAtCol(i);
+        // Convective wall heat flux q'' = k * (T_wafer(r) - T_near) / (0.5 * dy) (W/m^2)
+        const qFlux = props.k * Math.max(0, TwCol - this.T[id1]) / (0.5 * dy);
         qFluxSum += qFlux;
         qFluxSqSum += qFlux * qFlux;
-        profile.push({ rMm, vel, tempC, o2, qFlux });
+        profile.push({ rMm, vel, tempC, waferTempC: TwCol - 273.15, o2, qFlux });
       }
 
       const nProf = Math.max(1, profile.length);
@@ -2002,13 +2213,14 @@
       const wiwnuPct = qMean > 1e-3 ? (Math.sqrt(qRotVarSum / nProf) / qMean) * 100 : 0;
 
       // Characteristic Dimensionless Numbers (using effective upper gap H_gap & inlet slit H_inlet)
-      const mwbcCoverTempC = Math.min(400, p.windowTempC + 0.17 * Math.max(0, p.waferTempC - p.windowTempC));
+      const waferMeanTempC = this.getEffectiveWaferMeanK() - 273.15;
+      const mwbcCoverTempC = Math.min(400, p.windowTempC + 0.17 * Math.max(0, waferMeanTempC - p.windowTempC));
       const Hgap = (g.isNestedBackside && g.hasMwbc)
         ? Math.max(0.012, (ch.upperGapMm - (ch.mwbcCoverThickMm || 2.25)) * 1e-3)
         : (ch.upperGapMm * 1e-3);
       const Hinlet = Math.max(1, g.jInletTop - g.jInletBot + 1) * dy;
       const topSurfTempC = (g.isNestedBackside && g.hasMwbc) ? mwbcCoverTempC : p.windowTempC;
-      const dT = Math.abs(p.waferTempC - topSurfTempC);
+      const dT = Math.abs(waferMeanTempC - topSurfTempC);
       const Tref = Math.max(300, this.TmeanRef);
 
       const Re = (this.uBulkRef * Hgap) / Math.max(1e-12, props.nu);
@@ -2133,6 +2345,9 @@
         maxDiv,
         mwbcKit: !!g.hasMwbc,
         mwbcCoverTempC,
+        waferMeanTempC,
+        thermal: this.thermalModel ? (this.thermalState || this.thermalModel.getState()) : null,
+        zoneConvFluxWm2: Array.from(this.zoneConvFluxWm2),
         profile
       };
     }
@@ -2141,11 +2356,14 @@
       const interval = Math.max(0.02, Math.min(0.25, (this.metrics.tauUpper || 1) * 0.08));
       if (!force && (this.simTime - this.lastHistoryTime) < interval) return;
       this.lastHistoryTime = this.simTime;
+      const th = this.thermalModel ? (this.thermalState || this.thermalModel.getState()) : null;
       this.history.push({
         t: this.simTime,
         o2Mean: this.metrics.o2MeanPpm,
         o2Max: this.metrics.o2MaxPpm,
-        waferTempC: this.params.waferTempC,
+        waferTempC: th ? th.meanTempC : this.params.waferTempC,
+        targetTempC: this.params.waferTempC,
+        radialDeltaTC: th ? th.radialDeltaTC : 0,
         pressureTorr: this.params.pressureTorr
       });
       if (this.history.length > 260) {
@@ -2211,4 +2429,4 @@
     CELL_FLUID, CELL_WALL, CELL_WAFER, CELL_EDGE_RING, CELL_SUPPORT, CELL_ROTOR_COVER, CELL_ROTOR, CELL_LAMPHEAD, CELL_COOL_PLATE, CELL_MWBC_COVER, CELL_UNI_RING, CELL_SUPPORT_RING,
     FACE_INTERIOR, FACE_SOLID, FACE_INLET_TOP, FACE_OUTLET_TOP, FACE_INLET_PURGE, FACE_OUTLET_PURGE, FACE_INLET_HE_QUENCH
   };
-})(window);
+})(typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : this));

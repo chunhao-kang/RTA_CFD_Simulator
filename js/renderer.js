@@ -181,7 +181,8 @@
         maxVal = Math.max(0.08, m.maxSpeed * 0.92);
       } else if (mode === 'temperature') {
         minVal = Math.max(20, s.params.windowTempC - 10);
-        maxVal = Math.max(minVal + 50, s.params.waferTempC);
+        const thMax = (m && m.thermal && typeof m.thermal.maxTempC === 'number') ? m.thermal.maxTempC : s.params.waferTempC;
+        maxVal = Math.max(minVal + 50, s.params.waferTempC, thMax);
       } else if (mode === 'pressure') {
         const span = Math.max(0.02, Math.max(Math.abs(m.minPPa), Math.abs(m.maxPPa)));
         minVal = -span;
@@ -407,13 +408,42 @@
       const waferHalfM = (ch.waferDiaMm * 1e-3) * 0.5;
       const centerX = g.xCenter;
 
-      // Lamp tube color shading by waferTempC
+      // Lamp tube color shading helper (uses live 7-zone lamp power when thermal model is active)
       const nLamps = ch.waferDiaMm >= 300 ? 19 : 15;
       const lampSpan = chamW - 14;
       const lampStep = lampSpan / nLamps;
-      const glowR = Math.round(165 + 80 * Math.pow(tempNorm, 0.6));
-      const glowG = Math.round(62 + 110 * Math.pow(tempNorm, 1.35));
-      const glowB = Math.round(28 + 38 * Math.pow(tempNorm, 2.2));
+      const thState = (s.metrics && s.metrics.thermal) || null;
+      const waferHalfMm = ch.waferDiaMm * 0.5;
+      const centerPx = this.physToCanvas(centerX, 0).cx;
+      const waferEdgePx = this.physToCanvas(centerX + waferHalfM, 0).cx;
+      const pxPerMmWafer = Math.max(1e-4, (waferEdgePx - centerPx) / Math.max(1, waferHalfMm));
+
+      const lampPowerAtPx = (px) => {
+        if (!thState || !thState.zones || thState.zones.length !== 7) {
+          return tempNorm;
+        }
+        const rAbsMm = Math.abs(px - centerPx) / pxPerMmWafer;
+        const zs = thState.zones;
+        if (rAbsMm <= zs[0].rPyroMm) return zs[0].lampPowerPct / 100;
+        if (rAbsMm >= zs[6].rPyroMm) return zs[6].lampPowerPct / 100;
+        for (let z = 0; z < 6; z++) {
+          if (rAbsMm >= zs[z].rPyroMm && rAbsMm <= zs[z + 1].rPyroMm) {
+            const f = (rAbsMm - zs[z].rPyroMm) / Math.max(1e-6, zs[z + 1].rPyroMm - zs[z].rPyroMm);
+            return (zs[z].lampPowerPct * (1 - f) + zs[z + 1].lampPowerPct * f) / 100;
+          }
+        }
+        return zs[6].lampPowerPct / 100;
+      };
+
+      const lampRgbFromPower = (pwr) => {
+        const p = Math.max(0, Math.min(1, pwr));
+        if (p < 0.03) return [100, 110, 124];
+        return [
+          Math.round(145 + 110 * Math.pow(p, 0.55)),
+          Math.round(58 + 162 * Math.pow(p, 1.15)),
+          Math.round(24 + 82 * Math.pow(p, 2.0))
+        ];
+      };
 
       let dropEndY;
 
@@ -451,7 +481,11 @@
         }
 
         // 7 Sapphire Light-Pipe Pyrometer Probes (P1–P7, 117) penetrating UPWARD through upper lid (112) & cooling plate (180)
-        ctx.font = '600 8.5px "SF Mono", "JetBrains Mono", monospace';
+        // Staggered 2-tier live readouts keep all 7 probes legible with zero horizontal overlap
+        const compactPyro = (this.chamberRect.w < 340);
+        ctx.font = compactPyro
+          ? '600 7.4px "SF Mono", "JetBrains Mono", monospace'
+          : '600 7.9px "SF Mono", "JetBrains Mono", monospace';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'bottom';
         for (let k = 0; k < probes.length; k++) {
@@ -464,10 +498,25 @@
           ctx.lineWidth = 1.1;
           ctx.fillRect(px - 3.5, lidTopY - 7, 7, 5);
           ctx.strokeRect(px - 3.5, lidTopY - 7, 7, 5);
-          if (k === 0 || k === 3 || k === probes.length - 1) {
-            ctx.fillStyle = '#1e40af';
-            ctx.fillText(pr.id, px, lidTopY - 9);
+
+          const tierOffset = (k % 2 === 1) ? 10.5 : 0;
+          const lblY = lidTopY - 8.5 - tierOffset;
+          if (tierOffset > 0) {
+            ctx.strokeStyle = 'rgba(29, 78, 216, 0.45)';
+            ctx.lineWidth = 0.7;
+            ctx.beginPath();
+            ctx.moveTo(px, lidTopY - 7);
+            ctx.lineTo(px, lblY + 1);
+            ctx.stroke();
           }
+          const tPyro = thState && thState.T_pyroC && thState.T_pyroC[k] !== undefined
+            ? Math.round(thState.T_pyroC[k])
+            : null;
+          ctx.fillStyle = '#1e40af';
+          const lblTxt = tPyro !== null
+            ? (compactPyro ? `${pr.id}:${tPyro}` : `${pr.id} ${tPyro}°`)
+            : pr.id;
+          ctx.fillText(lblTxt, px, lblY);
         }
 
         // Authentic 2-Hole Upper Reflector Micro-He Quench Supply Header (US8980767B2 / US8939760B2: 50–500 sccm)
@@ -547,10 +596,12 @@
         for (let k = 0; k < nLamps; k++) {
           const lx = xChamPx + 7 + (k + 0.5) * lampStep;
           const tubeW = Math.max(6, lampStep * 0.64);
-          if (tempNorm > 0.08) {
+          const pwr = lampPowerAtPx(lx);
+          const [gR, gG, gB] = lampRgbFromPower(pwr);
+          if (pwr > 0.04) {
             const grad = ctx.createLinearGradient(lx, lampY + lampH - 4, lx, r.y + 12);
-            grad.addColorStop(0, `rgba(${glowR},${glowG},${glowB},${0.14 + 0.18 * tempNorm})`);
-            grad.addColorStop(1, `rgba(${glowR},${glowG},${glowB},0)`);
+            grad.addColorStop(0, `rgba(${gR},${gG},${gB},${0.10 + 0.28 * pwr})`);
+            grad.addColorStop(1, `rgba(${gR},${gG},${gB},0)`);
             ctx.fillStyle = grad;
             ctx.fillRect(lx - tubeW * 0.6, lampY + lampH - 4, tubeW * 1.2, qzH + 16);
           }
@@ -560,7 +611,7 @@
           ctx.lineWidth = 0.8;
           ctx.fillRect(lx - tubeW * 0.5, lampY + 5, tubeW, lampH - 9);
           ctx.strokeRect(lx - tubeW * 0.5, lampY + 5, tubeW, lampH - 9);
-          ctx.fillStyle = `rgb(${glowR},${glowG},${glowB})`;
+          ctx.fillStyle = `rgb(${gR},${gG},${gB})`;
           ctx.fillRect(lx - tubeW * 0.22, lampY + 9, tubeW * 0.44, lampH - 15);
         }
 
@@ -619,7 +670,10 @@
         ctx.lineWidth = 1.1;
         ctx.strokeRect(pReflL, reflY, pReflR - pReflL, reflH);
 
-        ctx.font = '600 8.5px "SF Mono", "JetBrains Mono", monospace';
+        const compactPyroRad = (this.chamberRect.w < 340);
+        ctx.font = compactPyroRad
+          ? '600 7.4px "SF Mono", "JetBrains Mono", monospace'
+          : '600 7.9px "SF Mono", "JetBrains Mono", monospace';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'top';
         for (let k = 0; k < probes.length; k++) {
@@ -632,14 +686,29 @@
           ctx.lineWidth = 1.1;
           ctx.fillRect(px - 3.5, reflY + reflH + baseH + 2, 7, 5);
           ctx.strokeRect(px - 3.5, reflY + reflH + baseH + 2, 7, 5);
-          if (k === 0 || k === 3 || k === probes.length - 1) {
-            ctx.fillStyle = '#1e40af';
-            ctx.fillText(pr.id, px, reflY + reflH + baseH + 10);
+
+          const tierOffset = (k % 2 === 1) ? 10 : 0;
+          const lblY = reflY + reflH + baseH + 8 + tierOffset;
+          if (tierOffset > 0) {
+            ctx.strokeStyle = 'rgba(29, 78, 216, 0.45)';
+            ctx.lineWidth = 0.7;
+            ctx.beginPath();
+            ctx.moveTo(px, reflY + reflH + baseH + 7);
+            ctx.lineTo(px, lblY - 0.5);
+            ctx.stroke();
           }
+          const tPyro = thState && thState.T_pyroC && thState.T_pyroC[k] !== undefined
+            ? Math.round(thState.T_pyroC[k])
+            : null;
+          ctx.fillStyle = '#1e40af';
+          const lblTxt = tPyro !== null
+            ? (compactPyroRad ? `${pr.id}:${tPyro}` : `${pr.id} ${tPyro}°`)
+            : pr.id;
+          ctx.fillText(lblTxt, px, lblY);
         }
 
         dropEndY = reflY + reflH + baseH + 4;
-        this.bottomHardwareY = reflY + reflH + baseH + 17;
+        this.bottomHardwareY = reflY + reflH + baseH + 26;
       }
 
       // --- E. Right Maglev Stator Coil (Left Stator + Optional Lead-Screw Actuator drawn cleanly in drawInternalHardware) ---
@@ -958,19 +1027,42 @@
         ctx.fillRect(lL, winBotY, lR - lL, lampBoxH);
         ctx.strokeRect(lL, winBotY, lR - lL, lampBoxH);
 
-        // 13 Honeycomb Tungsten-Halogen Lamp Tubes radiating UPWARD onto wafer backside!
+        // 13 Honeycomb Tungsten-Halogen Lamp Tubes radiating UPWARD onto wafer backside
+        // Modulated in real time by 7-zone PID lamp power when thermal model is active!
         const nNestedLamps = 13;
         const nestedStep = ((lR - lL) - 10) / nNestedLamps;
-        const glowR = Math.round(165 + 80 * Math.pow(tempNorm, 0.6));
-        const glowG = Math.round(62 + 110 * Math.pow(tempNorm, 1.35));
-        const glowB = Math.round(28 + 38 * Math.pow(tempNorm, 2.2));
+        const thNested = (s.metrics && s.metrics.thermal) || null;
+        const waferHalfMmN = s.getChamber().waferDiaMm * 0.5;
+        const centerPxN = this.physToCanvas(g.xCenter, 0).cx;
+        const edgePxN = this.physToCanvas(g.xCenter + waferHalfMmN * 1e-3, 0).cx;
+        const pxPerMmN = Math.max(1e-4, (edgePxN - centerPxN) / Math.max(1, waferHalfMmN));
+
+        const nestedLampPower = (lxPx) => {
+          if (!thNested || !thNested.zones || thNested.zones.length !== 7) return tempNorm;
+          const rAbsMm = Math.abs(lxPx - centerPxN) / pxPerMmN;
+          const zs = thNested.zones;
+          if (rAbsMm <= zs[0].rPyroMm) return zs[0].lampPowerPct / 100;
+          if (rAbsMm >= zs[6].rPyroMm) return zs[6].lampPowerPct / 100;
+          for (let z = 0; z < 6; z++) {
+            if (rAbsMm >= zs[z].rPyroMm && rAbsMm <= zs[z + 1].rPyroMm) {
+              const f = (rAbsMm - zs[z].rPyroMm) / Math.max(1e-6, zs[z + 1].rPyroMm - zs[z].rPyroMm);
+              return (zs[z].lampPowerPct * (1 - f) + zs[z + 1].lampPowerPct * f) / 100;
+            }
+          }
+          return zs[6].lampPowerPct / 100;
+        };
+
         for (let k = 0; k < nNestedLamps; k++) {
           const lx = lL + 5 + (k + 0.5) * nestedStep;
           const tw = Math.max(4.5, nestedStep * 0.62);
-          if (tempNorm > 0.08) {
+          const pwr = Math.max(0, Math.min(1, nestedLampPower(lx)));
+          const gR = pwr < 0.03 ? 100 : Math.round(145 + 110 * Math.pow(pwr, 0.55));
+          const gG = pwr < 0.03 ? 110 : Math.round(58 + 162 * Math.pow(pwr, 1.15));
+          const gB = pwr < 0.03 ? 124 : Math.round(24 + 82 * Math.pow(pwr, 2.0));
+          if (pwr > 0.04) {
             const grad = ctx.createLinearGradient(lx, winBotY, lx, winTopY - 16);
-            grad.addColorStop(0, `rgba(${glowR},${glowG},${glowB},${0.22 + 0.22 * tempNorm})`);
-            grad.addColorStop(1, `rgba(${glowR},${glowG},${glowB},0)`);
+            grad.addColorStop(0, `rgba(${gR},${gG},${gB},${0.14 + 0.30 * pwr})`);
+            grad.addColorStop(1, `rgba(${gR},${gG},${gB},0)`);
             ctx.fillStyle = grad;
             ctx.fillRect(lx - tw * 0.6, winTopY - 16, tw * 1.2, winH + 16);
           }
@@ -979,7 +1071,7 @@
           ctx.lineWidth = 0.75;
           ctx.fillRect(lx - tw * 0.5, winBotY + 3, tw, lampBoxH - 6);
           ctx.strokeRect(lx - tw * 0.5, winBotY + 3, tw, lampBoxH - 6);
-          ctx.fillStyle = `rgb(${glowR},${glowG},${glowB})`;
+          ctx.fillStyle = `rgb(${gR},${gG},${gB})`;
           ctx.fillRect(lx - tw * 0.22, winBotY + 4.5, tw * 0.44, Math.max(4, lampBoxH - 10));
         }
 
@@ -1367,14 +1459,40 @@
         ], '#64748b', '#1e293b', 1.0);
       }
 
-      // Draw Heated Silicon Wafer (12) — crisp thermal shading (no neon bloom)
-      const wRCol = Math.round(145 + 100 * Math.pow(tempNorm, 0.55));
-      const wGCol = Math.round(110 + 75 * Math.pow(tempNorm, 1.2) - 35 * (1 - tempNorm));
-      const wBCol = Math.round(135 - 105 * tempNorm);
+      // Draw Heated Silicon Wafer (12) — radially shaded by live 7-zone wafer temperature distribution!
+      const thWafer = (s.metrics && s.metrics.thermal) || null;
+      const waferHalfMmW = s.getChamber().waferDiaMm * 0.5;
+      const waferTempColor = (tC, meanC, spanC) => {
+        const tn = Math.max(0, Math.min(1, (tC - 200) / 1150));
+        if (tn <= 0.08) return '#64748b';
+        let cr = 145 + 105 * Math.pow(tn, 0.55);
+        let cg = 105 + 78 * Math.pow(tn, 1.15) - 32 * (1 - tn);
+        let cb = 130 - 105 * tn;
+        // Subtle relative contrast shift so center-to-edge ΔT (5–40°C) is immediately legible across the wafer cross-section
+        if (spanC > 0.6) {
+          const rel = Math.max(-1, Math.min(1, (tC - meanC) / Math.max(8, spanC * 0.55)));
+          cr += rel * 24;
+          cg += rel * 44;
+          cb -= rel * 28;
+        }
+        return `rgb(${Math.round(Math.max(40, Math.min(255, cr)))}, ${Math.round(Math.max(35, Math.min(245, cg)))}, ${Math.round(Math.max(20, Math.min(210, cb)))})`;
+      };
 
-      ctx.fillStyle = tempNorm > 0.12
-        ? `rgb(${wRCol}, ${Math.max(45, wGCol)}, ${Math.max(25, wBCol)})`
-        : '#64748b';
+      if (thWafer && s.thermalModel && typeof s.thermalModel.sampleWaferTempC === 'function') {
+        const wGrad = ctx.createLinearGradient(wL, wTopY, wR, wTopY);
+        const nStops = 24;
+        const meanC = thWafer.meanTempC;
+        const spanC = thWafer.radialDeltaTC;
+        for (let k = 0; k <= nStops; k++) {
+          const frac = k / nStops;
+          const rAbsMm = Math.abs(frac * 2 - 1) * waferHalfMmW;
+          const tLocal = s.thermalModel.sampleWaferTempC(rAbsMm);
+          wGrad.addColorStop(frac, waferTempColor(tLocal, meanC, spanC));
+        }
+        ctx.fillStyle = wGrad;
+      } else {
+        ctx.fillStyle = waferTempColor(s.params.waferTempC, s.params.waferTempC, 0);
+      }
       ctx.fillRect(wL, wTopY, wR - wL, wH);
 
       ctx.strokeStyle = '#1e293b';
@@ -1912,7 +2030,8 @@
       const ny = s.ny;
       const r = this.chamberRect;
       const tMin = s.params.windowTempC;
-      const tMax = s.params.waferTempC;
+      const thMean = (s.metrics && typeof s.metrics.waferMeanTempC === 'number') ? s.metrics.waferMeanTempC : s.params.waferTempC;
+      const tMax = Math.max(s.params.waferTempC, thMean);
       if (tMax - tMin < 60) return;
 
       const levels = [];
@@ -2621,4 +2740,4 @@
   }
 
   global.ChamberRenderer = ChamberRenderer;
-})(window);
+})(typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : this));

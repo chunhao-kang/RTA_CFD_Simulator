@@ -620,6 +620,18 @@ html, body {
   font-weight: 600;
 }
 
+.inline-meta-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.chip-mini {
+  padding: 1px 5px;
+  font-size: 9.2px;
+  font-family: var(--font-sans);
+}
+
 .pcv-meter {
   display: flex;
   flex-direction: column;
@@ -740,6 +752,167 @@ html, body {
 .kpi-regime.good { color: var(--ok); }
 .kpi-regime.warn { color: var(--warn); }
 .kpi-regime.alert { color: var(--danger); }
+
+/* 7-Point Pyrometer (P1–P7), Multi-Zone Lamp Power & Slip Risk Strip */
+.thermal-strip {
+  display: flex;
+  align-items: stretch;
+  gap: 0;
+  background: #ffffff;
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
+.thermal-summary-box {
+  width: 222px;
+  flex-shrink: 0;
+  padding: 4px 9px;
+  border-right: 1px solid var(--border);
+  background: #f8fafc;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1.5px;
+}
+
+.ts-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+}
+
+.ts-title {
+  font-size: 9.8px;
+  font-weight: 700;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.ts-dt {
+  font-size: 12.2px;
+  font-weight: 700;
+  color: var(--text-main);
+  white-space: nowrap;
+}
+
+.slip-badge {
+  font-size: 9.5px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 2px;
+  white-space: nowrap;
+  border: 1px solid transparent;
+}
+
+.slip-badge.slip-low {
+  background: #ecfdf5;
+  color: #047857;
+  border-color: #a7f3d0;
+}
+
+.slip-badge.slip-warn {
+  background: #fffbeb;
+  color: #b45309;
+  border-color: #fcd34d;
+}
+
+.slip-badge.slip-high {
+  background: #fef2f2;
+  color: #b91c1c;
+  border-color: #fca5a5;
+}
+
+.ts-sub-row {
+  font-size: 9.5px;
+  color: var(--text-body);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ts-thresh-hint {
+  font-size: 8.6px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pyro-zone-strip {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+.pyro-zone-cell {
+  padding: 4px 6px;
+  border-right: 1px solid var(--border-soft);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2.5px;
+  min-width: 0;
+}
+
+.pyro-zone-cell:last-child {
+  border-right: none;
+}
+
+.pz-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 3px;
+}
+
+.pz-id {
+  font-size: 9.5px;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.pz-temp {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--text-main);
+  white-space: nowrap;
+}
+
+.pz-bar-track {
+  height: 5px;
+  background: #e2e8f0;
+  border-radius: 1px;
+  overflow: hidden;
+}
+
+.pz-bar-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #f59e0b 0%, #ea580c 70%, #dc2626 100%);
+  transition: width 0.08s linear;
+}
+
+.pz-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px;
+  font-size: 8.8px;
+  color: var(--text-dim);
+  white-space: nowrap;
+}
+
+.pz-pwr {
+  font-weight: 600;
+  color: #9a3412;
+}
+
+.pz-true {
+  color: var(--text-muted);
+}
 
 /* Scientific Plot Toolbar */
 .viewport-toolbar {
@@ -1135,6 +1308,17 @@ html, body {
 @media (max-width: 960px) {
   html, body {
     overflow: auto;
+  }
+  .thermal-strip {
+    flex-direction: column;
+  }
+  .thermal-summary-box {
+    width: 100%;
+    border-right: none;
+    border-bottom: 1px solid var(--border);
+  }
+  .pyro-zone-strip {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
   }
   .app-shell {
     height: auto;

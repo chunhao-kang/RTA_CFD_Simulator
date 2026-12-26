@@ -200,6 +200,13 @@
       name: 'Vantage® Vulcan® (300 mm · 常壓背照內嵌式 · ~760T)',
       shortName: 'Vulcan 300mm 常壓',
       platform: 'Vulcan',
+      vendor: 'AMAT',
+      category: 'RTP',
+      heatingTag: '背照',
+      pressureTag: '常壓',
+      image: 'assets/tools/vulcan.jpg',
+      shortSpecs: ['300 mm', '背照', '常壓'],
+      summary: '下置內嵌式蜂巢燈頭消除圖案負載效應（PLE），搭配常壓四層旋轉支撐與上反射板 2 孔微量 He 急冷。',
       chamberArch: 'nested_backside', // US8939760B2 Fig. 1A / US8658947B2 Fig. 1 & 3: nested bottom lamphead inside enlarged levitated rotor & quartz support cylinder, stepped Support Ring extending to chamber wall (3 mm gap), external lead-screw stator lift
       isAtmospheric: true,   // Atmospheric-pressure RTP chamber (~740–780 Torr near 1 atm; NOT a low-P vacuum ISSG chamber!)
       minPressureTorr: 700,
@@ -246,6 +253,13 @@
       name: 'Radiance® (300 mm · 真空正照 · 1–760T)',
       shortName: 'Radiance 300mm 真空',
       platform: 'Radiance',
+      vendor: 'AMAT',
+      category: 'RTP',
+      heatingTag: '正照',
+      pressureTag: '真空',
+      image: 'assets/tools/radiance.jpg',
+      shortSpecs: ['300 mm', '正照', '真空'],
+      summary: '上置蜂巢燈頭搭配 1–900 Torr 真空／全壓反應腔與下置 7 點光管測溫，主力覆蓋低壓 USJ、ISSG 與 RTN 製程。',
       chamberArch: 'radiance_top',
       isAtmospheric: false,  // Full vacuum-to-atmospheric RTP chamber (1–900 Torr, primary 4–100 Torr USJ / ISSG / RTN)
       minPressureTorr: 1,
@@ -304,6 +318,21 @@
 
   function getChamber(chamberId) {
     return CHAMBERS[normalizeChamberId(chamberId)] || CHAMBERS.vulcan_300;
+  }
+
+  /**
+   * Return deduplicated list of physical chambers for the data-driven Tool Gallery.
+   * Ensures legacy aliases (e.g. mozart_300) never appear as duplicate gallery entries.
+   */
+  function getGalleryChambers() {
+    const seen = new Set();
+    const list = [];
+    for (const ch of Object.values(CHAMBERS)) {
+      if (!ch || !ch.id || seen.has(ch.id)) continue;
+      seen.add(ch.id);
+      list.push(ch);
+    }
+    return list;
   }
 
   /**
@@ -1857,6 +1886,7 @@
     normalizeChamberId,
     normalizeSlitValveType,
     getChamber,
+    getGalleryChambers,
     computeChamberGeometryMm,
     computeGasProperties,
     computeGasMixtureProperties,

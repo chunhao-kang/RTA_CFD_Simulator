@@ -104,7 +104,23 @@
   // DOM References
   const el = {
     faultActiveBanner: document.getElementById('faultActiveBanner'),
-    chamberSelect: document.getElementById('chamberSelect'),
+    activeToolCard: document.getElementById('activeToolCard'),
+    activeToolMain: document.querySelector('#activeToolCard .atc-main'),
+    activeToolThumb: document.getElementById('activeToolThumb'),
+    activeToolFallback: document.getElementById('activeToolFallback'),
+    activeToolMeta: document.getElementById('activeToolMeta'),
+    activeToolName: document.getElementById('activeToolName'),
+    activeToolSpecs: document.getElementById('activeToolSpecs'),
+    activeToolPressureRange: document.getElementById('activeToolPressureRange'),
+    btnOpenToolGallery: document.getElementById('btnOpenToolGallery'),
+    toolGalleryModal: document.getElementById('toolGalleryModal'),
+    toolGalleryCount: document.getElementById('toolGalleryCount'),
+    btnCloseToolGallery: document.getElementById('btnCloseToolGallery'),
+    toolGallerySearch: document.getElementById('toolGallerySearch'),
+    toolGalleryFilters: document.getElementById('toolGalleryFilters'),
+    toolGalleryGrid: document.getElementById('toolGalleryGrid'),
+    toolGalleryEmpty: document.getElementById('toolGalleryEmpty'),
+    btnResetToolFilters: document.getElementById('btnResetToolFilters'),
     mwbcToggle: document.getElementById('mwbcToggle'),
     mwbcInfoLine: document.getElementById('mwbcInfoLine'),
     chamberDesc: document.getElementById('chamberDesc'),
@@ -259,12 +275,383 @@
     kpiKn: document.getElementById('kpiKn')
   };
 
-  // Populate Chamber dropdown
-  for (const ch of Object.values(C.CHAMBERS)) {
-    const opt = document.createElement('option');
-    opt.value = ch.id;
-    opt.textContent = ch.name;
-    el.chamberSelect.appendChild(opt);
+  // =========================================================================
+  // Data-Driven Active Tool Card & Tool Gallery Modal (from C.CHAMBERS)
+  // =========================================================================
+  let toolGalleryOpen = false;
+  let toolGalleryFilter = { type: 'all', value: 'all' };
+  let toolGallerySearchText = '';
+  let toolGalleryLastFocus = null;
+
+  function getGalleryChambersList() {
+    if (typeof C.getGalleryChambers === 'function') {
+      return C.getGalleryChambers();
+    }
+    const seen = new Set();
+    const list = [];
+    for (const ch of Object.values(C.CHAMBERS)) {
+      if (!ch || !ch.id || seen.has(ch.id)) continue;
+      seen.add(ch.id);
+      list.push(ch);
+    }
+    return list;
+  }
+
+  function getChamberDisplayTitle(ch) {
+    if (!ch) return '';
+    if (ch.name) {
+      const idx = ch.name.indexOf('(');
+      const base = idx > 0 ? ch.name.slice(0, idx).trim() : ch.name.trim();
+      if (base) return base;
+    }
+    return ch.shortName || ch.platform || ch.id;
+  }
+
+  function getChamberShortSpecs(ch) {
+    if (Array.isArray(ch.shortSpecs) && ch.shortSpecs.length > 0) {
+      return ch.shortSpecs;
+    }
+    return [
+      ch.waferDiaMm ? `${ch.waferDiaMm} mm` : null,
+      ch.heatingTag || (ch.heatingSide === 'bottom' ? '背照' : '正照'),
+      ch.pressureTag || (ch.isAtmospheric ? '常壓' : '真空')
+    ].filter(Boolean);
+  }
+
+  function formatChamberPressureRange(ch) {
+    const pMin = ch.minPressureTorr !== undefined ? ch.minPressureTorr : (ch.isAtmospheric ? 700 : 1);
+    const pMax = ch.maxPressureTorr !== undefined ? ch.maxPressureTorr : (ch.isAtmospheric ? 800 : 900);
+    return `${pMin}–${pMax} Torr`;
+  }
+
+  function getSpecPillClass(ch, specText) {
+    if (ch.heatingTag && specText === ch.heatingTag) return 'spec-pill spec-pill-heat';
+    if (ch.pressureTag && specText === ch.pressureTag) return 'spec-pill spec-pill-press';
+    return 'spec-pill';
+  }
+
+  function createFallbackChamberSvg(width, height) {
+    const svgNS = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(svgNS, 'svg');
+    svg.setAttribute('viewBox', '0 0 48 34');
+    svg.setAttribute('width', String(width));
+    svg.setAttribute('height', String(height));
+    svg.setAttribute('fill', 'none');
+
+    const r1 = document.createElementNS(svgNS, 'rect');
+    r1.setAttribute('x', '4');
+    r1.setAttribute('y', '4');
+    r1.setAttribute('width', '40');
+    r1.setAttribute('height', '6');
+    r1.setAttribute('rx', '1.5');
+    r1.setAttribute('stroke', '#475569');
+    r1.setAttribute('stroke-width', '1.6');
+    r1.setAttribute('fill', '#e2e8f0');
+
+    const r2 = document.createElementNS(svgNS, 'rect');
+    r2.setAttribute('x', '10');
+    r2.setAttribute('y', '15');
+    r2.setAttribute('width', '28');
+    r2.setAttribute('height', '3.5');
+    r2.setAttribute('rx', '1');
+    r2.setAttribute('fill', '#1d4ed8');
+
+    const r3 = document.createElementNS(svgNS, 'rect');
+    r3.setAttribute('x', '6');
+    r3.setAttribute('y', '24');
+    r3.setAttribute('width', '36');
+    r3.setAttribute('height', '5');
+    r3.setAttribute('rx', '1.5');
+    r3.setAttribute('stroke', '#64748b');
+    r3.setAttribute('stroke-width', '1.4');
+    r3.setAttribute('fill', '#f1f5f9');
+
+    svg.appendChild(r1);
+    svg.appendChild(r2);
+    svg.appendChild(r3);
+    return svg;
+  }
+
+  // Wire graceful onerror fallback for the Active Tool Card thumbnail once
+  if (el.activeToolThumb && el.activeToolFallback) {
+    el.activeToolThumb.addEventListener('error', () => {
+      el.activeToolThumb.classList.add('hidden');
+      el.activeToolFallback.classList.remove('hidden');
+    });
+    el.activeToolThumb.addEventListener('load', () => {
+      el.activeToolThumb.classList.remove('hidden');
+      el.activeToolFallback.classList.add('hidden');
+    });
+  }
+
+  function updateActiveToolCard(ch) {
+    if (!ch) return;
+    if (el.activeToolMeta) {
+      const parts = [ch.vendor, ch.category].filter(Boolean);
+      el.activeToolMeta.textContent = parts.length > 0 ? parts.join(' · ') : (ch.platform || 'RTP');
+    }
+    if (el.activeToolName) {
+      el.activeToolName.textContent = getChamberDisplayTitle(ch);
+      el.activeToolName.title = ch.name || getChamberDisplayTitle(ch);
+    }
+    if (el.activeToolPressureRange) {
+      el.activeToolPressureRange.textContent = formatChamberPressureRange(ch);
+    }
+    if (el.activeToolSpecs) {
+      el.activeToolSpecs.textContent = '';
+      for (const spec of getChamberShortSpecs(ch)) {
+        const pill = document.createElement('span');
+        pill.className = getSpecPillClass(ch, spec);
+        pill.textContent = spec;
+        el.activeToolSpecs.appendChild(pill);
+      }
+    }
+    if (el.activeToolThumb && el.activeToolFallback) {
+      const imgSrc = ch.image || '';
+      el.activeToolThumb.alt = ch.name || getChamberDisplayTitle(ch);
+      if (!imgSrc) {
+        el.activeToolThumb.removeAttribute('src');
+        el.activeToolThumb.dataset.srcPath = '';
+        el.activeToolThumb.classList.add('hidden');
+        el.activeToolFallback.classList.remove('hidden');
+      } else {
+        if (el.activeToolThumb.dataset.srcPath !== imgSrc) {
+          el.activeToolThumb.dataset.srcPath = imgSrc;
+          el.activeToolFallback.classList.add('hidden');
+          el.activeToolThumb.classList.remove('hidden');
+          el.activeToolThumb.src = imgSrc;
+        }
+        if (el.activeToolThumb.complete && el.activeToolThumb.naturalWidth === 0) {
+          el.activeToolThumb.classList.add('hidden');
+          el.activeToolFallback.classList.remove('hidden');
+        }
+      }
+    }
+  }
+
+  function renderToolGalleryFilters() {
+    if (!el.toolGalleryFilters) return;
+    const chambers = getGalleryChambersList();
+    const vendors = [];
+    for (const ch of chambers) {
+      if (ch.vendor && !vendors.includes(ch.vendor)) {
+        vendors.push(ch.vendor);
+      }
+    }
+    const archTags = ['背照', '正照', '常壓', '真空'];
+    for (const ch of chambers) {
+      if (ch.heatingTag && !archTags.includes(ch.heatingTag)) archTags.push(ch.heatingTag);
+      if (ch.pressureTag && !archTags.includes(ch.pressureTag)) archTags.push(ch.pressureTag);
+    }
+
+    el.toolGalleryFilters.textContent = '';
+    const appendChip = (type, value, label) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'tg-filter-chip';
+      btn.dataset.filterType = type;
+      btn.dataset.filterValue = value;
+      const isActive = toolGalleryFilter.type === type && toolGalleryFilter.value === value;
+      btn.classList.toggle('active', isActive);
+      btn.setAttribute('aria-pressed', String(isActive));
+      btn.textContent = label;
+      el.toolGalleryFilters.appendChild(btn);
+    };
+
+    appendChip('all', 'all', '全部');
+
+    if (vendors.length > 0) {
+      const sep = document.createElement('span');
+      sep.className = 'tg-filter-sep';
+      sep.setAttribute('aria-hidden', 'true');
+      el.toolGalleryFilters.appendChild(sep);
+      for (const v of vendors) {
+        appendChip('vendor', v, v);
+      }
+    }
+
+    if (archTags.length > 0) {
+      const sep = document.createElement('span');
+      sep.className = 'tg-filter-sep';
+      sep.setAttribute('aria-hidden', 'true');
+      el.toolGalleryFilters.appendChild(sep);
+      for (const tag of archTags) {
+        appendChip('tag', tag, tag);
+      }
+    }
+  }
+
+  function matchesToolGalleryQuery(ch) {
+    if (toolGalleryFilter.type === 'vendor') {
+      if ((ch.vendor || '').toLowerCase() !== toolGalleryFilter.value.toLowerCase()) return false;
+    } else if (toolGalleryFilter.type === 'tag') {
+      const val = toolGalleryFilter.value;
+      const specs = getChamberShortSpecs(ch);
+      if (ch.heatingTag !== val && ch.pressureTag !== val && !specs.includes(val)) {
+        return false;
+      }
+    }
+
+    const q = toolGallerySearchText.trim().toLowerCase();
+    if (!q) return true;
+    const tokens = q.split(/\s+/).filter(Boolean);
+    const haystack = [
+      ch.id,
+      ch.name,
+      ch.shortName,
+      ch.platform,
+      ch.vendor,
+      ch.category,
+      ch.heatingTag,
+      ch.pressureTag,
+      ...getChamberShortSpecs(ch),
+      ch.summary,
+      ch.description,
+      formatChamberPressureRange(ch)
+    ].filter(Boolean).join(' ').toLowerCase();
+
+    return tokens.every((tok) => haystack.includes(tok));
+  }
+
+  function renderToolGalleryCards() {
+    if (!el.toolGalleryGrid) return;
+    const allChambers = getGalleryChambersList();
+    const activeChamberId = C.normalizeChamberId(solver.params.chamberId);
+    const filtered = allChambers.filter(matchesToolGalleryQuery);
+
+    if (el.toolGalleryCount) {
+      el.toolGalleryCount.textContent = `顯示 ${filtered.length} / ${allChambers.length} 台機台`;
+    }
+
+    el.toolGalleryGrid.textContent = '';
+    if (el.toolGalleryEmpty) {
+      el.toolGalleryEmpty.classList.toggle('hidden', filtered.length > 0);
+    }
+
+    for (const ch of filtered) {
+      const isCurrent = ch.id === activeChamberId;
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = `tool-card${isCurrent ? ' is-active' : ''}`;
+      card.dataset.chamberId = ch.id;
+      card.setAttribute('aria-current', isCurrent ? 'true' : 'false');
+
+      // Media stage with official photo + graceful onerror placeholder
+      const media = document.createElement('div');
+      media.className = 'tool-card-media';
+
+      const fallback = document.createElement('div');
+      fallback.className = 'tool-img-fallback';
+      fallback.appendChild(createFallbackChamberSvg(44, 32));
+      const fbTitle = document.createElement('div');
+      fbTitle.className = 'tool-img-fallback-title';
+      fbTitle.textContent = getChamberDisplayTitle(ch);
+      const fbSub = document.createElement('div');
+      fbSub.className = 'tool-img-fallback-sub mono';
+      fbSub.textContent = `${ch.vendor || 'RTP'} · 機台示意佔位圖`;
+      fallback.appendChild(fbTitle);
+      fallback.appendChild(fbSub);
+
+      if (ch.image) {
+        fallback.classList.add('hidden');
+        const img = document.createElement('img');
+        img.className = 'tool-card-img';
+        img.src = ch.image;
+        img.alt = ch.name || getChamberDisplayTitle(ch);
+        img.loading = 'lazy';
+        img.addEventListener('error', () => {
+          img.classList.add('hidden');
+          fallback.classList.remove('hidden');
+        });
+        media.appendChild(img);
+      }
+      media.appendChild(fallback);
+
+      // Overlay badges (vendor + active indicator)
+      const badges = document.createElement('div');
+      badges.className = 'tool-card-badges';
+
+      const vendorBadge = document.createElement('span');
+      vendorBadge.className = 'tool-vendor-badge';
+      vendorBadge.textContent = [ch.vendor, ch.category].filter(Boolean).join(' · ') || 'RTP';
+      badges.appendChild(vendorBadge);
+
+      if (isCurrent) {
+        const activeBadge = document.createElement('span');
+        activeBadge.className = 'tool-active-badge';
+        activeBadge.textContent = '目前使用中';
+        badges.appendChild(activeBadge);
+      }
+      media.appendChild(badges);
+      card.appendChild(media);
+
+      // Card text body
+      const content = document.createElement('div');
+      content.className = 'tool-card-content';
+
+      const head = document.createElement('div');
+      head.className = 'tool-card-head';
+      const title = document.createElement('div');
+      title.className = 'tool-card-title';
+      title.textContent = getChamberDisplayTitle(ch);
+      const pRange = document.createElement('div');
+      pRange.className = 'tool-card-prange mono';
+      pRange.textContent = formatChamberPressureRange(ch);
+      head.appendChild(title);
+      head.appendChild(pRange);
+      content.appendChild(head);
+
+      const specsWrap = document.createElement('div');
+      specsWrap.className = 'tool-card-specs';
+      for (const spec of getChamberShortSpecs(ch)) {
+        const pill = document.createElement('span');
+        pill.className = getSpecPillClass(ch, spec);
+        pill.textContent = spec;
+        specsWrap.appendChild(pill);
+      }
+      content.appendChild(specsWrap);
+
+      const summary = document.createElement('p');
+      summary.className = 'tool-card-summary';
+      summary.textContent = ch.summary || ch.description || '';
+      content.appendChild(summary);
+
+      card.appendChild(content);
+
+      card.addEventListener('click', () => {
+        if (ch.id !== C.normalizeChamberId(solver.params.chamberId)) {
+          selectChamber(ch.id);
+        }
+        closeToolGallery();
+      });
+
+      el.toolGalleryGrid.appendChild(card);
+    }
+  }
+
+  function openToolGallery() {
+    if (!el.toolGalleryModal) return;
+    toolGalleryLastFocus = document.activeElement;
+    toolGalleryOpen = true;
+    toolGalleryFilter = { type: 'all', value: 'all' };
+    toolGallerySearchText = '';
+    if (el.toolGallerySearch) el.toolGallerySearch.value = '';
+    renderToolGalleryFilters();
+    renderToolGalleryCards();
+    el.toolGalleryModal.classList.remove('hidden');
+    if (el.toolGallerySearch) {
+      el.toolGallerySearch.focus({ preventScroll: true });
+    }
+  }
+
+  function closeToolGallery() {
+    if (!el.toolGalleryModal || !toolGalleryOpen) return;
+    toolGalleryOpen = false;
+    el.toolGalleryModal.classList.add('hidden');
+    if (toolGalleryLastFocus && typeof toolGalleryLastFocus.focus === 'function' && document.contains(toolGalleryLastFocus)) {
+      toolGalleryLastFocus.focus({ preventScroll: true });
+    }
+    toolGalleryLastFocus = null;
   }
 
   // Populate Gas dropdown
@@ -401,9 +788,12 @@
     renderPresetGridForChamber(p.chamberId);
     renderPressureControlsForChamber(ch);
 
-    el.chamberSelect.value = p.chamberId;
+    updateActiveToolCard(ch);
     el.chamberDesc.textContent = ch.description;
     el.platformBadge.textContent = ch.isAtmospheric ? `${ch.platform} 常壓` : `${ch.platform} 真空`;
+    if (toolGalleryOpen) {
+      renderToolGalleryCards();
+    }
 
     const hasMwbc = p.mwbcKit !== false;
     if (el.mwbcToggle) {
@@ -888,25 +1278,102 @@
     syncControlsFromSolver();
   }
 
-  // Event Listeners — Chamber & Gas (switching chamber automatically loads its authentic default patent & pressure class!)
-  el.chamberSelect.addEventListener('change', () => {
-    const ch = C.getChamber(el.chamberSelect.value);
-    if (ch && ch.defaultPresetId && C.PRESETS[ch.defaultPresetId]) {
+  // Chamber switching flow (loads authentic default patent, rebuilds geometry & syncs thermal model)
+  function selectChamber(chamberId) {
+    const ch = C.getChamber(chamberId);
+    if (!ch) return;
+    if (ch.defaultPresetId && C.PRESETS[ch.defaultPresetId]) {
       applyPreset(ch.defaultPresetId);
       return;
     }
     setCustomParam({
       chamberId: ch.id,
-      pressureTorr: ch ? (ch.defaultPressureTorr || 760) : 760,
+      pressureTorr: ch.defaultPressureTorr || 760,
       heQuenchSccm: 0,
-      exhaustArcDeg: ch ? ch.exhaustArcDeg : 16,
-      slitValveType: ch ? (ch.slitValveType || 'vulcan_lmotion') : 'vulcan_lmotion',
+      exhaustArcDeg: ch.exhaustArcDeg || 16,
+      slitValveType: ch.slitValveType || 'vulcan_lmotion',
       slitValveDoorFace: 'flat'
     });
+    if (thermalModel) {
+      thermalModel.setChamberConfig({
+        chamberId: ch.id,
+        heatingSide: ch.heatingSide,
+        waferDiaMm: ch.waferDiaMm
+      });
+      thermalModel.reset(solver.params.waferTempC, solver.params.waferTempC);
+    }
     stepBoth(22);
     renderer.initParticles(420);
     topRenderer.initParticles(320);
+    syncControlsFromSolver();
+    updateTelemetry();
+  }
+
+  // Event Listeners — Active Tool Card, Platform Badge & Tool Gallery Modal
+  if (el.btnOpenToolGallery) {
+    el.btnOpenToolGallery.addEventListener('click', (e) => {
+      e.stopPropagation();
+      openToolGallery();
+    });
+  }
+  if (el.activeToolMain) {
+    el.activeToolMain.addEventListener('click', openToolGallery);
+    el.activeToolMain.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        openToolGallery();
+      }
+    });
+  }
+  if (el.platformBadge) {
+    el.platformBadge.addEventListener('click', openToolGallery);
+  }
+  if (el.btnCloseToolGallery) {
+    el.btnCloseToolGallery.addEventListener('click', closeToolGallery);
+  }
+  if (el.toolGalleryModal) {
+    el.toolGalleryModal.addEventListener('click', (e) => {
+      if (e.target === el.toolGalleryModal) {
+        closeToolGallery();
+      }
+    });
+  }
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && toolGalleryOpen) {
+      e.preventDefault();
+      closeToolGallery();
+    }
   });
+  if (el.toolGallerySearch) {
+    el.toolGallerySearch.addEventListener('input', () => {
+      toolGallerySearchText = el.toolGallerySearch.value || '';
+      renderToolGalleryCards();
+    });
+  }
+  if (el.toolGalleryFilters) {
+    el.toolGalleryFilters.addEventListener('click', (e) => {
+      const chip = e.target.closest('.tg-filter-chip');
+      if (!chip) return;
+      const type = chip.dataset.filterType || 'all';
+      const value = chip.dataset.filterValue || 'all';
+      if (type !== 'all' && toolGalleryFilter.type === type && toolGalleryFilter.value === value) {
+        toolGalleryFilter = { type: 'all', value: 'all' };
+      } else {
+        toolGalleryFilter = { type, value };
+      }
+      renderToolGalleryFilters();
+      renderToolGalleryCards();
+    });
+  }
+  if (el.btnResetToolFilters) {
+    el.btnResetToolFilters.addEventListener('click', () => {
+      toolGalleryFilter = { type: 'all', value: 'all' };
+      toolGallerySearchText = '';
+      if (el.toolGallerySearch) el.toolGallerySearch.value = '';
+      renderToolGalleryFilters();
+      renderToolGalleryCards();
+    });
+  }
 
   el.gasSelect.addEventListener('change', () => {
     setCustomParam({ gasId: el.gasSelect.value });
@@ -1959,6 +2426,9 @@
     renderer,
     topRenderer,
     applyPreset,
+    selectChamber,
+    openToolGallery,
+    closeToolGallery,
     setViewMode,
     setPerspective,
     setTimeScale,

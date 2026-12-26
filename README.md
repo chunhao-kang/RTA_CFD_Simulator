@@ -16,7 +16,15 @@
    隨後於瀏覽器開啟 `http://127.0.0.1:8765/`。
 2. **直接開啟**：直接以 Chrome / Safari / Edge 開啟 `index.html` 亦可運行。
 
-## 支援 300 mm 腔體架構
+## 支援 300 mm 腔體架構與機台圖庫切換介面
+
+側欄「1. 腔體幾何 · Geometry」採 **目前機台小卡（Active Tool Card）＋彈出式機台圖庫（Tool Gallery Modal）** 設計，點擊小卡、「切換機台」按鈕或頂部平台標籤（`#platformBadge`）即可開啟機台圖庫，支援關鍵字即時搜尋（型號／廠牌／規格／說明）與篩選標籤列（`全部`、依 `CHAMBERS` 自動產生之廠牌標籤如 `AMAT`，以及 `背照`、`正照`、`常壓`、`真空`），點擊機台卡片即可直接切換腔體幾何、預設專利配方與熱模型設定（支援點擊背景或按 `Esc` 關閉）。
+
+* **資料驅動擴充架構（`js/constants.js`）**：圖庫內容與廠牌篩選完全由 `CHAMBERS` 中繼資料（`vendor`、`category`、`heatingTag`、`pressureTag`、`image`、`shortSpecs`、`summary`）動態生成；未來新增機台與圖片路徑至 `CHAMBERS` 即可自動顯示於圖庫，且會自動去重以排除相容別名（如 `mozart_300`）。
+* **原廠機台照片路徑（`assets/tools/`）**：
+  * Vantage® Vulcan®：`assets/tools/vulcan.jpg`
+  * Radiance®：`assets/tools/radiance.jpg`
+  * 圖片載入失敗時皆具備 `onerror` 優雅降級佔位圖。
 
 | 腔體構型 | 操作壓力區間 | 加熱、支撐結構與測溫架構 | 進／排氣、Gas Insert 與傳片閥 | MWBC 套件 (`US9449858B2`) |
 | :--- | :---: | :--- | :--- | :--- |

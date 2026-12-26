@@ -287,8 +287,8 @@
       const covT = Math.round(Math.min(400, p.windowTempC + 0.17 * Math.max(0, p.waferTempC - p.windowTempC)));
       el.mwbcInfoLine.classList.toggle('off', !hasMwbc);
       el.mwbcInfoLine.textContent = hasMwbc
-        ? `石英防護蓋板 (支撐間隙 ~1.3mm · 面溫 ~${covT}°C) ＋ 排氣防沉積 Liner`
-        : '標準金屬反射板（無石英防護蓋板與排氣防沉積 Liner）';
+        ? `透明石英反射防護蓋板 (支撐間隙 ~1.3mm · 面溫 ~${covT}°C)`
+        : '標準金屬反射板（未安裝透明石英防護蓋板）';
     }
 
     el.gasSelect.value = p.gasId;
@@ -484,7 +484,7 @@
     setCustomParam({ gasId: el.gasSelect.value });
   });
 
-  // Event Listener — AMAT MWBC Improvement Kit (US9449858B2 Quartz Reflector Cover + Anti-Deposition Exhaust Liner)
+  // Event Listener — AMAT MWBC Improvement Kit (US9449858B2 Transparent Quartz Reflector Cover)
   if (el.mwbcToggle) {
     el.mwbcToggle.addEventListener('click', (e) => {
       if (!e.target.classList.contains('chip')) return;

@@ -20,14 +20,15 @@
   const CELL_FLUID = 0;
   const CELL_WALL = 1;
   const CELL_WAFER = 2;
-  const CELL_EDGE_RING = 3;
-  const CELL_SUPPORT = 4;
-  const CELL_ROTOR_COVER = 5; // Radiance concentric Rotor Cover OR Vulcan outer annular baffle/cover
-  const CELL_ROTOR = 6;
-  const CELL_LAMPHEAD = 7;   // Vulcan Architecture B: nested bottom honeycomb lamphead (106) + lower quartz window (114)
-  const CELL_COOL_PLATE = 8; // Vulcan Architecture B: upper water-cooled reflector/cooling plate (180)
-  const CELL_MWBC_COVER = 9; // AMAT MWBC Kit (US9449858B2 Fig. 4): transparent quartz reflector cover (28) on standoffs (33)
-  const CELL_MWBC_LINER = 10;// AMAT MWBC Kit: anti-deposition exhaust quartz liner & streamlined corner flow baffle
+  const CELL_EDGE_RING = 3;     // Radiance single-piece stepped Edge Ring
+  const CELL_SUPPORT = 4;       // Rotating quartz support cylinder (Support Cylinder)
+  const CELL_ROTOR_COVER = 5;   // Radiance concentric Rotor Cover OR Vulcan outer annular baffle/cover
+  const CELL_ROTOR = 6;         // Magnetically levitated rotor (Rotor)
+  const CELL_LAMPHEAD = 7;      // Vulcan Architecture B: nested bottom honeycomb lamphead (106) + lower quartz window (114)
+  const CELL_COOL_PLATE = 8;    // Vulcan Architecture B: upper water-cooled reflector/cooling plate (180)
+  const CELL_MWBC_COVER = 9;    // AMAT MWBC Kit (US9449858B2 Fig. 4): transparent quartz reflector cover (28) on standoffs (33)
+  const CELL_UNI_RING = 10;     // Vulcan 4-layer stack (top): Uniformity Ring (Uni Ring) with inner wafer bearing ledge
+  const CELL_SUPPORT_RING = 11; // Vulcan 4-layer stack (3rd): Support Ring carrying Uni Ring + outer downward light-seal shoulder
 
   // Face boundary flags
   const FACE_INTERIOR = 0;
@@ -94,7 +95,7 @@
         waferTempC: 1050,
         windowTempC: 60,
         rpm: 240,
-        mwbcKit: true, // AMAT MWBC Improvement Kit (US9449858B2 transparent quartz reflector cover + anti-deposition exhaust liner)
+        mwbcKit: true, // AMAT MWBC Improvement Kit (US9449858B2 transparent quartz reflector cover)
         slitValveType: initCh.slitValveType || 'vulcan_lmotion', // vulcan_lmotion | centura_45deg
         slitValveDoorFace: 'flat', // flat (deep dead-zone pocket) | plug (thermal door plug)
         insertType: 'uniform', // uniform | center | edge | none
@@ -137,9 +138,12 @@
     }
 
     /**
-     * Build solid obstacle mask, inlet/exhaust ports, stepped Edge Ring (inner ledge + outer light-seal shoulder),
-     * rotating quartz support cylinder, and Vulcan outer annular baffle / Radiance Rotor Cover
+     * Build solid obstacle mask, inlet/exhaust ports, rotating support structure,
+     * and Vulcan outer annular baffle / Radiance Rotor Cover
      * from the shared single-source geometry helper C.computeChamberGeometryMm(ch).
+     *   - Vulcan: 4-layer rotating stack (Rotor -> Support Cylinder -> Support Ring w/ outer shoulder -> Uni Ring w/ inner ledge)
+     *   - Radiance: single-piece stepped Edge Ring + Support Cylinder + Rotor + concentric Rotor Cover
+     *   - MWBC Kit: transparent quartz reflector cover (CELL_MWBC_COVER) only (no exhaust liner).
      */
     rebuildGeometry() {
       const ch = this.getChamber();
@@ -148,6 +152,8 @@
       const ny = this.ny;
       const iChamL = this.svCellsX; // True left inner wall of circular main chamber
       const cNx = this.chamberNx;
+      const isNested = ch.chamberArch === 'nested_backside';
+      const isFourLayer = !!gMm.isFourLayer;
 
       const Wcham = ch.chamberDiaMm * 1e-3;
       const H = gMm.totalHeightMm * 1e-3;
@@ -166,9 +172,16 @@
       const waferCellsY = Math.max(2, Math.round((ch.waferThickMm * 1e-3) / this.dy));
       const jWaferTop = Math.min(ny - 12, jWaferBot + waferCellsY - 1);
       const ledgeCellsY = Math.max(1, Math.round((gMm.ledgeThickMm * 1e-3) / this.dy));
-      const jLedgeBot = Math.max(4, jWaferBot - ledgeCellsY);
+      const jLedgeBot = Math.max(6, jWaferBot - ledgeCellsY);
+      const jUniRingBot = jLedgeBot;
+      const suppRingCellsY = isFourLayer
+        ? Math.max(2, Math.round((gMm.supportRingThickMm * 1e-3) / this.dy))
+        : 0;
+      const jSupportRingBot = isFourLayer
+        ? Math.max(4, jUniRingBot - suppRingCellsY)
+        : jLedgeBot;
       const shoulderCellsY = Math.max(2, Math.round((gMm.shoulderDropMm * 1e-3) / this.dy));
-      const jShoulderBot = Math.max(2, jLedgeBot - shoulderCellsY);
+      const jShoulderBot = Math.max(2, jSupportRingBot - shoulderCellsY);
 
       // Horizontal indices — strictly LEFT-RIGHT SYMMETRIC about main chamber center!
       const halfWaferCells = Math.min(Math.floor(cNx / 2) - 20, Math.round((gMm.waferRadMm * 1e-3) / this.dx));
@@ -182,7 +195,7 @@
       const iMidL = iChamL + Math.floor(cNx / 2) - 1;
       const iMidR = iChamL + Math.floor(cNx / 2);
 
-      // Wafer & stepped Edge Ring (inner bearing ledge + outer ring body + downward light-seal shoulder)
+      // Wafer & Uni Ring / Support Ring (Vulcan) or single-piece Edge Ring (Radiance)
       const iWaferL = iMidL - halfWaferCells + 1;
       const iWaferR = iMidR + halfWaferCells - 1;
       const iLedgeL = Math.min(iMidL - 4, iWaferL + ledgeOverlapCells - 1);
@@ -192,7 +205,7 @@
       const iShldInL = Math.min(iWaferL - 2, iEdgeL + shoulderThickCells - 1);
       const iShldInR = Math.max(iWaferR + 2, iEdgeR - shoulderThickCells + 1);
 
-      // Rotating Quartz Support Cylinder: sleeved strictly INSIDE the Edge Ring's downward outer shoulder!
+      // Rotating Quartz Support Cylinder: sleeved strictly INSIDE the Support Ring / Edge Ring downward outer shoulder!
       const iCylOutL = iShldInL + 1;
       const iCylInL = Math.min(iWaferL - 1, iCylOutL + supportCylWallCells - 1);
       const iCylOutR = iShldInR - 1;
@@ -202,7 +215,7 @@
       const iReflR = iMidR + halfReflCells - 1;
 
       // Outer Annular Baffle (Vulcan) / Concentric Rotor Cover (Radiance):
-      // 100% LEFT-RIGHT SYMMETRIC from main chamber walls inward to outerGapCells clear of Edge Ring & shoulder!
+      // 100% LEFT-RIGHT SYMMETRIC from main chamber walls inward to outerGapCells clear of outer rotating ring & shoulder!
       const iRcInL = Math.max(iChamL + 4, iEdgeL - outerGapCells - 1);
       const iRcInR = Math.min(nx - 5, iEdgeR + outerGapCells + 1);
       const iRcOutL = iChamL;
@@ -214,7 +227,6 @@
 
       this.cellType.fill(CELL_FLUID);
 
-      const isNested = ch.chamberArch === 'nested_backside';
       const hasMwbc = this.params.mwbcKit !== false;
 
       // Upper cooling plate (Vulcan) & MWBC cover vertical cell spans
@@ -269,39 +281,81 @@
         ? (fluidPocketColSum / fluidPocketRows) * this.dx * 1000
         : 0;
 
-      // 1. Silicon Wafer (CELL_WAFER): sits atop the Edge Ring inner bearing ledge!
+      // 1. Silicon Wafer (CELL_WAFER): sits atop the Uni Ring (Vulcan) / Edge Ring (Radiance) inner bearing ledge!
       for (let j = jWaferBot; j <= jWaferTop; j++) {
         for (let i = iWaferL; i <= iWaferR; i++) {
           this.cellType[this.idx(i, j)] = CELL_WAFER;
         }
       }
 
-      // 2. Stepped Edge Ring (CELL_EDGE_RING, US6280183B1 / US7414224B2 / US10128144B2):
-      //   (a) Outer ring body flanking wafer (jLedgeBot .. jWaferTop)
-      for (let j = jLedgeBot; j <= jWaferTop; j++) {
-        for (let i = iEdgeL; i < iWaferL; i++) {
-          this.cellType[this.idx(i, j)] = CELL_EDGE_RING;
+      if (isFourLayer) {
+        // 2a. Vulcan Layer 4 (Top): Uni Ring (CELL_UNI_RING)
+        //   - Outer ring body flanking wafer, top surface flush with wafer top (jUniRingBot .. jWaferTop)
+        for (let j = jUniRingBot; j <= jWaferTop; j++) {
+          for (let i = iEdgeL; i < iWaferL; i++) {
+            this.cellType[this.idx(i, j)] = CELL_UNI_RING;
+          }
+          for (let i = iWaferR + 1; i <= iEdgeR; i++) {
+            this.cellType[this.idx(i, j)] = CELL_UNI_RING;
+          }
         }
-        for (let i = iWaferR + 1; i <= iEdgeR; i++) {
-          this.cellType[this.idx(i, j)] = CELL_EDGE_RING;
+        //   - Inner bearing ledge directly supporting wafer bottom perimeter (jUniRingBot .. jWaferBot - 1)
+        for (let j = jUniRingBot; j < jWaferBot; j++) {
+          for (let i = iWaferL; i <= iLedgeL; i++) {
+            this.cellType[this.idx(i, j)] = CELL_UNI_RING;
+          }
+          for (let i = iLedgeR; i <= iWaferR; i++) {
+            this.cellType[this.idx(i, j)] = CELL_UNI_RING;
+          }
         }
-      }
-      //   (b) Inner bearing ledge directly supporting wafer bottom perimeter (jLedgeBot .. jWaferBot - 1)
-      for (let j = jLedgeBot; j < jWaferBot; j++) {
-        for (let i = iWaferL; i <= iLedgeL; i++) {
-          this.cellType[this.idx(i, j)] = CELL_EDGE_RING;
+
+        // 2b. Vulcan Layer 3: Support Ring (CELL_SUPPORT_RING) directly beneath Uni Ring
+        //   - Horizontal carrier body supporting Uni Ring & resting atop Support Cylinder (jSupportRingBot .. jUniRingBot - 1)
+        for (let j = jSupportRingBot; j < jUniRingBot; j++) {
+          for (let i = iEdgeL; i < iWaferL; i++) {
+            this.cellType[this.idx(i, j)] = CELL_SUPPORT_RING;
+          }
+          for (let i = iWaferR + 1; i <= iEdgeR; i++) {
+            this.cellType[this.idx(i, j)] = CELL_SUPPORT_RING;
+          }
         }
-        for (let i = iLedgeR; i <= iWaferR; i++) {
-          this.cellType[this.idx(i, j)] = CELL_EDGE_RING;
+        //   - Downward outer light-seal shoulder sleeving outside Support Cylinder (jShoulderBot .. jSupportRingBot - 1)
+        for (let j = jShoulderBot; j < jSupportRingBot; j++) {
+          for (let i = iEdgeL; i <= iShldInL; i++) {
+            this.cellType[this.idx(i, j)] = CELL_SUPPORT_RING;
+          }
+          for (let i = iShldInR; i <= iEdgeR; i++) {
+            this.cellType[this.idx(i, j)] = CELL_SUPPORT_RING;
+          }
         }
-      }
-      //   (c) Downward outer light-seal shoulder sleeving outside rotating quartz support cylinder (jShoulderBot .. jLedgeBot - 1)
-      for (let j = jShoulderBot; j < jLedgeBot; j++) {
-        for (let i = iEdgeL; i <= iShldInL; i++) {
-          this.cellType[this.idx(i, j)] = CELL_EDGE_RING;
+      } else {
+        // 2. Radiance Single-Piece Stepped Edge Ring (CELL_EDGE_RING, US6280183B1 / US10128144B2):
+        //   (a) Outer ring body flanking wafer (jLedgeBot .. jWaferTop)
+        for (let j = jLedgeBot; j <= jWaferTop; j++) {
+          for (let i = iEdgeL; i < iWaferL; i++) {
+            this.cellType[this.idx(i, j)] = CELL_EDGE_RING;
+          }
+          for (let i = iWaferR + 1; i <= iEdgeR; i++) {
+            this.cellType[this.idx(i, j)] = CELL_EDGE_RING;
+          }
         }
-        for (let i = iShldInR; i <= iEdgeR; i++) {
-          this.cellType[this.idx(i, j)] = CELL_EDGE_RING;
+        //   (b) Inner bearing ledge directly supporting wafer bottom perimeter (jLedgeBot .. jWaferBot - 1)
+        for (let j = jLedgeBot; j < jWaferBot; j++) {
+          for (let i = iWaferL; i <= iLedgeL; i++) {
+            this.cellType[this.idx(i, j)] = CELL_EDGE_RING;
+          }
+          for (let i = iLedgeR; i <= iWaferR; i++) {
+            this.cellType[this.idx(i, j)] = CELL_EDGE_RING;
+          }
+        }
+        //   (c) Downward outer light-seal shoulder sleeving outside rotating quartz support cylinder (jShoulderBot .. jLedgeBot - 1)
+        for (let j = jShoulderBot; j < jLedgeBot; j++) {
+          for (let i = iEdgeL; i <= iShldInL; i++) {
+            this.cellType[this.idx(i, j)] = CELL_EDGE_RING;
+          }
+          for (let i = iShldInR; i <= iEdgeR; i++) {
+            this.cellType[this.idx(i, j)] = CELL_EDGE_RING;
+          }
         }
       }
 
@@ -352,12 +406,12 @@
           }
         }
 
-        // Coaxial rotating quartz support cylinder (upper) + magnetically-levitated rotor band (lower)
-        // Strictly inside Edge Ring outer shoulder [iCylOutL..iCylInL] & [iCylInR..iCylOutR]
-        jRotorBot = Math.max(3, Math.round(3.2e-3 / this.dy)); // Magnetically levitated ~3.2 mm above chamber floor
-        jRotorTop = Math.min(jShoulderBot - 4, Math.round(jWaferBot * 0.56));
+        // Layer 1 (Bottom): Magnetically levitated Rotor (CELL_ROTOR)
+        // Layer 2: Rotating quartz Support Cylinder (CELL_SUPPORT) atop Rotor, sleeved inside Support Ring downward shoulder
+        jRotorBot = Math.max(3, Math.round((gMm.rotorBotMm * 1e-3) / this.dy));
+        jRotorTop = Math.min(jShoulderBot - 4, Math.max(jRotorBot + 6, Math.round((gMm.rotorTopMm * 1e-3) / this.dy) - 1));
         jSuppBot = jRotorTop + 1;
-        jSuppTop = jLedgeBot - 1;
+        jSuppTop = jSupportRingBot - 1;
         iRotorL0 = iCylOutL;
         iRotorL1 = iCylInL;
         iRotorR0 = iCylInR;
@@ -441,48 +495,11 @@
       }
 
       // Inlet & Exhaust vertical alignment (Opposite side cross-flow per US8939760B2 Fig. 1A & US6897131B2)
+      // Note: MWBC Kit includes transparent quartz reflector cover (CELL_MWBC_COVER) only — no exhaust liner.
       const jInletBot = jSvBot;
       const jInletTop = jSvTop;
       const jExhSideBot = jSvBot;
       const jExhSideTop = isNested ? jSvTop : Math.min(ny - 3, jExhSideBot + slitCells - 2);
-
-      // MWBC Kit Anti-Deposition Exhaust Quartz Liner & Streamlined Corner Flow Baffle:
-      const jLinerTopStart = jExhSideTop + 1;
-      const jLinerTopEnd = isNested ? ((hasMwbc ? jMwbcBot : jCoolBot) - 1) : (ny - 1);
-      const jLinerBotRow = jExhSideBot - 1;
-      const linerLipDepthCells = Math.max(2, Math.round(6e-3 / this.dx));
-      const linerTopDepthCells = Math.max(linerLipDepthCells + 2, Math.round((isNested ? 12e-3 : 14e-3) / this.dx));
-      const linerBotDepthCells = Math.max(3, Math.round((isNested ? 11e-3 : 9e-3) / this.dx));
-      let linerCells = 0;
-      if (hasMwbc) {
-        // 1. Upper-right tapered quartz exhaust guide baffle (flush against ceiling / MWBC cover underside)
-        if (jLinerTopStart <= jLinerTopEnd) {
-          const spanJ = Math.max(1, jLinerTopEnd - jLinerTopStart);
-          for (let j = jLinerTopStart; j <= jLinerTopEnd; j++) {
-            const frac = (j - jLinerTopStart) / spanJ;
-            const depth = Math.round(linerLipDepthCells + frac * (linerTopDepthCells - linerLipDepthCells));
-            const iStart = Math.max(iEdgeR + Math.round(10e-3 / this.dx), nx - depth);
-            for (let i = iStart; i < nx; i++) {
-              const id = this.idx(i, j);
-              if (this.cellType[id] === CELL_FLUID) {
-                this.cellType[id] = CELL_MWBC_LINER;
-                linerCells++;
-              }
-            }
-          }
-        }
-        // 2. Lower right exhaust throat quartz deflector sill (shields baffle / Rotor Cover lip)
-        if (jLinerBotRow >= 1) {
-          const iStartBot = Math.max(iEdgeR + Math.round(10e-3 / this.dx), nx - linerBotDepthCells);
-          for (let i = iStartBot; i < nx; i++) {
-            const id = this.idx(i, jLinerBotRow);
-            if (this.cellType[id] === CELL_FLUID) {
-              this.cellType[id] = CELL_MWBC_LINER;
-              linerCells++;
-            }
-          }
-        }
-      }
 
       // Authentic 2-Hole Upper Reflector He Quench ports on Vulcan (US8980767B2 / US8939760B2):
       // Symmetric pair at r = ±0.422 * R_wafer (~±63 mm on 300mm wafer), strictly clear of P1–P7 pyrometers!
@@ -504,10 +521,9 @@
         geomMm: gMm,
         chamberArch: ch.chamberArch || 'radiance_top',
         isNestedBackside: isNested,
+        isFourLayer,
         hasMwbc,
         jMwbcBot, jMwbcTop, iMwbcL, iMwbcR,
-        jLinerTopStart, jLinerTopEnd, jLinerBotRow, linerCells,
-        linerLipDepthCells, linerTopDepthCells, linerBotDepthCells,
         heatingSide: ch.heatingSide || 'top',
         hePorts,
         jHeFace,
@@ -522,7 +538,7 @@
         svDeadDepthMm,
         jSvBot, jSvTop,
         jWaferBot, jWaferTop,
-        jLedgeBot, jShoulderBot,
+        jLedgeBot, jUniRingBot, jSupportRingBot, jShoulderBot,
         jSuppBot, jSuppTop,
         jRcBot, jRcTop,
         jRotorBot, jRotorTop,
@@ -794,6 +810,10 @@
           const ct = this.cellType[id];
           if (ct === CELL_WAFER) {
             this.T[id] = Tw;
+          } else if (ct === CELL_UNI_RING) {
+            this.T[id] = Twin + 0.88 * (Tw - Twin);
+          } else if (ct === CELL_SUPPORT_RING) {
+            this.T[id] = Twin + 0.72 * (Tw - Twin);
           } else if (ct === CELL_EDGE_RING) {
             this.T[id] = Twin + 0.85 * (Tw - Twin);
           } else if (ct === CELL_ROTOR_COVER) {
@@ -813,12 +833,10 @@
           } else if (ct === CELL_MWBC_COVER) {
             // US9449858B2: thermally isolated doped transparent quartz cover runs hotter (<400°C) to prevent condensation
             this.T[id] = Math.min(673.15, Twin + 0.17 * Math.max(0, Tw - Twin));
-          } else if (ct === CELL_MWBC_LINER) {
-            // Warm anti-deposition exhaust quartz liner / flow baffle
-            this.T[id] = Math.min(573.15, Twin + 0.14 * Math.max(0, Tw - Twin));
           } else if (ct === CELL_SUPPORT) {
             const frac = j / Math.max(1, g.jWaferBot);
-            this.T[id] = TbotWall + frac * (Twin + 0.85 * (Tw - Twin) - TbotWall);
+            const tTop = g.isFourLayer ? (Twin + 0.72 * (Tw - Twin)) : (Twin + 0.85 * (Tw - Twin));
+            this.T[id] = TbotWall + frac * (tTop - TbotWall);
           } else if (ct === CELL_WALL) {
             this.T[id] = Twin + 15;
           } else {
@@ -986,6 +1004,8 @@
       const Tw = p.waferTempC + 273.15;
       const Twin = p.windowTempC + 273.15;
       const isBottomHeat = g.heatingSide === 'bottom';
+      const Tuni = Twin + 0.88 * (Tw - Twin);
+      const TsuppRing = Twin + 0.72 * (Tw - Twin);
       const Tedge = Twin + 0.85 * (Tw - Twin);
       const Trc = Twin + (isBottomHeat ? 0.50 : 0.65) * (Tw - Twin);
       const TbotBase = isBottomHeat
@@ -999,6 +1019,10 @@
           const ct = this.cellType[id];
           if (ct === CELL_WAFER) {
             this.T[id] = Tw;
+          } else if (ct === CELL_UNI_RING) {
+            this.T[id] = Tuni;
+          } else if (ct === CELL_SUPPORT_RING) {
+            this.T[id] = TsuppRing;
           } else if (ct === CELL_EDGE_RING) {
             this.T[id] = Tedge;
           } else if (ct === CELL_ROTOR_COVER) {
@@ -1013,11 +1037,10 @@
             this.T[id] = Math.max(293.15, Twin);
           } else if (ct === CELL_MWBC_COVER) {
             this.T[id] = Math.min(673.15, Twin + 0.17 * Math.max(0, Tw - Twin));
-          } else if (ct === CELL_MWBC_LINER) {
-            this.T[id] = Math.min(573.15, Twin + 0.14 * Math.max(0, Tw - Twin));
           } else if (ct === CELL_SUPPORT) {
             const frac = j / Math.max(1, g.jWaferBot);
-            this.T[id] = TbotBase + frac * (Tedge - TbotBase);
+            const tTop = g.isFourLayer ? TsuppRing : Tedge;
+            this.T[id] = TbotBase + frac * (tTop - TbotBase);
           } else if (ct === CELL_WALL) {
             this.T[id] = Twall;
           }
@@ -2090,13 +2113,14 @@
         '腔體壁面 (Wall)',
         '矽晶圓 (Wafer)',
         '邊緣環 (Edge Ring · 承載台階與遮光肩部)',
-        '旋轉石英支撐筒 (Quartz Support Cylinder)',
+        '旋轉石英支撐筒 (Support Cylinder)',
         this.geom.isNestedBackside ? '外側環狀遮板 (Annular Baffle / Cover)' : '轉子蓋環 (Rotor Cover)',
-        this.geom.isNestedBackside ? '磁浮轉子環 (Magnetic Rotor 104)' : '磁浮轉子 (Magnetic Rotor)',
+        this.geom.isNestedBackside ? '磁浮轉子 (Rotor 104)' : '磁浮轉子 (Magnetic Rotor)',
         '內嵌下燈頭 / 下石英窗 (106/114)',
         '上水冷反射急冷板 (180)',
         'MWBC 透明石英反射防護蓋板 (US9449858B2)',
-        'MWBC 防沉積排氣石英 Liner / 導流擋板'
+        '均勻環 (Uni Ring · 晶圓承載台階)',
+        '支撐環 (Support Ring · 承載 Uni Ring 與外側遮光肩部)'
       ];
       const uc = 0.5 * (this.u[this.uIdx(i, j)] + this.u[this.uIdx(i + 1, j)]);
       const vc = 0.5 * (this.v[this.vIdx(i, j)] + this.v[this.vIdx(i, j + 1)]);
@@ -2121,7 +2145,7 @@
 
   global.RTPCFDSolver = RTPCFDSolver;
   global.RTPFlags = {
-    CELL_FLUID, CELL_WALL, CELL_WAFER, CELL_EDGE_RING, CELL_SUPPORT, CELL_ROTOR_COVER, CELL_ROTOR, CELL_LAMPHEAD, CELL_COOL_PLATE, CELL_MWBC_COVER, CELL_MWBC_LINER,
+    CELL_FLUID, CELL_WALL, CELL_WAFER, CELL_EDGE_RING, CELL_SUPPORT, CELL_ROTOR_COVER, CELL_ROTOR, CELL_LAMPHEAD, CELL_COOL_PLATE, CELL_MWBC_COVER, CELL_UNI_RING, CELL_SUPPORT_RING,
     FACE_INTERIOR, FACE_SOLID, FACE_INLET_TOP, FACE_OUTLET_TOP, FACE_INLET_PURGE, FACE_OUTLET_PURGE, FACE_INLET_HE_QUENCH
   };
 })(window);

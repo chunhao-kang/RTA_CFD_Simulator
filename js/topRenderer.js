@@ -391,16 +391,6 @@
       ctx.lineWidth = 1.4;
       ctx.fillRect(c.cx + outerR - 4, c.cy - exhHalfH, 38, exhHalfH * 2);
       ctx.strokeRect(c.cx + outerR - 4, c.cy - exhHalfH, 38, exhHalfH * 2);
-      if (s.hasMwbc) {
-        // Removable MWBC Anti-Deposition Quartz Exhaust Duct Liner Sleeves
-        ctx.fillStyle = '#bae6fd';
-        ctx.strokeStyle = '#0284c7';
-        ctx.lineWidth = 0.9;
-        ctx.fillRect(c.cx + outerR - 2, c.cy - exhHalfH + 1.2, 26, 2.8);
-        ctx.strokeRect(c.cx + outerR - 2, c.cy - exhHalfH + 1.2, 26, 2.8);
-        ctx.fillRect(c.cx + outerR - 2, c.cy + exhHalfH - 4.0, 26, 2.8);
-        ctx.strokeRect(c.cx + outerR - 2, c.cy + exhHalfH - 4.0, 26, 2.8);
-      }
       this.drawFlowArrow(ctx, c.cx + outerR + 4, c.cy, c.cx + outerR + 26, c.cy, '#475569', 1.6);
 
       // Stainless Steel Outer Chamber Housing Ring (light metallic drafting silver + crisp dark ink outline)
@@ -599,6 +589,7 @@
       const ledgeInR = c.rad * ((s.RledgeIn || (s.Rwafer - 0.002)) / s.R);
       const cylInR = c.rad * ((s.RcylIn || (s.Redge - 0.008)) / s.R);
       const cylOutR = c.rad * ((s.RcylOut || (s.Redge - 0.003)) / s.R);
+      const shldInR = c.rad * ((s.RshldIn || (s.Redge - 0.003)) / s.R);
       const edgeR = c.rad * (s.Redge / s.R);
       const baffleInR = c.rad * ((s.RbaffleIn || s.RrcIn || s.Redge) / s.R);
       const baffleOutR = c.rad; // Outer Annular Baffle (Vulcan) / Concentric Rotor Cover (Radiance) extends 360° to chamber wall!
@@ -607,10 +598,12 @@
       const isNestedTop = chCfgIn.chamberArch === 'nested_backside';
 
       if (isNestedTop) {
-        // Vulcan Architecture B:
-        //   1. Stationary Outer Annular Baffle / Cover (baffleInR -> baffleOutR) leaving narrow 2–3 mm clearance gap outside Edge Ring
-        //   2. Narrow clearance gap ring (edgeR -> baffleInR)
-        //   3. Rotating Quartz Support Cylinder footprint (cylInR -> cylOutR), strictly INSIDE Edge Ring outer shoulder (cylOutR < edgeR)!
+        // Vulcan Architecture B (4-layer stack: Rotor -> Support Cylinder -> Support Ring w/ outer shoulder -> Uni Ring):
+        //   1. Stationary Outer Annular Baffle / Cover (baffleInR -> baffleOutR) leaving 3.0 mm narrow gap outside Uni/Support Ring
+        //   2. Narrow 3.0 mm clearance gap ring (edgeR -> baffleInR)
+        //   3. Uni Ring (waferR -> edgeR, subtle graphite tint) directly atop Support Ring
+        //   4. Support Ring outer downward light-seal shoulder (shldInR -> edgeR, teal accent) wrapping outside Support Cylinder
+        //   5. Rotating Quartz Support Cylinder (cylInR -> cylOutR, ice-blue quartz) coaxially inside Support Ring shoulder above Rotor
         ctx.save();
         // Outer Annular Baffle / Cover shaded annulus
         ctx.beginPath();
@@ -619,32 +612,51 @@
         ctx.fillStyle = 'rgba(148, 163, 184, 0.20)';
         ctx.fill('evenodd');
 
-        // Crisp inner perimeter of Outer Annular Baffle / Cover (delineating narrow 2–3 mm gap to Edge Ring)
+        // Crisp inner perimeter of Outer Annular Baffle / Cover (delineating narrow 3.0 mm gap)
         ctx.strokeStyle = 'rgba(203, 213, 225, 0.78)';
         ctx.lineWidth = 1.3;
         ctx.beginPath();
         ctx.arc(c.cx, c.cy, baffleInR, 0, Math.PI * 2);
         ctx.stroke();
 
-        // Subtle dark shading in the narrow clearance gap (edgeR -> baffleInR)
+        // Subtle dark shading in the 3.0 mm narrow clearance gap (edgeR -> baffleInR)
         ctx.beginPath();
         ctx.arc(c.cx, c.cy, baffleInR, 0, Math.PI * 2);
         ctx.arc(c.cx, c.cy, edgeR, 0, Math.PI * 2, true);
         ctx.fillStyle = 'rgba(15, 23, 42, 0.24)';
         ctx.fill('evenodd');
 
-        // Rotating Quartz Support Cylinder / Rotor Cylinder (104) footprint — strictly INSIDE Edge Ring outer shoulder!
+        // Uni Ring / Support Ring outer annulus (waferR -> edgeR)
+        ctx.beginPath();
+        ctx.arc(c.cx, c.cy, edgeR, 0, Math.PI * 2);
+        ctx.arc(c.cx, c.cy, waferR, 0, Math.PI * 2, true);
+        ctx.fillStyle = 'rgba(71, 85, 105, 0.16)';
+        ctx.fill('evenodd');
+
+        // Support Ring outer downward light-seal shoulder band (shldInR -> edgeR) sleeving outside Support Cylinder!
+        ctx.beginPath();
+        ctx.arc(c.cx, c.cy, edgeR, 0, Math.PI * 2);
+        ctx.arc(c.cx, c.cy, shldInR, 0, Math.PI * 2, true);
+        ctx.fillStyle = 'rgba(13, 148, 136, 0.34)';
+        ctx.fill('evenodd');
+        ctx.strokeStyle = 'rgba(45, 212, 191, 0.85)';
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.arc(c.cx, c.cy, shldInR, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Rotating Quartz Support Cylinder (cylInR -> cylOutR, coaxial with Rotor below) strictly INSIDE Support Ring shoulder!
         ctx.beginPath();
         ctx.arc(c.cx, c.cy, cylOutR, 0, Math.PI * 2);
         ctx.arc(c.cx, c.cy, cylInR, 0, Math.PI * 2, true);
-        ctx.fillStyle = 'rgba(217, 119, 6, 0.16)';
+        ctx.fillStyle = 'rgba(125, 211, 252, 0.20)';
         ctx.fill('evenodd');
-        ctx.strokeStyle = 'rgba(245, 158, 11, 0.78)';
-        ctx.lineWidth = 1.2;
+        ctx.strokeStyle = 'rgba(125, 211, 252, 0.80)';
+        ctx.lineWidth = 1.1;
         ctx.beginPath();
         ctx.arc(c.cx, c.cy, cylOutR, 0, Math.PI * 2);
         ctx.stroke();
-        ctx.strokeStyle = 'rgba(245, 158, 11, 0.42)';
+        ctx.strokeStyle = 'rgba(186, 230, 253, 0.52)';
         ctx.setLineDash([2, 2]);
         ctx.lineWidth = 0.9;
         ctx.beginPath();
@@ -948,12 +960,11 @@
       ctx.arc(c.cx, c.cy, c.rad, -exArc, exArc);
       ctx.stroke();
 
-      // AMAT MWBC Kit (US9449858B2) Top-Down Overlays:
-      //   1. Transparent Quartz Reflector Cover perimeter ring + 4 Ceramic Standoff Pins (33) clear of P1-P7, He1/He2 & lift pins
-      //   2. Streamlined Anti-Deposition Quartz Exhaust Shoulder Liners flanking ±exhaustArcDeg
+      // AMAT MWBC Kit (US9449858B2) Top-Down Overlay:
+      //   Transparent Quartz Reflector Cover perimeter ring + 4 Ceramic Standoff Pins (33) clear of P1-P7, He1/He2 & lift pins (no exhaust liner)
       if (s.hasMwbc) {
         ctx.save();
-        // 1. Flush Full-Width Quartz Reflector Cover perimeter + 4 standoff pins (angles 30°, 135°, 225°, 340° — 100% clear of all sensors/pins!)
+        // Flush Full-Width Quartz Reflector Cover perimeter + 4 standoff pins (angles 30°, 135°, 225°, 340° — 100% clear of all sensors/pins!)
         const covR = isNestedTop ? (c.rad - 3.5) : (edgeR * 0.99);
         ctx.strokeStyle = 'rgba(56, 189, 248, 0.72)';
         ctx.setLineDash([5, 3]);
@@ -977,28 +988,6 @@
           ctx.arc(sx, sy, 1.9, 0, Math.PI * 2);
           ctx.fill();
         }
-
-        // 2. Tapered Quartz Exhaust Shoulder Liners flanking upper & lower shoulders of exhaust mouth
-        const linerSpan = 15 * (Math.PI / 180);
-        const drawShoulderLiner = (sign) => {
-          const a0 = sign * exArc;
-          const a1 = sign * (exArc + linerSpan);
-          const rOut = c.rad;
-          const rInNear = c.rad - Math.max(5.5, c.rad * 0.055);
-          const rInFar = c.rad - 1.5;
-          ctx.beginPath();
-          ctx.arc(c.cx, c.cy, rOut, Math.min(a0, a1), Math.max(a0, a1));
-          ctx.lineTo(c.cx + Math.cos(a1) * rInFar, c.cy + Math.sin(a1) * rInFar);
-          ctx.lineTo(c.cx + Math.cos(a0) * rInNear, c.cy + Math.sin(a0) * rInNear);
-          ctx.closePath();
-          ctx.fillStyle = 'rgba(186, 230, 253, 0.90)';
-          ctx.fill();
-          ctx.strokeStyle = '#0284c7';
-          ctx.lineWidth = 1.15;
-          ctx.stroke();
-        };
-        drawShoulderLiner(-1);
-        drawShoulderLiner(1);
         ctx.restore();
       }
 
@@ -1574,11 +1563,6 @@
       ctx.fillText(`${chordMm} mm`, c.cx + c.rad + 24, c.cy - exhHalfH - 9);
       ctx.fillStyle = '#111827';
       ctx.fillText(`${s.params.pressureTorr} Torr`, c.cx + c.rad + 24, c.cy + exhHalfH + 11);
-      if (s.hasMwbc) {
-        ctx.font = '700 8.2px "Helvetica Neue", "Inter", sans-serif';
-        ctx.fillStyle = '#0369a1';
-        ctx.fillText(`MWBC Liner`, c.cx + c.rad + 24, c.cy + exhHalfH + 22);
-      }
 
       // Top-arc annular ring label (Outer Annular Baffle on Vulcan vs Rotor Cover on Radiance)
       const isNestedAnn = chCfg.chamberArch === 'nested_backside';
@@ -1594,10 +1578,10 @@
       ctx.font = '500 9.0px "Helvetica Neue", "Inter", sans-serif';
       const botTxt = isNestedAnn
         ? (s.hasMwbc
-          ? `晶圓 · 支撐筒(肩部內) · 環狀遮板 · MWBC 蓋板/Liner · P1–P7`
-          : `晶圓 · 支撐筒(肩部內) · 環狀遮板 · 3×頂針 · P1–P7 · 2孔 He`)
+          ? `晶圓 · Uni Ring · Support Ring(肩部) · Support Cyl · 環狀遮板 · MWBC 蓋板 · P1–P7`
+          : `晶圓 · Uni Ring · Support Ring(肩部) · Support Cyl · 環狀遮板 · 3×頂針 · P1–P7`)
         : (s.hasMwbc
-          ? `晶圓 · 支撐筒(肩部內) · Rotor Cover · MWBC 石英板/Liner`
+          ? `晶圓 · 單片 Edge Ring/支撐筒 · Rotor Cover · MWBC 石英蓋板 · P1–P7`
           : `晶圓與定位缺口 · 支撐筒(肩部內) · Rotor Cover · 7× 高溫計`);
       const botY = Math.min(ch - 8, c.cy + c.rad + 18);
       ctx.fillText(botTxt, c.cx, botY);

@@ -22,7 +22,6 @@
   const REG_EDGE_RING = 2;
   const REG_ROTOR_COVER = 3;
   const REG_SLIT_VALVE = 4;
-  const REG_MWBC_LINER = 5;
 
   const TFACE_INTERIOR = 0;
   const TFACE_SOLID = 1;
@@ -118,12 +117,15 @@
       const gMm = C.computeChamberGeometryMm(ch);
       const n = this.n;
       this.geomMm = gMm;
+      this.isFourLayer = !!gMm.isFourLayer;
       this.D = ch.chamberDiaMm * 1e-3;
       this.R = gMm.chamberRadMm * 1e-3;
       this.Rwafer = gMm.waferRadMm * 1e-3;
       this.RledgeIn = gMm.ledgeInRadMm * 1e-3;
+      this.RsuppRingIn = (gMm.supportRingInRadMm || gMm.waferRadMm) * 1e-3;
       this.RcylIn = gMm.supportCylInRadMm * 1e-3;
       this.RcylOut = gMm.supportCylOutRadMm * 1e-3;
+      this.RshldIn = gMm.shoulderInRadMm * 1e-3;
       this.Redge = gMm.edgeOutRadMm * 1e-3;
       const hasMwbc = this.params.mwbcKit !== false;
       this.hasMwbc = hasMwbc;
@@ -188,32 +190,6 @@
       }
 
       const exhaustHalfAngle = this.exhaustArcDeg * (Math.PI / 180);
-
-      // MWBC Kit Anti-Deposition Exhaust Quartz Liner Shoulder Baffles (Top-Down x-z):
-      // Smoothly streamlines trailing-edge flow flanking the right exhaust arc into Port 166/32
-      // and shields the cold exhaust shoulder wall from volatile byproduct condensation!
-      if (hasMwbc) {
-        const linerSpanRad = 15 * (Math.PI / 180);
-        for (let j = 1; j < n - 1; j++) {
-          const z = (j + 0.5) * this.dx - cz;
-          for (let i = 1; i < n - 1; i++) {
-            const id = this.idx(i, j);
-            if (this.cellType[id] !== TOP_FLUID) continue;
-            const x = (i + 0.5) * this.dx - cx;
-            if (x <= 0) continue;
-            const r = Math.hypot(x, z);
-            const absAng = Math.abs(Math.atan2(z, x));
-            if (absAng > exhaustHalfAngle + 0.01 && absAng <= exhaustHalfAngle + linerSpanRad) {
-              const t = 1 - (absAng - exhaustHalfAngle) / linerSpanRad; // 1 near exhaust lip -> 0 further around wall
-              const radInset = (0.7 + 1.3 * t) * this.dx;
-              if (r >= rFluidMax - radInset && r > this.Redge + 1.5 * this.dx) {
-                this.cellType[id] = TOP_WALL;
-                this.regionType[id] = REG_MWBC_LINER;
-              }
-            }
-          }
-        }
-      }
 
       // Face flags (Closed Slit Valve door at x = xSvDoor is strictly TFACE_SOLID — ZERO inflow!)
       this.uFlag.fill(TFACE_SOLID);
@@ -546,9 +522,7 @@
         const Twin = this.params.windowTempC + 273.15;
         for (let k = 0; k < this.nCells; k++) {
           if (this.cellType[k] !== TOP_FLUID) {
-            this.T[k] = this.regionType[k] === REG_MWBC_LINER
-              ? Math.min(573.15, Twin + 0.14 * Math.max(0, this.params.waferTempC + 273.15 - Twin))
-              : (Twin + 15);
+            this.T[k] = Twin + 15;
             this.O2[k] = 0;
             this.age[k] = 0;
             this.speed[k] = 0;
@@ -1171,14 +1145,24 @@
 
       const isFluid = this.cellType[id] === TOP_FLUID;
       const isNested = this.getChamber().chamberArch === 'nested_backside';
-      let regionName = this.regionType[id] === REG_MWBC_LINER
-        ? 'MWBC 防沉積排氣石英 Liner'
-        : '腔體外殼 (Chamber Wall)';
+      const gMm = this.geomMm || C.computeChamberGeometryMm(this.getChamber());
+      let regionName = '腔體外殼 (Chamber Wall)';
       if (isFluid) {
         const reg = this.regionType[id];
         if (reg === REG_WAFER) regionName = '晶圓上方流場 (Over Wafer)';
-        else if (reg === REG_EDGE_RING) regionName = '邊緣環上方 (Over Edge Ring)';
-        else if (reg === REG_ROTOR_COVER) {
+        else if (reg === REG_EDGE_RING) {
+          if (isNested) {
+            if (rMm >= gMm.shoulderInRadMm) {
+              regionName = 'Uni Ring / Support Ring（外側遮光肩部）';
+            } else if (rMm >= gMm.supportCylInRadMm && rMm <= gMm.supportCylOutRadMm) {
+              regionName = 'Uni Ring / Support Ring（下對應支撐筒）';
+            } else {
+              regionName = 'Uni Ring / Support Ring 上方';
+            }
+          } else {
+            regionName = '邊緣環上方 (Over Edge Ring)';
+          }
+        } else if (reg === REG_ROTOR_COVER) {
           regionName = isNested
             ? '外側環狀遮板上方 (Over Annular Baffle)'
             : '轉子蓋環上方 (Over Rotor Cover)';
@@ -1187,7 +1171,9 @@
             ? 'Centura 45° 斜向閥座死區 (Slit Valve)'
             : 'Vulcan L-Motion 獨立閥箱死區 (SVB)';
         } else {
-          regionName = '邊緣環—遮板窄間隙 (Annular Gap)';
+          regionName = isNested
+            ? 'Uni Ring—環狀遮板 3mm 窄間隙 (Annular Gap)'
+            : '邊緣環—遮板窄間隙 (Annular Gap)';
         }
       }
 
@@ -1212,7 +1198,7 @@
 
   global.TopDownCFDSolver = TopDownCFDSolver;
   global.TopDownFlags = {
-    TOP_FLUID, TOP_WALL, REG_ANNULUS, REG_WAFER, REG_EDGE_RING, REG_ROTOR_COVER, REG_SLIT_VALVE, REG_MWBC_LINER,
+    TOP_FLUID, TOP_WALL, REG_ANNULUS, REG_WAFER, REG_EDGE_RING, REG_ROTOR_COVER, REG_SLIT_VALVE,
     TFACE_INTERIOR, TFACE_SOLID, TFACE_INLET, TFACE_OUTLET
   };
 })(window);

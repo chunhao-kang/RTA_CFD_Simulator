@@ -1,6 +1,6 @@
 /**
  * High-DPI 2D Top-Down (x-z Horizontal Plane) CFD Renderer
- * for AMAT Mozart / Radiance RTP Chambers.
+ * for AMAT Vantage® Vulcan® / Radiance® RTP Chambers.
  *
  * Renders:
  *   - Smoothly clipped circular CFD heatmap (Velocity, Temperature, Pressure, O2, Vorticity, Age)
@@ -367,7 +367,7 @@
       const svFluidLeftPx = this.physToCanvas(s.xSvFluidLeft || s.xSvDoor, s.cz).cx;
       const svHalfPx = s.svHalfW * pxPerM;
       const svWallThick = 6;
-      const svType = s.slitValveType || 'mozart_lmotion';
+      const svType = s.slitValveType || 'vulcan_lmotion';
       const isPlug = s.slitValveDoorFace === 'plug';
 
       // Left 9 o'clock CLOSED Slit Valve Transfer Tunnel Housing (Base Ring + SVB / Two-Piece Insert)
@@ -471,7 +471,7 @@
         ctx.stroke();
         ctx.restore();
       } else {
-        // Vantage L-Motion SVB Gate Plate + outer SVB housing bracket
+        // Vulcan (Vantage) L-Motion SVB Gate Plate + outer SVB housing bracket
         this.drawHatchedRect(
           ctx,
           svDoorPx - gateW - 4,
@@ -596,28 +596,61 @@
       const c = this.circle;
       const s = this.solver;
       const waferR = c.rad * (s.Rwafer / s.R);
+      const ledgeInR = c.rad * ((s.RledgeIn || (s.Rwafer - 0.002)) / s.R);
+      const cylInR = c.rad * ((s.RcylIn || (s.Redge - 0.008)) / s.R);
+      const cylOutR = c.rad * ((s.RcylOut || (s.Redge - 0.003)) / s.R);
       const edgeR = c.rad * (s.Redge / s.R);
-      const rcInR = c.rad * ((s.RrcIn || s.Redge) / s.R);
-      const rcOutR = c.rad; // Concentric Rotor Cover extends 360° symmetrically to outer chamber wall!
+      const baffleInR = c.rad * ((s.RbaffleIn || s.RrcIn || s.Redge) / s.R);
+      const baffleOutR = c.rad; // Outer Annular Baffle (Vulcan) / Concentric Rotor Cover (Radiance) extends 360° to chamber wall!
 
       const chCfgIn = s.getChamber();
       const isNestedTop = chCfgIn.chamberArch === 'nested_backside';
 
       if (isNestedTop) {
-        // Mozart Architecture B: Open Annular Rotor Trough (120) surrounding levitated Rotor Cylinder (104) — NO Rotor Cover!
+        // Vulcan Architecture B:
+        //   1. Stationary Outer Annular Baffle / Cover (baffleInR -> baffleOutR) leaving narrow 2–3 mm clearance gap outside Edge Ring
+        //   2. Narrow clearance gap ring (edgeR -> baffleInR)
+        //   3. Rotating Quartz Support Cylinder footprint (cylInR -> cylOutR), strictly INSIDE Edge Ring outer shoulder (cylOutR < edgeR)!
         ctx.save();
+        // Outer Annular Baffle / Cover shaded annulus
         ctx.beginPath();
-        ctx.arc(c.cx, c.cy, rcOutR, 0, Math.PI * 2);
-        ctx.arc(c.cx, c.cy, edgeR, 0, Math.PI * 2, true);
-        ctx.fillStyle = 'rgba(15, 23, 42, 0.14)';
+        ctx.arc(c.cx, c.cy, baffleOutR, 0, Math.PI * 2);
+        ctx.arc(c.cx, c.cy, baffleInR, 0, Math.PI * 2, true);
+        ctx.fillStyle = 'rgba(148, 163, 184, 0.20)';
         ctx.fill('evenodd');
 
-        // Levitated Rotor Cylinder (104) ring perimeter
-        ctx.strokeStyle = 'rgba(217, 119, 6, 0.72)';
-        ctx.lineWidth = 1.6;
+        // Crisp inner perimeter of Outer Annular Baffle / Cover (delineating narrow 2–3 mm gap to Edge Ring)
+        ctx.strokeStyle = 'rgba(203, 213, 225, 0.78)';
+        ctx.lineWidth = 1.3;
         ctx.beginPath();
-        ctx.arc(c.cx, c.cy, edgeR + 2.2, 0, Math.PI * 2);
+        ctx.arc(c.cx, c.cy, baffleInR, 0, Math.PI * 2);
         ctx.stroke();
+
+        // Subtle dark shading in the narrow clearance gap (edgeR -> baffleInR)
+        ctx.beginPath();
+        ctx.arc(c.cx, c.cy, baffleInR, 0, Math.PI * 2);
+        ctx.arc(c.cx, c.cy, edgeR, 0, Math.PI * 2, true);
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.24)';
+        ctx.fill('evenodd');
+
+        // Rotating Quartz Support Cylinder / Rotor Cylinder (104) footprint — strictly INSIDE Edge Ring outer shoulder!
+        ctx.beginPath();
+        ctx.arc(c.cx, c.cy, cylOutR, 0, Math.PI * 2);
+        ctx.arc(c.cx, c.cy, cylInR, 0, Math.PI * 2, true);
+        ctx.fillStyle = 'rgba(217, 119, 6, 0.16)';
+        ctx.fill('evenodd');
+        ctx.strokeStyle = 'rgba(245, 158, 11, 0.78)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.arc(c.cx, c.cy, cylOutR, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(245, 158, 11, 0.42)';
+        ctx.setLineDash([2, 2]);
+        ctx.lineWidth = 0.9;
+        ctx.beginPath();
+        ctx.arc(c.cx, c.cy, cylInR, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
 
         // 3 Quartz Lift Pins (144) standing on lower quartz window at 120° triad (clear of P1–P7 and He1/He2!)
         const pinRad = waferR * 0.56;
@@ -636,27 +669,46 @@
         }
         ctx.restore();
       } else {
-        // Radiance Top-Heated: Concentric 360° Symmetric Rotor Cover Ring (rcInR -> rcOutR) + Inlet Preheating Fins
+        // Radiance Top-Heated: Concentric 360° Symmetric Rotor Cover Ring (baffleInR -> baffleOutR) + Inlet Preheating Fins
         ctx.save();
         ctx.beginPath();
-        ctx.arc(c.cx, c.cy, rcOutR, 0, Math.PI * 2);
-        ctx.arc(c.cx, c.cy, rcInR, 0, Math.PI * 2, true);
-        ctx.fillStyle = 'rgba(148, 163, 184, 0.16)';
+        ctx.arc(c.cx, c.cy, baffleOutR, 0, Math.PI * 2);
+        ctx.arc(c.cx, c.cy, baffleInR, 0, Math.PI * 2, true);
+        ctx.fillStyle = 'rgba(148, 163, 184, 0.18)';
         ctx.fill('evenodd');
 
-        ctx.strokeStyle = 'rgba(203, 213, 225, 0.68)';
+        ctx.strokeStyle = 'rgba(203, 213, 225, 0.72)';
         ctx.lineWidth = 1.3;
         ctx.beginPath();
-        ctx.arc(c.cx, c.cy, rcInR, 0, Math.PI * 2);
+        ctx.arc(c.cx, c.cy, baffleInR, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Narrow Rotor Cover clearance gap shading (edgeR -> baffleInR)
+        ctx.beginPath();
+        ctx.arc(c.cx, c.cy, baffleInR, 0, Math.PI * 2);
+        ctx.arc(c.cx, c.cy, edgeR, 0, Math.PI * 2, true);
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.22)';
+        ctx.fill('evenodd');
+
+        // Rotating Quartz Support Cylinder footprint — strictly INSIDE Edge Ring outer shoulder!
+        ctx.beginPath();
+        ctx.arc(c.cx, c.cy, cylOutR, 0, Math.PI * 2);
+        ctx.arc(c.cx, c.cy, cylInR, 0, Math.PI * 2, true);
+        ctx.fillStyle = 'rgba(125, 211, 252, 0.14)';
+        ctx.fill('evenodd');
+        ctx.strokeStyle = 'rgba(125, 211, 252, 0.62)';
+        ctx.lineWidth = 1.05;
+        ctx.beginPath();
+        ctx.arc(c.cx, c.cy, cylOutR, 0, Math.PI * 2);
         ctx.stroke();
 
         ctx.strokeStyle = 'rgba(253, 230, 138, 0.48)';
         ctx.lineWidth = 1.1;
-        const maxFinY = rcInR * Math.sin(36 * Math.PI / 180);
+        const maxFinY = baffleInR * Math.sin(36 * Math.PI / 180);
         for (let k = -3; k <= 3; k++) {
           const dy = (k / 3.2) * maxFinY;
-          const xOuter = c.cx - Math.sqrt(Math.max(0, rcOutR * rcOutR - dy * dy)) + 2;
-          const xInner = c.cx - Math.sqrt(Math.max(0, rcInR * rcInR - dy * dy)) - 2;
+          const xOuter = c.cx - Math.sqrt(Math.max(0, baffleOutR * baffleOutR - dy * dy)) + 2;
+          const xInner = c.cx - Math.sqrt(Math.max(0, baffleInR * baffleInR - dy * dy)) - 2;
           if (xInner > xOuter + 3) {
             ctx.beginPath();
             ctx.moveTo(xOuter, c.cy + dy);
@@ -667,13 +719,22 @@
         ctx.restore();
       }
 
-      // SiC Edge Ring Outer Perimeter
+      // SiC Edge Ring Outer Perimeter (includes outer light-seal shoulder outer OD)
       ctx.save();
-      ctx.strokeStyle = 'rgba(148, 163, 184, 0.52)';
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.65)';
       ctx.lineWidth = 1.2;
       ctx.setLineDash([3, 3]);
       ctx.beginPath();
       ctx.arc(c.cx, c.cy, edgeR, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Edge Ring Inner Bearing Ledge footprint (<=2 mm inside wafer perimeter)
+      ctx.strokeStyle = 'rgba(203, 213, 225, 0.34)';
+      ctx.lineWidth = 0.85;
+      ctx.setLineDash([2, 3]);
+      ctx.beginPath();
+      ctx.arc(c.cx, c.cy, ledgeInR, 0, Math.PI * 2);
       ctx.stroke();
       ctx.setLineDash([]);
 
@@ -705,7 +766,7 @@
       ctx.stroke();
       ctx.restore();
 
-      // Authentic 2-Hole Mozart Upper Reflector Micro-He Quench Ports (US8980767B2, symmetric ±63.3 mm on x-axis)
+      // Authentic 2-Hole Vulcan Upper Reflector Micro-He Quench Ports (US8980767B2, symmetric ±63.3 mm on x-axis)
       if (s.heNozzles && s.heNozzles.length > 0) {
         const heSccm = s.heQuenchSccm || 0;
         const heOn = heSccm > 0.5;
@@ -1454,7 +1515,7 @@
       const titleX = Math.max(ib.x + ib.w + 70, Math.min(cw - 68, c.cx));
       ctx.fillText('Fig. 1(b)  Top View', titleX, 14);
 
-      // Active Mozart Upper Reflector 2-Hole Micro-He Quench status pill in top-right of Top View
+      // Active Vulcan Upper Reflector 2-Hole Micro-He Quench status pill in top-right of Top View
       if (chCfg.heatingSide === 'bottom' && (s.heQuenchSccm || 0) > 0.5) {
         const heTxt = `He ${Math.round(s.heQuenchSccm)} sccm (2孔)`;
         ctx.font = '700 8.6px "SF Mono", "JetBrains Mono", monospace';
@@ -1490,11 +1551,11 @@
       }
 
       // Closed Slit Valve Architecture Callout cleanly above the tunnel roof (crisp breathing room from Gas Insert!)
-      const svType = s.slitValveType || 'mozart_lmotion';
+      const svType = s.slitValveType || 'vulcan_lmotion';
       const isPlug = s.slitValveDoorFace === 'plug';
       const svTitle = svType === 'centura_45deg'
         ? (isPlug ? 'Centura 45° (凸台)' : 'Centura 45° (關)')
-        : (isPlug ? 'Mozart SVB (凸台)' : (cw < 470 ? 'Mozart SVB (關)' : 'Mozart SVB (L-Motion)'));
+        : (isPlug ? 'Vulcan SVB (凸台)' : (cw < 470 ? 'Vulcan SVB (關)' : 'Vulcan SVB (L-Motion)'));
       ctx.font = '700 9px "Helvetica Neue", "Inter", sans-serif';
       ctx.textAlign = 'left';
       ctx.fillStyle = '#b91c1c';
@@ -1519,13 +1580,13 @@
         ctx.fillText(`MWBC Liner`, c.cx + c.rad + 24, c.cy + exhHalfH + 22);
       }
 
-      // Top-arc annular ring label (Annular Well on Mozart Architecture B vs Rotor Cover on Radiance!)
+      // Top-arc annular ring label (Outer Annular Baffle on Vulcan vs Rotor Cover on Radiance)
       const isNestedAnn = chCfg.chamberArch === 'nested_backside';
-      const rcMidR = c.rad * (0.5 * ((s.RrcIn || s.Redge) + (s.RrcOut || s.R)) / s.R);
+      const rcMidR = c.rad * (0.5 * ((s.RbaffleIn || s.RrcIn || s.Redge) + (s.RrcOut || s.R)) / s.R);
       ctx.font = '700 8.8px "SF Mono", "JetBrains Mono", monospace';
       ctx.textAlign = 'center';
       ctx.fillStyle = '#ffffff';
-      ctx.fillText(isNestedAnn ? 'ANNULAR TROUGH (104)' : 'ROTOR COVER', c.cx, c.cy - rcMidR);
+      ctx.fillText(isNestedAnn ? 'ANNULAR BAFFLE' : 'ROTOR COVER', c.cx, c.cy - rcMidR);
 
       // Bottom legend line strictly below outer chamber ring (guaranteed zero overlap with circle!)
       ctx.textAlign = 'center';
@@ -1533,11 +1594,11 @@
       ctx.font = '500 9.0px "Helvetica Neue", "Inter", sans-serif';
       const botTxt = isNestedAnn
         ? (s.hasMwbc
-          ? `晶圓 · 磁浮筒(104) · MWBC 石英蓋板/Liner · P1–P7 · 2孔 He`
-          : `晶圓 · 磁浮旋轉筒(104) · 3×頂針 · 上視 P1–P7 · 2孔 He`)
+          ? `晶圓 · 支撐筒(肩部內) · 環狀遮板 · MWBC 蓋板/Liner · P1–P7`
+          : `晶圓 · 支撐筒(肩部內) · 環狀遮板 · 3×頂針 · P1–P7 · 2孔 He`)
         : (s.hasMwbc
-          ? `晶圓 · 同心 Rotor Cover · MWBC 石英板/Liner · 7×高溫計`
-          : `晶圓與定位缺口 · 同心 Rotor Cover · 7× 下視高溫計`);
+          ? `晶圓 · 支撐筒(肩部內) · Rotor Cover · MWBC 石英板/Liner`
+          : `晶圓與定位缺口 · 支撐筒(肩部內) · Rotor Cover · 7× 高溫計`);
       const botY = Math.min(ch - 8, c.cy + c.rad + 18);
       ctx.fillText(botTxt, c.cx, botY);
 

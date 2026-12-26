@@ -1,6 +1,6 @@
 /**
  * 2D Top-Down (x-z Horizontal Plane) MAC Staggered-Grid CFD Solver
- * for AMAT Mozart / Radiance RTP Chambers.
+ * for AMAT Vantage® Vulcan® / Radiance® RTP Chambers.
  *
  * Models the depth-averaged horizontal gas flow above the rotating silicon wafer:
  *   - Circular chamber geometry with left slit-valve multi-nozzle laminar injection
@@ -63,9 +63,10 @@
       this.vort = new Float32Array(this.nCells);
       this.speed = new Float32Array(this.nCells);
 
-      const initCh = C.CHAMBERS[(params && params.chamberId) || 'mozart_300'] || C.CHAMBERS.mozart_300;
+      const initChId = C.normalizeChamberId(params && params.chamberId);
+      const initCh = C.getChamber(initChId);
       this.params = Object.assign({
-        chamberId: 'mozart_300',
+        chamberId: initChId,
         gasId: 'N2',
         pressureTorr: initCh.defaultPressureTorr || 760,
         carrierFlowSlm: 15,
@@ -76,7 +77,7 @@
         rpm: 240,
         mwbcKit: true,
         exhaustArcDeg: null,
-        slitValveType: initCh.slitValveType || 'mozart_lmotion',
+        slitValveType: initCh.slitValveType || 'vulcan_lmotion',
         slitValveDoorFace: 'flat',
         insertType: 'uniform', // uniform | center | edge | none
         insertHoles: 30,
@@ -84,6 +85,8 @@
         insertAngleDeg: -90,
         insertFeedMode: 'single_top' // single_top | single_bottom | dual
       }, params || {});
+      this.params.chamberId = C.normalizeChamberId(this.params.chamberId);
+      this.params.slitValveType = C.normalizeSlitValveType(this.params.slitValveType, initCh.slitValveType);
 
       this.simTime = 0;
       this.gasProps = null;
@@ -107,31 +110,37 @@
     vIdx(i, j) { return j * this.n + i; }
 
     getChamber() {
-      return C.CHAMBERS[this.params.chamberId] || C.CHAMBERS.mozart_300;
+      return C.getChamber(this.params.chamberId);
     }
 
     rebuildGeometry() {
       const ch = this.getChamber();
+      const gMm = C.computeChamberGeometryMm(ch);
       const n = this.n;
+      this.geomMm = gMm;
       this.D = ch.chamberDiaMm * 1e-3;
-      this.R = this.D * 0.5;
-      this.Rwafer = (ch.waferDiaMm * 1e-3) * 0.5;
-      this.Redge = this.Rwafer + (ch.edgeRingWidthMm * 1e-3);
+      this.R = gMm.chamberRadMm * 1e-3;
+      this.Rwafer = gMm.waferRadMm * 1e-3;
+      this.RledgeIn = gMm.ledgeInRadMm * 1e-3;
+      this.RcylIn = gMm.supportCylInRadMm * 1e-3;
+      this.RcylOut = gMm.supportCylOutRadMm * 1e-3;
+      this.Redge = gMm.edgeOutRadMm * 1e-3;
       const hasMwbc = this.params.mwbcKit !== false;
       this.hasMwbc = hasMwbc;
-      this.RrcIn = this.Redge + ((ch.rotorCoverGapMm || 3) * 1e-3);
+      this.RbaffleIn = gMm.outerBaffleInRadMm * 1e-3;
+      this.RrcIn = this.RbaffleIn;
       this.Hgap = (ch.chamberArch === 'nested_backside' && hasMwbc)
         ? Math.max(0.012, (ch.upperGapMm - (ch.mwbcCoverThickMm || 2.25)) * 1e-3)
         : (ch.upperGapMm * 1e-3);
 
-      // Expanded domain width leaves ~64 mm on left (9 o'clock) for authentic Vantage SVB / Centura 45° Slit Valve housing
+      // Expanded domain width leaves ~64 mm on left (9 o'clock) for authentic Vulcan SVB / Centura 45° Slit Valve housing
       this.Ldom = this.D * 1.25;
       this.dx = this.Ldom / n;
       this.cx = this.Ldom - this.R - 2.2 * this.dx;
       this.cz = this.Ldom * 0.5;
 
-      // Platform-specific Slit Valve geometry (Mozart L-Motion SVB vs Centura 45° inclined seat)
-      this.slitValveType = this.params.slitValveType || ch.slitValveType || 'mozart_lmotion';
+      // Platform-specific Slit Valve geometry (Vulcan L-Motion SVB vs Centura 45° inclined seat)
+      this.slitValveType = C.normalizeSlitValveType(this.params.slitValveType, ch.slitValveType);
       this.slitValveDoorFace = this.params.slitValveDoorFace || 'flat';
       this.svHalfW = this.Rwafer + 0.014; // ~328 mm wide for 300mm wafer, ~228 mm for 200mm wafer
 
@@ -168,6 +177,7 @@
             this.cellType[id] = TOP_FLUID;
             if (r <= this.Rwafer) this.regionType[id] = REG_WAFER;
             else if (r <= this.Redge) this.regionType[id] = REG_EDGE_RING;
+            else if (r <= this.RbaffleIn) this.regionType[id] = REG_ANNULUS;
             else this.regionType[id] = REG_ROTOR_COVER;
           } else if (xPhys >= this.xSvFluidLeft && x <= 0 && Math.abs(z) <= this.svHalfW) {
             // Closed Slit Valve recessed transfer tunnel pocket at 9 o'clock (trimmed if Door Plug is installed!)
@@ -382,7 +392,7 @@
         }
       }
 
-      // Authentic 2-Hole Mozart Upper Reflector He Quench Port coordinates (US8980767B2):
+      // Authentic 2-Hole Vulcan Upper Reflector He Quench Port coordinates (US8980767B2):
       // Symmetric pair at x = cx ± 0.422 * R_wafer (~±63.3 mm) on z = cz, matching Side View 1-to-1 and clear of P1–P7!
       this.heNozzles = [];
       if (ch.heatingSide === 'bottom') {
@@ -393,7 +403,7 @@
         );
       }
 
-      // Deposit Mozart Upper Reflector 2-Hole He Quench micro-source over wafer when active!
+      // Deposit Vulcan Upper Reflector 2-Hole He Quench micro-source over wafer when active!
       if (heQuenchSccm > 0.5 && this.heNozzles.length > 0) {
         const sigmaHe = Math.max(0.85 * this.dx, 0.007);
         const heRaw = new Float32Array(this.nCells);
@@ -506,6 +516,7 @@
       const prevSvFace = this.params.slitValveDoorFace;
       const prevMwbc = this.params.mwbcKit !== false;
       Object.assign(this.params, newParams);
+      this.params.chamberId = C.normalizeChamberId(this.params.chamberId);
       const ch = this.getChamber();
       if (this.params.rpm > ch.maxRpm) this.params.rpm = ch.maxRpm;
       const pMin = ch.minPressureTorr || 1;
@@ -517,7 +528,9 @@
       // When switching chamber without explicit overrides, reset to chamber defaults
       if (prevChamber !== this.params.chamberId) {
         if (newParams.exhaustArcDeg === undefined) this.params.exhaustArcDeg = ch.exhaustArcDeg || 16;
-        if (newParams.slitValveType === undefined) this.params.slitValveType = ch.slitValveType || 'mozart_lmotion';
+        if (newParams.slitValveType === undefined) this.params.slitValveType = ch.slitValveType || 'vulcan_lmotion';
+      } else {
+        this.params.slitValveType = C.normalizeSlitValveType(this.params.slitValveType, ch.slitValveType);
       }
 
       const targetArc = (typeof this.params.exhaustArcDeg === 'number' && this.params.exhaustArcDeg > 0)
@@ -980,9 +993,9 @@
 
       const aT = alpha * dt * invDx2;
       const aD = D_o2 * dt * invDx2;
-      // Vertical thermal relaxation rate in upper gap (accounts for warmer MWBC transparent quartz cover on Mozart!)
-      const isMozartMwbc = this.hasMwbc && this.getChamber().heatingSide === 'bottom';
-      const TtopEff = isMozartMwbc ? Math.min(673.15, Twin + 0.17 * Math.max(0, Tw - Twin)) : Twin;
+      // Vertical thermal relaxation rate in upper gap (accounts for warmer MWBC transparent quartz cover on Vulcan!)
+      const isVulcanMwbc = this.hasMwbc && this.getChamber().heatingSide === 'bottom';
+      const TtopEff = isVulcanMwbc ? Math.min(673.15, Twin + 0.17 * Math.max(0, Tw - Twin)) : Twin;
       const dT = Math.abs(Tw - TtopEff);
       const Ra = (C.GRAVITY * (dT / Math.max(300, this.TmeanRef)) * Math.pow(this.Hgap, 3)) / Math.max(1e-16, nu * alpha);
       const NuEff = 1.0 + 0.14 * Math.pow(Math.max(0, Ra / 1708 - 1), 0.33);
@@ -1157,6 +1170,7 @@
       const thetaDeg = Math.atan2(zMm, xMm) * (180 / Math.PI);
 
       const isFluid = this.cellType[id] === TOP_FLUID;
+      const isNested = this.getChamber().chamberArch === 'nested_backside';
       let regionName = this.regionType[id] === REG_MWBC_LINER
         ? 'MWBC 防沉積排氣石英 Liner'
         : '腔體外殼 (Chamber Wall)';
@@ -1164,13 +1178,17 @@
         const reg = this.regionType[id];
         if (reg === REG_WAFER) regionName = '晶圓上方流場 (Over Wafer)';
         else if (reg === REG_EDGE_RING) regionName = '邊緣環上方 (Over Edge Ring)';
-        else if (reg === REG_ROTOR_COVER) regionName = '轉子蓋環上方 (Over Rotor Cover)';
-        else if (reg === REG_SLIT_VALVE) {
+        else if (reg === REG_ROTOR_COVER) {
+          regionName = isNested
+            ? '外側環狀遮板上方 (Over Annular Baffle)'
+            : '轉子蓋環上方 (Over Rotor Cover)';
+        } else if (reg === REG_SLIT_VALVE) {
           regionName = this.slitValveType === 'centura_45deg'
             ? 'Centura 45° 斜向閥座死區 (Slit Valve)'
-            : 'Mozart L-Motion 獨立閥箱死區 (SVB)';
+            : 'Vulcan L-Motion 獨立閥箱死區 (SVB)';
+        } else {
+          regionName = '邊緣環—遮板窄間隙 (Annular Gap)';
         }
-        else regionName = '外環通道 (Outer Annulus)';
       }
 
       const uc = isFluid ? 0.5 * (this.u[this.uIdx(i, j)] + this.u[this.uIdx(i + 1, j)]) : 0;

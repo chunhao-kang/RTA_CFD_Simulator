@@ -1,5 +1,5 @@
 /**
- * AMAT Mozart / Radiance RTP Chamber CFD Simulator — Application Controller
+ * AMAT Vantage® Vulcan® / Radiance® RTP Chamber CFD Simulator — Application Controller
  * Orchestrates coupled 2D Side Cross-Section (x-y) and 2D Top-Down (x-z) CFD solvers,
  * perspective switcher (Split / Side / Top), process presets, O2 purge & Spike Anneal tests.
  */
@@ -15,7 +15,7 @@
   const Charts = window.RTPCharts;
 
   // Chamber-aware pressure slider mappings:
-  //   - Mozart (Atmospheric chamber): linear 700..800 Torr (1 Torr precision)
+  //   - Vulcan (Atmospheric chamber): linear 700..800 Torr (1 Torr precision)
   //   - Radiance (Vacuum/Full-range chamber): logarithmic 1..900 Torr
   function pressureToSlider(p, ch) {
     const isAtm = !!(ch && ch.isAtmospheric);
@@ -54,7 +54,7 @@
     return Math.round(raw / 100) * 100;
   }
 
-  // Initialize coupled Side (x-y) and Top-Down (x-z) CFD Solvers on Mozart's authentic atmospheric flagship patent!
+  // Initialize coupled Side (x-y) and Top-Down (x-z) CFD Solvers on Vulcan's authentic atmospheric flagship patent!
   const defaultPreset = C.PRESETS.us7414224;
   const solver = new Solver(defaultPreset);
   const topSolver = new TopSolver(defaultPreset);
@@ -191,14 +191,15 @@
     el.gasSelect.appendChild(opt);
   }
 
-  // Populate Verified AMAT Patent Presets Grid dynamically for active chamber (Mozart 常壓 vs Radiance 真空)
+  // Populate Verified AMAT Patent Presets Grid dynamically for active chamber (Vulcan 常壓 vs Radiance 真空)
   let renderedPresetChamberId = null;
   function renderPresetGridForChamber(chamberId) {
-    if (renderedPresetChamberId === chamberId) return;
-    renderedPresetChamberId = chamberId;
+    const normChamberId = C.normalizeChamberId(chamberId);
+    if (renderedPresetChamberId === normChamberId) return;
+    renderedPresetChamberId = normChamberId;
     el.presetGrid.textContent = '';
-    const ch = C.CHAMBERS[chamberId] || C.CHAMBERS.mozart_300;
-    const matched = Object.values(C.PRESETS).filter((pr) => pr.chamberId === chamberId);
+    const ch = C.getChamber(normChamberId);
+    const matched = Object.values(C.PRESETS).filter((pr) => C.normalizeChamberId(pr.chamberId) === normChamberId);
     if (el.patentCountBadge) {
       el.patentCountBadge.textContent = ch.isAtmospheric
         ? `常壓 · ${matched.length} Patents`
@@ -305,9 +306,9 @@
     updateChipActive(el.o2Chips, p.o2SetPpm);
 
     if (el.heQuenchGroup) {
-      const isMozart = ch.heatingSide === 'bottom';
-      el.heQuenchGroup.classList.toggle('hidden', !isMozart);
-      const heVal = isMozart ? Math.round(p.heQuenchSccm || 0) : 0;
+      const isVulcan = ch.heatingSide === 'bottom';
+      el.heQuenchGroup.classList.toggle('hidden', !isVulcan);
+      const heVal = isVulcan ? Math.round(p.heQuenchSccm || 0) : 0;
       el.heQuenchSlider.value = heVal;
       el.heQuenchVal.textContent = heVal > 0 ? `${heVal} sccm (急冷中)` : '0 sccm (待機)';
       updateChipActive(el.heQuenchChips, heVal);
@@ -427,9 +428,9 @@
     }
     el.experimentStatus.textContent = '';
 
-    const chPreset = C.CHAMBERS[preset.chamberId] || C.CHAMBERS.mozart_300;
+    const chPreset = C.getChamber(preset.chamberId);
     const patch = {
-      chamberId: preset.chamberId,
+      chamberId: chPreset.id,
       gasId: preset.gasId,
       pressureTorr: preset.pressureTorr,
       carrierFlowSlm: preset.carrierFlowSlm,
@@ -439,7 +440,7 @@
       windowTempC: preset.windowTempC,
       rpm: preset.rpm,
       exhaustArcDeg: chPreset.exhaustArcDeg || 16,
-      slitValveType: chPreset.slitValveType || 'mozart_lmotion'
+      slitValveType: chPreset.slitValveType || 'vulcan_lmotion'
     };
     solver.setParams(patch);
     topSolver.setParams(patch);
@@ -461,17 +462,17 @@
 
   // Event Listeners — Chamber & Gas (switching chamber automatically loads its authentic default patent & pressure class!)
   el.chamberSelect.addEventListener('change', () => {
-    const ch = C.CHAMBERS[el.chamberSelect.value];
+    const ch = C.getChamber(el.chamberSelect.value);
     if (ch && ch.defaultPresetId && C.PRESETS[ch.defaultPresetId]) {
       applyPreset(ch.defaultPresetId);
       return;
     }
     setCustomParam({
-      chamberId: el.chamberSelect.value,
+      chamberId: ch.id,
       pressureTorr: ch ? (ch.defaultPressureTorr || 760) : 760,
       heQuenchSccm: 0,
       exhaustArcDeg: ch ? ch.exhaustArcDeg : 16,
-      slitValveType: ch ? (ch.slitValveType || 'mozart_lmotion') : 'mozart_lmotion',
+      slitValveType: ch ? (ch.slitValveType || 'vulcan_lmotion') : 'vulcan_lmotion',
       slitValveDoorFace: 'flat'
     });
     stepBoth(22);
@@ -497,7 +498,7 @@
     });
   }
 
-  // Event Listeners — Pressure (chamber-aware atmospheric 700–800 Torr on Mozart vs 1–900 Torr on Radiance)
+  // Event Listeners — Pressure (chamber-aware atmospheric 700–800 Torr on Vulcan vs 1–900 Torr on Radiance)
   el.pressureSlider.addEventListener('input', () => {
     setCustomParam({ pressureTorr: sliderToPressure(parseFloat(el.pressureSlider.value), solver.getChamber()) });
   });
@@ -542,7 +543,7 @@
     }
   });
 
-  // Event Listeners — Mozart Upper Reflector 2-Hole Micro-He Quench (sccm)
+  // Event Listeners — Vulcan Upper Reflector 2-Hole Micro-He Quench (sccm)
   function setHeQuench(val) {
     const v = Math.max(0, Math.min(500, Math.round(parseFloat(val) || 0)));
     solver.setParams({ heQuenchSccm: v });
@@ -761,7 +762,7 @@
     el.waferTempInput.value = Math.round(targetT);
     el.waferTempSlider.value = Math.round(targetT);
 
-    // Automatically fire Mozart Upper Reflector 2-Hole Micro-He Quench right after Spike Peak!
+    // Automatically fire Vulcan Upper Reflector 2-Hole Micro-He Quench right after Spike Peak!
     const targetHe = sample.heQuenchActive ? (sample.heQuenchSccm || 300) : 0;
     if (Math.abs((solver.params.heQuenchSccm || 0) - targetHe) > 0.5) {
       solver.setParams({ heQuenchSccm: targetHe });
@@ -848,7 +849,7 @@
     const p = solver.params;
     const m = solver.metrics;
     const rows = [
-      '# AMAT Mozart / Radiance RTP Chamber 2D CFD Export (Side x-y & Top-Down x-z)',
+      '# AMAT Vantage Vulcan / Radiance RTP Chamber 2D CFD Export (Side x-y & Top-Down x-z)',
       `# Chamber,${solver.getChamber().shortName}`,
       `# Gas,${p.gasId},Pressure_Torr,${p.pressureTorr},Carrier_SLM,${p.carrierFlowSlm},O2_Set_ppm,${p.o2SetPpm}`,
       `# WaferTemp_C,${p.waferTempC},WindowTemp_C,${p.windowTempC},RPM,${p.rpm}`,
@@ -870,7 +871,7 @@
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `AMAT_RTP_Profile_${p.pressureTorr}Torr_${p.carrierFlowSlm}SLM.csv`;
+    link.download = `AMAT_RTP_${p.chamberId}_Profile_${p.pressureTorr}Torr_${p.carrierFlowSlm}SLM.csv`;
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   });

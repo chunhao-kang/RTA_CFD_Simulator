@@ -1,7 +1,7 @@
 /**
- * AMAT Mozart / Radiance RTP Chamber CFD Simulator
+ * AMAT Vantage® Vulcan® / Radiance® RTP Chamber CFD Simulator
  * Physical constants, temperature-dependent gas properties,
- * chamber geometries (based on US7414224B2 Mozart backside RTP & US6897131B2 Radiance specs),
+ * chamber geometries (based on US7414224B2 Vulcan backside RTP, US6280183B1, US10128144B2 & US6897131B2 Radiance specs),
  * and standard RTP process presets.
  */
 (function (global) {
@@ -144,7 +144,7 @@
   }
 
   /**
-   * Compute binary gas mixture transport properties when Mozart Upper Reflector He Quench is active.
+   * Compute binary gas mixture transport properties when Vulcan Upper Reflector He Quench is active.
    * Bulk density & viscosity follow exact bulk molar fraction (heMoleFrac), while upper-gap thermal
    * conductivity & diffusivity optionally account for localized low-MW He boundary-layer enrichment (heThermalFrac)
    * directly beneath the 2 upper reflector ports (US8980767B2 / US8939760B2).
@@ -189,40 +189,50 @@
   }
 
   /**
-   * Chamber geometries based on AMAT US7414224B2 (Backside-heated RTP / Mozart) & US6897131B2 (Radiance).
+   * Chamber geometries based on AMAT US7414224B2 (Backside-heated RTP / Vantage Vulcan),
+   * US6280183B1 & US10128144B2 (stepped Edge Ring, downward light-seal outer shoulder & rotating quartz support cylinder),
+   * and US6897131B2 (Radiance).
    * All dimensions in millimeters (mm).
    */
   const CHAMBERS = {
-    mozart_300: {
-      id: 'mozart_300',
-      name: 'Mozart® (300 mm · 常壓背照內嵌式 · ~760T)',
-      shortName: 'Mozart 300mm 常壓',
-      platform: 'Mozart',
-      chamberArch: 'nested_backside', // US8939760B2 Fig. 1A / US8658947B2 Fig. 1 & 3: nested bottom lamphead inside levitated rotor cylinder, NO Rotor Cover, external lead-screw stator lift
+    vulcan_300: {
+      id: 'vulcan_300',
+      name: 'Vantage® Vulcan® (300 mm · 常壓背照內嵌式 · ~760T)',
+      shortName: 'Vulcan 300mm 常壓',
+      platform: 'Vulcan',
+      chamberArch: 'nested_backside', // US8939760B2 Fig. 1A / US8658947B2 Fig. 1 & 3: nested bottom lamphead inside levitated quartz support/rotor cylinder, outer annular baffle, external lead-screw stator lift
       isAtmospheric: true,   // Atmospheric-pressure RTP chamber (~740–780 Torr near 1 atm; NOT a low-P vacuum ISSG chamber!)
       minPressureTorr: 700,
       maxPressureTorr: 800,
       defaultPressureTorr: 760,
       defaultPresetId: 'us7414224',
-      heatingSide: 'bottom', // Nested bottom honeycomb lamphead (106) + lower quartz window (114) & lift pins (144); recessed upper cooling/reflector plate (180) + P1-P7 pyrometers
+      heatingSide: 'bottom', // Nested bottom honeycomb lamphead (106) + lower quartz window (114) & lift pins (144); upper cooling/reflector plate (180) + P1-P7 pyrometers
       waferDiaMm: 300,
-      chamberDiaMm: 430,     // Cylindrical chamber body (102) with open outer annular trough around levitated rotor cylinder (104)
-      reflectorDiaMm: 294,   // Recessed upper cooling/reflector plate (180) sized slightly inside Edge Ring ID for close-gap quench
+      chamberDiaMm: 430,     // Cylindrical chamber body (102)
+      reflectorDiaMm: 294,   // Upper cooling/reflector plate (180) sensing/quench span
+      nestedLampheadDiaMm: 288, // 專利推估／可調參數，非實測機台尺寸（內嵌式下蜂巢燈頭外徑，與支撐筒內壁保留環狀間隙）
       upperGapMm: 22,        // Upper cross-flow & cooling plate cavity (Gr ∝ H³ reduced ~61% vs 30mm)
       waferThickMm: 2.5,
       lowerGapMm: 34,        // Vertical space for nested bottom honeycomb lamphead (106), lower quartz window (114) & lift-pin cavity
-      edgeRingWidthMm: 14,
-      rotorCoverGapMm: 3,
+      edgeRingWidthMm: 14,   // 專利推估／可調參數，非實測機台尺寸（Edge Ring 晶圓外緣徑向寬度）
+      edgeRingLedgeOverlapMm: 2.0,  // 專利推估／可調參數，非實測機台尺寸（參考 US7414224B2 背照式承載台階遮蔽 ≤ 2 mm）
+      edgeRingLedgeThickMm: 1.6,    // 專利推估／可調參數，非實測機台尺寸（Edge Ring 內側承載台階垂直厚度）
+      edgeRingShoulderDropMm: 2.21, // 專利推估／可調參數，非實測機台尺寸（參考 US6280183B1 外側往下遮光肩部高度約 2.21 mm）
+      edgeRingShoulderThickMm: 3.0, // 專利推估／可調參數，非實測機台尺寸（外側往下肩部徑向壁厚，套於旋轉石英筒外側形成 light seal）
+      supportCylWallMm: 5.0,        // 專利推估／可調參數，非實測機台尺寸（旋轉石英支撐筒／磁浮圓筒壁厚，位於外側肩部以內）
+      outerBaffleGapMm: 3.0,        // 專利推估／可調參數，非實測機台尺寸（外側環狀遮板與 Edge Ring／肩部間之窄間隙，約 2–3 mm，阻絕主氣流上下直通）
+      outerBaffleThickMm: 6.3,      // 專利推估／可調參數，非實測機台尺寸（外側環狀遮板垂直厚度，涵蓋晶圓至肩部下緣）
+      rotorCoverGapMm: 3.0,         // 與 outerBaffleGapMm 一致之別名欄位
       maxRpm: 240,
       inletSlitHeightMm: 11,
       exhaustMode: 'side',   // Opposite upper-right side exhaust (166, US8939760B2 Fig. 1A) down to atmospheric throttle valve (164)
       exhaustArcDeg: 16,     // ~118 mm exhaust flange width
-      slitValveType: 'mozart_lmotion',
+      slitValveType: 'vulcan_lmotion',
       pyrometerCount: 7,
       pumpSpeedLps: 2.8,     // Atmospheric house/scrubber exhaust draw (~110 SLM @ 1 atm, 325 K)
       valveCmaxLps: 4.2,     // Calibrated atmospheric exhaust butterfly damper full-open conductance (L/s)
       mwbcCoverThickMm: 2.25,// US9449858B2 transparent quartz reflector cover + standoff gap thickness
-      description: '300mm Mozart® 常壓背照內嵌式 RTP（~760 Torr，US8939760B2 Fig. 1A / US8658947B2 Fig. 1&3）：下蜂巢燈頭（106）與下石英窗／3 頂針（114/144）內嵌於磁浮旋轉圓筒（104）內徑正中央（無外圍 Rotor Cover），腔壁外掛定子＋導螺桿升降機構（122）；上置全寬平齊水冷反射急冷板（180）含 7 點上視高溫計、2 孔微量 He 急冷（50–500 sccm）與可選配 MWBC 石英防護蓋板／防沉積排氣 Liner（US9449858B2）。'
+      description: '300mm AMAT Vantage® Vulcan® 常壓背照內嵌式 RTP（~760 Torr，US7414224B2 / US6280183B1 / US8939760B2）：下蜂巢燈頭（106）與下石英窗／3 頂針（114/144）內嵌於旋轉石英支撐筒與磁浮轉子（104）內徑中央；階梯式 Edge Ring 內側 2 mm 承載台階托住晶圓邊緣、外側 2.21 mm 向下遮光肩部套於支撐筒外側，並於外側配置環狀遮板（3 mm 窄間隙）阻絕主氣流短路下漏；上置全寬平齊水冷反射急冷板（180）含 7 點上視高溫計、2 孔微量 He 急冷（50–500 sccm）與可選配 MWBC 石英防護蓋板／防沉積排氣 Liner（US9449858B2）。'
     },
     radiance_300: {
       id: 'radiance_300',
@@ -242,8 +252,14 @@
       upperGapMm: 30,        // Wafer top to upper quartz window
       waferThickMm: 2.5,
       lowerGapMm: 18,        // Wafer bottom to bottom reflector plate
-      edgeRingWidthMm: 14,
-      rotorCoverGapMm: 3,
+      edgeRingWidthMm: 14,   // 專利推估／可調參數，非實測機台尺寸（Edge Ring 晶圓外緣徑向寬度）
+      edgeRingLedgeOverlapMm: 2.0,  // 專利推估／可調參數，非實測機台尺寸（參考 US6280183B1 / US7414224B2 內側承載台階重疊）
+      edgeRingLedgeThickMm: 1.5,    // 專利推估／可調參數，非實測機台尺寸（Edge Ring 內側承載台階垂直厚度）
+      edgeRingShoulderDropMm: 2.21, // 專利推估／可調參數，非實測機台尺寸（參考 US6280183B1 外側往下遮光肩部高度約 2.21 mm）
+      edgeRingShoulderThickMm: 3.0, // 專利推估／可調參數，非實測機台尺寸（外側往下肩部徑向壁厚，套於旋轉石英筒外側形成 light seal）
+      supportCylWallMm: 4.0,        // 專利推估／可調參數，非實測機台尺寸（旋轉石英支撐筒壁厚，位於外側肩部以內）
+      rotorCoverGapMm: 3.0,         // 專利推估／可調參數，非實測機台尺寸（同心 Rotor Cover 與 Edge Ring／肩部間之窄間隙）
+      rotorCoverThickMm: 6.2,       // 專利推估／可調參數，非實測機台尺寸（同心 Rotor Cover 垂直厚度，涵蓋晶圓至肩部下緣）
       maxRpm: 240,
       inletSlitHeightMm: 12,
       exhaustMode: 'side',
@@ -253,17 +269,112 @@
       pumpSpeedLps: 185,     // Centura 300mm cluster dry vacuum pump class (~665 m^3/h)
       valveCmaxLps: 380,     // ISO63 butterfly PCV conductance (L/s)
       mwbcCoverThickMm: 1.95,// US9449858B2 transparent quartz reflector cover + standoff gap thickness
-      description: '300mm Centura® Radiance® 真空／全壓正照式 RTP 腔體（1–760 Torr，主力 4–100 Torr 低壓 USJ / ISSG / RTN，US6897131B2 / US5226632A）：上置蜂巢燈頭與水冷石英窗、下置反射板與 7 點下視光管高溫計（可選配 US9449858B2 MWBC 透明石英反射防護蓋板與排氣防沉積 Liner）；左側 45° 斜向閥座與波紋管推桿，右側排氣口下接 PCV 84 與乾式真空幫浦。'
+      description: '300mm Centura® Radiance® 真空／全壓正照式 RTP 腔體（1–760 Torr，主力 4–100 Torr 低壓 USJ / ISSG / RTN，US6897131B2 / US6280183B1 / US10128144B2）：上置蜂巢燈頭與水冷石英窗、下置反射板與 7 點下視光管高溫計；階梯式 Edge Ring 具內側 2 mm 承載台階與外側 2.21 mm 向下遮光肩部，套合旋轉石英支撐筒外側並與同心 Rotor Cover 保留 3 mm 窄間隙（可選配 US9449858B2 MWBC 透明石英反射防護蓋板與排氣防沉積 Liner）。'
     }
   };
 
+  // Backward-compatible non-enumerable alias so legacy 'mozart_300' lookups never fail
+  // while keeping Object.values(CHAMBERS) cleanly showing only Vulcan and Radiance.
+  Object.defineProperty(CHAMBERS, 'mozart_300', {
+    value: CHAMBERS.vulcan_300,
+    enumerable: false,
+    configurable: true
+  });
+
+  function normalizeChamberId(chamberId) {
+    if (chamberId === 'mozart_300') return 'vulcan_300';
+    if (chamberId && Object.prototype.hasOwnProperty.call(CHAMBERS, chamberId)) {
+      return CHAMBERS[chamberId].id;
+    }
+    return 'vulcan_300';
+  }
+
+  function normalizeSlitValveType(svType, fallback) {
+    if (svType === 'mozart_lmotion' || svType === 'vantage_lmotion') return 'vulcan_lmotion';
+    return svType || fallback || 'vulcan_lmotion';
+  }
+
+  function getChamber(chamberId) {
+    return CHAMBERS[normalizeChamberId(chamberId)] || CHAMBERS.vulcan_300;
+  }
+
+  /**
+   * Single-source-of-truth physical chamber geometry derivation (in millimeters)
+   * shared by Side x-y Solver, Top-Down x-z Solver, Side Renderer, and Top-Down Renderer.
+   * Ensures Edge Ring inner ledge, outer downward light-seal shoulder, rotating quartz
+   * support cylinder, and Vulcan outer annular baffle / Radiance Rotor Cover align 1-to-1.
+   */
+  function computeChamberGeometryMm(chamber) {
+    const ch = typeof chamber === 'string' ? getChamber(chamber) : (chamber || CHAMBERS.vulcan_300);
+    const isNested = ch.chamberArch === 'nested_backside';
+    const chamberRadMm = ch.chamberDiaMm * 0.5;
+    const waferRadMm = ch.waferDiaMm * 0.5;
+    const ledgeOverlapMm = ch.edgeRingLedgeOverlapMm !== undefined ? ch.edgeRingLedgeOverlapMm : 2.0;
+    const ledgeInRadMm = waferRadMm - ledgeOverlapMm;
+    const edgeOutRadMm = waferRadMm + (ch.edgeRingWidthMm || 14.0);
+    const shoulderThickMm = ch.edgeRingShoulderThickMm !== undefined ? ch.edgeRingShoulderThickMm : 3.0;
+    const shoulderInRadMm = edgeOutRadMm - shoulderThickMm;
+    const supportCylOutRadMm = shoulderInRadMm;
+    const supportCylWallMm = ch.supportCylWallMm !== undefined ? ch.supportCylWallMm : 5.0;
+    const supportCylInRadMm = supportCylOutRadMm - supportCylWallMm;
+    const outerGapMm = isNested
+      ? (ch.outerBaffleGapMm !== undefined ? ch.outerBaffleGapMm : 3.0)
+      : (ch.rotorCoverGapMm !== undefined ? ch.rotorCoverGapMm : 3.0);
+    const outerBaffleInRadMm = edgeOutRadMm + outerGapMm;
+    const outerBaffleOutRadMm = chamberRadMm;
+    const nestedLampheadRadMm = (ch.nestedLampheadDiaMm || 288) * 0.5;
+    const reflectorRadMm = (ch.reflectorDiaMm || 330) * 0.5;
+
+    const totalHeightMm = ch.upperGapMm + ch.waferThickMm + ch.lowerGapMm;
+    const waferBotMm = ch.lowerGapMm;
+    const waferTopMm = waferBotMm + ch.waferThickMm;
+    const ledgeThickMm = ch.edgeRingLedgeThickMm !== undefined ? ch.edgeRingLedgeThickMm : 1.6;
+    const ledgeBotMm = waferBotMm - ledgeThickMm;
+    const shoulderDropMm = ch.edgeRingShoulderDropMm !== undefined ? ch.edgeRingShoulderDropMm : 2.21;
+    const shoulderBotMm = ledgeBotMm - shoulderDropMm;
+    const outerBaffleThickMm = isNested
+      ? (ch.outerBaffleThickMm !== undefined ? ch.outerBaffleThickMm : (waferTopMm - shoulderBotMm))
+      : (ch.rotorCoverThickMm !== undefined ? ch.rotorCoverThickMm : (waferTopMm - shoulderBotMm));
+    const outerBaffleTopMm = waferTopMm;
+    const outerBaffleBotMm = Math.max(2.0, waferTopMm - outerBaffleThickMm);
+
+    return {
+      isNested,
+      chamberRadMm,
+      waferRadMm,
+      ledgeOverlapMm,
+      ledgeInRadMm,
+      edgeOutRadMm,
+      shoulderThickMm,
+      shoulderInRadMm,
+      supportCylOutRadMm,
+      supportCylWallMm,
+      supportCylInRadMm,
+      outerGapMm,
+      outerBaffleInRadMm,
+      outerBaffleOutRadMm,
+      nestedLampheadRadMm,
+      reflectorRadMm,
+      totalHeightMm,
+      waferBotMm,
+      waferTopMm,
+      ledgeThickMm,
+      ledgeBotMm,
+      shoulderDropMm,
+      shoulderBotMm,
+      outerBaffleThickMm,
+      outerBaffleTopMm,
+      outerBaffleBotMm
+    };
+  }
+
   /**
    * Verified Applied Materials (AMAT) RTP patent presets, strictly matched by chamber pressure class:
-   *   - Mozart® (6 Atmospheric ~760 Torr backside-heated RTP patents)
+   *   - Vantage® Vulcan® (6 Atmospheric ~760 Torr backside-heated RTP patents)
    *   - Radiance® (8 Vacuum / Low-Pressure 4–450 Torr frontside-heated RTP patents)
    */
   const PRESETS = {
-    // --- MOZART 300mm ATMOSPHERIC RTP PATENTS (~760 Torr) ---
+    // --- VULCAN 300mm ATMOSPHERIC RTP PATENTS (~760 Torr) ---
     us7414224: {
       id: 'us7414224',
       patentId: 'US7414224B2',
@@ -272,7 +383,7 @@
       patentUrl: 'https://patents.google.com/patent/US7414224B2/en',
       tag: 'US7414224B2',
       name: '常壓背照 Spike (760T · N₂)',
-      chamberId: 'mozart_300',
+      chamberId: 'vulcan_300',
       gasId: 'N2',
       pressureTorr: 760,
       carrierFlowSlm: 15,
@@ -280,7 +391,7 @@
       waferTempC: 1050,
       windowTempC: 60,
       rpm: 240,
-      note: 'Mozart 背照式 RTP 奠基專利（760 Torr 常壓）：下置燈頭照射無圖案晶圓背面消除 PLE，上反射板構成黑體腔並於尖峰後由 2 孔注入微量 He 加速降溫。'
+      note: 'Vulcan 背照式 RTP 奠基專利（760 Torr 常壓）：下置燈頭照射無圖案晶圓背面消除 PLE，Edge Ring 內側承載台階遮蔽 ≤ 2 mm，上反射板構成黑體腔並於尖峰後由 2 孔注入微量 He 加速降溫。'
     },
     us8939760: {
       id: 'us8939760',
@@ -290,7 +401,7 @@
       patentUrl: 'https://patents.google.com/patent/US8939760B2/en',
       tag: 'US8939760B2',
       name: '常壓快冷 Spike (760T · 10 SLM)',
-      chamberId: 'mozart_300',
+      chamberId: 'vulcan_300',
       gasId: 'N2',
       pressureTorr: 760,
       carrierFlowSlm: 10,
@@ -308,7 +419,7 @@
       patentUrl: 'https://patents.google.com/patent/US8222574B2/en',
       tag: 'US8222574B2',
       name: '常壓高溫均熱 (760T · 1150°C)',
-      chamberId: 'mozart_300',
+      chamberId: 'vulcan_300',
       gasId: 'N2',
       pressureTorr: 760,
       carrierFlowSlm: 20,
@@ -326,7 +437,7 @@
       patentUrl: 'https://patents.google.com/patent/US6828234B2/en',
       tag: 'US6828234B2',
       name: '正壓高流防漏 (775T · 80 SLM)',
-      chamberId: 'mozart_300',
+      chamberId: 'vulcan_300',
       gasId: 'N2',
       pressureTorr: 775,
       carrierFlowSlm: 80,
@@ -344,7 +455,7 @@
       patentUrl: 'https://patents.google.com/patent/US6215106B1/en',
       tag: 'US6215106B1',
       name: '常壓氦氣快冷 (760T · He)',
-      chamberId: 'mozart_300',
+      chamberId: 'vulcan_300',
       gasId: 'He',
       pressureTorr: 760,
       carrierFlowSlm: 20,
@@ -362,7 +473,7 @@
       patentUrl: 'https://patents.google.com/patent/US7700376B2/en',
       tag: 'US7700376B2',
       name: '常壓 SOI 退火 (760T · 1200°C)',
-      chamberId: 'mozart_300',
+      chamberId: 'vulcan_300',
       gasId: 'Ar',
       pressureTorr: 760,
       carrierFlowSlm: 25,
@@ -521,7 +632,7 @@
   };
 
   /**
-   * Authentic AMAT 300mm Radiance Plus / Vantage 7-point optical pyrometer probe layout
+   * Authentic AMAT 300mm Radiance Plus / Vantage Vulcan 7-point optical pyrometer probe layout
    * per Applied Materials US20080025368A1 (Table 2, FIG. 1 & FIG. 3).
    * Transformed from bottom plan view (Slitvalve at 12 o'clock) to Top-Down view (Slitvalve at Left / 9 o'clock):
    *   - rFrac: radial distance normalized to wafer radius (150 mm on 300mm tool, scaled to 100 mm on 200mm tool)
@@ -572,7 +683,7 @@
    */
   function computeInsertManifold(params, chamber) {
     const p = params || {};
-    const ch = chamber || CHAMBERS.vantage_300;
+    const ch = chamber || CHAMBERS.vulcan_300;
     const insertType = p.insertType || 'uniform';
     const hasInsert = insertType !== 'none';
     const N = Math.max(5, Math.min(40, Math.round(p.insertHoles || 30)));
@@ -851,7 +962,7 @@
    */
   const RECIPE_SPECS = {
     us7414224: {
-      title: '常壓背照式 USJ 尖峰退火 (Mozart Backside Spike)',
+      title: '常壓背照式 USJ 尖峰退火 (Vulcan Backside Spike)',
       category: 'Atmospheric Backside-Heated Pattern-Independent Spike Anneal',
       peakSpec: '1050 °C · Spike 1.2 s',
       rampSpec: '+250 / −90 °C/s',
@@ -869,8 +980,8 @@
       ],
       soakWindow: [9.6, 10.8],
       coolStart: 10.8,
-      objective: 'Mozart 常壓背照式 RTP 核心製程：從無圖案晶圓背面輻射加熱，徹底消除正面圖案負載效應（PLE）造成之區域溫差，並以極短尖峰活化先進 CMOS 超淺接面。',
-      flowRationale: '常壓 760 Torr 下氣體密度為低壓腔的 76 倍，易產生自然對流；Mozart 藉由緊縮上反射板間距至 22 mm（Gr ∝ H³ 降低 61%）與 240 RPM 旋轉抑制浮力不均。'
+      objective: 'Vulcan 常壓背照式 RTP 核心製程：從無圖案晶圓背面輻射加熱，徹底消除正面圖案負載效應（PLE）造成之區域溫差，並以極短尖峰活化先進 CMOS 超淺接面。',
+      flowRationale: '常壓 760 Torr 下氣體密度為低壓腔的 76 倍，易產生自然對流；Vulcan 藉由緊縮上反射板間距至 22 mm（Gr ∝ H³ 降低 61%）、外側環狀遮板窄間隙阻流與 240 RPM 旋轉抑制浮力不均。'
     },
     us8939760: {
       title: '常壓急冷尖峰退火 (Residence-Time Reduction Spike)',
@@ -1210,14 +1321,14 @@
   }
 
   /**
-   * Apply Mozart Upper Reflector 2-Hole Micro-He Quench sharpening immediately after Spike Peak (coolStart):
+   * Apply Vulcan Upper Reflector 2-Hole Micro-He Quench sharpening immediately after Spike Peak (coolStart):
    * Per AMAT US8980767B2 & US8939760B2, reflector-plate gas injection is limited to sccm scale
    * (50–500 sccm, e.g., 300 sccm through 2 through-holes) to keep ΔP < 2 Torr so the 300mm wafer
    * never dislodges off the SiC edge ring, while locally enriching the tight wafer–reflector gap
    * with high-conductivity He (k_He ~ 5.8x k_N2) to accelerate cool-down (~1.45x) and shorten Spike Sharpness.
    */
-  function applyMozartHeQuenchToRecipe(baseSpec, params) {
-    const ch = CHAMBERS[(params && params.chamberId) || 'mozart_300'] || CHAMBERS.mozart_300;
+  function applyVulcanHeQuenchToRecipe(baseSpec, params) {
+    const ch = getChamber(params && params.chamberId);
     if (ch.heatingSide !== 'bottom') return baseSpec;
     if (!baseSpec || !baseSpec.points || typeof baseSpec.coolStart !== 'number') return baseSpec;
 
@@ -1234,7 +1345,7 @@
     const coolSpeedup = 1.45; // Conductive gap He enrichment boosts initial cool-down ~1.45x (~-130 °C/s)
     const sharpPts = [];
     for (let k = 0; k <= coolIdx; k++) {
-      // On true Spike recipes, Mozart's backside-heated + upper He quench tightens top dwell slightly too
+      // On true Spike recipes, Vulcan's backside-heated + upper He quench tightens top dwell slightly too
       if (isSpike && k === coolIdx && k > 0 && (pts[k][0] - pts[k - 1][0]) > 0.7) {
         const tPrev = pts[k - 1][0];
         const tSharpPeakEnd = +(tPrev + Math.max(0.70, (pts[k][0] - tPrev) * 0.72)).toFixed(2);
@@ -1280,7 +1391,7 @@
       peakSpec: isSpike
         ? `${Math.round(peakT)} °C · 尖峰寬 ${sharpWidth.toFixed(1)}s`
         : baseSpec.peakSpec,
-      flowRationale: `${baseSpec.flowRationale} 〔Mozart 反射板 2 孔微量 He 急冷 · US8980767B2 / US8939760B2〕峰溫結束瞬間由上反射板 2 個對稱氣孔注入 ${heSccm} sccm（0.3 SLM）微量 He（維持 ΔP < 2 Torr 不吹動晶圓），於緊密腔間隙形成高導熱 He 邊界層使降溫斜率提升至 −${newCoolRate} °C/s，將尖峰寬度（T_peak−50°C）由 ${baseWidth.toFixed(1)} s 縮短至 ${sharpWidth.toFixed(1)} s。`
+      flowRationale: `${baseSpec.flowRationale} 〔Vulcan 反射板 2 孔微量 He 急冷 · US8980767B2 / US8939760B2〕峰溫結束瞬間由上反射板 2 個對稱氣孔注入 ${heSccm} sccm（0.3 SLM）微量 He（維持 ΔP < 2 Torr 不吹動晶圓），於緊密腔間隙形成高導熱 He 邊界層使降溫斜率提升至 −${newCoolRate} °C/s，將尖峰寬度（T_peak−50°C）由 ${baseWidth.toFixed(1)} s 縮短至 ${sharpWidth.toFixed(1)} s。`
     });
   }
 
@@ -1300,7 +1411,7 @@
         patentUrl: pr.patentUrl,
         patentTitle: pr.patentTitle
       });
-      return applyMozartHeQuenchToRecipe(base, params);
+      return applyVulcanHeQuenchToRecipe(base, params);
     }
     const p = params || { waferTempC: 1050, pressureTorr: 10, gasId: 'N2', carrierFlowSlm: 10, rpm: 240, o2SetPpm: 0 };
     const tPeak = Math.round(p.waferTempC || 1050);
@@ -1344,11 +1455,11 @@
       objective: `使用者自訂工況測試：評估 ${tPeak} °C、${p.pressureTorr} Torr、${p.carrierFlowSlm} SLM ${p.gasId} 與 ${p.rpm} RPM 條件下，腔內層流/浮力流態切換、PCV 蝶閥開度與熱通量均勻性。`,
       flowRationale: `可於左側微調腔壓（影響 Grashof 浮力數 ∝ P²）、進氣流量（影響 Re 與 Slit Valve 吹掃時間），即時對照上方雙視角流場響應。`
     };
-    return applyMozartHeQuenchToRecipe(customSpec, p);
+    return applyVulcanHeQuenchToRecipe(customSpec, p);
   }
 
   /**
-   * Sample piecewise-linear temperature T(t), active phase label, and Mozart upper-reflector 2-hole He quench state.
+   * Sample piecewise-linear temperature T(t), active phase label, and Vulcan upper-reflector 2-hole He quench state.
    */
   function sampleRecipeTemp(recipe, tSec) {
     const pts = recipe && recipe.points;
@@ -1384,6 +1495,10 @@
     RECIPE_SPECS,
     PYROMETER_PROBES,
     GAS_INSERTS,
+    normalizeChamberId,
+    normalizeSlitValveType,
+    getChamber,
+    computeChamberGeometryMm,
     computeGasProperties,
     computeGasMixtureProperties,
     computeInsertManifold,

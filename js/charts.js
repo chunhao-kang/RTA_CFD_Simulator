@@ -501,7 +501,7 @@
       const mapX = (t) => padL + (t / tMax) * pw;
       const mapY = (T) => padT + ph - ((T - yMin) / Math.max(1, yMax - yMin)) * ph;
 
-      // 1. Subtle shaded process step zones (Peak/Soak = warm amber, Mozart He Quench = cyan, standard Cool = ice-blue)
+      // 1. Subtle shaded process step zones (Peak/Soak = warm amber, Vulcan He Quench = cyan, standard Cool = ice-blue)
       if (rec.soakWindow && rec.soakWindow.length === 2) {
         const sx0 = mapX(rec.soakWindow[0]);
         const sx1 = mapX(rec.soakWindow[1]);
@@ -576,7 +576,7 @@
       ctx.beginPath(); ctx.moveTo(padL, yPeak); ctx.lineTo(padL + pw, yPeak); ctx.stroke();
       ctx.restore();
 
-      // 5b. Dashed baseline curve without Mozart Upper Reflector He Quench (visualizes Sharpness improvement!)
+      // 5b. Dashed baseline curve without Vulcan Upper Reflector He Quench (visualizes Sharpness improvement!)
       if (basePts && basePts.length > 1) {
         ctx.save();
         ctx.strokeStyle = 'rgba(100, 116, 139, 0.62)';

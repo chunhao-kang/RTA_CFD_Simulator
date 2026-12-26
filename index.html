@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AMAT Mozart / Radiance RTP — 2D Coupled CFD Solver</title>
-  <link rel="stylesheet" href="styles.css?v=48" />
+  <title>AMAT Vantage® Vulcan® / Radiance® RTP — 2D Coupled CFD Solver</title>
+  <link rel="stylesheet" href="styles.css?v=51" />
 </head>
 <body>
   <div class="app-shell">
@@ -23,7 +23,7 @@
           </svg>
         </div>
         <div>
-          <h1>AMAT Mozart / Radiance RTP — 2D Coupled CFD Workbench</h1>
+          <h1>AMAT Vantage® Vulcan® / Radiance® RTP — 2D Coupled CFD Workbench</h1>
           <p class="subtitle">MAC Staggered Navier–Stokes · Boussinesq Buoyancy · Rotating Disk Coupling · 1D Dividing Manifold · Species Transport</p>
         </div>
       </div>
@@ -58,7 +58,7 @@
         <section class="panel-section">
           <div class="section-title">
             <span>1. 腔體幾何 · Geometry</span>
-            <span id="platformBadge" class="tag tag-blue">Mozart 常壓</span>
+            <span id="platformBadge" class="tag tag-blue">Vulcan 常壓</span>
           </div>
           <select id="chamberSelect" class="select-full"></select>
           <div class="control-row mwbc-row">
@@ -82,7 +82,7 @@
           <div id="presetNote" class="hint-text preset-note"></div>
         </section>
 
-        <!-- 3. Pressure Control (ATM Throttle on Mozart / PCV 84 Vacuum on Radiance) -->
+        <!-- 3. Pressure Control (ATM Throttle on Vulcan / PCV 84 Vacuum on Radiance) -->
         <section class="panel-section">
           <div class="section-title">
             <span id="pressureSectionTitle">3. 腔體壓力 · ATM Pressure (~760T)</span>
@@ -127,7 +127,7 @@
             <select id="gasSelect" class="select-compact"></select>
           </div>
 
-          <!-- Carrier Gas MFC 81 (up to 100 SLM matching AMAT Vantage high-flow purge MFC) -->
+          <!-- Carrier Gas MFC 81 (up to 100 SLM matching AMAT Vantage Vulcan high-flow purge MFC) -->
           <div class="control-group">
             <div class="control-row">
               <label for="carrierSlider">主進氣流量 (MFC 81)</label>
@@ -165,7 +165,7 @@
             </div>
           </div>
 
-          <!-- Mozart Upper Reflector 2-Hole Micro-He Quench (US8980767B2: 50–500 sccm) -->
+          <!-- Vulcan Upper Reflector 2-Hole Micro-He Quench (US8980767B2: 50–500 sccm) -->
           <div id="heQuenchGroup" class="control-group">
             <div class="control-row">
               <label for="heQuenchSlider">反射板 He 急冷 (2孔 · sccm)</label>
@@ -390,13 +390,13 @@
   </div>
 
   <!-- Scripts loaded in clean dependency order (works over both HTTP and direct file://) -->
-  <script src="js/constants.js?v=50"></script>
-  <script src="js/colormaps.js?v=50"></script>
-  <script src="js/solver.js?v=50"></script>
-  <script src="js/topSolver.js?v=50"></script>
-  <script src="js/renderer.js?v=50"></script>
-  <script src="js/topRenderer.js?v=50"></script>
-  <script src="js/charts.js?v=50"></script>
-  <script src="js/app.js?v=50"></script>
+  <script src="js/constants.js?v=51"></script>
+  <script src="js/colormaps.js?v=51"></script>
+  <script src="js/solver.js?v=51"></script>
+  <script src="js/topSolver.js?v=51"></script>
+  <script src="js/renderer.js?v=51"></script>
+  <script src="js/topRenderer.js?v=51"></script>
+  <script src="js/charts.js?v=51"></script>
+  <script src="js/app.js?v=51"></script>
 </body>
 </html>

@@ -1,13 +1,14 @@
 /**
- * High-DPI 2D Cross-Section CFD Renderer for AMAT Mozart / Radiance RTP Chambers
+ * High-DPI 2D Cross-Section CFD Renderer for AMAT Vantage® Vulcan® / Radiance® RTP Chambers
  * Renders:
  *   - Bilinear upscaled CFD colormaps (Velocity, Temperature, Pressure, O2, Vorticity, Stagnation Age)
  *   - RK2-advected Lagrangian flow tracer particles
  *   - Subsampled velocity vector arrows
  *   - Marching-squares thermal isotherms
- *   - Authentic US6897131B2 / Vantage chamber CAD overlay (Lamphead, Quartz Window,
- *     Wafer, Edge Ring, Support Cylinder, Maglev Coils, Reflector Plate, 7 Pyrometers,
- *     Slit-Valve Inlet, Exhaust Port / Base-Ring Slots, animated PCV Butterfly Valve)
+ *   - Authentic US7414224B2 Vulcan / US6897131B2 Radiance chamber CAD overlay (Lamphead, Quartz Window,
+ *     Wafer, Stepped Edge Ring with Ledge & Outer Shoulder, Rotating Quartz Support Cylinder,
+ *     Maglev Coils, Vulcan Outer Annular Baffle / Radiance Rotor Cover, Reflector Plate, 7 Pyrometers,
+ *     Slit-Valve Inlet, Exhaust Port, animated PCV Butterfly Valve)
  *   - Interactive hover probe reticle
  */
 (function (global) {
@@ -79,7 +80,7 @@
         const heProb = heActive ? (0.06 + 0.10 * Math.min(1, heSccm / 500)) : 0;
         const rnd = Math.random();
         if (heActive && rnd < heProb) {
-          // Spawn subtle ice-cyan He micro-plume particles directly out of Mozart's 2 Upper Reflector ports!
+          // Spawn subtle ice-cyan He micro-plume particles directly out of Vulcan's 2 Upper Reflector ports!
           const portI = g.hePorts[Math.floor(Math.random() * g.hePorts.length)];
           const jHe = typeof g.jHeFace === 'number' ? g.jHeFace : s.ny;
           x = (portI + 0.15 + Math.random() * 0.7) * s.dx;
@@ -315,7 +316,7 @@
       const isBottomHeat = this.solver.getChamber().heatingSide === 'bottom';
       const padL = Math.max(88, Math.min(124, cw * 0.20));
       const padR = Math.max(80, Math.min(104, cw * 0.17));
-      // Exact hardware heights: Mozart top=45px / bot=38px; Radiance top=43px / bot=48px
+      // Exact hardware heights: Vulcan top=45px / bot=38px; Radiance top=43px / bot=48px
       const padT = 72;
       const padB = isBottomHeat ? 64 : 74;
 
@@ -418,9 +419,10 @@
 
       if (isBottomHeat) {
         // =========================================================================
-        // MOZART ARCHITECTURE B — NESTED BACKSIDE-HEATED RTP (AMAT US8939760B2 FIG. 1A / US8658947B2 FIG. 1 & 3):
-        //   TOP:    Water-Cooled Chamber Lid (112) + Recessed Upper Cooling/Reflector Plate (180) + P1–P7 + 2-Hole He
-        //   INSIDE: Nested Bottom Honeycomb Lamphead (106) + Lower Quartz Window (114) & 3 Lift Pins (144) inside Rotor (104)
+        // VULCAN ARCHITECTURE B — NESTED BACKSIDE-HEATED RTP (AMAT US7414224B2 / US6280183B1 / US8939760B2):
+        //   TOP:    Water-Cooled Chamber Lid (112) + Upper Cooling/Reflector Plate (180) + P1–P7 + 2-Hole He
+        //   INSIDE: Nested Bottom Honeycomb Lamphead (106) + Lower Quartz Window (114) & 3 Lift Pins (144)
+        //           inside coaxial Rotating Quartz Support Cylinder / Magnetic Rotor (104), plus Outer Annular Baffle
         //   BOTTOM: Solid Water-Cooled Chamber Base Plate (110) + External Lead-Screw Stator Lift (118 / 122 / 132 / 138)
         // =========================================================================
         const isNested = !!g.isNestedBackside;
@@ -641,9 +643,7 @@
       }
 
       // --- E. Right Maglev Stator Coil (Left Stator + Optional Lead-Screw Actuator drawn cleanly in drawInternalHardware) ---
-      const stTopY = g.isNestedBackside
-        ? this.physToCanvas(0, Math.min(g.jRotorTop - 2, Math.round(0.75 * g.jWaferBot)) * s.dy).cy
-        : this.physToCanvas(0, (g.jRotorTop + 1) * s.dy).cy;
+      const stTopY = this.physToCanvas(0, (g.jRotorTop + 1) * s.dy).cy;
       const stBotY = this.physToCanvas(0, g.jRotorBot * s.dy).cy;
       const stH = Math.max(14, stBotY - stTopY);
       if (g.isNestedBackside) {
@@ -763,7 +763,7 @@
         }
       }
 
-      // Draw platform-authentic Slit Valve Assembly (Mozart L-Motion SVB OR Centura 45° Diagonal + Bellows)
+      // Draw platform-authentic Slit Valve Assembly (Vulcan L-Motion SVB OR Centura 45° Diagonal + Bellows)
       // plus Gas Injection Cartridge (304 / Inlet 167) crisply over masked white exterior cells
       const xChamPx = this.physToCanvas(g.xChamL, 0).cx;
       this.drawSlitValveAssembly(ctx);
@@ -773,16 +773,17 @@
 
       if (isNested) {
         // =========================================================================
-        // MOZART ARCHITECTURE B INTERNAL + EXTERNAL ACTUATOR CAD (US8939760B2 FIG. 1A):
+        // VULCAN ARCHITECTURE B INTERNAL + EXTERNAL ACTUATOR CAD (US7414224B2 / US6280183B1 / US8939760B2):
         //   1. Left External Twin Stator Coils (118) + Precision Vertical Lead-Screw Lift Actuator (122/132/136/138)
-        //   2. Recessed Upper Water-Cooled Cooling/Reflector Plate (180) + 2 Micro-He Through-Holes
+        //   2. Upper Water-Cooled Cooling/Reflector Plate (180) + 2 Micro-He Through-Holes
         //   3. Nested Bottom Honeycomb Lamphead (106) + Lower Quartz Window (114) + 3 Quartz Lift Pins (144)
-        //   4. Tall Annular Magnetically-Levitated Support Cylinder (104) — NO Rotor Cover!
+        //   4. Coaxial Rotating Quartz Support Cylinder (sleeved inside Edge Ring shoulder) + Magnetic Rotor Band (104)
+        //   5. Stationary Outer Annular Baffle / Cover with narrow 2–3 mm clearance gap blocking primary gas bypass
         // =========================================================================
 
         // 1. Left External Twin Stator Coils (118: Drive 168 + Suspension 170) & Precision Lead-Screw Lift (122)
         const svBotPx = this.physToCanvas(0, g.jSvBot * s.dy).cy;
-        const stTopY = Math.max(svBotPx + 24, this.physToCanvas(0, Math.min(g.jRotorTop - 2, Math.round(0.75 * g.jWaferBot)) * s.dy).cy);
+        const stTopY = Math.max(svBotPx + 24, this.physToCanvas(0, (g.jRotorTop + 1) * s.dy).cy);
         const stBotY = this.physToCanvas(0, g.jRotorBot * s.dy).cy;
         const stH = Math.max(16, stBotY - stTopY);
         const halfH = Math.max(7, (stH - 2) * 0.5);
@@ -862,7 +863,7 @@
 
         if (g.hasMwbc) {
           // =========================================================================
-          // AMAT MWBC KIT (US9449858B2 FIG. 4, ASSEMBLY 25) ON MOZART UPPER REFLECTOR:
+          // AMAT MWBC KIT (US9449858B2 FIG. 4, ASSEMBLY 25) ON VULCAN UPPER REFLECTOR:
           //   - Narrow thermal-isolation standoff gap (44) bridged by 4 ceramic standoffs (33)
           //   - Multilayer dielectric reflective coating (35) on BACKSIDE (37) away from wafer
           //     with blind pyrometer apertures for P1-P7 (42) -> light pipes never exposed to byproducts!
@@ -1031,7 +1032,33 @@
           ctx.strokeRect(pinX - 1.5, winTopY - pinH, 3.0, pinH);
         }
 
-        // 4. Crisp outline for Tall Annular Magnetically-Levitated Support Cylinder (104)
+        // 4. Coaxial Rotating Quartz Support Cylinder (sleeved inside Edge Ring shoulder) + Lower Magnetic Rotor Band (104)
+        const suppTopY = r.y + (s.ny - 1 - g.jSuppTop) * cellH;
+        const suppBotY = r.y + (s.ny - g.jSuppBot) * cellH;
+        const suppH = Math.max(6, suppBotY - suppTopY);
+        const cylL0 = r.x + g.iCylOutL * cellW;
+        const cylL1 = r.x + (g.iCylInL + 1) * cellW;
+        const cylR0 = r.x + g.iCylInR * cellW;
+        const cylR1 = r.x + (g.iCylOutR + 1) * cellW;
+
+        const qCylGradL = ctx.createLinearGradient(cylL0, suppTopY, cylL1, suppTopY);
+        qCylGradL.addColorStop(0, '#cbd5e1');
+        qCylGradL.addColorStop(0.5, '#f0f9ff');
+        qCylGradL.addColorStop(1, '#bae6fd');
+        ctx.fillStyle = qCylGradL;
+        ctx.fillRect(cylL0, suppTopY, cylL1 - cylL0, suppH);
+        const qCylGradR = ctx.createLinearGradient(cylR0, suppTopY, cylR1, suppTopY);
+        qCylGradR.addColorStop(0, '#bae6fd');
+        qCylGradR.addColorStop(0.5, '#f0f9ff');
+        qCylGradR.addColorStop(1, '#cbd5e1');
+        ctx.fillStyle = qCylGradR;
+        ctx.fillRect(cylR0, suppTopY, cylR1 - cylR0, suppH);
+        ctx.strokeStyle = '#334155';
+        ctx.lineWidth = 1.05;
+        ctx.strokeRect(cylL0, suppTopY, cylL1 - cylL0, suppH);
+        ctx.strokeRect(cylR0, suppTopY, cylR1 - cylR0, suppH);
+
+        // Lower Magnetic Rotor Band (104) seamlessly beneath Quartz Support Cylinder
         const rotTopY = r.y + (s.ny - 1 - g.jRotorTop) * cellH;
         const rotBotY = r.y + (s.ny - g.jRotorBot) * cellH;
         const rotH = Math.max(8, rotBotY - rotTopY);
@@ -1043,6 +1070,24 @@
         ctx.lineWidth = 1.25;
         ctx.strokeRect(rotL0, rotTopY, rotL1 - rotL0, rotH);
         ctx.strokeRect(rotR0, rotTopY, rotR1 - rotR0, rotH);
+
+        // 5. Stationary Outer Annular Baffle / Cover (exact solver solid bounds with narrow 2–3 mm gap!)
+        const bafTopY = r.y + (s.ny - 1 - g.jRcTop) * cellH;
+        const bafBotY = r.y + (s.ny - g.jRcBot) * cellH;
+        const bafH = Math.max(5, bafBotY - bafTopY);
+        const bafL0 = r.x + g.iRcOutL * cellW;
+        const bafL1 = r.x + (g.iRcInL + 1) * cellW;
+        const bafR0 = r.x + g.iRcInR * cellW;
+        const bafR1 = r.x + (g.iRcOutR + 1) * cellW;
+        this.drawHatchedRect(ctx, bafL0, bafTopY, bafL1 - bafL0, bafH, '#94a3b8', 'rgba(30, 41, 59, 0.24)', '#1e293b', 5);
+        this.drawHatchedRect(ctx, bafR0, bafTopY, bafR1 - bafR0, bafH, '#94a3b8', 'rgba(30, 41, 59, 0.24)', '#1e293b', 5);
+        const bafGlow = `rgba(${Math.round(160 + 60 * tempNorm)}, ${Math.round(105 + 40 * tempNorm)}, ${Math.round(60 - 25 * tempNorm)}, 0.85)`;
+        ctx.strokeStyle = bafGlow;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(bafL0 + 1, bafTopY); ctx.lineTo(bafL1 - 1, bafTopY);
+        ctx.moveTo(bafR0 + 1, bafTopY); ctx.lineTo(bafR1 - 1, bafTopY);
+        ctx.stroke();
       } else {
         // RADIANCE TOP-HEATED INTERNAL CAD: Left Stator + Concentric Rotor Cover + Magnetic Rotor + Support Cylinder
         const stTopY = this.physToCanvas(0, (g.jRotorTop + 1) * s.dy).cy;
@@ -1094,16 +1139,31 @@
         if (rotL1 > rotL0) ctx.strokeRect(rotL0, rotTopY, rotL1 - rotL0, rotH);
         if (rotR1 > rotR0) ctx.strokeRect(rotR0, rotTopY, rotR1 - rotR0, rotH);
 
-        ctx.fillStyle = 'rgba(203, 213, 225, 0.85)';
-        for (const col of [g.iSuppL, g.iSuppR]) {
-          for (let j = 0; j < g.jWaferBot; j++) {
-            if (s.cellType[s.idx(col, j)] === F.CELL_SUPPORT) {
-              const x = r.x + col * cellW;
-              const y = r.y + (s.ny - 1 - j) * cellH;
-              ctx.fillRect(x, y, cellW + 0.5, cellH + 0.5);
-            }
-          }
-        }
+        // Rotating Quartz Support Cylinder (sleeved strictly inside Edge Ring downward outer shoulder)
+        const suppTopY = r.y + (s.ny - 1 - g.jSuppTop) * cellH;
+        const suppBotY = r.y + (s.ny - g.jSuppBot) * cellH;
+        const suppH = Math.max(6, suppBotY - suppTopY);
+        const cylL0 = r.x + g.iCylOutL * cellW;
+        const cylL1 = r.x + (g.iCylInL + 1) * cellW;
+        const cylR0 = r.x + g.iCylInR * cellW;
+        const cylR1 = r.x + (g.iCylOutR + 1) * cellW;
+
+        const qCylGradL = ctx.createLinearGradient(cylL0, suppTopY, cylL1, suppTopY);
+        qCylGradL.addColorStop(0, '#cbd5e1');
+        qCylGradL.addColorStop(0.5, '#f0f9ff');
+        qCylGradL.addColorStop(1, '#bae6fd');
+        ctx.fillStyle = qCylGradL;
+        ctx.fillRect(cylL0, suppTopY, cylL1 - cylL0, suppH);
+        const qCylGradR = ctx.createLinearGradient(cylR0, suppTopY, cylR1, suppTopY);
+        qCylGradR.addColorStop(0, '#bae6fd');
+        qCylGradR.addColorStop(0.5, '#f0f9ff');
+        qCylGradR.addColorStop(1, '#cbd5e1');
+        ctx.fillStyle = qCylGradR;
+        ctx.fillRect(cylR0, suppTopY, cylR1 - cylR0, suppH);
+        ctx.strokeStyle = '#334155';
+        ctx.lineWidth = 1.05;
+        ctx.strokeRect(cylL0, suppTopY, cylL1 - cylL0, suppH);
+        ctx.strokeRect(cylR0, suppTopY, cylR1 - cylR0, suppH);
 
         // AMAT MWBC KIT (US9449858B2 FIG. 4, ASSEMBLY 25) ON RADIANCE BOTTOM REFLECTOR:
         // Transparent quartz reflector cover plate (28) on ceramic standoffs (33) above bottom baseplate (19),
@@ -1175,15 +1235,15 @@
         }
       }
 
-      // AMAT MWBC KIT: Anti-Deposition Exhaust Quartz Liner & Tapered Corner Flow Baffle CAD Overlay (Both Mozart & Radiance)
+      // AMAT MWBC KIT: Anti-Deposition Exhaust Quartz Liner & Tapered Corner Flow Baffle CAD Overlay (Both Vulcan & Radiance)
       if (g.hasMwbc && g.linerCells > 0) {
         const rightWallX = r.x + r.w;
         // 1. Upper-right tapered quartz corner baffle (flush against underside of upper reflector/MWBC cover or top window)
         if (g.jLinerTopStart <= (typeof g.jLinerTopEnd === 'number' ? g.jLinerTopEnd : s.ny - 1)) {
           const topY = isNested ? (r.y + (s.ny - g.jHeFace) * cellH) : r.y;
           const lipY = r.y + (s.ny - g.jLinerTopStart) * cellH;
-          const topDepthPx = (isNested ? 4 : 5) * cellW;
-          const lipDepthPx = 2 * cellW;
+          const topDepthPx = (g.linerTopDepthCells || 12) * cellW;
+          const lipDepthPx = (g.linerLipDepthCells || 6) * cellW;
           this.drawHatchedPoly(ctx, [
             [rightWallX - topDepthPx, topY],
             [rightWallX, topY],
@@ -1193,7 +1253,7 @@
         }
         // 2. Lower right exhaust throat quartz deflector sill
         if (g.jLinerBotRow >= 1) {
-          const botDepthPx = (isNested ? 4 : 3) * cellW;
+          const botDepthPx = (g.linerBotDepthCells || 10) * cellW;
           const sillTopY = r.y + (s.ny - 1 - g.jLinerBotRow) * cellH;
           this.drawHatchedRect(
             ctx,
@@ -1209,23 +1269,57 @@
         }
       }
 
-      // Draw SiC Edge Ring (around wafer perimeter)
+      // Draw Stepped SiC Edge Ring (US6280183B1 / US7414224B2 / US10128144B2):
+      // Exact solver-aligned polygon showing inner bearing ledge under wafer edge & downward outer light-seal shoulder
+      // sleeving over the rotating quartz support cylinder!
       const wTopY = r.y + (s.ny - 1 - g.jWaferTop) * cellH;
       const wBotY = r.y + (s.ny - g.jWaferBot) * cellH;
       const wH = wBotY - wTopY;
+      const ledgeBotY = r.y + (s.ny - g.jLedgeBot) * cellH;
+      const shldBotY = r.y + (s.ny - g.jShoulderBot) * cellH;
 
       const eL0 = r.x + g.iEdgeL * cellW;
+      const shldInL = r.x + (g.iShldInL + 1) * cellW;
       const wL = r.x + g.iWaferL * cellW;
+      const ledgeInL = r.x + (g.iLedgeL + 1) * cellW;
+      const ledgeInR = r.x + g.iLedgeR * cellW;
       const wR = r.x + (g.iWaferR + 1) * cellW;
+      const shldInR = r.x + g.iShldInR * cellW;
       const eR1 = r.x + (g.iEdgeR + 1) * cellW;
 
-      ctx.fillStyle = '#64748b';
-      ctx.strokeStyle = '#1e293b';
-      ctx.lineWidth = 1;
-      ctx.fillRect(eL0, wTopY, wL - eL0, wH);
-      ctx.strokeRect(eL0, wTopY, wL - eL0, wH);
-      ctx.fillRect(wR, wTopY, eR1 - wR, wH);
-      ctx.strokeRect(wR, wTopY, eR1 - wR, wH);
+      const drawEdgeRingPoly = (pts) => {
+        ctx.beginPath();
+        ctx.moveTo(pts[0][0], pts[0][1]);
+        for (let k = 1; k < pts.length; k++) ctx.lineTo(pts[k][0], pts[k][1]);
+        ctx.closePath();
+        ctx.fillStyle = '#64748b';
+        ctx.fill();
+        ctx.strokeStyle = '#1e293b';
+        ctx.lineWidth = 1.0;
+        ctx.stroke();
+      };
+
+      drawEdgeRingPoly([
+        [eL0, wTopY],
+        [wL, wTopY],
+        [wL, wBotY],
+        [ledgeInL, wBotY],
+        [ledgeInL, ledgeBotY],
+        [shldInL, ledgeBotY],
+        [shldInL, shldBotY],
+        [eL0, shldBotY]
+      ]);
+
+      drawEdgeRingPoly([
+        [wR, wTopY],
+        [eR1, wTopY],
+        [eR1, shldBotY],
+        [shldInR, shldBotY],
+        [shldInR, ledgeBotY],
+        [ledgeInR, ledgeBotY],
+        [ledgeInR, wBotY],
+        [wR, wBotY]
+      ]);
 
       // Draw Heated Silicon Wafer (12) — crisp thermal shading (no neon bloom)
       const wRCol = Math.round(145 + 100 * Math.pow(tempNorm, 0.55));
@@ -1256,7 +1350,7 @@
         }
       }
 
-      // Subtle downward He micro-plume cues from Mozart's 2 Upper Reflector through-holes (exiting bottom of cooling plate 180 or MWBC quartz cover 28!)
+      // Subtle downward He micro-plume cues from Vulcan's 2 Upper Reflector through-holes (exiting bottom of cooling plate 180 or MWBC quartz cover 28!)
       const heExitY = isNested ? (r.y + (s.ny - g.jHeFace) * cellH) : r.y;
       if (isBottomHeat && (s.heQuenchSccm || 0) > 0.5 && g.hePorts && g.hePorts.length > 0) {
         const flowFrac = Math.min(1, (s.heQuenchSccm || 0) / 500);
@@ -1360,6 +1454,9 @@
       let maxQChamber = 0;
       let maxQSv = 0;
 
+      const svCheckMaxI = s.geom.iChamL + Math.max(4, Math.round(11e-3 / s.dx));
+      const peakSpanI = Math.max(2, Math.round(5.5e-3 / s.dx));
+
       for (let j = 2; j < ny - 2; j++) {
         for (let i = 2; i < nx - 2; i++) {
           const id = s.idx(i, j);
@@ -1386,7 +1483,7 @@
           if (qVal > 0) {
             Q[id] = qVal;
             W[id] = dvdx - dudy;
-            if (i < s.geom.iChamL + 4) {
+            if (i < svCheckMaxI) {
               if (qVal > maxQSv) maxQSv = qVal;
             } else if (j > s.geom.jWaferTop) {
               if (qVal > maxQChamber) maxQChamber = qVal;
@@ -1400,18 +1497,18 @@
       const minQSv = Math.max(0.5, maxQSv * 0.14);
 
       for (let j = 2; j < ny - 2; j++) {
-        for (let i = 2; i < nx - 2; i++) {
+        for (let i = peakSpanI; i < nx - peakSpanI; i++) {
           const id = s.idx(i, j);
           const qVal = Q[id];
           if (qVal <= 0) continue;
-          const inSv = i < s.geom.iChamL + 4;
+          const inSv = i < svCheckMaxI;
           if (!inSv && j <= s.geom.jWaferTop) continue; // Focus on upper process & Slit Valve vortices
           if (qVal < (inSv ? minQSv : minQCh)) continue;
 
-          // Strict local maximum in 5x3 neighborhood
+          // Strict local maximum in physical ~11mm x 3-row neighborhood
           let isPeak = true;
           for (let dj = -1; dj <= 1 && isPeak; dj++) {
-            for (let di = -2; di <= 2; di++) {
+            for (let di = -peakSpanI; di <= peakSpanI; di++) {
               if (di === 0 && dj === 0) continue;
               if (Q[s.idx(i + di, j + dj)] > qVal) { isPeak = false; break; }
             }
@@ -1523,19 +1620,25 @@
       const seeds = [];
       // 1. Priority seeds circling detected vortex cores & inside Slit Valve dead-zone pocket
       for (const c of cores) {
-        seeds.push([c.x, c.y + 1.4 * s.dy, true]);
-        seeds.push([c.x + 1.8 * s.dx, c.y, true]);
+        seeds.push([c.x, c.y + 1.8 * s.dy, true]);
+        seeds.push([c.x + 2.5 * s.dx, c.y, true]);
       }
-      for (let sj = g.jSvBot + 1; sj <= g.jSvTop - 1; sj += 2) {
-        for (let si = 2; si < g.iChamL + 4; si += 4) {
+      const svSeedStepI = Math.max(4, Math.round(11e-3 / s.dx));
+      const svSeedStepJ = Math.max(2, Math.round(2.2e-3 / s.dy));
+      const svSeedEndI = g.iChamL + Math.max(4, Math.round(11e-3 / s.dx));
+      for (let sj = g.jSvBot + 1; sj <= g.jSvTop - 1; sj += svSeedStepJ) {
+        for (let si = 2; si < svSeedEndI; si += svSeedStepI) {
           if (s.cellType[s.idx(si, sj)] === F.CELL_FLUID) {
             seeds.push([(si + 0.5) * s.dx, (sj + 0.5) * s.dy, true]);
           }
         }
       }
       // 2. Stratified seeds across upper process channel (reveals cross-flow & buoyancy rolls)
-      for (let sj = g.jWaferTop + 2; sj < s.ny - 1; sj += 4) {
-        for (let si = g.iChamL + 6; si < s.nx - 4; si += 12) {
+      const mainSeedStepI = Math.max(12, Math.round(34e-3 / s.dx));
+      const mainSeedStepJ = Math.max(4, Math.round(4.2e-3 / s.dy));
+      const mainSeedStartI = g.iChamL + Math.max(6, Math.round(16e-3 / s.dx));
+      for (let sj = g.jWaferTop + 2; sj < s.ny - 1; sj += mainSeedStepJ) {
+        for (let si = mainSeedStartI; si < s.nx - 4; si += mainSeedStepI) {
           if (s.cellType[s.idx(si, sj)] === F.CELL_FLUID) {
             seeds.push([(si + 0.5) * s.dx, (sj + 0.5) * s.dy, false]);
           }
@@ -1598,8 +1701,8 @@
         const cj0 = Math.min(s.ny - 1, Math.max(0, Math.floor(sy / s.dy)));
         if (s.cellType[s.idx(ci0, cj0)] !== F.CELL_FLUID) continue;
 
-        const fwd = traceDir(sx, sy, +1, priority ? 44 : 34);
-        const bwd = fwd.closed ? { pts: [], closed: false, hasBackflow: false } : traceDir(sx, sy, -1, priority ? 28 : 24);
+        const fwd = traceDir(sx, sy, +1, priority ? 82 : 66);
+        const bwd = fwd.closed ? { pts: [], closed: false, hasBackflow: false } : traceDir(sx, sy, -1, priority ? 52 : 44);
         const full = bwd.pts.reverse().concat([[sx, sy]], fwd.pts);
         if (full.length < 5) continue;
 
@@ -1730,16 +1833,18 @@
       ctx.clip();
 
       // 1. High-density grid inside recessed Slit Valve dead-zone pocket & inlet shear zone
-      const svEndI = Math.min(s.nx - 2, g.iChamL + 8);
-      for (let j = g.jSvBot; j <= g.jSvTop; j += 2) {
-        for (let i = 1; i < svEndI; i += 3) {
+      const svEndI = Math.min(s.nx - 2, g.iChamL + Math.max(8, Math.round(22e-3 / s.dx)));
+      const svStepX = Math.max(3, Math.round(8.5e-3 / s.dx));
+      const svStepY = Math.max(2, Math.round(2.1e-3 / s.dy));
+      for (let j = g.jSvBot; j <= g.jSvTop; j += svStepY) {
+        for (let i = 2; i < svEndI; i += svStepX) {
           drawArrowAt(i, j, 6.5, 11.5);
         }
       }
 
       // 2. Main upper & lower chamber fluid grid
-      const stepX = 6;
-      const stepY = 3;
+      const stepX = Math.max(6, Math.round(17e-3 / s.dx));
+      const stepY = Math.max(3, Math.round(3.2e-3 / s.dy));
       for (let j = 2; j < s.ny - 1; j += stepY) {
         for (let i = svEndI + 1; i < s.nx - 2; i += stepX) {
           drawArrowAt(i, j, 7.2, 13.8);
@@ -1874,7 +1979,7 @@
       ctx.fillStyle = '#334155';
       ctx.fillText(metaTxt, pillX + metaW - 5, pillY + 9.5);
 
-      // Mozart Upper Reflector 2-Hole Micro-He Quench callout (cleanly left of P1–P7 with guaranteed clearance!)
+      // Vulcan Upper Reflector 2-Hole Micro-He Quench callout (cleanly left of P1–P7 with guaranteed clearance!)
       if (isBottomHeat && g.hePorts && g.hePorts.length > 0) {
         const heSccm = Math.round(s.heQuenchSccm || 0);
         const heOn = heSccm > 0;
@@ -1907,7 +2012,7 @@
       ctx.fillText(`${s.params.carrierFlowSlm.toFixed(1)} SLM ${s.params.gasId}`, inLabelX, inLabelY0 + 11);
 
       // Closed Slit Valve Architecture Callout cleanly left of the SVB / 45° Bellows Cylinder
-      const svType = g.slitValveType || 'mozart_lmotion';
+      const svType = g.slitValveType || 'vulcan_lmotion';
       const isPlug = g.slitValveDoorFace === 'plug';
       const depthMm = Math.round(g.svDeadDepthMm || 0);
       const svLeftEdge = (typeof this.svLeftMostX === 'number') ? this.svLeftMostX : (r.x - 20);
@@ -1916,7 +2021,7 @@
       ctx.textAlign = 'right';
       ctx.fillStyle = '#b91c1c';
       ctx.font = '700 9.2px "Helvetica Neue", "Inter", sans-serif';
-      ctx.fillText(svType === 'centura_45deg' ? 'Centura 45°' : 'Mozart SVB', svLabelX, svLabelY - 10);
+      ctx.fillText(svType === 'centura_45deg' ? 'Centura 45°' : 'Vulcan SVB', svLabelX, svLabelY - 10);
       ctx.fillStyle = '#334155';
       ctx.font = '600 8.5px "Helvetica Neue", "Inter", sans-serif';
       ctx.fillText(svType === 'centura_45deg' ? '斜向閥座 (關)' : 'L-Motion (關)', svLabelX, svLabelY + 1);
@@ -1925,18 +2030,21 @@
       ctx.fillText(isPlug ? `凸台 · ${depthMm}mm` : `死區 ${depthMm}mm`, svLabelX, svLabelY + 12);
 
       // Left Lower Callouts:
-      //   Mozart Architecture B: External Lead-Screw Stator Lift (122) & Levitated Rotor Cylinder (104) — NO Rotor Cover!
+      //   Vulcan Architecture B: Outer Annular Baffle + External Lead-Screw Stator Lift (122) & Quartz/Rotor Cylinder (104)
       //   Radiance Architecture A: Concentric Rotor Cover + Maglev Stator/Rotor
       if (g.isNestedBackside) {
         const lsX = Math.max(66, (this.leadScrewLeftX || (xChamPx - 40)) - 4);
         const lsY = this.leadScrewMidY || (r.y + r.h * 0.72);
         ctx.textAlign = 'right';
+        ctx.fillStyle = '#1f2937';
+        ctx.font = '600 8.4px "Helvetica Neue", "Inter", sans-serif';
+        ctx.fillText(`外側環狀遮板`, lsX, lsY - 15);
         ctx.fillStyle = '#1d4ed8';
-        ctx.font = '600 8.5px "Helvetica Neue", "Inter", sans-serif';
-        ctx.fillText(`螺桿定子升降`, lsX, lsY - 5);
+        ctx.font = '600 8.4px "Helvetica Neue", "Inter", sans-serif';
+        ctx.fillText(`螺桿定子升降`, lsX, lsY - 4);
         ctx.fillStyle = '#b45309';
         ctx.font = '600 8.4px "Helvetica Neue", "Inter", sans-serif';
-        ctx.fillText(`磁浮圓筒(104)`, lsX, lsY + 6.5);
+        ctx.fillText(`石英/磁浮筒`, lsX, lsY + 7);
       } else {
         const rcMidY = this.physToCanvas(0, 0.5 * (g.jRcBot + g.jRcTop + 1) * s.dy).cy;
         const stTopY = this.physToCanvas(0, (g.jRotorTop + 1) * s.dy).cy;
@@ -1990,7 +2098,7 @@
       ctx.fillStyle = '#111827';
       ctx.fillText(pcvTxt, exLabelX, eTopY - 9);
 
-      // Exhaust sink label neatly centered under exhaust drop-leg (Atm Exhaust on Mozart vs Dry Pump on Radiance)
+      // Exhaust sink label neatly centered under exhaust drop-leg (Atm Exhaust on Vulcan vs Dry Pump on Radiance)
       ctx.textAlign = 'center';
       ctx.fillStyle = '#334155';
       ctx.font = '600 8.8px "SF Mono", "JetBrains Mono", monospace';
@@ -2005,11 +2113,11 @@
       ctx.font = '500 8.8px "Helvetica Neue", "Inter", sans-serif';
       const botLabel = g.isNestedBackside
         ? (g.hasMwbc
-          ? `內嵌下燈頭(106) · MWBC 石英防護板(28) · 排氣 Liner`
-          : `內嵌下燈頭(106) · 下石英窗/3頂針(114) · 上冷卻板(180)`)
+          ? `內嵌下燈頭(106) · 階梯 Edge Ring/支撐筒 · 外側環狀遮板 · MWBC`
+          : `內嵌下燈頭(106) · 階梯 Edge Ring/支撐筒 · 外側環狀遮板 · 上冷卻板`)
         : (g.hasMwbc
-          ? `MWBC 石英反射防護板(28) · 排氣 Liner · P1–P7 盲孔高溫計`
-          : `反射板 Ø${ch.reflectorDiaMm}mm · 下視 P1–P7 高溫計`);
+          ? `階梯 Edge Ring/石英支撐筒 · MWBC 石英防護板(28) · P1–P7 高溫計`
+          : `階梯 Edge Ring/石英支撐筒 · 反射板 Ø${ch.reflectorDiaMm}mm · P1–P7`);
       const minBotY = (this.bottomHardwareY || (r.y + r.h + 38)) + 13;
       const botY = Math.min((chH || 450) - 8, minBotY);
       ctx.fillText(botLabel, chamMidX, botY);
@@ -2079,7 +2187,7 @@
 
     /**
      * Draw authentic AMAT RTP Slit Valve mechanical cross-section:
-     *   - vantage_lmotion: Standalone water-cooled Slit Valve Body (SVB) bolted to Base Ring flange,
+     *   - vulcan_lmotion: Standalone water-cooled Slit Valve Body (SVB) bolted to Base Ring flange,
      *     recessed lower drop pocket, VAT-style L-Motion gate plate (↑ then →), twin molded O-rings
      *   - centura_45deg: Two-Piece Slit Valve Insert (US6045620A) with machined 45° inclined seat,
      *     parallel 45° door (US5226632A), perpendicular diagonal linear shaft + accordion vacuum bellows
@@ -2101,7 +2209,7 @@
       const xPlugPx = this.physToCanvas(g.iPlugEnd * s.dx, 0).cx;
       const hasInsert = s.params.insertType && s.params.insertType !== 'none';
       const isUp = hasInsert && (s.params.insertAngleDeg || 0) > 0;
-      const svType = g.slitValveType || 'mozart_lmotion';
+      const svType = g.slitValveType || 'vulcan_lmotion';
       const isPlug = g.slitValveDoorFace === 'plug';
 
       const drawCoolingDot = (cx, cy) => {
@@ -2236,7 +2344,7 @@
         this.svLeftMostX = Math.min(pT1x, endX + nx * cylH - 4);
 
       } else {
-        // --- VANTAGE L-MOTION STANDALONE SLIT VALVE BODY (SVB, VAT MONOVAT / L-VAT STYLE) ---
+        // --- VULCAN (VANTAGE) L-MOTION STANDALONE SLIT VALVE BODY (SVB, VAT MONOVAT / L-VAT STYLE) ---
         const svbLeft = r.x - 19;
         const dropBotY = svBotY + 13;
         this.svLeftMostX = svbLeft;

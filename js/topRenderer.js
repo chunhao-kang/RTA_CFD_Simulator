@@ -590,79 +590,101 @@
       const cylInR = c.rad * ((s.RcylIn || (s.Redge - 0.008)) / s.R);
       const cylOutR = c.rad * ((s.RcylOut || (s.Redge - 0.003)) / s.R);
       const shldInR = c.rad * ((s.RshldIn || (s.Redge - 0.003)) / s.R);
+      const shldOutR = c.rad * ((s.RshldOut || s.Redge) / s.R);
       const edgeR = c.rad * (s.Redge / s.R);
+      const suppRingOutR = c.rad * ((s.RsuppRingOut || s.Redge) / s.R);
+      const rotorInR = c.rad * ((s.RrotorIn || s.RcylIn) / s.R);
+      const rotorOutR = c.rad * ((s.RrotorOut || s.RcylOut) / s.R);
       const baffleInR = c.rad * ((s.RbaffleIn || s.RrcIn || s.Redge) / s.R);
-      const baffleOutR = c.rad; // Outer Annular Baffle (Vulcan) / Concentric Rotor Cover (Radiance) extends 360° to chamber wall!
+      const baffleOutR = c.rad; // Concentric Rotor Cover (Radiance) extends 360° to chamber wall!
 
       const chCfgIn = s.getChamber();
       const isNestedTop = chCfgIn.chamberArch === 'nested_backside';
 
       if (isNestedTop) {
-        // Vulcan Architecture B (4-layer stack: Rotor -> Support Cylinder -> Support Ring w/ outer shoulder -> Uni Ring):
-        //   1. Stationary Outer Annular Baffle / Cover (baffleInR -> baffleOutR) leaving 3.0 mm narrow gap outside Uni/Support Ring
-        //   2. Narrow 3.0 mm clearance gap ring (edgeR -> baffleInR)
-        //   3. Uni Ring (waferR -> edgeR, subtle graphite tint) directly atop Support Ring
-        //   4. Support Ring outer downward light-seal shoulder (shldInR -> edgeR, teal accent) wrapping outside Support Cylinder
-        //   5. Rotating Quartz Support Cylinder (cylInR -> cylOutR, ice-blue quartz) coaxially inside Support Ring shoulder above Rotor
+        // Vulcan Architecture B (4-layer stack: Enlarged Rotor -> Support Cylinder -> Extended stepped Support Ring -> Uni Ring; NO stationary outer baffle):
+        //   1. Rotating 3.0 mm clearance gap between Support Ring OD and chamber wall (suppRingOutR -> c.rad)
+        //   2. Extended stepped Support Ring covering the entire outer annulus (edgeR -> suppRingOutR, teal tint)
+        //   3. Enlarged wide-ring Maglev Rotor footprint underneath (rotorInR -> rotorOutR, dashed amber outline)
+        //   4. Rotating Quartz Support Cylinder footprint underneath (cylInR -> cylOutR, ice-blue quartz ring)
+        //   5. Support Ring downward light-seal shoulder sleeving outside Support Cylinder (shldInR -> shldOutR, deeper teal ring)
+        //   6. Uni Ring flanking wafer (waferR -> edgeR, subtle graphite tint)
         ctx.save();
-        // Outer Annular Baffle / Cover shaded annulus
+        // 3.0 mm rotating clearance gap against chamber wall (suppRingOutR -> c.rad)
         ctx.beginPath();
-        ctx.arc(c.cx, c.cy, baffleOutR, 0, Math.PI * 2);
-        ctx.arc(c.cx, c.cy, baffleInR, 0, Math.PI * 2, true);
-        ctx.fillStyle = 'rgba(148, 163, 184, 0.20)';
+        ctx.arc(c.cx, c.cy, c.rad, 0, Math.PI * 2);
+        ctx.arc(c.cx, c.cy, suppRingOutR, 0, Math.PI * 2, true);
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.30)';
         ctx.fill('evenodd');
 
-        // Crisp inner perimeter of Outer Annular Baffle / Cover (delineating narrow 3.0 mm gap)
-        ctx.strokeStyle = 'rgba(203, 213, 225, 0.78)';
-        ctx.lineWidth = 1.3;
+        // Extended Stepped Support Ring outer cover annulus (edgeR -> suppRingOutR)
         ctx.beginPath();
-        ctx.arc(c.cx, c.cy, baffleInR, 0, Math.PI * 2);
+        ctx.arc(c.cx, c.cy, suppRingOutR, 0, Math.PI * 2);
+        ctx.arc(c.cx, c.cy, edgeR, 0, Math.PI * 2, true);
+        ctx.fillStyle = 'rgba(13, 148, 136, 0.22)';
+        ctx.fill('evenodd');
+
+        // Crisp outer perimeter of rotating Support Ring (delineating 3.0 mm wall gap)
+        ctx.strokeStyle = 'rgba(45, 212, 191, 0.88)';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.arc(c.cx, c.cy, suppRingOutR, 0, Math.PI * 2);
         ctx.stroke();
 
-        // Subtle dark shading in the 3.0 mm narrow clearance gap (edgeR -> baffleInR)
+        // Enlarged Wide-Ring Maglev Rotor footprint beneath Support Ring (rotorInR -> rotorOutR)
         ctx.beginPath();
-        ctx.arc(c.cx, c.cy, baffleInR, 0, Math.PI * 2);
-        ctx.arc(c.cx, c.cy, edgeR, 0, Math.PI * 2, true);
-        ctx.fillStyle = 'rgba(15, 23, 42, 0.24)';
+        ctx.arc(c.cx, c.cy, rotorOutR, 0, Math.PI * 2);
+        ctx.arc(c.cx, c.cy, rotorInR, 0, Math.PI * 2, true);
+        ctx.fillStyle = 'rgba(217, 119, 6, 0.12)';
         ctx.fill('evenodd');
-
-        // Uni Ring / Support Ring outer annulus (waferR -> edgeR)
+        ctx.strokeStyle = 'rgba(245, 158, 11, 0.62)';
+        ctx.setLineDash([4, 3]);
+        ctx.lineWidth = 1.05;
         ctx.beginPath();
-        ctx.arc(c.cx, c.cy, edgeR, 0, Math.PI * 2);
-        ctx.arc(c.cx, c.cy, waferR, 0, Math.PI * 2, true);
-        ctx.fillStyle = 'rgba(71, 85, 105, 0.16)';
-        ctx.fill('evenodd');
-
-        // Support Ring outer downward light-seal shoulder band (shldInR -> edgeR) sleeving outside Support Cylinder!
+        ctx.arc(c.cx, c.cy, rotorInR, 0, Math.PI * 2);
+        ctx.stroke();
         ctx.beginPath();
-        ctx.arc(c.cx, c.cy, edgeR, 0, Math.PI * 2);
+        ctx.arc(c.cx, c.cy, rotorOutR, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Support Ring downward light-seal shoulder band (shldInR -> shldOutR) sleeving outside Support Cylinder
+        ctx.beginPath();
+        ctx.arc(c.cx, c.cy, shldOutR, 0, Math.PI * 2);
         ctx.arc(c.cx, c.cy, shldInR, 0, Math.PI * 2, true);
-        ctx.fillStyle = 'rgba(13, 148, 136, 0.34)';
+        ctx.fillStyle = 'rgba(13, 148, 136, 0.30)';
         ctx.fill('evenodd');
-        ctx.strokeStyle = 'rgba(45, 212, 191, 0.85)';
-        ctx.lineWidth = 1.1;
+        ctx.strokeStyle = 'rgba(94, 234, 212, 0.82)';
+        ctx.lineWidth = 1.0;
         ctx.beginPath();
         ctx.arc(c.cx, c.cy, shldInR, 0, Math.PI * 2);
         ctx.stroke();
 
-        // Rotating Quartz Support Cylinder (cylInR -> cylOutR, coaxial with Rotor below) strictly INSIDE Support Ring shoulder!
+        // Rotating Quartz Support Cylinder (cylInR -> cylOutR) coaxially atop Rotor & strictly inside Support Ring shoulder
         ctx.beginPath();
         ctx.arc(c.cx, c.cy, cylOutR, 0, Math.PI * 2);
         ctx.arc(c.cx, c.cy, cylInR, 0, Math.PI * 2, true);
-        ctx.fillStyle = 'rgba(125, 211, 252, 0.20)';
+        ctx.fillStyle = 'rgba(125, 211, 252, 0.22)';
         ctx.fill('evenodd');
-        ctx.strokeStyle = 'rgba(125, 211, 252, 0.80)';
+        ctx.strokeStyle = 'rgba(125, 211, 252, 0.85)';
         ctx.lineWidth = 1.1;
         ctx.beginPath();
         ctx.arc(c.cx, c.cy, cylOutR, 0, Math.PI * 2);
         ctx.stroke();
-        ctx.strokeStyle = 'rgba(186, 230, 253, 0.52)';
+        ctx.strokeStyle = 'rgba(186, 230, 253, 0.58)';
         ctx.setLineDash([2, 2]);
-        ctx.lineWidth = 0.9;
+        ctx.lineWidth = 0.95;
         ctx.beginPath();
         ctx.arc(c.cx, c.cy, cylInR, 0, Math.PI * 2);
         ctx.stroke();
         ctx.setLineDash([]);
+
+        // Uni Ring outer annulus (waferR -> edgeR) seated atop Support Ring inner shelf
+        ctx.beginPath();
+        ctx.arc(c.cx, c.cy, edgeR, 0, Math.PI * 2);
+        ctx.arc(c.cx, c.cy, waferR, 0, Math.PI * 2, true);
+        ctx.fillStyle = 'rgba(71, 85, 105, 0.18)';
+        ctx.fill('evenodd');
 
         // 3 Quartz Lift Pins (144) standing on lower quartz window at 120° triad (clear of P1–P7 and He1/He2!)
         const pinRad = waferR * 0.56;
@@ -1564,13 +1586,15 @@
       ctx.fillStyle = '#111827';
       ctx.fillText(`${s.params.pressureTorr} Torr`, c.cx + c.rad + 24, c.cy + exhHalfH + 11);
 
-      // Top-arc annular ring label (Outer Annular Baffle on Vulcan vs Rotor Cover on Radiance)
+      // Top-arc annular ring label (Extended Support Ring on Vulcan vs Rotor Cover on Radiance)
       const isNestedAnn = chCfg.chamberArch === 'nested_backside';
-      const rcMidR = c.rad * (0.5 * ((s.RbaffleIn || s.RrcIn || s.Redge) + (s.RrcOut || s.R)) / s.R);
+      const rcMidR = isNestedAnn
+        ? c.rad * (0.5 * (s.Redge + (s.RsuppRingOut || s.R)) / s.R)
+        : c.rad * (0.5 * ((s.RbaffleIn || s.RrcIn || s.Redge) + (s.RrcOut || s.R)) / s.R);
       ctx.font = '700 8.8px "SF Mono", "JetBrains Mono", monospace';
       ctx.textAlign = 'center';
       ctx.fillStyle = '#ffffff';
-      ctx.fillText(isNestedAnn ? 'ANNULAR BAFFLE' : 'ROTOR COVER', c.cx, c.cy - rcMidR);
+      ctx.fillText(isNestedAnn ? 'SUPPORT RING' : 'ROTOR COVER', c.cx, c.cy - rcMidR);
 
       // Bottom legend line strictly below outer chamber ring (guaranteed zero overlap with circle!)
       ctx.textAlign = 'center';
@@ -1578,8 +1602,8 @@
       ctx.font = '500 9.0px "Helvetica Neue", "Inter", sans-serif';
       const botTxt = isNestedAnn
         ? (s.hasMwbc
-          ? `晶圓 · Uni Ring · Support Ring(肩部) · Support Cyl · 環狀遮板 · MWBC 蓋板 · P1–P7`
-          : `晶圓 · Uni Ring · Support Ring(肩部) · Support Cyl · 環狀遮板 · 3×頂針 · P1–P7`)
+          ? `晶圓 · Uni Ring · Support Ring(外延·3mm隙) · Support Cyl/Rotor · MWBC 蓋板 · P1–P7`
+          : `晶圓 · Uni Ring · Support Ring(外延·3mm隙) · Support Cyl/Rotor · 3×頂針 · P1–P7`)
         : (s.hasMwbc
           ? `晶圓 · 單片 Edge Ring/支撐筒 · Rotor Cover · MWBC 石英蓋板 · P1–P7`
           : `晶圓與定位缺口 · 支撐筒(肩部內) · Rotor Cover · 7× 高溫計`);

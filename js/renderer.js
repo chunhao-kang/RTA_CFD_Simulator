@@ -760,8 +760,8 @@
         //   1. Left External Twin Stator Coils (118) + Precision Vertical Lead-Screw Lift Actuator (122/132/136/138)
         //   2. Upper Water-Cooled Cooling/Reflector Plate (180) + 2 Micro-He Through-Holes
         //   3. Nested Bottom Honeycomb Lamphead (106) + Lower Quartz Window (114) + 3 Quartz Lift Pins (144)
-        //   4. Coaxial Rotating Quartz Support Cylinder (sleeved inside Edge Ring shoulder) + Magnetic Rotor Band (104)
-        //   5. Stationary Outer Annular Baffle / Cover with narrow 2–3 mm clearance gap blocking primary gas bypass
+        //   4. Enlarged Wide-Ring Maglev Rotor (104) + Coaxial Rotating Quartz Support Cylinder (sleeved inside Support Ring downward shoulder)
+        //   5. Extended Stepped Support Ring covering entire outer annulus to 3 mm wall gap (NO stationary outer baffle!)
         // =========================================================================
 
         // 1. Left External Twin Stator Coils (118: Drive 168 + Suspension 170) & Precision Lead-Screw Lift (122)
@@ -1045,7 +1045,7 @@
         ctx.strokeRect(cylL0, suppTopY, cylL1 - cylL0, suppH);
         ctx.strokeRect(cylR0, suppTopY, cylR1 - cylR0, suppH);
 
-        // Layer 1: Lower Magnetic Rotor Band (104) directly beneath Quartz Support Cylinder
+        // Layer 1: Enlarged Wide-Ring Magnetic Rotor (104) directly beneath Quartz Support Cylinder
         const rotTopY = r.y + (s.ny - 1 - g.jRotorTop) * cellH;
         const rotBotY = r.y + (s.ny - g.jRotorBot) * cellH;
         const rotH = Math.max(8, rotBotY - rotTopY);
@@ -1055,13 +1055,13 @@
         const rotR1 = r.x + (g.iRotorR1 + 1) * cellW;
         const rotGradL = ctx.createLinearGradient(rotL0, rotTopY, rotL1, rotTopY);
         rotGradL.addColorStop(0, '#92400e');
-        rotGradL.addColorStop(0.5, '#d97706');
+        rotGradL.addColorStop(0.45, '#d97706');
         rotGradL.addColorStop(1, '#b45309');
         ctx.fillStyle = rotGradL;
         ctx.fillRect(rotL0, rotTopY, rotL1 - rotL0, rotH);
         const rotGradR = ctx.createLinearGradient(rotR0, rotTopY, rotR1, rotTopY);
         rotGradR.addColorStop(0, '#b45309');
-        rotGradR.addColorStop(0.5, '#d97706');
+        rotGradR.addColorStop(0.55, '#d97706');
         rotGradR.addColorStop(1, '#92400e');
         ctx.fillStyle = rotGradR;
         ctx.fillRect(rotR0, rotTopY, rotR1 - rotR0, rotH);
@@ -1069,24 +1069,18 @@
         ctx.lineWidth = 1.25;
         ctx.strokeRect(rotL0, rotTopY, rotL1 - rotL0, rotH);
         ctx.strokeRect(rotR0, rotTopY, rotR1 - rotR0, rotH);
-
-        // 5. Stationary Outer Annular Baffle / Cover (exact solver solid bounds with narrow 2–3 mm gap!)
-        const bafTopY = r.y + (s.ny - 1 - g.jRcTop) * cellH;
-        const bafBotY = r.y + (s.ny - g.jRcBot) * cellH;
-        const bafH = Math.max(5, bafBotY - bafTopY);
-        const bafL0 = r.x + g.iRcOutL * cellW;
-        const bafL1 = r.x + (g.iRcInL + 1) * cellW;
-        const bafR0 = r.x + g.iRcInR * cellW;
-        const bafR1 = r.x + (g.iRcOutR + 1) * cellW;
-        this.drawHatchedRect(ctx, bafL0, bafTopY, bafL1 - bafL0, bafH, '#94a3b8', 'rgba(30, 41, 59, 0.24)', '#1e293b', 5);
-        this.drawHatchedRect(ctx, bafR0, bafTopY, bafR1 - bafR0, bafH, '#94a3b8', 'rgba(30, 41, 59, 0.24)', '#1e293b', 5);
-        const bafGlow = `rgba(${Math.round(160 + 60 * tempNorm)}, ${Math.round(105 + 40 * tempNorm)}, ${Math.round(60 - 25 * tempNorm)}, 0.85)`;
-        ctx.strokeStyle = bafGlow;
-        ctx.lineWidth = 1.6;
-        ctx.beginPath();
-        ctx.moveTo(bafL0 + 1, bafTopY); ctx.lineTo(bafL1 - 1, bafTopY);
-        ctx.moveTo(bafR0 + 1, bafTopY); ctx.lineTo(bafR1 - 1, bafTopY);
-        ctx.stroke();
+        // Subtle horizontal lamination lines emphasizing the solid permanent-magnet rotor body
+        ctx.save();
+        ctx.strokeStyle = 'rgba(254, 243, 199, 0.35)';
+        ctx.lineWidth = 0.8;
+        for (const f of [0.33, 0.67]) {
+          const ly = rotTopY + rotH * f;
+          ctx.beginPath();
+          ctx.moveTo(rotL0 + 1.5, ly); ctx.lineTo(rotL1 - 1.5, ly);
+          ctx.moveTo(rotR0 + 1.5, ly); ctx.lineTo(rotR1 - 1.5, ly);
+          ctx.stroke();
+        }
+        ctx.restore();
       } else {
         // RADIANCE TOP-HEATED INTERNAL CAD: Left Stator + Concentric Rotor Cover + Magnetic Rotor + Support Cylinder
         const stTopY = this.physToCanvas(0, (g.jRotorTop + 1) * s.dy).cy;
@@ -1270,29 +1264,54 @@
       if (g.isFourLayer) {
         const uniBotY = r.y + (s.ny - g.jUniRingBot) * cellH;
         const suppRingBotY = r.y + (s.ny - g.jSupportRingBot) * cellH;
+        const srOuterTopY = r.y + (s.ny - 1 - g.jSupportRingOuterTop) * cellH;
+        const srOutL = r.x + g.iSuppRingOutL * cellW;
+        const srOutR = r.x + (g.iSuppRingOutR + 1) * cellW;
+        const shldOutL = r.x + g.iShldOutL * cellW;
+        const shldOutR = r.x + (g.iShldOutR + 1) * cellW;
 
-        // Layer 3: Support Ring (distinct teal ceramic-carrier tone, carrying Uni Ring + outer downward light-seal shoulder)
-        const srGrad = ctx.createLinearGradient(0, uniBotY, 0, shldBotY);
-        srGrad.addColorStop(0, '#14b8a6');
-        srGrad.addColorStop(0.55, '#0d9488');
+        // Layer 3: Extended Stepped Support Ring (teal ceramic-carrier tone):
+        //   - Inner shelf beneath Uni Ring (eL0..wL, uniBotY..suppRingBotY)
+        //   - Outer stepped-up cover deck extending out to chamberRad - 3 mm rotating wall gap (srOutL..eL0, srOuterTopY..suppRingBotY)
+        //   - Downward light-seal shoulder sleeving tightly outside Support Cylinder (shldOutL..shldInL, suppRingBotY..shldBotY)
+        const srGrad = ctx.createLinearGradient(0, srOuterTopY, 0, shldBotY);
+        srGrad.addColorStop(0, '#2dd4bf');
+        srGrad.addColorStop(0.35, '#14b8a6');
+        srGrad.addColorStop(0.75, '#0d9488');
         srGrad.addColorStop(1, '#0f766e');
         drawRingPoly([
+          [srOutL, srOuterTopY],
+          [eL0, srOuterTopY],
           [eL0, uniBotY],
           [wL, uniBotY],
           [wL, suppRingBotY],
           [shldInL, suppRingBotY],
           [shldInL, shldBotY],
-          [eL0, shldBotY]
+          [shldOutL, shldBotY],
+          [shldOutL, suppRingBotY],
+          [srOutL, suppRingBotY]
         ], srGrad, '#134e4a', 1.05);
 
         drawRingPoly([
           [wR, uniBotY],
           [eR1, uniBotY],
-          [eR1, shldBotY],
+          [eR1, srOuterTopY],
+          [srOutR, srOuterTopY],
+          [srOutR, suppRingBotY],
+          [shldOutR, suppRingBotY],
+          [shldOutR, shldBotY],
           [shldInR, shldBotY],
           [shldInR, suppRingBotY],
           [wR, suppRingBotY]
         ], srGrad, '#134e4a', 1.05);
+
+        // Subtle crisp top-surface highlight on Support Ring outer stepped deck
+        ctx.strokeStyle = 'rgba(204, 251, 241, 0.72)';
+        ctx.lineWidth = 1.0;
+        ctx.beginPath();
+        ctx.moveTo(srOutL + 0.8, srOuterTopY + 0.8); ctx.lineTo(eL0 - 0.8, srOuterTopY + 0.8);
+        ctx.moveTo(eR1 + 0.8, srOuterTopY + 0.8); ctx.lineTo(srOutR - 0.8, srOuterTopY + 0.8);
+        ctx.stroke();
 
         // Layer 4: Uni Ring (Uniformity Ring — SiC graphite, top flush with wafer, inner bearing ledge under wafer edge)
         const urGrad = ctx.createLinearGradient(0, wTopY, 0, uniBotY);
@@ -2057,7 +2076,7 @@
       ctx.fillText(isPlug ? `凸台 · ${depthMm}mm` : `死區 ${depthMm}mm`, svLabelX, svLabelY + 12);
 
       // Left Lower Callouts:
-      //   Vulcan Architecture B: Color-coded 4-layer rotating support stack legend (Uni Ring -> Support Ring -> Support Cyl -> Rotor) + Outer Annular Baffle & Lead-Screw Lift
+      //   Vulcan Architecture B: Color-coded 4-layer rotating support stack legend (Uni Ring -> Support Ring -> Support Cyl -> Rotor) + Lead-Screw Lift
       //   Radiance Architecture A: Concentric Rotor Cover + Maglev Stator/Rotor
       if (g.isNestedBackside) {
         const lsX = Math.max(76, (this.leadScrewLeftX || (xChamPx - 40)) - 3);
@@ -2065,8 +2084,7 @@
           { label: 'Uni Ring', fill: '#475569', stroke: '#0f172a' },
           { label: 'Support Ring', fill: '#0d9488', stroke: '#134e4a' },
           { label: 'Support Cyl', fill: '#bae6fd', stroke: '#0369a1' },
-          { label: 'Rotor (磁浮)', fill: '#b45309', stroke: '#78350f' },
-          { label: '環狀遮板 3mm', fill: '#94a3b8', stroke: '#1e293b' }
+          { label: 'Rotor (磁浮)', fill: '#b45309', stroke: '#78350f' }
         ];
         const rowH = 10.6;
         const padV = 4;
@@ -2165,8 +2183,8 @@
       ctx.font = '500 8.8px "Helvetica Neue", "Inter", sans-serif';
       const botLabel = g.isNestedBackside
         ? (g.hasMwbc
-          ? `內嵌下燈頭(106) · Rotor→Support Cyl→Support Ring→Uni Ring · 環狀遮板 · MWBC 石英蓋板`
-          : `內嵌下燈頭(106) · Rotor→Support Cyl→Support Ring→Uni Ring · 環狀遮板 · 上冷卻板`)
+          ? `內嵌下燈頭(106) · Rotor→Support Cyl→Support Ring(外延覆蓋·3mm隙)→Uni Ring · MWBC 蓋板`
+          : `內嵌下燈頭(106) · Rotor→Support Cyl→Support Ring(外延覆蓋·3mm隙)→Uni Ring · 上冷卻板`)
         : (g.hasMwbc
           ? `階梯 Edge Ring/石英支撐筒 · MWBC 石英防護蓋板(28) · P1–P7 高溫計`
           : `階梯 Edge Ring/石英支撐筒 · 反射板 Ø${ch.reflectorDiaMm}mm · P1–P7`);

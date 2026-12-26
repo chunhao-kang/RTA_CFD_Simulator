@@ -200,7 +200,7 @@
       name: 'Vantage® Vulcan® (300 mm · 常壓背照內嵌式 · ~760T)',
       shortName: 'Vulcan 300mm 常壓',
       platform: 'Vulcan',
-      chamberArch: 'nested_backside', // US8939760B2 Fig. 1A / US8658947B2 Fig. 1 & 3: nested bottom lamphead inside levitated quartz support/rotor cylinder, outer annular baffle, external lead-screw stator lift
+      chamberArch: 'nested_backside', // US8939760B2 Fig. 1A / US8658947B2 Fig. 1 & 3: nested bottom lamphead inside enlarged levitated rotor & quartz support cylinder, stepped Support Ring extending to chamber wall (3 mm gap), external lead-screw stator lift
       isAtmospheric: true,   // Atmospheric-pressure RTP chamber (~740–780 Torr near 1 atm; NOT a low-P vacuum ISSG chamber!)
       minPressureTorr: 700,
       maxPressureTorr: 800,
@@ -210,23 +210,25 @@
       waferDiaMm: 300,
       chamberDiaMm: 430,     // Cylindrical chamber body (102)
       reflectorDiaMm: 294,   // Upper cooling/reflector plate (180) sensing/quench span
-      nestedLampheadDiaMm: 288, // 專利推估／可調參數，非實測機台尺寸（內嵌式下蜂巢燈頭外徑，與支撐筒內壁保留環狀間隙）
+      nestedLampheadDiaMm: 288, // 可調參數，非實測機台尺寸（內嵌式下蜂巢燈頭外徑，與轉子／支撐筒內壁保留環狀間隙）
       upperGapMm: 22,        // Upper cross-flow & cooling plate cavity (Gr ∝ H³ reduced ~61% vs 30mm)
       waferThickMm: 2.5,
       lowerGapMm: 34,        // Vertical space for nested bottom honeycomb lamphead (106), lower quartz window (114) & lift-pin cavity
-      // Vulcan 四層旋轉支撐結構（由下而上：Rotor -> Support Cylinder -> Support Ring -> Uni Ring）
-      uniRingWidthMm: 14.0,          // 可調參數，非實測機台尺寸（Uni Ring 晶圓外緣徑向寬度）
-      uniRingLedgeOverlapMm: 2.0,    // 可調參數，非實測機台尺寸（Uni Ring 內側晶圓承載台階重疊寬度）
-      uniRingLedgeThickMm: 1.6,      // 可調參數，非實測機台尺寸（Uni Ring 內側承載台階垂直厚度，上表面與晶圓齊平）
-      supportRingThickMm: 2.4,       // 可調參數，非實測機台尺寸（Support Ring 主體厚度，位於 Support Cylinder 上方並承載 Uni Ring）
-      supportRingShoulderDropMm: 2.4,// 可調參數，非實測機台尺寸（Support Ring 外側往下延伸、套住 Support Cylinder 外側之遮光肩部／light seal 高度）
-      supportRingShoulderThickMm: 3.0,// 可調參數，非實測機台尺寸（Support Ring 外側向下肩部徑向壁厚）
-      supportCylWallMm: 5.0,         // 可調參數，非實測機台尺寸（旋轉石英支撐筒 Support Cylinder 壁厚，位於 Support Ring 外側肩部以內）
-      rotorBotMm: 3.2,               // 可調參數，非實測機台尺寸（磁浮轉子 Rotor 底部距腔底懸浮高度）
-      rotorTopMm: 19.0,              // 可調參數，非實測機台尺寸（磁浮轉子 Rotor 上緣／Support Cylinder 下緣交界高度）
-      outerBaffleGapMm: 3.0,         // 可調參數，非實測機台尺寸（外側環狀遮板與 Uni Ring／Support Ring 間之 3 mm 窄間隙，阻絕主氣流上下直通）
-      outerBaffleThickMm: 8.9,       // 可調參數，非實測機台尺寸（外側環狀遮板垂直厚度，涵蓋晶圓／Uni Ring 上緣至 Support Ring 肩部下緣）
-      rotorCoverGapMm: 3.0,          // 與 outerBaffleGapMm 一致之別名欄位
+      // Vulcan 四層旋轉支撐結構（由下而上：Rotor -> Support Cylinder -> Support Ring -> Uni Ring；無固定式外側環狀遮板）
+      uniRingWidthMm: 14.0,            // 可調參數，非實測機台尺寸（Uni Ring 晶圓外緣徑向寬度，r = 150–164 mm）
+      uniRingLedgeOverlapMm: 2.0,      // 可調參數，非實測機台尺寸（Uni Ring 內側晶圓承載台階重疊寬度，r = 148–150 mm）
+      uniRingLedgeThickMm: 1.6,        // 可調參數，非實測機台尺寸（Uni Ring 內側承載台階垂直厚度，上表面與晶圓齊平）
+      supportRingThickMm: 2.4,         // 可調參數，非實測機台尺寸（Support Ring 內側承載區垂直厚度，位於 Uni Ring 下方）
+      supportRingWallGapMm: 3.0,       // 可調參數，非實測機台尺寸（Support Ring 外緣與腔壁間之旋轉間隙，預設 3.0 mm，外徑 = chamberRadMm - 3.0 = 212 mm）
+      supportRingOuterTopDropMm: 0.8,  // 可調參數，非實測機台尺寸（Support Ring 在 Uni Ring 外側向上延伸覆蓋區頂面，距晶圓／Uni Ring 上緣之階梯微差）
+      supportRingShoulderDropMm: 3.2,  // 可調參數，非實測機台尺寸（Support Ring 外側往下延伸、套住 Support Cylinder 外緣之遮光肩部／light seal 高度）
+      supportRingShoulderThickMm: 4.0, // 可調參數，非實測機台尺寸（Support Ring 向下遮光肩部徑向壁厚，套於 Support Cylinder 外側 r = 198–202 mm）
+      supportCylInRadMm: 188.0,        // 可調參數，非實測機台尺寸（旋轉石英支撐筒 Support Cylinder 內半徑，實體承接於寬環 Rotor 上方與 Support Ring 下方）
+      supportCylWallMm: 10.0,          // 可調參數，非實測機台尺寸（旋轉石英支撐筒 Support Cylinder 徑向壁厚，r = 188–198 mm）
+      rotorInRadMm: 182.0,             // 可調參數，非實測機台尺寸（磁浮轉子 Rotor 內半徑，位於 Support Cylinder 底部之寬環磁浮轉子）
+      rotorWidthMm: 20.0,              // 可調參數，非實測機台尺寸（磁浮轉子 Rotor 徑向寬度，r = 182–202 mm，距腔壁保留 13 mm 間隙）
+      rotorBotMm: 3.0,                 // 可調參數，非實測機台尺寸（磁浮轉子 Rotor 底部距腔底懸浮高度）
+      rotorTopMm: 20.5,                // 可調參數，非實測機台尺寸（磁浮轉子 Rotor 上緣／Support Cylinder 下緣交界高度）
       maxRpm: 240,
       inletSlitHeightMm: 11,
       exhaustMode: 'side',   // Opposite upper-right side exhaust (166, US8939760B2 Fig. 1A) down to atmospheric throttle valve (164)
@@ -236,7 +238,7 @@
       pumpSpeedLps: 2.8,     // Atmospheric house/scrubber exhaust draw (~110 SLM @ 1 atm, 325 K)
       valveCmaxLps: 4.2,     // Calibrated atmospheric exhaust butterfly damper full-open conductance (L/s)
       mwbcCoverThickMm: 2.25,// US9449858B2 transparent quartz reflector cover + standoff gap thickness
-      description: '300mm AMAT Vantage® Vulcan® 常壓背照內嵌式 RTP（~760 Torr，US7414224B2 / US6280183B1 / US8939760B2）：下蜂巢燈頭（106）與下石英窗／3 頂針（114/144）內嵌於四層旋轉支撐結構內徑中央——由下而上依序為磁浮轉子（Rotor）→ 旋轉石英支撐筒（Support Cylinder）→ 支撐環（Support Ring，外側具向下遮光肩部套住支撐筒外側）→ 均勻環（Uni Ring，內側 2 mm 台階承載晶圓且上表面與晶圓齊平）；外側配置環狀遮板（3 mm 窄間隙）阻絕主氣流短路下漏；上置全寬平齊水冷反射急冷板（180）含 7 點上視高溫計、2 孔微量 He 急冷（50–500 sccm）與可選配 MWBC 透明石英反射防護蓋板（US9449858B2）。'
+      description: '300mm AMAT Vantage® Vulcan® 常壓背照內嵌式 RTP（~760 Torr，US7414224B2 / US6280183B1 / US8939760B2）：下蜂巢燈頭（106）與下石英窗／3 頂針（114/144）內嵌於四層旋轉支撐結構內徑中央——由下而上依序為寬環磁浮轉子（Rotor）→ 旋轉石英支撐筒（Support Cylinder）→ 外延階梯式支撐環（Support Ring，承載 Uni Ring 並一路向外延伸覆蓋整個外側環狀區域至距腔壁 3 mm 旋轉間隙，無固定式外側遮板，外側並具向下遮光肩部套住支撐筒外緣）→ 均勻環（Uni Ring，內側 2 mm 台階承載晶圓且上表面與晶圓齊平）；上置全寬平齊水冷反射急冷板（180）含 7 點上視高溫計、2 孔微量 He 急冷（50–500 sccm）與可選配 MWBC 透明石英反射防護蓋板（US9449858B2）。'
     },
     radiance_300: {
       id: 'radiance_300',
@@ -305,8 +307,8 @@
   /**
    * Single-source-of-truth physical chamber geometry derivation (in millimeters)
    * shared by Side x-y Solver, Top-Down x-z Solver, Side Renderer, and Top-Down Renderer.
-   *   - Vulcan (isFourLayer = true): 4-layer rotating support stack (bottom -> top):
-   *       Rotor -> Support Cylinder -> Support Ring (with outer downward light-seal shoulder) -> Uni Ring (inner wafer bearing ledge, top flush with wafer)
+   *   - Vulcan (isFourLayer = true): 4-layer rotating support stack (bottom -> top), NO stationary outer baffle:
+   *       Enlarged Rotor -> Support Cylinder -> Extended stepped Support Ring (covers outer annulus to 3 mm wall gap + downward light-seal shoulder sleeving Support Cylinder) -> Uni Ring (inner wafer bearing ledge, top flush with wafer)
    *   - Radiance (isFourLayer = false): single-piece stepped Edge Ring (inner ledge + outer downward shoulder) + Support Cylinder + Rotor Cover
    */
   function computeChamberGeometryMm(chamber) {
@@ -324,18 +326,7 @@
       : (ch.edgeRingLedgeOverlapMm !== undefined ? ch.edgeRingLedgeOverlapMm : 2.0);
     const ledgeInRadMm = waferRadMm - ledgeOverlapMm;
     const edgeOutRadMm = waferRadMm + ringWidthMm;
-    const shoulderThickMm = isFourLayer
-      ? (ch.supportRingShoulderThickMm !== undefined ? ch.supportRingShoulderThickMm : 3.0)
-      : (ch.edgeRingShoulderThickMm !== undefined ? ch.edgeRingShoulderThickMm : 3.0);
-    const shoulderInRadMm = edgeOutRadMm - shoulderThickMm;
-    const supportCylOutRadMm = shoulderInRadMm;
-    const supportCylWallMm = ch.supportCylWallMm !== undefined ? ch.supportCylWallMm : 5.0;
-    const supportCylInRadMm = supportCylOutRadMm - supportCylWallMm;
-    const outerGapMm = isNested
-      ? (ch.outerBaffleGapMm !== undefined ? ch.outerBaffleGapMm : 3.0)
-      : (ch.rotorCoverGapMm !== undefined ? ch.rotorCoverGapMm : 3.0);
-    const outerBaffleInRadMm = edgeOutRadMm + outerGapMm;
-    const outerBaffleOutRadMm = chamberRadMm;
+
     const nestedLampheadRadMm = (ch.nestedLampheadDiaMm || 288) * 0.5;
     const reflectorRadMm = (ch.reflectorDiaMm || 330) * 0.5;
 
@@ -360,31 +351,94 @@
     const supportRingTopMm = uniRingBotMm;
     const supportRingBotMm = isFourLayer ? (supportRingTopMm - supportRingThickMm) : ledgeBotMm;
     const supportRingInRadMm = waferRadMm;
-    const supportRingOutRadMm = edgeOutRadMm;
+    const supportRingWallGapMm = isFourLayer
+      ? (ch.supportRingWallGapMm !== undefined ? ch.supportRingWallGapMm : 3.0)
+      : 0;
+    const supportRingOutRadMm = isFourLayer
+      ? Math.max(edgeOutRadMm + 4.0, chamberRadMm - supportRingWallGapMm)
+      : edgeOutRadMm;
+    const supportRingOuterTopDropMm = isFourLayer
+      ? (ch.supportRingOuterTopDropMm !== undefined ? ch.supportRingOuterTopDropMm : 0.8)
+      : 0;
+    const supportRingOuterTopMm = isFourLayer
+      ? Math.max(supportRingTopMm + 0.5, waferTopMm - supportRingOuterTopDropMm)
+      : supportRingTopMm;
 
     const shoulderDropMm = isFourLayer
-      ? (ch.supportRingShoulderDropMm !== undefined ? ch.supportRingShoulderDropMm : 2.4)
+      ? (ch.supportRingShoulderDropMm !== undefined ? ch.supportRingShoulderDropMm : 3.2)
       : (ch.edgeRingShoulderDropMm !== undefined ? ch.edgeRingShoulderDropMm : 2.21);
     const shoulderBotMm = supportRingBotMm - shoulderDropMm;
+    const shoulderThickMm = isFourLayer
+      ? (ch.supportRingShoulderThickMm !== undefined ? ch.supportRingShoulderThickMm : 4.0)
+      : (ch.edgeRingShoulderThickMm !== undefined ? ch.edgeRingShoulderThickMm : 3.0);
+
+    let supportCylInRadMm, supportCylOutRadMm, supportCylWallMm;
+    let shoulderInRadMm, shoulderOutRadMm;
+    let rotorInRadMm, rotorOutRadMm, rotorWidthMm, rotorWallGapMm;
+    let hasOuterBaffle, outerGapMm, outerBaffleInRadMm, outerBaffleOutRadMm, outerBaffleThickMm, outerBaffleTopMm, outerBaffleBotMm;
+
+    if (isFourLayer) {
+      // Vulcan: enlarged wide-ring Rotor + coaxial Support Cylinder beneath extended stepped Support Ring;
+      // Support Ring downward shoulder sleeves tightly around Support Cylinder outer radius.
+      // NO stationary outer baffle / rotor cover (CELL_ROTOR_COVER count = 0).
+      rotorInRadMm = ch.rotorInRadMm !== undefined ? ch.rotorInRadMm : 182.0;
+      const rawRotorW = ch.rotorWidthMm !== undefined ? ch.rotorWidthMm : 20.0;
+      rotorOutRadMm = Math.min(supportRingOutRadMm - 2.0, rotorInRadMm + rawRotorW);
+      rotorWidthMm = Math.max(6.0, rotorOutRadMm - rotorInRadMm);
+      rotorWallGapMm = chamberRadMm - rotorOutRadMm;
+
+      supportCylWallMm = ch.supportCylWallMm !== undefined ? ch.supportCylWallMm : 10.0;
+      supportCylInRadMm = ch.supportCylInRadMm !== undefined
+        ? ch.supportCylInRadMm
+        : (rotorInRadMm + Math.max(2.0, (rotorWidthMm - supportCylWallMm) * 0.5));
+      supportCylOutRadMm = Math.min(rotorOutRadMm, supportCylInRadMm + supportCylWallMm);
+      supportCylWallMm = Math.max(4.0, supportCylOutRadMm - supportCylInRadMm);
+
+      shoulderInRadMm = supportCylOutRadMm;
+      shoulderOutRadMm = Math.min(supportRingOutRadMm, shoulderInRadMm + shoulderThickMm);
+
+      hasOuterBaffle = false;
+      outerGapMm = supportRingWallGapMm;
+      outerBaffleInRadMm = chamberRadMm;
+      outerBaffleOutRadMm = chamberRadMm;
+      outerBaffleThickMm = 0;
+      outerBaffleTopMm = 0;
+      outerBaffleBotMm = 0;
+    } else {
+      // Radiance: single-piece stepped Edge Ring + Support Cylinder inside outer shoulder + concentric Rotor Cover
+      shoulderOutRadMm = edgeOutRadMm;
+      shoulderInRadMm = edgeOutRadMm - shoulderThickMm;
+      supportCylOutRadMm = shoulderInRadMm;
+      supportCylWallMm = ch.supportCylWallMm !== undefined ? ch.supportCylWallMm : 4.0;
+      supportCylInRadMm = supportCylOutRadMm - supportCylWallMm;
+
+      hasOuterBaffle = true;
+      outerGapMm = ch.rotorCoverGapMm !== undefined ? ch.rotorCoverGapMm : 3.0;
+      outerBaffleInRadMm = edgeOutRadMm + outerGapMm;
+      outerBaffleOutRadMm = chamberRadMm;
+      outerBaffleThickMm = ch.rotorCoverThickMm !== undefined ? ch.rotorCoverThickMm : (waferTopMm - shoulderBotMm);
+      outerBaffleTopMm = waferTopMm;
+      outerBaffleBotMm = Math.max(2.0, waferTopMm - outerBaffleThickMm);
+
+      rotorOutRadMm = chamberRadMm - 5.0;
+      rotorInRadMm = Math.max(outerBaffleInRadMm, supportCylOutRadMm + 5.0);
+      rotorWidthMm = Math.max(0, rotorOutRadMm - rotorInRadMm);
+      rotorWallGapMm = chamberRadMm - rotorOutRadMm;
+    }
 
     const rotorBotMm = isFourLayer
-      ? (ch.rotorBotMm !== undefined ? ch.rotorBotMm : 3.2)
+      ? (ch.rotorBotMm !== undefined ? ch.rotorBotMm : 3.0)
       : 1.4;
     const rotorTopMm = isFourLayer
-      ? (ch.rotorTopMm !== undefined ? ch.rotorTopMm : 19.0)
+      ? (ch.rotorTopMm !== undefined ? ch.rotorTopMm : 20.5)
       : Math.min(shoulderBotMm - 2.0, waferBotMm * 0.45);
     const supportCylBotMm = isFourLayer ? rotorTopMm : 0;
     const supportCylTopMm = supportRingBotMm;
 
-    const outerBaffleThickMm = isNested
-      ? (ch.outerBaffleThickMm !== undefined ? ch.outerBaffleThickMm : (waferTopMm - shoulderBotMm))
-      : (ch.rotorCoverThickMm !== undefined ? ch.rotorCoverThickMm : (waferTopMm - shoulderBotMm));
-    const outerBaffleTopMm = waferTopMm;
-    const outerBaffleBotMm = Math.max(2.0, waferTopMm - outerBaffleThickMm);
-
     return {
       isNested,
       isFourLayer,
+      hasOuterBaffle,
       chamberRadMm,
       waferRadMm,
       ledgeOverlapMm,
@@ -392,6 +446,7 @@
       edgeOutRadMm,
       shoulderThickMm,
       shoulderInRadMm,
+      shoulderOutRadMm,
       supportCylOutRadMm,
       supportCylWallMm,
       supportCylInRadMm,
@@ -420,15 +475,23 @@
       uniRingTopMm,
       supportRingInRadMm,
       supportRingOutRadMm,
+      supportRingWallGapMm,
       supportRingThickMm,
       supportRingTopMm,
       supportRingBotMm,
+      supportRingOuterTopDropMm,
+      supportRingOuterTopMm,
       supportRingShoulderDropMm: shoulderDropMm,
       supportRingShoulderThickMm: shoulderThickMm,
       supportRingShoulderInRadMm: shoulderInRadMm,
+      supportRingShoulderOutRadMm: shoulderOutRadMm,
       supportRingShoulderBotMm: shoulderBotMm,
       supportCylBotMm,
       supportCylTopMm,
+      rotorInRadMm,
+      rotorOutRadMm,
+      rotorWidthMm,
+      rotorWallGapMm,
       rotorBotMm,
       rotorTopMm
     };
@@ -1047,7 +1110,7 @@
       soakWindow: [9.6, 10.8],
       coolStart: 10.8,
       objective: 'Vulcan 常壓背照式 RTP 核心製程：從無圖案晶圓背面輻射加熱，徹底消除正面圖案負載效應（PLE）造成之區域溫差，並以極短尖峰活化先進 CMOS 超淺接面。',
-      flowRationale: '常壓 760 Torr 下氣體密度為低壓腔的 76 倍，易產生自然對流；Vulcan 藉由緊縮上反射板間距至 22 mm（Gr ∝ H³ 降低 61%）、外側環狀遮板窄間隙阻流與 240 RPM 旋轉抑制浮力不均。'
+      flowRationale: '常壓 760 Torr 下氣體密度為低壓腔的 76 倍，易產生自然對流；Vulcan 藉由緊縮上反射板間距至 22 mm（Gr ∝ H³ 降低 61%）、外延 Support Ring（距腔壁 3 mm 旋轉間隙）阻絕外側短路與 240 RPM 旋轉抑制浮力不均。'
     },
     us8939760: {
       title: '常壓急冷尖峰退火 (Residence-Time Reduction Spike)',

@@ -22,6 +22,7 @@
   const REG_EDGE_RING = 2;
   const REG_ROTOR_COVER = 3;
   const REG_SLIT_VALVE = 4;
+  const REG_SUPPORT_RING = 5;
 
   const TFACE_INTERIOR = 0;
   const TFACE_SOLID = 1;
@@ -118,14 +119,19 @@
       const n = this.n;
       this.geomMm = gMm;
       this.isFourLayer = !!gMm.isFourLayer;
+      this.hasOuterBaffle = !!gMm.hasOuterBaffle;
       this.D = ch.chamberDiaMm * 1e-3;
       this.R = gMm.chamberRadMm * 1e-3;
       this.Rwafer = gMm.waferRadMm * 1e-3;
       this.RledgeIn = gMm.ledgeInRadMm * 1e-3;
       this.RsuppRingIn = (gMm.supportRingInRadMm || gMm.waferRadMm) * 1e-3;
+      this.RsuppRingOut = (gMm.supportRingOutRadMm || gMm.edgeOutRadMm) * 1e-3;
+      this.RrotorIn = (gMm.rotorInRadMm || gMm.supportCylInRadMm) * 1e-3;
+      this.RrotorOut = (gMm.rotorOutRadMm || gMm.supportCylOutRadMm) * 1e-3;
       this.RcylIn = gMm.supportCylInRadMm * 1e-3;
       this.RcylOut = gMm.supportCylOutRadMm * 1e-3;
       this.RshldIn = gMm.shoulderInRadMm * 1e-3;
+      this.RshldOut = (gMm.shoulderOutRadMm || gMm.edgeOutRadMm) * 1e-3;
       this.Redge = gMm.edgeOutRadMm * 1e-3;
       const hasMwbc = this.params.mwbcKit !== false;
       this.hasMwbc = hasMwbc;
@@ -179,7 +185,10 @@
             this.cellType[id] = TOP_FLUID;
             if (r <= this.Rwafer) this.regionType[id] = REG_WAFER;
             else if (r <= this.Redge) this.regionType[id] = REG_EDGE_RING;
-            else if (r <= this.RbaffleIn) this.regionType[id] = REG_ANNULUS;
+            else if (this.isFourLayer) {
+              // Vulcan: rotating stepped Support Ring covers the outer annulus up to chamberRad - 3 mm wall gap (NO Rotor Cover!)
+              this.regionType[id] = r <= this.RsuppRingOut ? REG_SUPPORT_RING : REG_ANNULUS;
+            } else if (r <= this.RbaffleIn) this.regionType[id] = REG_ANNULUS;
             else this.regionType[id] = REG_ROTOR_COVER;
           } else if (xPhys >= this.xSvFluidLeft && x <= 0 && Math.abs(z) <= this.svHalfW) {
             // Closed Slit Valve recessed transfer tunnel pocket at 9 o'clock (trimmed if Door Plug is installed!)
@@ -449,6 +458,7 @@
           const reg = this.regionType[id];
           if (reg === REG_WAFER) this.T[id] = 0.50 * Tw + 0.50 * Twin;
           else if (reg === REG_EDGE_RING) this.T[id] = 0.42 * Tw + 0.58 * Twin;
+          else if (reg === REG_SUPPORT_RING) this.T[id] = 0.36 * Tw + 0.64 * Twin;
           else if (reg === REG_ROTOR_COVER) this.T[id] = 0.34 * Tw + 0.66 * Twin;
           else if (reg === REG_SLIT_VALVE) this.T[id] = Twin + 12;
           else this.T[id] = Twin + 25;
@@ -694,6 +704,7 @@
       const swirlFrac = 0.24 + 0.24 / (1 + 0.012 * Math.sqrt(ReRot));
       const centrifCoeff = 0.055 / (1 + 0.005 * Math.sqrt(ReRot));
 
+      const rRotOuter = this.isFourLayer ? this.RsuppRingOut : this.Redge;
       for (let j = 0; j < n; j++) {
         const rz = (j + 0.5) * dx - cz;
         for (let i = 1; i < n; i++) {
@@ -703,8 +714,10 @@
           const r = Math.hypot(rx, rz);
           let uTarget = 0;
           let fCentrif = 0;
-          if (r <= this.Redge && omega > 0.01) {
-            const diskMask = r <= this.Rwafer ? 1.0 : Math.max(0, 1 - (r - this.Rwafer) / Math.max(1e-4, this.Redge - this.Rwafer));
+          if (r <= rRotOuter && omega > 0.01) {
+            const diskMask = r <= this.Rwafer
+              ? 1.0
+              : Math.max(0, 1 - (r - this.Rwafer) / Math.max(1e-4, rRotOuter - this.Rwafer));
             uTarget = -swirlFrac * omega * rz * diskMask;
             fCentrif = centrifCoeff * omega * omega * rx * diskMask;
           }
@@ -722,8 +735,10 @@
           const r = Math.hypot(rx, rz);
           let vTarget = 0;
           let fCentrif = 0;
-          if (r <= this.Redge && omega > 0.01) {
-            const diskMask = r <= this.Rwafer ? 1.0 : Math.max(0, 1 - (r - this.Rwafer) / Math.max(1e-4, this.Redge - this.Rwafer));
+          if (r <= rRotOuter && omega > 0.01) {
+            const diskMask = r <= this.Rwafer
+              ? 1.0
+              : Math.max(0, 1 - (r - this.Rwafer) / Math.max(1e-4, rRotOuter - this.Rwafer));
             vTarget = swirlFrac * omega * rx * diskMask;
             fCentrif = centrifCoeff * omega * omega * rz * diskMask;
           }
@@ -978,7 +993,8 @@
 
       const TeqWafer = 0.54 * Tw + 0.46 * TtopEff;
       const TeqEdge = 0.44 * Tw + 0.56 * TtopEff;
-      const TeqRotorCover = 0.36 * Tw + 0.64 * Twin; // Preheating over opaque/black-quartz Rotor Cover
+      const TeqSupportRing = 0.37 * Tw + 0.63 * TtopEff; // Rotating stepped Support Ring outer extension deck on Vulcan
+      const TeqRotorCover = 0.36 * Tw + 0.64 * Twin; // Preheating over opaque/black-quartz Rotor Cover on Radiance
       const TeqSlitValve = Twin + 12; // Water-cooled closed Slit Valve pocket housing
       const TeqAnn = Twin + 28;
 
@@ -993,8 +1009,9 @@
               const reg = this.regionType[id];
               const Teq = reg === REG_WAFER ? TeqWafer
                 : (reg === REG_EDGE_RING ? TeqEdge
-                  : (reg === REG_ROTOR_COVER ? TeqRotorCover
-                    : (reg === REG_SLIT_VALVE ? TeqSlitValve : TeqAnn)));
+                  : (reg === REG_SUPPORT_RING ? TeqSupportRing
+                    : (reg === REG_ROTOR_COVER ? TeqRotorCover
+                      : (reg === REG_SLIT_VALVE ? TeqSlitValve : TeqAnn))));
 
               const sInRate = this.inletSource[id] * dt;
               let sumT = this.TTmp[id] + vRelax * Teq + sInRate * TinletK;
@@ -1151,28 +1168,28 @@
         const reg = this.regionType[id];
         if (reg === REG_WAFER) regionName = '晶圓上方流場 (Over Wafer)';
         else if (reg === REG_EDGE_RING) {
-          if (isNested) {
-            if (rMm >= gMm.shoulderInRadMm) {
-              regionName = 'Uni Ring / Support Ring（外側遮光肩部）';
-            } else if (rMm >= gMm.supportCylInRadMm && rMm <= gMm.supportCylOutRadMm) {
-              regionName = 'Uni Ring / Support Ring（下對應支撐筒）';
-            } else {
-              regionName = 'Uni Ring / Support Ring 上方';
-            }
+          regionName = isNested
+            ? 'Uni Ring 上方（下為 Support Ring 內側承載區）'
+            : '邊緣環上方 (Over Edge Ring)';
+        } else if (reg === REG_SUPPORT_RING) {
+          if (rMm >= gMm.supportCylInRadMm && rMm <= gMm.supportCylOutRadMm) {
+            regionName = 'Support Ring 外延覆蓋區（下對應 Support Cylinder / Rotor）';
+          } else if (rMm > gMm.supportCylOutRadMm && rMm <= gMm.shoulderOutRadMm) {
+            regionName = 'Support Ring 外延覆蓋區（下對應遮光肩部 / Rotor 外緣）';
+          } else if (rMm >= gMm.rotorInRadMm && rMm <= gMm.rotorOutRadMm) {
+            regionName = 'Support Ring 外延覆蓋區（下對應寬環磁浮 Rotor）';
           } else {
-            regionName = '邊緣環上方 (Over Edge Ring)';
+            regionName = 'Support Ring 外側延伸覆蓋區 (Over Support Ring)';
           }
         } else if (reg === REG_ROTOR_COVER) {
-          regionName = isNested
-            ? '外側環狀遮板上方 (Over Annular Baffle)'
-            : '轉子蓋環上方 (Over Rotor Cover)';
+          regionName = '轉子蓋環上方 (Over Rotor Cover)';
         } else if (reg === REG_SLIT_VALVE) {
           regionName = this.slitValveType === 'centura_45deg'
             ? 'Centura 45° 斜向閥座死區 (Slit Valve)'
             : 'Vulcan L-Motion 獨立閥箱死區 (SVB)';
         } else {
           regionName = isNested
-            ? 'Uni Ring—環狀遮板 3mm 窄間隙 (Annular Gap)'
+            ? 'Support Ring—腔壁 3mm 旋轉間隙 (Wall Gap)'
             : '邊緣環—遮板窄間隙 (Annular Gap)';
         }
       }
@@ -1198,7 +1215,7 @@
 
   global.TopDownCFDSolver = TopDownCFDSolver;
   global.TopDownFlags = {
-    TOP_FLUID, TOP_WALL, REG_ANNULUS, REG_WAFER, REG_EDGE_RING, REG_ROTOR_COVER, REG_SLIT_VALVE,
+    TOP_FLUID, TOP_WALL, REG_ANNULUS, REG_WAFER, REG_EDGE_RING, REG_ROTOR_COVER, REG_SLIT_VALVE, REG_SUPPORT_RING,
     TFACE_INTERIOR, TFACE_SOLID, TFACE_INLET, TFACE_OUTLET
   };
 })(window);

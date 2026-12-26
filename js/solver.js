@@ -22,13 +22,13 @@
   const CELL_WAFER = 2;
   const CELL_EDGE_RING = 3;     // Radiance single-piece stepped Edge Ring
   const CELL_SUPPORT = 4;       // Rotating quartz support cylinder (Support Cylinder)
-  const CELL_ROTOR_COVER = 5;   // Radiance concentric Rotor Cover OR Vulcan outer annular baffle/cover
+  const CELL_ROTOR_COVER = 5;   // Radiance concentric Rotor Cover ONLY (Vulcan has 0 CELL_ROTOR_COVER cells!)
   const CELL_ROTOR = 6;         // Magnetically levitated rotor (Rotor)
   const CELL_LAMPHEAD = 7;      // Vulcan Architecture B: nested bottom honeycomb lamphead (106) + lower quartz window (114)
   const CELL_COOL_PLATE = 8;    // Vulcan Architecture B: upper water-cooled reflector/cooling plate (180)
   const CELL_MWBC_COVER = 9;    // AMAT MWBC Kit (US9449858B2 Fig. 4): transparent quartz reflector cover (28) on standoffs (33)
   const CELL_UNI_RING = 10;     // Vulcan 4-layer stack (top): Uniformity Ring (Uni Ring) with inner wafer bearing ledge
-  const CELL_SUPPORT_RING = 11; // Vulcan 4-layer stack (3rd): Support Ring carrying Uni Ring + outer downward light-seal shoulder
+  const CELL_SUPPORT_RING = 11; // Vulcan 4-layer stack (3rd): Extended stepped Support Ring carrying Uni Ring, covering outer annulus to 3 mm wall gap + downward light-seal shoulder
 
   // Face boundary flags
   const FACE_INTERIOR = 0;
@@ -139,9 +139,9 @@
 
     /**
      * Build solid obstacle mask, inlet/exhaust ports, rotating support structure,
-     * and Vulcan outer annular baffle / Radiance Rotor Cover
+     * and Radiance concentric Rotor Cover
      * from the shared single-source geometry helper C.computeChamberGeometryMm(ch).
-     *   - Vulcan: 4-layer rotating stack (Rotor -> Support Cylinder -> Support Ring w/ outer shoulder -> Uni Ring w/ inner ledge)
+     *   - Vulcan: 4-layer rotating stack (Enlarged Rotor -> Support Cylinder -> Extended stepped Support Ring covering outer annulus to 3 mm wall gap w/ downward shoulder -> Uni Ring w/ inner ledge); ZERO CELL_ROTOR_COVER cells!
      *   - Radiance: single-piece stepped Edge Ring + Support Cylinder + Rotor + concentric Rotor Cover
      *   - MWBC Kit: transparent quartz reflector cover (CELL_MWBC_COVER) only (no exhaust liner).
      */
@@ -180,46 +180,83 @@
       const jSupportRingBot = isFourLayer
         ? Math.max(4, jUniRingBot - suppRingCellsY)
         : jLedgeBot;
+      const outerTopDropCells = isFourLayer
+        ? Math.max(0, Math.round((gMm.supportRingOuterTopDropMm * 1e-3) / this.dy))
+        : 0;
+      const jSupportRingOuterTop = isFourLayer
+        ? Math.max(jUniRingBot, Math.min(jWaferTop, jWaferTop - outerTopDropCells))
+        : jUniRingBot - 1;
       const shoulderCellsY = Math.max(2, Math.round((gMm.shoulderDropMm * 1e-3) / this.dy));
       const jShoulderBot = Math.max(2, jSupportRingBot - shoulderCellsY);
 
       // Horizontal indices — strictly LEFT-RIGHT SYMMETRIC about main chamber center!
-      const halfWaferCells = Math.min(Math.floor(cNx / 2) - 20, Math.round((gMm.waferRadMm * 1e-3) / this.dx));
+      const halfChamCells = Math.floor(cNx / 2);
+      const halfWaferCells = Math.min(halfChamCells - 20, Math.round((gMm.waferRadMm * 1e-3) / this.dx));
       const ledgeOverlapCells = Math.max(1, Math.round((gMm.ledgeOverlapMm * 1e-3) / this.dx));
-      const halfEdgeCells = Math.min(Math.floor(cNx / 2) - 12, Math.round((gMm.edgeOutRadMm * 1e-3) / this.dx));
+      const halfEdgeCells = Math.min(halfChamCells - 12, Math.round((gMm.edgeOutRadMm * 1e-3) / this.dx));
       const shoulderThickCells = Math.max(1, Math.round((gMm.shoulderThickMm * 1e-3) / this.dx));
       const supportCylWallCells = Math.max(2, Math.round((gMm.supportCylWallMm * 1e-3) / this.dx));
       const outerGapCells = Math.max(2, Math.round((gMm.outerGapMm * 1e-3) / this.dx));
-      const halfReflCells = Math.min(Math.floor(cNx / 2) - 10, Math.round((gMm.reflectorRadMm * 1e-3) / this.dx));
+      const halfReflCells = Math.min(halfChamCells - 10, Math.round((gMm.reflectorRadMm * 1e-3) / this.dx));
 
-      const iMidL = iChamL + Math.floor(cNx / 2) - 1;
-      const iMidR = iChamL + Math.floor(cNx / 2);
+      const iMidL = iChamL + halfChamCells - 1;
+      const iMidR = iChamL + halfChamCells;
 
-      // Wafer & Uni Ring / Support Ring (Vulcan) or single-piece Edge Ring (Radiance)
+      // Wafer & Uni Ring (Vulcan) or single-piece Edge Ring (Radiance)
       const iWaferL = iMidL - halfWaferCells + 1;
       const iWaferR = iMidR + halfWaferCells - 1;
       const iLedgeL = Math.min(iMidL - 4, iWaferL + ledgeOverlapCells - 1);
       const iLedgeR = Math.max(iMidR + 4, iWaferR - ledgeOverlapCells + 1);
       const iEdgeL = iMidL - halfEdgeCells + 1;
       const iEdgeR = iMidR + halfEdgeCells - 1;
-      const iShldInL = Math.min(iWaferL - 2, iEdgeL + shoulderThickCells - 1);
-      const iShldInR = Math.max(iWaferR + 2, iEdgeR - shoulderThickCells + 1);
 
-      // Rotating Quartz Support Cylinder: sleeved strictly INSIDE the Support Ring / Edge Ring downward outer shoulder!
-      const iCylOutL = iShldInL + 1;
-      const iCylInL = Math.min(iWaferL - 1, iCylOutL + supportCylWallCells - 1);
-      const iCylOutR = iShldInR - 1;
-      const iCylInR = Math.max(iWaferR + 1, iCylOutR - supportCylWallCells + 1);
+      let iSuppRingOutL, iSuppRingOutR;
+      let iShldOutL, iShldInL, iShldInR, iShldOutR;
+      let iCylOutL, iCylInL, iCylInR, iCylOutR;
+
+      if (isFourLayer) {
+        // Vulcan: Extended Support Ring reaches chamberRadMm - supportRingWallGapMm (~212 mm, leaving 3 mm gap to wall)
+        const wallGapCells = Math.max(2, Math.round((gMm.supportRingWallGapMm * 1e-3) / this.dx));
+        const halfSuppRingOutCells = Math.min(halfChamCells - wallGapCells, Math.round((gMm.supportRingOutRadMm * 1e-3) / this.dx));
+        iSuppRingOutL = iMidL - halfSuppRingOutCells + 1;
+        iSuppRingOutR = iMidR + halfSuppRingOutCells - 1;
+
+        // Rotating Quartz Support Cylinder seated coaxially above enlarged Rotor & below extended Support Ring
+        const halfCylOutCells = Math.min(halfSuppRingOutCells - shoulderThickCells, Math.round((gMm.supportCylOutRadMm * 1e-3) / this.dx));
+        iCylOutL = iMidL - halfCylOutCells + 1;
+        iCylInL = Math.min(iWaferL - 2, iCylOutL + supportCylWallCells - 1);
+        iCylOutR = iMidR + halfCylOutCells - 1;
+        iCylInR = Math.max(iWaferR + 2, iCylOutR - supportCylWallCells + 1);
+
+        // Support Ring downward light-seal shoulder sleeving tightly outside Support Cylinder outer wall
+        iShldInL = iCylOutL - 1;
+        iShldOutL = Math.max(iSuppRingOutL, iShldInL - shoulderThickCells + 1);
+        iShldInR = iCylOutR + 1;
+        iShldOutR = Math.min(iSuppRingOutR, iShldInR + shoulderThickCells - 1);
+      } else {
+        // Radiance: Single-piece Edge Ring with outer downward shoulder; Support Cylinder sleeved inside shoulder
+        iSuppRingOutL = iEdgeL;
+        iSuppRingOutR = iEdgeR;
+        iShldOutL = iEdgeL;
+        iShldInL = Math.min(iWaferL - 2, iEdgeL + shoulderThickCells - 1);
+        iShldOutR = iEdgeR;
+        iShldInR = Math.max(iWaferR + 2, iEdgeR - shoulderThickCells + 1);
+
+        iCylOutL = iShldInL + 1;
+        iCylInL = Math.min(iWaferL - 1, iCylOutL + supportCylWallCells - 1);
+        iCylOutR = iShldInR - 1;
+        iCylInR = Math.max(iWaferR + 1, iCylOutR - supportCylWallCells + 1);
+      }
 
       const iReflL = iMidL - halfReflCells + 1;
       const iReflR = iMidR + halfReflCells - 1;
 
-      // Outer Annular Baffle (Vulcan) / Concentric Rotor Cover (Radiance):
-      // 100% LEFT-RIGHT SYMMETRIC from main chamber walls inward to outerGapCells clear of outer rotating ring & shoulder!
-      const iRcInL = Math.max(iChamL + 4, iEdgeL - outerGapCells - 1);
-      const iRcInR = Math.min(nx - 5, iEdgeR + outerGapCells + 1);
-      const iRcOutL = iChamL;
-      const iRcOutR = nx - 1;
+      // Concentric Rotor Cover (Radiance ONLY; Vulcan has NO stationary outer baffle — CELL_ROTOR_COVER count = 0!)
+      const hasRotorCover = !!gMm.hasOuterBaffle;
+      const iRcInL = hasRotorCover ? Math.max(iChamL + 4, iEdgeL - outerGapCells - 1) : -1;
+      const iRcInR = hasRotorCover ? Math.min(nx - 5, iEdgeR + outerGapCells + 1) : -1;
+      const iRcOutL = hasRotorCover ? iChamL : -1;
+      const iRcOutR = hasRotorCover ? (nx - 1) : -1;
 
       // Compatibility aliases (outer column of support cylinder)
       const iSuppL = iCylOutL;
@@ -309,8 +346,8 @@
           }
         }
 
-        // 2b. Vulcan Layer 3: Support Ring (CELL_SUPPORT_RING) directly beneath Uni Ring
-        //   - Horizontal carrier body supporting Uni Ring & resting atop Support Cylinder (jSupportRingBot .. jUniRingBot - 1)
+        // 2b. Vulcan Layer 3: Extended Stepped Support Ring (CELL_SUPPORT_RING)
+        //   - Inner carrier shelf supporting Uni Ring directly beneath it (jSupportRingBot .. jUniRingBot - 1)
         for (let j = jSupportRingBot; j < jUniRingBot; j++) {
           for (let i = iEdgeL; i < iWaferL; i++) {
             this.cellType[this.idx(i, j)] = CELL_SUPPORT_RING;
@@ -319,12 +356,22 @@
             this.cellType[this.idx(i, j)] = CELL_SUPPORT_RING;
           }
         }
-        //   - Downward outer light-seal shoulder sleeving outside Support Cylinder (jShoulderBot .. jSupportRingBot - 1)
-        for (let j = jShoulderBot; j < jSupportRingBot; j++) {
-          for (let i = iEdgeL; i <= iShldInL; i++) {
+        //   - Outer stepped-up cover deck extending past Uni Ring to chamberRadMm - 3 mm rotating wall gap
+        //     (jSupportRingBot .. jSupportRingOuterTop, replacing the old stationary outer baffle!)
+        for (let j = jSupportRingBot; j <= jSupportRingOuterTop; j++) {
+          for (let i = iSuppRingOutL; i < iEdgeL; i++) {
             this.cellType[this.idx(i, j)] = CELL_SUPPORT_RING;
           }
-          for (let i = iShldInR; i <= iEdgeR; i++) {
+          for (let i = iEdgeR + 1; i <= iSuppRingOutR; i++) {
+            this.cellType[this.idx(i, j)] = CELL_SUPPORT_RING;
+          }
+        }
+        //   - Downward outer light-seal shoulder sleeving tightly outside Support Cylinder (jShoulderBot .. jSupportRingBot - 1)
+        for (let j = jShoulderBot; j < jSupportRingBot; j++) {
+          for (let i = iShldOutL; i <= iShldInL; i++) {
+            this.cellType[this.idx(i, j)] = CELL_SUPPORT_RING;
+          }
+          for (let i = iShldInR; i <= iShldOutR; i++) {
             this.cellType[this.idx(i, j)] = CELL_SUPPORT_RING;
           }
         }
@@ -350,36 +397,41 @@
         }
         //   (c) Downward outer light-seal shoulder sleeving outside rotating quartz support cylinder (jShoulderBot .. jLedgeBot - 1)
         for (let j = jShoulderBot; j < jLedgeBot; j++) {
-          for (let i = iEdgeL; i <= iShldInL; i++) {
+          for (let i = iShldOutL; i <= iShldInL; i++) {
             this.cellType[this.idx(i, j)] = CELL_EDGE_RING;
           }
-          for (let i = iShldInR; i <= iEdgeR; i++) {
+          for (let i = iShldInR; i <= iShldOutR; i++) {
             this.cellType[this.idx(i, j)] = CELL_EDGE_RING;
           }
         }
       }
 
-      // 3. Outer Annular Baffle (Vulcan) / Concentric Rotor Cover (Radiance) (CELL_ROTOR_COVER):
-      //    Leaves a controlled 2–3 mm narrow clearance gap outside the Edge Ring & downward shoulder,
-      //    preventing primary process cross-flow from short-circuiting into the lower rotor/lamphead cavity!
-      const baffleCellsY = Math.max(4, Math.round((gMm.outerBaffleThickMm * 1e-3) / this.dy));
-      const jRcTop = jWaferTop;
-      const jRcBot = Math.max(2, Math.min(jShoulderBot, jRcTop - baffleCellsY + 1));
-      for (let j = jRcBot; j <= jRcTop; j++) {
-        for (let i = iRcOutL; i <= iRcInL; i++) {
-          this.cellType[this.idx(i, j)] = CELL_ROTOR_COVER;
-        }
-        for (let i = iRcInR; i <= iRcOutR; i++) {
-          this.cellType[this.idx(i, j)] = CELL_ROTOR_COVER;
+      // 3. Concentric Rotor Cover (CELL_ROTOR_COVER) — Radiance ONLY!
+      //    Vulcan has ZERO CELL_ROTOR_COVER cells; its rotating stepped Support Ring covers the outer annulus.
+      let jRcTop = -1;
+      let jRcBot = -1;
+      if (hasRotorCover) {
+        const baffleCellsY = Math.max(4, Math.round((gMm.outerBaffleThickMm * 1e-3) / this.dy));
+        jRcTop = jWaferTop;
+        jRcBot = Math.max(2, Math.min(jShoulderBot, jRcTop - baffleCellsY + 1));
+        for (let j = jRcBot; j <= jRcTop; j++) {
+          for (let i = iRcOutL; i <= iRcInL; i++) {
+            this.cellType[this.idx(i, j)] = CELL_ROTOR_COVER;
+          }
+          for (let i = iRcInR; i <= iRcOutR; i++) {
+            this.cellType[this.idx(i, j)] = CELL_ROTOR_COVER;
+          }
         }
       }
 
       let jSuppBot = 0;
       let jSuppTop = jLedgeBot - 1;
       let jRotorBot = Math.max(2, Math.round(1.4e-3 / this.dy));
-      let jRotorTop = Math.max(jRotorBot + 4, Math.min(jRcBot - 3, Math.round(jWaferBot * 0.45)));
+      let jRotorTop = Math.max(jRotorBot + 4, Math.min((jRcBot >= 0 ? jRcBot : jShoulderBot) - 3, Math.round(jWaferBot * 0.45)));
       let iRotorL0 = iChamL + Math.max(4, Math.round(5e-3 / this.dx));
-      let iRotorL1 = Math.max(iRotorL0, Math.min(iCylOutL - Math.max(4, Math.round(5e-3 / this.dx)), iRcInL));
+      let iRotorL1 = hasRotorCover
+        ? Math.max(iRotorL0, Math.min(iCylOutL - Math.max(4, Math.round(5e-3 / this.dx)), iRcInL))
+        : iRotorL0;
       let iRotorR1 = iChamL + (cNx - 1 - (iRotorL0 - iChamL));
       let iRotorR0 = iChamL + (cNx - 1 - (iRotorL1 - iChamL));
       let iLampL = -1, iLampR = -1, jWindowBot = -1, jWindowTop = -1;
@@ -390,9 +442,9 @@
         // =========================================================================
         // VULCAN ARCHITECTURE B (US7414224B2 / US6280183B1 / US8939760B2 / US10128144B2):
         //   - Nested bottom honeycomb lamphead (106) + lower quartz window (114) inside rotating support cylinder ID
-        //   - Rotating quartz support cylinder (CELL_SUPPORT) sleeved strictly INSIDE Edge Ring outer shoulder
-        //   - Magnetically levitated rotor band (CELL_ROTOR) forming lower portion of coaxial cylinder (104)
-        //   - Stationary outer annular baffle / cover (CELL_ROTOR_COVER) with narrow 2–3 mm clearance gap
+        //   - Enlarged wide-ring magnetically levitated Rotor (CELL_ROTOR, r ~ 182-202 mm, y ~ 3-20.5 mm)
+        //   - Rotating quartz Support Cylinder (CELL_SUPPORT, r ~ 188-198 mm) seated directly atop Rotor & supporting Support Ring
+        //   - Extended stepped Support Ring (CELL_SUPPORT_RING) covering outer annulus to 3 mm wall gap + downward light-seal shoulder
         //   - Flush full-width upper water-cooled cooling/reflector plate (180) + optional MWBC quartz cover (28)
         // =========================================================================
         const halfLampCells = Math.min(halfWaferCells - 4, Math.round((gMm.nestedLampheadRadMm * 1e-3) / this.dx));
@@ -406,16 +458,19 @@
           }
         }
 
-        // Layer 1 (Bottom): Magnetically levitated Rotor (CELL_ROTOR)
+        // Layer 1 (Bottom): Enlarged wide-ring Magnetically Levitated Rotor (CELL_ROTOR)
         // Layer 2: Rotating quartz Support Cylinder (CELL_SUPPORT) atop Rotor, sleeved inside Support Ring downward shoulder
         jRotorBot = Math.max(3, Math.round((gMm.rotorBotMm * 1e-3) / this.dy));
         jRotorTop = Math.min(jShoulderBot - 4, Math.max(jRotorBot + 6, Math.round((gMm.rotorTopMm * 1e-3) / this.dy) - 1));
         jSuppBot = jRotorTop + 1;
         jSuppTop = jSupportRingBot - 1;
-        iRotorL0 = iCylOutL;
-        iRotorL1 = iCylInL;
-        iRotorR0 = iCylInR;
-        iRotorR1 = iCylOutR;
+
+        const halfRotorOutCells = Math.min(halfChamCells - 4, Math.round((gMm.rotorOutRadMm * 1e-3) / this.dx));
+        const halfRotorInCells = Math.max(halfLampCells + 4, Math.round((gMm.rotorInRadMm * 1e-3) / this.dx));
+        iRotorL0 = Math.min(iCylOutL, iMidL - halfRotorOutCells + 1);
+        iRotorL1 = Math.max(iCylInL, iMidL - halfRotorInCells);
+        iRotorR0 = Math.min(iCylInR, iMidR + halfRotorInCells);
+        iRotorR1 = Math.max(iCylOutR, iMidR + halfRotorOutCells - 1);
 
         for (let j = jSuppBot; j <= jSuppTop; j++) {
           for (let i = iCylOutL; i <= iCylInL; i++) {
@@ -522,6 +577,7 @@
         chamberArch: ch.chamberArch || 'radiance_top',
         isNestedBackside: isNested,
         isFourLayer,
+        hasRotorCover,
         hasMwbc,
         jMwbcBot, jMwbcTop, iMwbcL, iMwbcR,
         heatingSide: ch.heatingSide || 'top',
@@ -538,14 +594,15 @@
         svDeadDepthMm,
         jSvBot, jSvTop,
         jWaferBot, jWaferTop,
-        jLedgeBot, jUniRingBot, jSupportRingBot, jShoulderBot,
+        jLedgeBot, jUniRingBot, jSupportRingBot, jSupportRingOuterTop, jShoulderBot,
         jSuppBot, jSuppTop,
         jRcBot, jRcTop,
         jRotorBot, jRotorTop,
         iWaferL, iWaferR,
         iLedgeL, iLedgeR,
         iEdgeL, iEdgeR,
-        iShldInL, iShldInR,
+        iSuppRingOutL, iSuppRingOutR,
+        iShldOutL, iShldInL, iShldInR, iShldOutR,
         iCylOutL, iCylInL, iCylInR, iCylOutR,
         iRcInL, iRcInR,
         iRcOutL, iRcOutR,
@@ -813,7 +870,9 @@
           } else if (ct === CELL_UNI_RING) {
             this.T[id] = Twin + 0.88 * (Tw - Twin);
           } else if (ct === CELL_SUPPORT_RING) {
-            this.T[id] = Twin + 0.72 * (Tw - Twin);
+            const rMm = Math.abs((i + 0.5) * this.dx - this.xCenter) * 1000;
+            const rFrac = Math.max(0, Math.min(1, (rMm - g.geomMm.uniRingOutRadMm) / Math.max(1, g.geomMm.supportRingOutRadMm - g.geomMm.uniRingOutRadMm)));
+            this.T[id] = Twin + (0.76 - 0.24 * rFrac) * (Tw - Twin);
           } else if (ct === CELL_EDGE_RING) {
             this.T[id] = Twin + 0.85 * (Tw - Twin);
           } else if (ct === CELL_ROTOR_COVER) {
@@ -1022,7 +1081,9 @@
           } else if (ct === CELL_UNI_RING) {
             this.T[id] = Tuni;
           } else if (ct === CELL_SUPPORT_RING) {
-            this.T[id] = TsuppRing;
+            const rMm = Math.abs((i + 0.5) * this.dx - this.xCenter) * 1000;
+            const rFrac = Math.max(0, Math.min(1, (rMm - g.geomMm.uniRingOutRadMm) / Math.max(1, g.geomMm.supportRingOutRadMm - g.geomMm.uniRingOutRadMm)));
+            this.T[id] = Twin + (0.76 - 0.24 * rFrac) * (Tw - Twin);
           } else if (ct === CELL_EDGE_RING) {
             this.T[id] = Tedge;
           } else if (ct === CELL_ROTOR_COVER) {
@@ -1364,7 +1425,9 @@
 
           const eta = d / ekmanDelta;
           const shape = Math.pow(eta * Math.exp(1 - eta), 2);
-          for (let i = g.iEdgeL; i <= g.iEdgeR + 1; i++) {
+          const iRotL = g.isFourLayer ? g.iSuppRingOutL : g.iEdgeL;
+          const iRotR = g.isFourLayer ? g.iSuppRingOutR : g.iEdgeR;
+          for (let i = iRotL; i <= iRotR + 1; i++) {
             const uid = this.uIdx(i, j);
             if (this.uFlag[uid] !== FACE_INTERIOR) continue;
             const r = i * dx - xCenter;
@@ -2114,13 +2177,13 @@
         '矽晶圓 (Wafer)',
         '邊緣環 (Edge Ring · 承載台階與遮光肩部)',
         '旋轉石英支撐筒 (Support Cylinder)',
-        this.geom.isNestedBackside ? '外側環狀遮板 (Annular Baffle / Cover)' : '轉子蓋環 (Rotor Cover)',
-        this.geom.isNestedBackside ? '磁浮轉子 (Rotor 104)' : '磁浮轉子 (Magnetic Rotor)',
+        '轉子蓋環 (Rotor Cover)',
+        this.geom.isNestedBackside ? '磁浮轉子 (Rotor · 寬環磁浮轉子)' : '磁浮轉子 (Magnetic Rotor)',
         '內嵌下燈頭 / 下石英窗 (106/114)',
         '上水冷反射急冷板 (180)',
         'MWBC 透明石英反射防護蓋板 (US9449858B2)',
         '均勻環 (Uni Ring · 晶圓承載台階)',
-        '支撐環 (Support Ring · 承載 Uni Ring 與外側遮光肩部)'
+        '支撐環 (Support Ring · 外延覆蓋至腔壁 3mm 間隙＋遮光肩部)'
       ];
       const uc = 0.5 * (this.u[this.uIdx(i, j)] + this.u[this.uIdx(i + 1, j)]);
       const vc = 0.5 * (this.v[this.vIdx(i, j)] + this.v[this.vIdx(i, j + 1)]);

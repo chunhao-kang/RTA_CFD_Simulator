@@ -181,9 +181,261 @@
         }
       }
 
-      // Advance wafer visual rotation synchronized with unified physical time
-      const rotDt = physDt !== undefined ? physDt : visualDt;
-      this.rotPhase = (this.rotPhase + (s.params.rpm / 60) * rotDt * 2 * Math.PI) % (2 * Math.PI);
+      // Advance wafer visual rotation synchronized with unified physical time (stopped when Lift Pins are raised)
+      const chRot = typeof s.getChamber === 'function' ? s.getChamber() : null;
+      const pinsRaised = !!(s.liftPinsRaised || (chRot && chRot.hasLiftPins && chRot.chamberArch !== 'laser_dsa' && s.params && s.params.liftPinsRaised));
+      if (!pinsRaised) {
+        const rotDt = physDt !== undefined ? physDt : visualDt;
+        this.rotPhase = (this.rotPhase + (s.params.rpm / 60) * rotDt * 2 * Math.PI) % (2 * Math.PI);
+      }
+    }
+
+    /**
+     * Returns true ONLY when Lift Pins are raised on a supported RTP chamber (Radiance / Vulcan).
+     * Always false for Astra DSA or when Lift Pins are retracted (Process state).
+     */
+    isLiftPinsRaisedSide() {
+      const s = this.solver;
+      if (!s || !s.geom) return false;
+      const ch = typeof s.getChamber === 'function' ? s.getChamber() : null;
+      if (!ch || !ch.hasLiftPins || ch.chamberArch === 'laser_dsa' || s.geom.isLaserDsa) return false;
+      return !!(s.params && s.params.liftPinsRaised);
+    }
+
+    /**
+     * Defensive Lift Pins geometry & state resolver for Side Cross-Section rendering.
+     * Returns null for Astra DSA or when required geometry / canvas dimensions are unavailable.
+     */
+    getLiftPinSpec() {
+      const s = this.solver;
+      if (!s || !s.geom || !s.nx || !s.ny || !s.dx || !s.dy) return null;
+      const ch = typeof s.getChamber === 'function' ? s.getChamber() : null;
+      const g = s.geom;
+      const r = this.chamberRect;
+      if (!ch || !ch.hasLiftPins || ch.chamberArch === 'laser_dsa' || g.isLaserDsa) return null;
+      if (!r || !Number.isFinite(r.w) || !Number.isFinite(r.h) || r.w <= 10 || r.h <= 10) return null;
+      if (!Number.isFinite(g.xCenter) || !Number.isFinite(g.jWaferTop) || !Number.isFinite(g.jWaferBot)) return null;
+
+      const waferHalfMm = (Number.isFinite(ch.waferDiaMm) ? ch.waferDiaMm : 300) * 0.5;
+      const rawPcrMm = Number.isFinite(ch.liftPinPcrMm) ? ch.liftPinPcrMm : 95.0;
+      const pcrMm = Math.max(10, Math.min(waferHalfMm - 8, rawPcrMm));
+      const rawAngles = Array.isArray(ch.liftPinAnglesDeg) && ch.liftPinAnglesDeg.length > 0
+        ? ch.liftPinAnglesDeg
+        : [90, 210, 330];
+      const pinDiaMm = Number.isFinite(ch.liftPinDiaMm) ? ch.liftPinDiaMm : 3.2;
+      const tubeDiaMm = Number.isFinite(ch.liftPinTubeDiaMm) ? ch.liftPinTubeDiaMm : 6.0;
+      const raised = !!(s.params && s.params.liftPinsRaised);
+
+      const cellW = r.w / s.nx;
+      const cellH = r.h / s.ny;
+      const wTopY0 = r.y + (s.ny - 1 - g.jWaferTop) * cellH;
+      const wBotY0 = r.y + (s.ny - g.jWaferBot) * cellH;
+      const wH = Math.max(3, wBotY0 - wTopY0);
+
+      const svTopY = Number.isFinite(g.jSvTop) ? this.physToCanvas(0, (g.jSvTop + 1) * s.dy).cy : (wTopY0 - 18);
+      const svBotY = Number.isFinite(g.jSvBot) ? this.physToCanvas(0, g.jSvBot * s.dy).cy : (wTopY0 - 6);
+      const svMidY = 0.5 * (svTopY + svBotY);
+
+      const minLiftGapPx = Math.max(7, wH * 1.35);
+      const maxBotY = wTopY0 - minLiftGapPx;
+      const minTopY = Math.max(r.y + 4, svTopY + 1.5);
+      let waferTopY = wTopY0;
+      let waferBotY = wBotY0;
+      if (raised) {
+        const targetBotY = svMidY + wH * 0.5;
+        waferBotY = Math.max(minTopY + wH, Math.min(maxBotY, targetBotY));
+        waferTopY = waferBotY - wH;
+      }
+
+      const pins = [];
+      for (let k = 0; k < rawAngles.length; k++) {
+        const deg = Number(rawAngles[k]);
+        if (!Number.isFinite(deg)) continue;
+        const rad = (deg * Math.PI) / 180;
+        const xPhys = g.xCenter + (pcrMm * 1e-3) * Math.cos(rad);
+        const cx = this.physToCanvas(xPhys, 0).cx;
+        if (!Number.isFinite(cx)) continue;
+        pins.push({ index: k, deg, xPhys, cx });
+      }
+      if (pins.length === 0) return null;
+
+      return {
+        supported: true,
+        raised,
+        isNested: !!g.isNestedBackside,
+        pcrMm,
+        pinDiaMm,
+        tubeDiaMm,
+        cellW,
+        cellH,
+        wTopY0,
+        wBotY0,
+        wH,
+        waferTopY,
+        waferBotY,
+        svTopY,
+        svBotY,
+        svMidY,
+        pins
+      };
+    }
+
+    /**
+     * Draw authentic 3-pin Lift Pin assembly (guide tubes/sleeves + quartz/ceramic lift pins)
+     * for Radiance (through Bottom Reflector Plate & baseplate sleeves) and Vulcan (through nested
+     * bottom lamphead & lower quartz window guide tubes inside Support Cylinder / Uni Ring).
+     */
+    drawLiftPinsSide(ctx, lpSpec) {
+      if (!ctx || !lpSpec || !lpSpec.supported || !Array.isArray(lpSpec.pins) || lpSpec.pins.length === 0) return;
+      const s = this.solver;
+      const g = s && s.geom;
+      const r = this.chamberRect;
+      if (!s || !g || !r || !Number.isFinite(r.w) || !Number.isFinite(r.h) || r.w <= 10 || r.h <= 10) return;
+
+      const cellW = lpSpec.cellW;
+      const cellH = lpSpec.cellH;
+      const tubeW = Math.max(4.8, Math.min(7.4, lpSpec.tubeDiaMm * cellW));
+      const pinW = Math.max(2.6, Math.min(4.2, lpSpec.pinDiaMm * cellW));
+
+      let tubeTopY;
+      let tubeBotY;
+      let retractedTipY;
+
+      if (lpSpec.isNested) {
+        // Vulcan: Lift Pin guide tubes pierce nested bottom honeycomb lamphead (106), lower quartz window (114) & baseplate (110)
+        const winTopY = Number.isFinite(g.jWindowTop) && g.jWindowTop >= 0
+          ? (r.y + (s.ny - 1 - g.jWindowTop) * cellH)
+          : (r.y + r.h - 16);
+        const lampBotY = r.y + r.h;
+        tubeTopY = winTopY;
+        tubeBotY = lampBotY + 12;
+        // Retracted safe clearance position between wafer bottom and lower quartz window
+        const clearSpan = Math.max(4, winTopY - lpSpec.wBotY0);
+        retractedTipY = Math.max(lpSpec.wBotY0 + 3.5, winTopY - Math.max(3.5, clearSpan * 0.34));
+      } else {
+        // Radiance: Lift Pin guide tubes/sleeves pierce Bottom Reflector Plate (22) & water-cooled baseplate (23)
+        const reflY = r.y + r.h;
+        const hasMwbcCov = !!(g.hasMwbc && Number.isFinite(g.jMwbcTop) && g.jMwbcTop >= 0);
+        const covTopY = hasMwbcCov ? (r.y + (s.ny - 1 - g.jMwbcTop) * cellH) : reflY;
+        tubeTopY = hasMwbcCov ? covTopY : (reflY - 1.0);
+        tubeBotY = reflY + 9 + 22 + 2; // Stops cleanly above P1–P7 bottom label tier
+        // Retracted flush / slightly recessed at Bottom Reflector Plate surface
+        retractedTipY = tubeTopY + 1.2;
+      }
+
+      if (!Number.isFinite(tubeTopY) || !Number.isFinite(tubeBotY) || tubeBotY <= tubeTopY) return;
+      const tipY = lpSpec.raised ? lpSpec.waferBotY : retractedTipY;
+      if (!Number.isFinite(tipY)) return;
+
+      ctx.save();
+
+      // Synchronized lower lift-pin actuator crossbar beneath the 3 guide tubes (shifts slightly up when raised)
+      let minPx = Infinity;
+      let maxPx = -Infinity;
+      for (const pin of lpSpec.pins) {
+        if (pin.cx < minPx) minPx = pin.cx;
+        if (pin.cx > maxPx) maxPx = pin.cx;
+      }
+      if (Number.isFinite(minPx) && Number.isFinite(maxPx) && maxPx > minPx) {
+        const barY = lpSpec.isNested
+          ? (lpSpec.raised ? tubeBotY - 3.5 : tubeBotY - 1.2)
+          : (lpSpec.raised ? tubeBotY - 4.0 : tubeBotY - 1.5);
+        ctx.fillStyle = lpSpec.raised ? '#fef3c7' : '#cbd5e1';
+        ctx.strokeStyle = lpSpec.raised ? '#b45309' : '#475569';
+        ctx.lineWidth = 0.9;
+        ctx.fillRect(minPx - tubeW * 0.65, barY, (maxPx - minPx) + tubeW * 1.3, 2.8);
+        ctx.strokeRect(minPx - tubeW * 0.65, barY, (maxPx - minPx) + tubeW * 1.3, 2.8);
+      }
+
+      for (const pin of lpSpec.pins) {
+        const px = pin.cx;
+        const tubeH = Math.max(4, tubeBotY - tubeTopY);
+
+        // 1. Lift Pin Guide Tube / Sleeve (導管／套筒) through Bottom Reflector Plate (Radiance) or Lower Quartz Window/Lamphead (Vulcan)
+        const sleeveGrad = ctx.createLinearGradient(px - tubeW * 0.5, tubeTopY, px + tubeW * 0.5, tubeTopY);
+        sleeveGrad.addColorStop(0, '#94a3b8');
+        sleeveGrad.addColorStop(0.32, '#f1f5f9');
+        sleeveGrad.addColorStop(0.68, '#e2e8f0');
+        sleeveGrad.addColorStop(1, '#64748b');
+        ctx.fillStyle = sleeveGrad;
+        ctx.fillRect(px - tubeW * 0.5, tubeTopY, tubeW, tubeH);
+        ctx.strokeStyle = '#334155';
+        ctx.lineWidth = 0.95;
+        ctx.strokeRect(px - tubeW * 0.5, tubeTopY, tubeW, tubeH);
+
+        // Inner dark bore slot of guide sleeve
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.20)';
+        ctx.fillRect(px - pinW * 0.56, tubeTopY + 0.5, pinW * 1.12, Math.max(2, tubeH - 1));
+
+        // Top bushing collar at reflector / lower quartz window pass-through
+        ctx.fillStyle = '#cbd5e1';
+        ctx.strokeStyle = '#1e293b';
+        ctx.lineWidth = 0.85;
+        ctx.fillRect(px - tubeW * 0.66, tubeTopY - 1.2, tubeW * 1.32, 2.6);
+        ctx.strokeRect(px - tubeW * 0.66, tubeTopY - 1.2, tubeW * 1.32, 2.6);
+
+        // 2. Quartz / Ceramic Lift Pin Shaft extending from bottom guide tube up to tipY
+        const pinBotY = tubeBotY - 1.5;
+        const pinH = Math.max(3, pinBotY - tipY);
+        const pinGrad = ctx.createLinearGradient(px - pinW * 0.5, tipY, px + pinW * 0.5, tipY);
+        if (lpSpec.raised) {
+          pinGrad.addColorStop(0, '#bae6fd');
+          pinGrad.addColorStop(0.45, '#ffffff');
+          pinGrad.addColorStop(1, '#7dd3fc');
+        } else {
+          pinGrad.addColorStop(0, '#cbd5e1');
+          pinGrad.addColorStop(0.5, '#f0f9ff');
+          pinGrad.addColorStop(1, '#93c5fd');
+        }
+        ctx.fillStyle = pinGrad;
+        ctx.fillRect(px - pinW * 0.5, tipY, pinW, pinH);
+        ctx.strokeStyle = lpSpec.raised ? '#0369a1' : '#0284c7';
+        ctx.lineWidth = lpSpec.raised ? 1.0 : 0.85;
+        ctx.strokeRect(px - pinW * 0.5, tipY, pinW, pinH);
+
+        // Rounded quartz/ceramic lift pin contact tip
+        const tipRad = Math.max(1.4, pinW * 0.52);
+        ctx.fillStyle = lpSpec.raised ? '#fef08a' : '#e0f2fe';
+        ctx.strokeStyle = lpSpec.raised ? '#b45309' : '#0284c7';
+        ctx.lineWidth = 0.9;
+        ctx.beginPath();
+        ctx.arc(px, tipY + 0.6, tipRad, Math.PI, 0, false);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Subtle upward lift motion cue ticks beside pin when raised
+        if (lpSpec.raised && (tubeTopY - tipY) > 12) {
+          const midPinY = 0.5 * (tipY + Math.min(tubeTopY, lpSpec.wTopY0));
+          ctx.strokeStyle = 'rgba(217, 119, 6, 0.72)';
+          ctx.lineWidth = 1.0;
+          ctx.beginPath();
+          ctx.moveTo(px - pinW * 1.15, midPinY + 2.5);
+          ctx.lineTo(px - pinW * 0.85, midPinY - 1.5);
+          ctx.moveTo(px + pinW * 1.15, midPinY + 2.5);
+          ctx.lineTo(px + pinW * 0.85, midPinY - 1.5);
+          ctx.stroke();
+        }
+      }
+
+      // Horizontal Slit Valve Transfer-Plane alignment guide when Lift Pins are raised
+      if (lpSpec.raised && Number.isFinite(g.xChamL) && Number.isFinite(g.iWaferL)) {
+        const xChamPx = this.physToCanvas(g.xChamL, 0).cx;
+        const wL = r.x + g.iWaferL * cellW;
+        const transferY = 0.5 * (lpSpec.waferTopY + lpSpec.waferBotY);
+        if (Number.isFinite(xChamPx) && Number.isFinite(wL) && wL > xChamPx + 4) {
+          ctx.strokeStyle = 'rgba(217, 119, 6, 0.82)';
+          ctx.lineWidth = 1.15;
+          ctx.setLineDash([4, 3]);
+          ctx.beginPath();
+          ctx.moveTo(xChamPx, transferY);
+          ctx.lineTo(wL - 2, transferY);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+      }
+
+      ctx.restore();
     }
 
     /**
@@ -237,6 +489,18 @@
 
       const invSpan = 1 / Math.max(1e-9, maxVal - minVal);
       const rho = s.gasProps.rho;
+      const hideWaferSeat = this.isLiftPinsRaisedSide();
+
+      const readFluidVal = (ci, cj) => {
+        const cid = s.idx(ci, cj);
+        if (mode === 'velocity') return s.speed[cid];
+        if (mode === 'temperature') return s.T[cid] - 273.15;
+        if (mode === 'pressure') return s.p[cid] * rho;
+        if (mode === 'o2') return Math.log10(Math.max(0.1, s.O2[cid]));
+        if (mode === 'vorticity') return s.vort[cid];
+        if (mode === 'stagnation') return s.age[cid];
+        return 0;
+      };
 
       for (let j = 0; j < ny; j++) {
         // Canvas Y is inverted (row 0 at top = j = ny - 1)
@@ -247,6 +511,36 @@
           const ct = s.cellType[id];
 
           if (ct !== F.CELL_FLUID) {
+            // When Lift Pins are raised (Radiance / Vulcan only), blend original CELL_WAFER seat
+            // seamlessly with adjacent upper/lower fluid cells so no gray ghost wafer remains.
+            if (hideWaferSeat && ct === F.CELL_WAFER) {
+              let jUp = j + 1;
+              while (jUp < ny && s.cellType[s.idx(i, jUp)] === F.CELL_WAFER) jUp++;
+              const hasUp = jUp < ny && s.cellType[s.idx(i, jUp)] === F.CELL_FLUID;
+
+              let jDn = j - 1;
+              while (jDn >= 0 && s.cellType[s.idx(i, jDn)] === F.CELL_WAFER) jDn--;
+              const hasDn = jDn >= 0 && s.cellType[s.idx(i, jDn)] === F.CELL_FLUID;
+
+              let valInterp = minVal;
+              if (hasUp && hasDn) {
+                const tFrac = (j - jDn) / Math.max(1, jUp - jDn);
+                valInterp = readFluidVal(i, jDn) * (1 - tFrac) + readFluidVal(i, jUp) * tFrac;
+              } else if (hasUp) {
+                valInterp = readFluidVal(i, jUp);
+              } else if (hasDn) {
+                valInterp = readFluidVal(i, jDn);
+              }
+
+              const norm = Math.max(0, Math.min(1, (valInterp - minVal) * invSpan));
+              const cIdx = Math.round(norm * 255) * 4;
+              data[pIdx + 0] = lut[cIdx + 0];
+              data[pIdx + 1] = lut[cIdx + 1];
+              data[pIdx + 2] = lut[cIdx + 2];
+              data[pIdx + 3] = 255;
+              continue;
+            }
+
             // Exterior left of chamber blends with pure-white publication backdrop; internal solids are slate
             if (ct === F.CELL_WALL && i < s.geom.iChamL) {
               data[pIdx + 0] = 255;
@@ -262,13 +556,7 @@
             continue;
           }
 
-          let val = 0;
-          if (mode === 'velocity') val = s.speed[id];
-          else if (mode === 'temperature') val = s.T[id] - 273.15;
-          else if (mode === 'pressure') val = s.p[id] * rho;
-          else if (mode === 'o2') val = Math.log10(Math.max(0.1, s.O2[id]));
-          else if (mode === 'vorticity') val = s.vort[id];
-          else if (mode === 'stagnation') val = s.age[id];
+          const val = readFluidVal(i, j);
 
           const norm = Math.max(0, Math.min(1, (val - minVal) * invSpan));
           const cIdx = Math.round(norm * 255) * 4;
@@ -1530,18 +1818,8 @@
         }
         ctx.restore();
 
-        // 3 Quartz Lift Pins (144) standing vertically on Lower Quartz Window (114) per US8939760B2 Fig. 1A!
-        const wBotPx = r.y + (s.ny - g.jWaferBot) * cellH;
-        const pinH = Math.max(6, (winTopY - wBotPx) * 0.68);
-        const pinFracs = [-0.55, 0, 0.55];
-        for (const pf of pinFracs) {
-          const pinX = this.physToCanvas(g.xCenter + pf * waferHalfMIn, 0).cx;
-          ctx.fillStyle = '#e0f2fe';
-          ctx.strokeStyle = '#0284c7';
-          ctx.lineWidth = 0.9;
-          ctx.fillRect(pinX - 1.5, winTopY - pinH, 3.0, pinH);
-          ctx.strokeRect(pinX - 1.5, winTopY - pinH, 3.0, pinH);
-        }
+        // 3 Quartz Lift Pins (144) & Guide Tubes are drawn by drawLiftPinsSide() right before the wafer
+        // so both retracted (Process) and raised (Load/Unload) states stay strictly unified with Radiance.
 
         // 4. Vulcan 4-Layer Rotating Support Stack (Layers 1 & 2 here; Layers 3 Support Ring & 4 Uni Ring drawn below):
         //    Layer 1 (Bottom): Magnetically Levitated Rotor (CELL_ROTOR, amber-bronze)
@@ -1893,6 +2171,38 @@
         ], '#64748b', '#1e293b', 1.0);
       }
 
+      // Draw Lift Pins & Guide Tubes (Radiance Bottom Reflector sleeves / Vulcan Lower Quartz Window & Lamphead tubes)
+      // Rendered right after Edge Ring / Uni Ring and immediately before the Silicon Wafer so raised pins cleanly meet the lifted wafer backside.
+      const lpSpec = this.getLiftPinSpec();
+      const waferTopYDraw = lpSpec ? lpSpec.waferTopY : wTopY;
+      const waferBotYDraw = lpSpec ? lpSpec.waferBotY : wBotY;
+      const waferHDraw = Math.max(3, waferBotYDraw - waferTopYDraw);
+      const liftPinsRaisedNow = !!(lpSpec && lpSpec.raised);
+
+      // Ultra-faint dashed Process Seat outline (zero fill) when wafer is lifted onto Lift Pins
+      if (liftPinsRaisedNow && Number.isFinite(wL) && Number.isFinite(wR) && Number.isFinite(wTopY) && Number.isFinite(wH) && wR > wL + 4) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(241, 245, 249, 0.34)';
+        ctx.lineWidth = 0.8;
+        ctx.setLineDash([4, 4]);
+        ctx.strokeRect(wL + 0.5, wTopY + 0.5, (wR - wL) - 1, Math.max(2, wH - 1));
+        ctx.setLineDash([]);
+        if ((wR - wL) >= 130 && (wTopY - waferBotYDraw) >= 14) {
+          const seatLabelX = wL + (wR - wL) * 0.36;
+          const seatLabelY = wTopY - 5.5;
+          ctx.font = '500 7.2px "SF Mono", "JetBrains Mono", monospace';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillStyle = 'rgba(241, 245, 249, 0.48)';
+          ctx.fillText('Process Seat', seatLabelX, seatLabelY);
+        }
+        ctx.restore();
+      }
+
+      if (lpSpec) {
+        this.drawLiftPinsSide(ctx, lpSpec);
+      }
+
       // Draw Heated Silicon Wafer (12) — radially shaded by live 7-zone wafer temperature distribution!
       const thWafer = (s.metrics && s.metrics.thermal) || null;
       const waferHalfMmW = s.getChamber().waferDiaMm * 0.5;
@@ -1913,7 +2223,7 @@
       };
 
       if (thWafer && s.thermalModel && typeof s.thermalModel.sampleWaferTempC === 'function') {
-        const wGrad = ctx.createLinearGradient(wL, wTopY, wR, wTopY);
+        const wGrad = ctx.createLinearGradient(wL, waferTopYDraw, wR, waferTopYDraw);
         const nStops = 24;
         const meanC = thWafer.meanTempC;
         const spanC = thWafer.radialDeltaTC;
@@ -1927,14 +2237,14 @@
       } else {
         ctx.fillStyle = waferTempColor(s.params.waferTempC, s.params.waferTempC, 0);
       }
-      ctx.fillRect(wL, wTopY, wR - wL, wH);
+      ctx.fillRect(wL, waferTopYDraw, wR - wL, waferHDraw);
 
-      ctx.strokeStyle = '#1e293b';
-      ctx.lineWidth = 1.2;
-      ctx.strokeRect(wL, wTopY, wR - wL, wH);
+      ctx.strokeStyle = liftPinsRaisedNow ? '#b45309' : '#1e293b';
+      ctx.lineWidth = liftPinsRaisedNow ? 1.5 : 1.2;
+      ctx.strokeRect(wL, waferTopYDraw, wR - wL, waferHDraw);
 
-      // Animated wafer rotation shimmer markers (projected cos(theta) motion!)
-      if (s.params.rpm > 0.5) {
+      // Animated wafer rotation shimmer markers (projected cos(theta) motion — stopped when Lift Pins are raised!)
+      if (s.params.rpm > 0.5 && !liftPinsRaisedNow) {
         const waferW = wR - wL;
         const midX = 0.5 * (wL + wR);
         ctx.fillStyle = 'rgba(255, 255, 255, 0.75)';
@@ -1943,7 +2253,7 @@
           const sinA = Math.sin(ang);
           if (sinA >= 0) {
             const mx = midX + Math.cos(ang) * (waferW * 0.46);
-            ctx.fillRect(mx - 1.5, wTopY + 1, 3, Math.max(2, wH - 2));
+            ctx.fillRect(mx - 1.5, waferTopYDraw + 1, 3, Math.max(2, waferHDraw - 2));
           }
         }
       }
@@ -2030,10 +2340,10 @@
           ctx.beginPath();
           if (isBottomHeat) {
             ctx.moveTo(px, heExitY);
-            ctx.lineTo(px, wTopY);
+            ctx.lineTo(px, waferTopYDraw);
           } else {
             ctx.moveTo(px, r.y + r.h);
-            ctx.lineTo(px, wBotY);
+            ctx.lineTo(px, waferBotYDraw);
           }
           ctx.stroke();
         }
@@ -2423,12 +2733,41 @@
       const minSp = Math.max(1e-5, maxSp * 0.0005);
       const scaleX = r.w / s.W;
       const scaleY = r.h / s.H;
+      const hideWaferSeat = this.isLiftPinsRaisedSide();
 
       const drawArrowAt = (i, j, minLen, maxLen) => {
         const id = s.idx(i, j);
-        if (s.cellType[id] !== F.CELL_FLUID) return;
-        const u = 0.5 * (s.u[s.uIdx(i, j)] + s.u[s.uIdx(i + 1, j)]);
-        const v = 0.5 * (s.v[s.vIdx(i, j)] + s.v[s.vIdx(i, j + 1)]);
+        const ct = s.cellType[id];
+        let u, v;
+        if (ct === F.CELL_FLUID) {
+          u = 0.5 * (s.u[s.uIdx(i, j)] + s.u[s.uIdx(i + 1, j)]);
+          v = 0.5 * (s.v[s.vIdx(i, j)] + s.v[s.vIdx(i, j + 1)]);
+        } else if (hideWaferSeat && ct === F.CELL_WAFER) {
+          let jUp = j + 1;
+          while (jUp < s.ny && s.cellType[s.idx(i, jUp)] === F.CELL_WAFER) jUp++;
+          const hasUp = jUp < s.ny && s.cellType[s.idx(i, jUp)] === F.CELL_FLUID;
+          let jDn = j - 1;
+          while (jDn >= 0 && s.cellType[s.idx(i, jDn)] === F.CELL_WAFER) jDn--;
+          const hasDn = jDn >= 0 && s.cellType[s.idx(i, jDn)] === F.CELL_FLUID;
+          if (!hasUp && !hasDn) return;
+          const uUp = hasUp ? 0.5 * (s.u[s.uIdx(i, jUp)] + s.u[s.uIdx(i + 1, jUp)]) : 0;
+          const vUp = hasUp ? 0.5 * (s.v[s.vIdx(i, jUp)] + s.v[s.vIdx(i, jUp + 1)]) : 0;
+          const uDn = hasDn ? 0.5 * (s.u[s.uIdx(i, jDn)] + s.u[s.uIdx(i + 1, jDn)]) : 0;
+          const vDn = hasDn ? 0.5 * (s.v[s.vIdx(i, jDn)] + s.v[s.vIdx(i, jDn + 1)]) : 0;
+          if (hasUp && hasDn) {
+            const tFrac = (j - jDn) / Math.max(1, jUp - jDn);
+            u = uDn * (1 - tFrac) + uUp * tFrac;
+            v = vDn * (1 - tFrac) + vUp * tFrac;
+          } else if (hasUp) {
+            u = uUp;
+            v = vUp;
+          } else {
+            u = uDn;
+            v = vDn;
+          }
+        } else {
+          return;
+        }
         const sp = Math.hypot(u, v);
         if (sp < minSp) return;
 
@@ -2540,6 +2879,27 @@
 
       const cellW = r.w / nx;
       const cellH = r.h / ny;
+      const hideWaferSeat = this.isLiftPinsRaisedSide();
+      const isIsoCell = (id) => {
+        const ct = s.cellType[id];
+        return ct === F.CELL_FLUID || (hideWaferSeat && ct === F.CELL_WAFER);
+      };
+      const getIsoTemp = (ci, cj, id) => {
+        if (!hideWaferSeat || s.cellType[id] === F.CELL_FLUID) return s.T[id];
+        let jUp = cj + 1;
+        while (jUp < ny && s.cellType[s.idx(ci, jUp)] === F.CELL_WAFER) jUp++;
+        const hasUp = jUp < ny && s.cellType[s.idx(ci, jUp)] === F.CELL_FLUID;
+        let jDn = cj - 1;
+        while (jDn >= 0 && s.cellType[s.idx(ci, jDn)] === F.CELL_WAFER) jDn--;
+        const hasDn = jDn >= 0 && s.cellType[s.idx(ci, jDn)] === F.CELL_FLUID;
+        if (hasUp && hasDn) {
+          const tFrac = (cj - jDn) / Math.max(1, jUp - jDn);
+          return s.T[s.idx(ci, jDn)] * (1 - tFrac) + s.T[s.idx(ci, jUp)] * tFrac;
+        }
+        if (hasUp) return s.T[s.idx(ci, jUp)];
+        if (hasDn) return s.T[s.idx(ci, jDn)];
+        return s.T[id];
+      };
 
       ctx.save();
       ctx.strokeStyle = this.viewMode === 'temperature'
@@ -2555,11 +2915,13 @@
             const id10 = id00 + 1;
             const id01 = id00 + nx;
             const id11 = id01 + 1;
-            if (s.cellType[id00] !== F.CELL_FLUID || s.cellType[id10] !== F.CELL_FLUID ||
-                s.cellType[id01] !== F.CELL_FLUID || s.cellType[id11] !== F.CELL_FLUID) {
+            if (!isIsoCell(id00) || !isIsoCell(id10) || !isIsoCell(id01) || !isIsoCell(id11)) {
               continue;
             }
-            const t00 = s.T[id00], t10 = s.T[id10], t01 = s.T[id01], t11 = s.T[id11];
+            const t00 = getIsoTemp(i, j, id00);
+            const t10 = getIsoTemp(i + 1, j, id10);
+            const t01 = getIsoTemp(i, j + 1, id01);
+            const t11 = getIsoTemp(i + 1, j + 1, id11);
             const b0 = t00 > lev ? 1 : 0;
             const b1 = t10 > lev ? 2 : 0;
             const b2 = t11 > lev ? 4 : 0;
@@ -3032,16 +3394,47 @@
 
       // Bottom architecture caption strictly BELOW bottom hardware (guaranteed zero overlap with lamphead/pyrometers/pump)
       if (!g.isLaserDsa) {
+        // Prominent Transfer / Pins Up status badge when Lift Pins are raised (Radiance / Vulcan only)
+        const lpAnn = this.getLiftPinSpec();
+        if (lpAnn && lpAnn.raised) {
+          const badgeTxt = '▲ Lift Pins 頂起 · Transfer / Pins Up · 旋轉停止';
+          ctx.save();
+          ctx.font = '700 8.8px "Helvetica Neue", "Inter", "PingFang TC", sans-serif';
+          const bw = ctx.measureText(badgeTxt).width + 14;
+          const bh = 17;
+          let bx;
+          let by;
+          if (pillX - 134 >= bw + 8) {
+            bx = Math.round(134 + (pillX - 134 - bw) * 0.5);
+            by = 5;
+          } else {
+            bx = 10;
+            by = 25;
+          }
+          ctx.fillStyle = 'rgba(255, 251, 235, 0.96)';
+          ctx.strokeStyle = '#d97706';
+          ctx.lineWidth = 1.25;
+          this.roundRect(ctx, bx, by, bw, bh, 2.5);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#b45309';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(badgeTxt, bx + bw * 0.5, by + bh * 0.5 + 0.5);
+          ctx.restore();
+        }
+
         ctx.textAlign = 'center';
         ctx.fillStyle = '#4b5563';
         ctx.font = '500 8.8px "Helvetica Neue", "Inter", sans-serif';
+        const pinRLabel = Math.round(ch.liftPinPcrMm || 95);
         const botLabel = g.isNestedBackside
           ? (g.hasMwbc
-            ? `內嵌下燈頭(106) · Rotor→Support Cyl→Support Ring(外延覆蓋·3mm隙)→Uni Ring · MWBC 蓋板`
-            : `內嵌下燈頭(106) · Rotor→Support Cyl→Support Ring(外延覆蓋·3mm隙)→Uni Ring · 上冷卻板`)
+            ? `內嵌下燈頭(106) · 四層旋轉支撐 · 3×頂針(r=${pinRLabel}mm) · MWBC 蓋板`
+            : `內嵌下燈頭(106) · 四層旋轉支撐 · 3×頂針(r=${pinRLabel}mm) · 上冷卻板`)
           : (g.hasMwbc
-            ? `階梯 Edge Ring/石英支撐筒 · MWBC 石英防護蓋板(28) · P1–P7 高溫計`
-            : `階梯 Edge Ring/石英支撐筒 · 反射板 Ø${ch.reflectorDiaMm}mm · P1–P7`);
+            ? `階梯 Edge Ring/支撐筒 · 3×頂針套筒(r=${pinRLabel}mm) · MWBC 蓋板 · P1–P7`
+            : `階梯 Edge Ring/支撐筒 · 3×頂針套筒(r=${pinRLabel}mm) · 反射板 Ø${ch.reflectorDiaMm}mm · P1–P7`);
         const minBotY = (this.bottomHardwareY || (r.y + r.h + 38)) + 13;
         const botY = Math.min((chH || 450) - 8, minBotY);
         ctx.fillText(botLabel, chamMidX, botY);

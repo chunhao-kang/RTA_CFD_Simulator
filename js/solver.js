@@ -133,6 +133,7 @@
         waferTempC: 1050,
         windowTempC: 60,
         rpm: 240,
+        liftPinsRaised: false, // Lift Pins 狀態（false = 縮回 Process；true = 頂起 Load/Unload，僅適用 Radiance / Vulcan）
         mwbcKit: true, // AMAT MWBC Improvement Kit (US9449858B2 transparent quartz reflector cover)
         slitValveType: initCh.slitValveType || 'vulcan_lmotion', // vulcan_lmotion | centura_45deg
         slitValveDoorFace: 'flat', // flat (deep dead-zone pocket) | plug (thermal door plug)
@@ -148,6 +149,7 @@
       }, params || {});
       this.params.chamberId = C.normalizeChamberId(this.params.chamberId);
       this.params.slitValveType = C.normalizeSlitValveType(this.params.slitValveType, initCh.slitValveType);
+      this.params.liftPinsRaised = !!(initCh.hasLiftPins && initCh.chamberArch !== 'laser_dsa' && this.params.liftPinsRaised);
       if (this.params.thermalModel) delete this.params.thermalModel;
       if (this.params.dsaThermalModel) delete this.params.dsaThermalModel;
       if (initCh.isDifferentialPressure) {
@@ -408,6 +410,46 @@
 
     getChamber() {
       return C.getChamber(this.params.chamberId);
+    }
+
+    /**
+     * External getter indicating whether Lift Pins are currently raised (always false on chambers without lift pins, e.g. Astra DSA).
+     */
+    get liftPinsRaised() {
+      const ch = this.getChamber();
+      return !!(ch && ch.hasLiftPins && ch.chamberArch !== 'laser_dsa' && this.params.liftPinsRaised);
+    }
+
+    /**
+     * Query structured Lift Pins configuration and live state for external inspection & verification.
+     */
+    getLiftPinState() {
+      const ch = this.getChamber();
+      const supported = !!(ch && ch.hasLiftPins && ch.chamberArch !== 'laser_dsa');
+      const raised = supported && !!this.params.liftPinsRaised;
+      const count = supported ? (ch.liftPinCount || 3) : 0;
+      const pcrMm = supported ? (ch.liftPinPcrMm !== undefined ? ch.liftPinPcrMm : 95.0) : 0;
+      const diaMm = supported ? (ch.liftPinDiaMm !== undefined ? ch.liftPinDiaMm : 3.2) : 0;
+      const tubeDiaMm = supported ? (ch.liftPinTubeDiaMm !== undefined ? ch.liftPinTubeDiaMm : 6.0) : 0;
+      const anglesDeg = supported && Array.isArray(ch.liftPinAnglesDeg)
+        ? ch.liftPinAnglesDeg.slice()
+        : (supported ? [90, 210, 330] : []);
+      return {
+        supported,
+        hasLiftPins: supported,
+        raised,
+        liftPinsRaised: raised,
+        mode: raised ? 'raised' : 'retracted',
+        count,
+        liftPinCount: count,
+        pcrMm,
+        liftPinPcrMm: pcrMm,
+        pcdMm: pcrMm * 2,
+        diaMm,
+        tubeDiaMm,
+        anglesDeg,
+        rotationStopped: raised
+      };
     }
 
     /**
@@ -1765,6 +1807,15 @@
       this.params.o2LeakPpm = Math.max(0, Math.min(500, Number(this.params.o2LeakPpm) || 0));
       this.params.pcvStuckEnabled = !!this.params.pcvStuckEnabled;
       this.params.pcvStuckOpenPct = Math.max(5, Math.min(100, Number(this.params.pcvStuckOpenPct) || 50));
+
+      // Lift Pins state normalization (visual & state-only; always false on Astra DSA or when switching chambers without explicit override)
+      if (!ch.hasLiftPins || ch.chamberArch === 'laser_dsa') {
+        this.params.liftPinsRaised = false;
+      } else if (prevChamber !== this.params.chamberId && newParams.liftPinsRaised === undefined) {
+        this.params.liftPinsRaised = false;
+      } else {
+        this.params.liftPinsRaised = !!this.params.liftPinsRaised;
+      }
 
       const pMin = ch.minPressureTorr || 1;
       const pMax = ch.maxPressureTorr || 900;
@@ -3395,6 +3446,7 @@
         regimeLevel,
         maxDiv,
         mwbcKit: !!g.hasMwbc,
+        liftPinsRaised: this.liftPinsRaised,
         mwbcCoverTempC,
         waferMeanTempC,
         thermal: (!g.isLaserDsa && this.thermalModel) ? (this.thermalState || this.thermalModel.getState()) : null,

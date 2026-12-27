@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>AMAT Vantage® Vulcan® / Radiance® RTP &amp; Astra™ DSA — 2D Coupled CFD Solver</title>
-  <link rel="stylesheet" href="styles.css?v=61" />
+  <link rel="stylesheet" href="styles.css?v=62" />
 </head>
 <body>
   <div class="app-shell">
@@ -419,6 +419,18 @@
               </div>
             </div>
             <input id="rpmSlider" type="range" min="0" max="240" step="10" value="240" class="slider" />
+          </div>
+
+          <div id="liftPinsGroup" class="control-group lift-pins-group">
+            <div class="control-row">
+              <label title="工程可調參數：3 根 120° 均佈石英／陶瓷頂針（r = 95 mm）；僅適用 Radiance / Vulcan RTP，頂起時晶圓升至左側 Slit Valve 傳片高度並停止旋轉">頂針狀態 Lift Pins</label>
+              <span id="liftPinsStatusBadge" class="tag tag-blue">縮回 Process</span>
+            </div>
+            <div id="liftPinsToggle" class="segmented-toggle lift-pins-toggle" role="group" aria-label="Lift Pins 頂針狀態切換">
+              <button type="button" id="btnLiftPinsRetract" class="seg-btn active" data-val="retracted" aria-pressed="true">縮回 (Process)</button>
+              <button type="button" id="btnLiftPinsRaise" class="seg-btn seg-btn-raised" data-val="raised" aria-pressed="false">頂起 (Load/Unload)</button>
+            </div>
+            <div id="liftPinsInfoLine" class="mwbc-info-line mono">3×120° 石英頂針 · r=95 mm · 製程縮回位</div>
           </div>
         </section>
 
@@ -887,15 +899,15 @@
   </div>
 
   <!-- Scripts loaded in clean dependency order (works over both HTTP and direct file://) -->
-  <script src="js/constants.js?v=61"></script>
-  <script src="js/colormaps.js?v=61"></script>
-  <script src="js/thermalModel.js?v=61"></script>
-  <script src="js/dsaThermalModel.js?v=61"></script>
-  <script src="js/solver.js?v=61"></script>
-  <script src="js/topSolver.js?v=61"></script>
-  <script src="js/renderer.js?v=61"></script>
-  <script src="js/topRenderer.js?v=61"></script>
-  <script src="js/charts.js?v=61"></script>
-  <script src="js/app.js?v=61"></script>
+  <script src="js/constants.js?v=62"></script>
+  <script src="js/colormaps.js?v=62"></script>
+  <script src="js/thermalModel.js?v=62"></script>
+  <script src="js/dsaThermalModel.js?v=62"></script>
+  <script src="js/solver.js?v=62"></script>
+  <script src="js/topSolver.js?v=62"></script>
+  <script src="js/renderer.js?v=62"></script>
+  <script src="js/topRenderer.js?v=62"></script>
+  <script src="js/charts.js?v=62"></script>
+  <script src="js/app.js?v=62"></script>
 </body>
 </html>

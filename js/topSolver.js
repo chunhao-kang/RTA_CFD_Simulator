@@ -81,6 +81,7 @@
         waferTempC: 1050,
         windowTempC: 60,
         rpm: 240,
+        liftPinsRaised: false,
         mwbcKit: true,
         exhaustArcDeg: null,
         slitValveType: initCh.slitValveType || 'vulcan_lmotion',
@@ -96,6 +97,7 @@
       }, params || {});
       this.params.chamberId = C.normalizeChamberId(this.params.chamberId);
       this.params.slitValveType = C.normalizeSlitValveType(this.params.slitValveType, initCh.slitValveType);
+      this.params.liftPinsRaised = !!(initCh.hasLiftPins && initCh.chamberArch !== 'laser_dsa' && this.params.liftPinsRaised);
       if (this.params.dsaThermalModel) delete this.params.dsaThermalModel;
       if (this.params.thermalModel) delete this.params.thermalModel;
       if (initCh.isDifferentialPressure) {
@@ -134,6 +136,40 @@
 
     getChamber() {
       return C.getChamber(this.params.chamberId);
+    }
+
+    get liftPinsRaised() {
+      const ch = this.getChamber();
+      return !!(ch && ch.hasLiftPins && ch.chamberArch !== 'laser_dsa' && this.params.liftPinsRaised);
+    }
+
+    getLiftPinState() {
+      const ch = this.getChamber();
+      const supported = !!(ch && ch.hasLiftPins && ch.chamberArch !== 'laser_dsa');
+      const raised = supported && !!this.params.liftPinsRaised;
+      const count = supported ? (ch.liftPinCount || 3) : 0;
+      const pcrMm = supported ? (ch.liftPinPcrMm !== undefined ? ch.liftPinPcrMm : 95.0) : 0;
+      const diaMm = supported ? (ch.liftPinDiaMm !== undefined ? ch.liftPinDiaMm : 3.2) : 0;
+      const tubeDiaMm = supported ? (ch.liftPinTubeDiaMm !== undefined ? ch.liftPinTubeDiaMm : 6.0) : 0;
+      const anglesDeg = supported && Array.isArray(ch.liftPinAnglesDeg)
+        ? ch.liftPinAnglesDeg.slice()
+        : (supported ? [90, 210, 330] : []);
+      return {
+        supported,
+        hasLiftPins: supported,
+        raised,
+        liftPinsRaised: raised,
+        mode: raised ? 'raised' : 'retracted',
+        count,
+        liftPinCount: count,
+        pcrMm,
+        liftPinPcrMm: pcrMm,
+        pcdMm: pcrMm * 2,
+        diaMm,
+        tubeDiaMm,
+        anglesDeg,
+        rotationStopped: raised
+      };
     }
 
     attachDSAThermalModel(dsaModel) {
@@ -796,6 +832,13 @@
       this.params.o2LeakPpm = Math.max(0, Math.min(500, Number(this.params.o2LeakPpm) || 0));
       this.params.pcvStuckEnabled = !!this.params.pcvStuckEnabled;
       this.params.pcvStuckOpenPct = Math.max(5, Math.min(100, Number(this.params.pcvStuckOpenPct) || 50));
+      if (!ch.hasLiftPins || ch.chamberArch === 'laser_dsa') {
+        this.params.liftPinsRaised = false;
+      } else if (prevChamber !== this.params.chamberId && newParams.liftPinsRaised === undefined) {
+        this.params.liftPinsRaised = false;
+      } else {
+        this.params.liftPinsRaised = !!this.params.liftPinsRaised;
+      }
       if (!this.params.pcvStuckEnabled || prevChamber !== this.params.chamberId) {
         this.actualPressureTorr = this.params.pressureTorr;
       }

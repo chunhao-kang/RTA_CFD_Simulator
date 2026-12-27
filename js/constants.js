@@ -246,6 +246,13 @@
       pumpSpeedLps: 2.8,     // Atmospheric house/scrubber exhaust draw (~110 SLM @ 1 atm, 325 K)
       valveCmaxLps: 4.2,     // Calibrated atmospheric exhaust butterfly damper full-open conductance (L/s)
       mwbcCoverThickMm: 2.25,// US9449858B2 transparent quartz reflector cover + standoff gap thickness
+      // Lift Pins（頂針）結構配置（工程可調參數，非實測機台尺寸）
+      hasLiftPins: true,               // 工程可調參數，非實測機台尺寸（配置 3 根 120° 均佈石英／陶瓷頂針）
+      liftPinCount: 3,                 // 工程可調參數，非實測機台尺寸（頂針數量）
+      liftPinPcrMm: 95.0,              // 工程可調參數，非實測機台尺寸（頂針分佈半徑 Pitch Circle Radius ≈ 95 mm，位於晶圓 150 mm 與 Support Cylinder / Uni Ring 內側）
+      liftPinDiaMm: 3.2,               // 工程可調參數，非實測機台尺寸（石英／陶瓷頂針桿徑）
+      liftPinTubeDiaMm: 6.0,           // 工程可調參數，非實測機台尺寸（下石英窗／燈頭內側 Lift Pin 導管／套筒外徑）
+      liftPinAnglesDeg: [90, 210, 330],// 工程可調參數，非實測機台尺寸（120° 均佈方位角，避開 P1–P7 與 2 孔 He 急冷口）
       description: '300mm AMAT Vantage® Vulcan® 常壓背照內嵌式 RTP（~760 Torr，US7414224B2 / US6280183B1 / US8939760B2）：下蜂巢燈頭（106）與下石英窗／3 頂針（114/144）內嵌於四層旋轉支撐結構內徑中央——由下而上依序為寬環磁浮轉子（Rotor）→ 旋轉石英支撐筒（Support Cylinder）→ 外延階梯式支撐環（Support Ring，承載 Uni Ring 並一路向外延伸覆蓋整個外側環狀區域至距腔壁 3 mm 旋轉間隙，無固定式外側遮板，外側並具向下遮光肩部套住支撐筒外緣）→ 均勻環（Uni Ring，內側 2 mm 台階承載晶圓且上表面與晶圓齊平）；上置全寬平齊水冷反射急冷板（180）含 7 點上視高溫計、2 孔微量 He 急冷（50–500 sccm）與可選配 MWBC 透明石英反射防護蓋板（US9449858B2）。'
     },
     radiance_300: {
@@ -291,6 +298,13 @@
       pumpSpeedLps: 185,     // Centura 300mm cluster dry vacuum pump class (~665 m^3/h)
       valveCmaxLps: 380,     // ISO63 butterfly PCV conductance (L/s)
       mwbcCoverThickMm: 1.95,// US9449858B2 transparent quartz reflector cover + standoff gap thickness
+      // Lift Pins（頂針）結構配置（工程可調參數，非實測機台尺寸）
+      hasLiftPins: true,               // 工程可調參數，非實測機台尺寸（配置 3 根 120° 均佈石英／陶瓷頂針）
+      liftPinCount: 3,                 // 工程可調參數，非實測機台尺寸（頂針數量）
+      liftPinPcrMm: 95.0,              // 工程可調參數，非實測機台尺寸（頂針分佈半徑 Pitch Circle Radius ≈ 95 mm，位於晶圓 150 mm 與 Support Cylinder / Edge Ring 內側）
+      liftPinDiaMm: 3.2,               // 工程可調參數，非實測機台尺寸（石英／陶瓷頂針桿徑）
+      liftPinTubeDiaMm: 6.0,           // 工程可調參數，非實測機台尺寸（底部反射板與下腔升降套筒導管外徑）
+      liftPinAnglesDeg: [90, 210, 330],// 工程可調參數，非實測機台尺寸（120° 均佈方位角，避開 P1–P7 光管孔位）
       description: '300mm Centura® Radiance® 真空／全壓正照式 RTP 腔體（1–760 Torr，主力 4–100 Torr 低壓 USJ / ISSG / RTN，US6897131B2 / US6280183B1 / US10128144B2）：上置蜂巢燈頭與水冷石英窗、下置反射板與 7 點下視光管高溫計；單片階梯式 Edge Ring 具內側 2 mm 承載台階與外側 2.21 mm 向下遮光肩部，套合旋轉石英支撐筒外側並與同心 Rotor Cover 保留 3 mm 窄間隙（可選配 US9449858B2 MWBC 透明石英反射防護蓋板）。'
     },
     astra_dsa_300: {
@@ -342,6 +356,7 @@
       pumpSpeedLps: 2.8,
       valveCmaxLps: 4.2,
       mwbcCoverThickMm: 0,
+      hasLiftPins: false,            // Astra DSA 採 Heated Vacuum Chuck 真空吸附，不配置 RTP Lift Pins
       // 預設 DSA 雷射、預熱與真空吸附參數
       defaultPreheatTempC: 350,
       defaultLaserPowerDensityKwCm2: 180,
@@ -494,7 +509,13 @@
         rotorWidthMm: 0,
         rotorWallGapMm: chamberRadMm,
         rotorBotMm: 0,
-        rotorTopMm: 0
+        rotorTopMm: 0,
+        hasLiftPins: false,
+        liftPinCount: 0,
+        liftPinPcrMm: 0,
+        liftPinDiaMm: 0,
+        liftPinTubeDiaMm: 0,
+        liftPinAnglesDeg: []
       };
     }
 
@@ -673,7 +694,16 @@
       rotorWidthMm,
       rotorWallGapMm,
       rotorBotMm,
-      rotorTopMm
+      rotorTopMm,
+      // Lift Pins（頂針）工程可調參數（僅 Radiance / Vulcan 支援）
+      hasLiftPins: !!ch.hasLiftPins,
+      liftPinCount: ch.hasLiftPins ? (ch.liftPinCount || 3) : 0,
+      liftPinPcrMm: ch.hasLiftPins ? (ch.liftPinPcrMm !== undefined ? ch.liftPinPcrMm : 95.0) : 0,
+      liftPinDiaMm: ch.hasLiftPins ? (ch.liftPinDiaMm !== undefined ? ch.liftPinDiaMm : 3.2) : 0,
+      liftPinTubeDiaMm: ch.hasLiftPins ? (ch.liftPinTubeDiaMm !== undefined ? ch.liftPinTubeDiaMm : 6.0) : 0,
+      liftPinAnglesDeg: ch.hasLiftPins && Array.isArray(ch.liftPinAnglesDeg)
+        ? ch.liftPinAnglesDeg.slice()
+        : (ch.hasLiftPins ? [90, 210, 330] : [])
     };
   }
 

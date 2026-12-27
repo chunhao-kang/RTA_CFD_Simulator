@@ -160,8 +160,56 @@
       }
 
       // CCW visual rotation matching solver Couette swirl (-omega*z, +omega*x) on unified physical time
-      const rotDt = physDt !== undefined ? physDt : visualDt;
-      this.rotPhase = (this.rotPhase + (s.params.rpm / 60) * rotDt * 2 * Math.PI) % (2 * Math.PI);
+      // Frozen when Lift Pins are raised (Transfer / Pins Up state on Radiance / Vulcan)
+      const chRot = typeof s.getChamber === 'function' ? s.getChamber() : null;
+      const pinsRaised = !!(s.liftPinsRaised || (chRot && chRot.hasLiftPins && chRot.chamberArch !== 'laser_dsa' && s.params && s.params.liftPinsRaised));
+      if (!pinsRaised) {
+        const rotDt = physDt !== undefined ? physDt : visualDt;
+        this.rotPhase = (this.rotPhase + (s.params.rpm / 60) * rotDt * 2 * Math.PI) % (2 * Math.PI);
+      }
+    }
+
+    /**
+     * Defensive Lift Pins geometry & state resolver for Top-Down (x-z) rendering.
+     * Returns null for Astra DSA or when chamber/circle dimensions are unavailable.
+     */
+    getTopLiftPinSpec() {
+      const s = this.solver;
+      const c = this.circle;
+      if (!s || !c || !Number.isFinite(c.rad) || c.rad <= 10 || !Number.isFinite(s.R) || s.R <= 0) return null;
+      const ch = typeof s.getChamber === 'function' ? s.getChamber() : null;
+      if (!ch || !ch.hasLiftPins || ch.chamberArch === 'laser_dsa' || s.isLaserDsa) return null;
+
+      const waferHalfMm = (Number.isFinite(ch.waferDiaMm) ? ch.waferDiaMm : 300) * 0.5;
+      const rawPcrMm = Number.isFinite(ch.liftPinPcrMm) ? ch.liftPinPcrMm : 95.0;
+      const pcrMm = Math.max(10, Math.min(waferHalfMm - 8, rawPcrMm));
+      const pinRadPx = c.rad * ((pcrMm * 1e-3) / s.R);
+      if (!Number.isFinite(pinRadPx) || pinRadPx <= 2) return null;
+
+      const rawAngles = Array.isArray(ch.liftPinAnglesDeg) && ch.liftPinAnglesDeg.length > 0
+        ? ch.liftPinAnglesDeg
+        : [90, 210, 330];
+      const raised = !!(s.params && s.params.liftPinsRaised);
+      const pins = [];
+      for (let k = 0; k < rawAngles.length; k++) {
+        const deg = Number(rawAngles[k]);
+        if (!Number.isFinite(deg)) continue;
+        const rad = (deg * Math.PI) / 180;
+        const x = c.cx + Math.cos(rad) * pinRadPx;
+        const y = c.cy - Math.sin(rad) * pinRadPx;
+        if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+        pins.push({ index: k, deg, x, y });
+      }
+      if (pins.length === 0) return null;
+
+      return {
+        supported: true,
+        raised,
+        isNested: ch.chamberArch === 'nested_backside',
+        pcrMm,
+        pinRadPx,
+        pins
+      };
     }
 
     physToCanvas(x, z) {
@@ -935,22 +983,6 @@
         ctx.arc(c.cx, c.cy, waferR, 0, Math.PI * 2, true);
         ctx.fillStyle = 'rgba(71, 85, 105, 0.18)';
         ctx.fill('evenodd');
-
-        // 3 Quartz Lift Pins (144) standing on lower quartz window at 120° triad (clear of P1–P7 and He1/He2!)
-        const pinRad = waferR * 0.56;
-        const pinAngles = [Math.PI * 0.5, Math.PI * 0.5 + (2 * Math.PI) / 3, Math.PI * 0.5 + (4 * Math.PI) / 3];
-        for (const pa of pinAngles) {
-          const px = c.cx + Math.cos(pa) * pinRad;
-          const py = c.cy - Math.sin(pa) * pinRad;
-          ctx.fillStyle = 'rgba(15, 23, 42, 0.6)';
-          ctx.beginPath();
-          ctx.arc(px, py, 3.0, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.fillStyle = '#bae6fd';
-          ctx.beginPath();
-          ctx.arc(px, py, 1.7, 0, Math.PI * 2);
-          ctx.fill();
-        }
         ctx.restore();
       } else {
         // Radiance Top-Heated: Concentric 360° Symmetric Rotor Cover Ring (baffleInR -> baffleOutR) + Inlet Preheating Fins
@@ -1022,18 +1054,30 @@
       ctx.stroke();
       ctx.setLineDash([]);
 
-      // Silicon Wafer Perimeter
-      ctx.strokeStyle = 'rgba(253, 230, 138, 0.9)';
-      ctx.lineWidth = 1.8;
+      const topLp = this.getTopLiftPinSpec();
+      const topPinsRaised = !!(topLp && topLp.raised);
+
+      // Silicon Wafer Perimeter (amber-elevated highlight when lifted onto Lift Pins for Transfer)
+      if (topPinsRaised) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(251, 191, 36, 0.45)';
+        ctx.lineWidth = 4.6;
+        ctx.beginPath();
+        ctx.arc(c.cx, c.cy, waferR + 1.0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+      ctx.strokeStyle = topPinsRaised ? '#fde047' : 'rgba(253, 230, 138, 0.9)';
+      ctx.lineWidth = topPinsRaised ? 2.2 : 1.8;
       ctx.beginPath();
       ctx.arc(c.cx, c.cy, waferR, 0, Math.PI * 2);
       ctx.stroke();
 
-      // Rotating Wafer Reference Cross + Orientation Notch (CCW)
+      // Rotating Wafer Reference Cross + Orientation Notch (CCW; frozen when Lift Pins are raised)
       ctx.save();
       ctx.translate(c.cx, c.cy);
       ctx.rotate(-this.rotPhase); // canvas Y is down, so -rotPhase is CCW in physical (x,z)
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+      ctx.strokeStyle = topPinsRaised ? 'rgba(253, 224, 71, 0.22)' : 'rgba(255, 255, 255, 0.14)';
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.moveTo(-waferR, 0); ctx.lineTo(waferR, 0);
@@ -1049,6 +1093,163 @@
       ctx.lineWidth = 1;
       ctx.stroke();
       ctx.restore();
+
+      // Unified 3×120° Quartz/Ceramic Lift Pins at Pitch Circle Radius r = 95 mm (Radiance & Vulcan ONLY)
+      // Visually distinct from P1–P7 optical pyrometer dots (small solid cyan dots):
+      //   - Retracted (Process): larger hollow mechanical guide-sleeve double ring (bore hole) + 4 alignment ticks
+      //   - Raised (Load/Unload): engaged bright solid lift pin head inside golden sleeve collar + radial halo
+      if (topLp && topLp.supported && Array.isArray(topLp.pins) && topLp.pins.length > 0) {
+        ctx.save();
+        // Faint dashed Pitch Circle Radius (r = 95 mm) guide
+        ctx.strokeStyle = topPinsRaised ? 'rgba(253, 224, 71, 0.56)' : 'rgba(226, 232, 240, 0.30)';
+        ctx.setLineDash(topPinsRaised ? [4, 3] : [4, 4]);
+        ctx.lineWidth = topPinsRaised ? 1.15 : 0.95;
+        ctx.beginPath();
+        ctx.arc(c.cx, c.cy, topLp.pinRadPx, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        const sleeveOutR = Math.max(6.2, Math.min(8.4, c.rad * 0.052));
+        const sleeveInR = sleeveOutR * 0.55;
+        const tickLen = 1.9;
+
+        ctx.font = '700 8.2px "SF Mono", "JetBrains Mono", monospace';
+        ctx.textBaseline = 'middle';
+        ctx.lineJoin = 'round';
+
+        for (const pin of topLp.pins) {
+          if (!pin || !Number.isFinite(pin.x) || !Number.isFinite(pin.y)) continue;
+
+          if (topPinsRaised) {
+            // Warm engagement halo around raised Lift Pin
+            const haloR = sleeveOutR * 2.05;
+            const halo = ctx.createRadialGradient(pin.x, pin.y, sleeveInR * 0.4, pin.x, pin.y, haloR);
+            halo.addColorStop(0, 'rgba(253, 224, 71, 0.72)');
+            halo.addColorStop(0.50, 'rgba(245, 158, 11, 0.30)');
+            halo.addColorStop(1, 'rgba(245, 158, 11, 0)');
+            ctx.fillStyle = halo;
+            ctx.beginPath();
+            ctx.arc(pin.x, pin.y, haloR, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Outer dark contrast casing
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+            ctx.beginPath();
+            ctx.arc(pin.x, pin.y, sleeveOutR + 1.2, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Golden guide-sleeve collar ring (annulus)
+            ctx.beginPath();
+            ctx.arc(pin.x, pin.y, sleeveOutR, 0, Math.PI * 2);
+            ctx.arc(pin.x, pin.y, sleeveInR + 0.9, 0, Math.PI * 2, true);
+            ctx.fillStyle = '#f59e0b';
+            ctx.fill('evenodd');
+            ctx.strokeStyle = '#fef08a';
+            ctx.lineWidth = 1.15;
+            ctx.beginPath();
+            ctx.arc(pin.x, pin.y, sleeveOutR, 0, Math.PI * 2);
+            ctx.stroke();
+
+            // 4 cardinal collar lugs emphasizing engaged mechanical pin
+            ctx.strokeStyle = '#fde047';
+            ctx.lineWidth = 1.1;
+            ctx.beginPath();
+            ctx.moveTo(pin.x - sleeveOutR - tickLen, pin.y); ctx.lineTo(pin.x - sleeveOutR + 0.4, pin.y);
+            ctx.moveTo(pin.x + sleeveOutR - 0.4, pin.y); ctx.lineTo(pin.x + sleeveOutR + tickLen, pin.y);
+            ctx.moveTo(pin.x, pin.y - sleeveOutR - tickLen); ctx.lineTo(pin.x, pin.y - sleeveOutR + 0.4);
+            ctx.moveTo(pin.x, pin.y + sleeveOutR - 0.4); ctx.lineTo(pin.x, pin.y + sleeveOutR + tickLen);
+            ctx.stroke();
+
+            // High-visibility solid raised Lift Pin contact head
+            ctx.fillStyle = '#fef08a';
+            ctx.beginPath();
+            ctx.arc(pin.x, pin.y, sleeveInR * 0.92, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = '#b45309';
+            ctx.lineWidth = 1.05;
+            ctx.stroke();
+
+            // Crisp white specular core on engaged pin tip
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.arc(pin.x - 0.8, pin.y - 0.8, Math.max(1.1, sleeveInR * 0.34), 0, Math.PI * 2);
+            ctx.fill();
+          } else {
+            // Retracted (Process): distinct HOLLOW mechanical guide-sleeve double ring (bore hole)
+            // Outer dark contrast rim so hollow sleeve reads clearly on any colormap
+            ctx.strokeStyle = 'rgba(15, 23, 42, 0.82)';
+            ctx.lineWidth = 2.6;
+            ctx.beginPath();
+            ctx.arc(pin.x, pin.y, sleeveOutR, 0, Math.PI * 2);
+            ctx.stroke();
+
+            // Hollow recessed dark bore center (no bright solid center dot)
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.62)';
+            ctx.beginPath();
+            ctx.arc(pin.x, pin.y, sleeveInR, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Metallic/ceramic sleeve collar annulus (hollow ring between sleeveOutR and sleeveInR)
+            ctx.beginPath();
+            ctx.arc(pin.x, pin.y, sleeveOutR, 0, Math.PI * 2);
+            ctx.arc(pin.x, pin.y, sleeveInR, 0, Math.PI * 2, true);
+            ctx.fillStyle = 'rgba(226, 232, 240, 0.90)';
+            ctx.fill('evenodd');
+
+            // Crisp outer sleeve rim & inner bore lip (double-ring look)
+            ctx.strokeStyle = '#f8fafc';
+            ctx.lineWidth = 1.25;
+            ctx.beginPath();
+            ctx.arc(pin.x, pin.y, sleeveOutR, 0, Math.PI * 2);
+            ctx.stroke();
+
+            ctx.strokeStyle = '#334155';
+            ctx.lineWidth = 1.1;
+            ctx.beginPath();
+            ctx.arc(pin.x, pin.y, sleeveInR, 0, Math.PI * 2);
+            ctx.stroke();
+
+            // 4 tiny cardinal bushing alignment ticks (distinguishes guide bore from round sensor dots)
+            ctx.strokeStyle = 'rgba(226, 232, 240, 0.78)';
+            ctx.lineWidth = 0.95;
+            ctx.beginPath();
+            ctx.moveTo(pin.x - sleeveOutR - tickLen, pin.y); ctx.lineTo(pin.x - sleeveOutR + 0.3, pin.y);
+            ctx.moveTo(pin.x + sleeveOutR - 0.3, pin.y); ctx.lineTo(pin.x + sleeveOutR + tickLen, pin.y);
+            ctx.moveTo(pin.x, pin.y - sleeveOutR - tickLen); ctx.lineTo(pin.x, pin.y - sleeveOutR + 0.3);
+            ctx.moveTo(pin.x, pin.y + sleeveOutR - 0.3); ctx.lineTo(pin.x, pin.y + sleeveOutR + tickLen);
+            ctx.stroke();
+          }
+
+          // Compact LP1 / LP2 / LP3 labels positioned strictly clear of P1–P7 & He1/He2
+          if (c.rad >= 65) {
+            const normDeg = ((Number(pin.deg) % 360) + 360) % 360;
+            const lblTxt = topPinsRaised ? `LP${pin.index + 1}▲` : `LP${pin.index + 1}`;
+            let lx, ly;
+            if (normDeg >= 45 && normDeg <= 135) {
+              // LP1 (90°, top): right of sleeve, clear of vertical centerline & top badge
+              ctx.textAlign = 'left';
+              lx = pin.x + sleeveOutR + 4.5;
+              ly = pin.y - 1;
+            } else if (normDeg > 135 && normDeg < 270) {
+              // LP2 (210°, lower-left): left of sleeve, open left half (no P1–P7 here)
+              ctx.textAlign = 'right';
+              lx = pin.x - sleeveOutR - 4.5;
+              ly = pin.y + 2;
+            } else {
+              // LP3 (330°, lower-right): upper-right of sleeve, steered away from P4–P6 arm below-left
+              ctx.textAlign = 'left';
+              lx = pin.x + sleeveOutR + 4.5;
+              ly = pin.y - 5;
+            }
+            ctx.strokeStyle = 'rgba(15, 23, 42, 0.86)';
+            ctx.lineWidth = 2.6;
+            ctx.strokeText(lblTxt, lx, ly);
+            ctx.fillStyle = topPinsRaised ? '#fef08a' : '#f1f5f9';
+            ctx.fillText(lblTxt, lx, ly);
+          }
+        }
+        ctx.restore();
+      }
 
       // Authentic 2-Hole Vulcan Upper Reflector Micro-He Quench Ports (US8980767B2, symmetric ±63.3 mm on x-axis)
       if (s.heNozzles && s.heNozzles.length > 0) {
@@ -1263,8 +1464,8 @@
         ctx.restore();
       }
 
-      // Direction-of-rotation curved indicator arrow if RPM > 0
-      if (s.params.rpm > 0.5) {
+      // Direction-of-rotation curved indicator arrow if RPM > 0 (hidden when Lift Pins are raised!)
+      if (s.params.rpm > 0.5 && !topPinsRaised) {
         const indR = waferR * 0.34;
         ctx.strokeStyle = 'rgba(253, 230, 138, 0.65)';
         ctx.lineWidth = 1.4;
@@ -1936,20 +2137,46 @@
         ctx.fillText(isNestedAnn ? 'SUPPORT RING' : 'ROTOR COVER', c.cx, c.cy - rcMidR);
       }
 
+      // Active Transfer / Pins Up status badge when Lift Pins are raised (Radiance / Vulcan ONLY)
+      const topLpAnn = this.getTopLiftPinSpec();
+      if (topLpAnn && topLpAnn.raised) {
+        const badgeTxt = cw < 380
+          ? '▲ Transfer / Pins Up · 旋轉停止'
+          : '▲ Lift Pins 頂起 · Transfer / Pins Up · 旋轉停止';
+        ctx.save();
+        ctx.font = '700 8.5px "Helvetica Neue", "Inter", "PingFang TC", sans-serif';
+        const bw = ctx.measureText(badgeTxt).width + 12;
+        const bh = 16;
+        const bx = Math.max(6, Math.min(cw - bw - 6, c.cx - bw * 0.5));
+        const by = 23;
+        ctx.fillStyle = 'rgba(255, 251, 235, 0.96)';
+        ctx.strokeStyle = '#d97706';
+        ctx.lineWidth = 1.2;
+        this.roundRect(ctx, bx, by, bw, bh, 2.5);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#b45309';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(badgeTxt, bx + bw * 0.5, by + bh * 0.5 + 0.5);
+        ctx.restore();
+      }
+
       // Bottom legend line strictly below outer chamber ring (guaranteed zero overlap with circle!)
       ctx.textAlign = 'center';
       ctx.fillStyle = '#4b5563';
       ctx.font = '500 9.0px "Helvetica Neue", "Inter", sans-serif';
       const dsaSt = isLaserDsaAnn && s.dsaThermalModel ? s.dsaThermalModel.getState() : null;
+      const pinRLabel = Math.round(chCfg.liftPinPcrMm || 95);
       const botTxt = isLaserDsaAnn
         ? `300mm 晶圓 (平放 0 RPM) · Heated Chuck · 雷射線光束 Raster Scan（顯示帶寬 ~12mm · 物理寬 ${dsaSt ? Math.round(dsaSt.beamWidthUm) : 75}µm）`
         : (isNestedAnn
           ? (s.hasMwbc
-            ? `晶圓 · Uni Ring · Support Ring(外延·3mm隙) · Support Cyl/Rotor · MWBC 蓋板 · P1–P7`
-            : `晶圓 · Uni Ring · Support Ring(外延·3mm隙) · Support Cyl/Rotor · 3×頂針 · P1–P7`)
+            ? `晶圓 · Uni/Support Ring · 3×頂針(r=${pinRLabel}mm·120°) · MWBC 蓋板 · P1–P7`
+            : `晶圓 · Uni/Support Ring · 3×頂針(r=${pinRLabel}mm·120°) · Support Cyl/Rotor · P1–P7`)
           : (s.hasMwbc
-            ? `晶圓 · 單片 Edge Ring/支撐筒 · Rotor Cover · MWBC 石英蓋板 · P1–P7`
-            : `晶圓與定位缺口 · 支撐筒(肩部內) · Rotor Cover · 7× 高溫計`));
+            ? `晶圓 · Edge Ring/支撐筒 · Rotor Cover · 3×頂針孔(r=${pinRLabel}mm) · MWBC · P1–P7`
+            : `晶圓與定位缺口 · Edge Ring · Rotor Cover · 3×頂針孔(r=${pinRLabel}mm·120°) · P1–P7`));
       const botY = Math.min(ch - 8, c.cy + c.rad + 18);
       ctx.fillText(botTxt, c.cx, botY);
 

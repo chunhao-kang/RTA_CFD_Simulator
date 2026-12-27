@@ -55,6 +55,15 @@
 * **上視角度 Top-Down (`x–z`)（`104 × 104` 圓形腔體＋左側 SVB 凹槽）**：與剖面共用 `computeChamberGeometryMm` 單一幾何定義，求解深度平均 Navier–Stokes、Hele-Shaw 阻力、晶圓 Couette 旋流、離心泵送、360° 旋轉間隙下腔 Purge 上湧，並耦合 **1D 單端／雙端給氣分流歧管模型（Bajura–Jones 靜壓回復 ＋ Fanno 摩擦壓降）**。
 * **統一物理時間軸（`1× / 2× / 5×`）**：CFD 剖面、上視流場、切向流、7 區熱控模型、$O_2$ 吹掃與 Recipe 溫度曲線共用同一條物理時間步進 `dt`，倍率按鈕僅調整物理時間播放倍率，無任何失真獨立加速。
 
+### 2b. Lift Pins（頂針）結構與傳片升降狀態（僅適用 Radiance® / Vulcan®）
+* **3×120° 均佈配置（工程可調參數，非實測機台尺寸）**：兩台 300 mm RTP 腔體（`radiance_300`、`vulcan_300`）皆配置 3 根 `120°` 均佈（`90° / 210° / 330°`）石英／陶瓷 Lift Pins，分佈半徑（Pitch Circle Radius）`r ≈ 95 mm`（位於 150 mm 晶圓半徑與 Support Cylinder / Edge Ring / Uni Ring 內側，避開 `P1–P7` 光管與 Vulcan 2 孔 He 急冷口）：
+  * **Radiance®（正照）**：3 根 Lift Pins 穿過底部反射板（Bottom Reflector Plate）與水冷底板之 3 組升降套筒／導管（Lift Pin Tubes）向上伸出。
+  * **Vulcan®（背照）**：3 根 Lift Pins 穿過內嵌下蜂巢燈頭與下石英窗內側的 3 組 Lift Pin 導管向上伸出承載晶圓背面。
+  * **Astra™ DSA（`astra_dsa_300`）**：採 Heated Vacuum Chuck 真空吸附固定，不適用 Lift Pins；切換至 `astra_dsa_300` 時側欄控制項自動隱藏，且剖面與上視圖均不繪製 Lift Pins。
+* **縮回（Process，預設）與頂起（Load/Unload）雙狀態切換**：
+  * **縮回（Process）**：Radiance 頂針齊平／略低於底部反射板，Vulcan 頂針縮回於晶圓與下石英窗之間的安全縮回位；上視圖標示 3 個 `120°` 導管孔位，且完全不更動縮回時之 CFD 流場、網格邊界、旋轉或熱模型數值結果。
+  * **頂起（Load/Unload）**：3 根頂針自底部導管一路伸出至晶圓背面，將晶圓平穩頂離 Edge Ring（Radiance）或 Uni Ring（Vulcan）並與左側 Slit Valve 傳片開口高度對齊；頂起期間晶圓停止旋轉（上視圖旋轉動畫與旋轉箭頭暫停），剖面與上視圖同步顯示 `Transfer / Pins Up · 旋轉停止` 狀態提示，切回縮回時恢復旋轉顯示。
+
 ### 3. 製程配方、自訂 Recipe 編輯器與故障注入（RCA）
 * **18 組 AMAT 原廠專利與文獻配方（`js/constants.js`、`js/charts.js`）**：依腔體架構自動篩選 6 組 Vulcan 常壓專利（`US7414224B2`、`US8939760B2`、`US8222574B2`、`US6828234B2`、`US6215106B1`、`US7700376B2`）、8 組 Radiance 真空專利（`US6897131B2`、`US6803297B2`、`US6927169B2`、`US9117661B2`、`US7112763B2`、`US7972441B2`、`US20230115130A1`、`US20230178365A1`），以及 4 組 Astra™ DSA 毫秒雷射配方（`dsa_nisi` NiSi 矽化物、`dsa_hkmg_nh3` Sharma et al. 2018 HKMG NH₃ 氮化、`dsa_usj_spike` US7494272B2 USJ 活化、`dsa_oxy_dopant` US20230411183A1 含氧毫秒退火）。
 * **自訂 Recipe 步驟編輯器（Custom Recipe Editor）**：可於下方 Table 1 卡片一鍵展開／切換，編輯多步驟清單（步驟名稱、持續時間 `s`、目標溫度 `°C`、載氣流量 `SLM`、轉速 `RPM`、He 急冷 `sccm`），支援新增／刪除步驟、由目前預設載入範本、即時預覽 `T(t)` 曲線，並於統一物理時間軸下同步驅動閉迴路熱模型與流場致動器。

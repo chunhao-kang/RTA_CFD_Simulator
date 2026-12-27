@@ -200,6 +200,12 @@
     waferTempGroup: document.getElementById('waferTempGroup'),
     windowTempGroup: document.getElementById('windowTempGroup'),
     rpmGroup: document.getElementById('rpmGroup'),
+    liftPinsGroup: document.getElementById('liftPinsGroup'),
+    liftPinsStatusBadge: document.getElementById('liftPinsStatusBadge'),
+    liftPinsToggle: document.getElementById('liftPinsToggle'),
+    btnLiftPinsRetract: document.getElementById('btnLiftPinsRetract'),
+    btnLiftPinsRaise: document.getElementById('btnLiftPinsRaise'),
+    liftPinsInfoLine: document.getElementById('liftPinsInfoLine'),
     rtpThermalSection: document.getElementById('rtpThermalSection'),
     thermalStrip: document.getElementById('thermalStrip'),
 
@@ -986,6 +992,37 @@
     if (el.dsaControlSection) el.dsaControlSection.classList.toggle('hidden', !isDsa);
     if (el.waferTempGroup) el.waferTempGroup.classList.toggle('hidden', isDsa);
     if (el.rpmGroup) el.rpmGroup.classList.toggle('hidden', isDsa);
+    const hasLiftPins = !!(ch && ch.hasLiftPins && !isDsa);
+    if (el.liftPinsGroup) el.liftPinsGroup.classList.toggle('hidden', !hasLiftPins);
+    if (hasLiftPins) {
+      const lpState = typeof solver.getLiftPinState === 'function'
+        ? solver.getLiftPinState()
+        : { supported: true, raised: !!p.liftPinsRaised, count: ch.liftPinCount || 3, pcrMm: ch.liftPinPcrMm || 95 };
+      const isRaised = !!lpState.raised;
+      if (el.btnLiftPinsRetract) {
+        el.btnLiftPinsRetract.classList.toggle('active', !isRaised);
+        el.btnLiftPinsRetract.setAttribute('aria-pressed', String(!isRaised));
+      }
+      if (el.btnLiftPinsRaise) {
+        el.btnLiftPinsRaise.classList.toggle('active', isRaised);
+        el.btnLiftPinsRaise.setAttribute('aria-pressed', String(isRaised));
+      }
+      if (el.liftPinsStatusBadge) {
+        el.liftPinsStatusBadge.textContent = isRaised ? '頂起 Transfer' : '縮回 Process';
+        el.liftPinsStatusBadge.className = isRaised ? 'tag tag-warn' : 'tag tag-blue';
+      }
+      if (el.liftPinsInfoLine) {
+        const pcrDisp = Math.round(lpState.pcrMm || 95);
+        const cntDisp = lpState.count || 3;
+        el.liftPinsInfoLine.classList.toggle('warn', isRaised);
+        el.liftPinsInfoLine.classList.remove('off');
+        el.liftPinsInfoLine.textContent = isRaised
+          ? `Transfer / Pins Up · 對齊 Slit Valve · 旋轉停止`
+          : (ch.heatingSide === 'bottom'
+            ? `${cntDisp}×120° 頂針 · r=${pcrDisp} mm · 縮回於下石英窗安全位`
+            : `${cntDisp}×120° 頂針 · r=${pcrDisp} mm · 縮回於底反射板安全位`);
+      }
+    }
     if (el.rtpThermalSection) el.rtpThermalSection.classList.toggle('hidden', isDsa);
     if (el.thermalStrip) el.thermalStrip.classList.toggle('hidden', isDsa);
     if (el.dsaKpiStrip) el.dsaKpiStrip.classList.toggle('hidden', !isDsa);
@@ -1505,6 +1542,7 @@
       waferTempC: isDsaPreset && preset.preheatTempC !== undefined ? preset.preheatTempC : preset.waferTempC,
       windowTempC: preset.windowTempC,
       rpm: isDsaPreset ? 0 : preset.rpm,
+      liftPinsRaised: false,
       exhaustArcDeg: chPreset.exhaustArcDeg || 16,
       slitValveType: chPreset.slitValveType || 'vulcan_lmotion'
     };
@@ -1572,6 +1610,7 @@
       chamberId: ch.id,
       pressureTorr: ch.defaultPressureTorr || 760,
       heQuenchSccm: 0,
+      liftPinsRaised: false,
       exhaustArcDeg: ch.exhaustArcDeg || 16,
       slitValveType: ch.slitValveType || 'vulcan_lmotion',
       slitValveDoorFace: 'flat'
@@ -2263,6 +2302,24 @@
     setCustomParam({ rpm: v });
   });
 
+  // Event Listeners — Lift Pins State Toggle (Process Retracted / Load-Unload Raised; Radiance & Vulcan ONLY)
+  function setLiftPinsRaised(raised) {
+    const ch = solver.getChamber();
+    const nextRaised = !!(ch && ch.hasLiftPins && !isDsaChamber(ch) && raised);
+    solver.setParams({ liftPinsRaised: nextRaised });
+    topSolver.setParams({ liftPinsRaised: nextRaised });
+    syncControlsFromSolver();
+    renderAll();
+  }
+
+  if (el.liftPinsToggle) {
+    el.liftPinsToggle.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-val]');
+      if (!btn) return;
+      setLiftPinsRaised(btn.dataset.val === 'raised');
+    });
+  }
+
   // Playback Controls
   el.btnPlayPause.addEventListener('click', () => {
     isRunning = !isRunning;
@@ -2910,6 +2967,8 @@
     topRenderer,
     applyPreset,
     selectChamber,
+    setLiftPinsRaised,
+    getLiftPinState: () => solver.getLiftPinState(),
     setDsaDifferentialPressure,
     openToolGallery,
     closeToolGallery,

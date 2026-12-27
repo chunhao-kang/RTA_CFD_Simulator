@@ -908,7 +908,7 @@
     }
     if (el.pcvLabelText) {
       el.pcvLabelText.textContent = isPyra
-        ? '控壓閥 PCV (Perimeter Exhaust → Pump)'
+        ? '控壓閥 PCV (Center Common Exhaust → Pump)'
         : (ch.isAtmospheric
           ? '排氣節流閥 (Atm Exhaust)'
           : 'PCV 84 蝶閥開度');
@@ -1056,8 +1056,8 @@
         el.liftPinsInfoLine.classList.remove('off');
         if (isPyra) {
           el.liftPinsInfoLine.textContent = isRaised
-            ? 'Chuck Vac: OFF (Released) · Transfer / Pins Up · 對齊 Slit Valve'
-            : `Chuck Vac: ON (Clamped) · ${cntDisp}×120° 頂針縮回於加熱盤導孔 (r=${pcrDisp}mm)`;
+            ? 'Chuck Vac: OFF (Released) · 雙站同步頂起 · 對齊 Slit Valve'
+            : `Chuck Vac: ON (Clamped) · 雙站 ${cntDisp}×120° 頂針縮回於加熱盤導孔 (r=${pcrDisp}mm)`;
         } else {
           el.liftPinsInfoLine.textContent = isRaised
             ? `Transfer / Pins Up · 對齊 Slit Valve · 旋轉停止`
@@ -2979,7 +2979,7 @@
         const clamped = !!py.chuckVacClamped;
         el.pyraKpiChuckVac.textContent = clamped ? 'Chuck Vac: ON' : 'Chuck Vac: OFF';
         el.pyraKpiChuckVac.className = `kpi-value mono ${clamped ? 'good' : 'warn'}`;
-        el.pyraKpiChuckSub.textContent = clamped ? 'Clamped · 3×Lift Pins 縮回' : 'Released · Transfer / Pins Up';
+        el.pyraKpiChuckSub.textContent = clamped ? 'Clamped · 雙站 3×Lift Pins 縮回' : 'Released · 雙站 Transfer / Pins Up';
         el.pyraKpiChuckSub.className = `kpi-sub mono ${clamped ? 'good' : 'warn'}`;
       }
     }

@@ -76,9 +76,12 @@
           if (s.cellType[s.idx(ci, cj)] === F.CELL_FLUID) break;
         }
       } else if (g.isPyraAnneal) {
-        // Producer Pyra: spawn uniformly across the bottom face of Top Matte Showerhead (flowing downward v < 0)
-        const iShL = Number.isFinite(g.iShowerL) ? g.iShowerL : g.iWaferL;
-        const iShR = Number.isFinite(g.iShowerR) ? g.iShowerR : g.iWaferR;
+        // Producer Pyra Twin Site: spawn 50%/50% uniformly across Site A & Site B Top Matte Showerheads (v < 0)
+        const siteSpawn = (g.twinSites && g.twinSites.A && g.twinSites.B)
+          ? (Math.random() < 0.5 ? g.twinSites.A : g.twinSites.B)
+          : g;
+        const iShL = Number.isFinite(siteSpawn.iShowerL) ? siteSpawn.iShowerL : g.iWaferL;
+        const iShR = Number.isFinite(siteSpawn.iShowerR) ? siteSpawn.iShowerR : g.iWaferR;
         const jShB = Number.isFinite(g.jShowerBot) ? g.jShowerBot : (s.ny - 6);
         x = (iShL + Math.random() * Math.max(1, iShR - iShL + 1)) * s.dx;
         y = (jShB - 0.35 - Math.random() * 0.65) * s.dy;
@@ -255,14 +258,34 @@
       }
 
       const pins = [];
-      for (let k = 0; k < rawAngles.length; k++) {
-        const deg = Number(rawAngles[k]);
-        if (!Number.isFinite(deg)) continue;
-        const rad = (deg * Math.PI) / 180;
-        const xPhys = g.xCenter + (pcrMm * 1e-3) * Math.cos(rad);
-        const cx = this.physToCanvas(xPhys, 0).cx;
-        if (!Number.isFinite(cx)) continue;
-        pins.push({ index: k, deg, xPhys, cx });
+      let pinGroups = null;
+      if (g.isPyraAnneal && g.twinSites && g.twinSites.A && g.twinSites.B) {
+        pinGroups = [];
+        for (const site of [g.twinSites.A, g.twinSites.B]) {
+          const grpPins = [];
+          for (let k = 0; k < rawAngles.length; k++) {
+            const deg = Number(rawAngles[k]);
+            if (!Number.isFinite(deg)) continue;
+            const rad = (deg * Math.PI) / 180;
+            const xPhys = site.xCenter + (pcrMm * 1e-3) * Math.cos(rad);
+            const cx = this.physToCanvas(xPhys, 0).cx;
+            if (!Number.isFinite(cx)) continue;
+            const pObj = { index: k, siteId: site.id, deg, xPhys, cx };
+            grpPins.push(pObj);
+            pins.push(pObj);
+          }
+          if (grpPins.length > 0) pinGroups.push({ siteId: site.id, pins: grpPins });
+        }
+      } else {
+        for (let k = 0; k < rawAngles.length; k++) {
+          const deg = Number(rawAngles[k]);
+          if (!Number.isFinite(deg)) continue;
+          const rad = (deg * Math.PI) / 180;
+          const xPhys = g.xCenter + (pcrMm * 1e-3) * Math.cos(rad);
+          const cx = this.physToCanvas(xPhys, 0).cx;
+          if (!Number.isFinite(cx)) continue;
+          pins.push({ index: k, deg, xPhys, cx });
+        }
       }
       if (pins.length === 0) return null;
 
@@ -284,7 +307,8 @@
         svTopY,
         svBotY,
         svMidY,
-        pins
+        pins,
+        pinGroups
       };
     }
 
@@ -302,8 +326,13 @@
 
       const cellW = lpSpec.cellW;
       const cellH = lpSpec.cellH;
-      const tubeW = Math.max(4.8, Math.min(7.4, lpSpec.tubeDiaMm * cellW));
-      const pinW = Math.max(2.6, Math.min(4.2, lpSpec.pinDiaMm * cellW));
+      const isPyraTwinLp = !!(lpSpec.isPyraAnneal && Array.isArray(lpSpec.pinGroups) && lpSpec.pinGroups.length > 1);
+      const tubeW = isPyraTwinLp
+        ? Math.max(3.6, Math.min(5.2, lpSpec.tubeDiaMm * cellW))
+        : Math.max(4.8, Math.min(7.4, lpSpec.tubeDiaMm * cellW));
+      const pinW = isPyraTwinLp
+        ? Math.max(2.0, Math.min(3.0, lpSpec.pinDiaMm * cellW))
+        : Math.max(2.6, Math.min(4.2, lpSpec.pinDiaMm * cellW));
 
       let tubeTopY;
       let tubeBotY;
@@ -347,22 +376,27 @@
 
       ctx.save();
 
-      // Synchronized lower lift-pin actuator crossbar beneath the 3 guide tubes (shifts slightly up when raised)
-      let minPx = Infinity;
-      let maxPx = -Infinity;
-      for (const pin of lpSpec.pins) {
-        if (pin.cx < minPx) minPx = pin.cx;
-        if (pin.cx > maxPx) maxPx = pin.cx;
-      }
-      if (Number.isFinite(minPx) && Number.isFinite(maxPx) && maxPx > minPx) {
-        const barY = lpSpec.isNested
-          ? (lpSpec.raised ? tubeBotY - 3.5 : tubeBotY - 1.2)
-          : (lpSpec.raised ? tubeBotY - 4.0 : tubeBotY - 1.5);
-        ctx.fillStyle = lpSpec.raised ? '#fef3c7' : '#cbd5e1';
-        ctx.strokeStyle = lpSpec.raised ? '#b45309' : '#475569';
-        ctx.lineWidth = 0.9;
-        ctx.fillRect(minPx - tubeW * 0.65, barY, (maxPx - minPx) + tubeW * 1.3, 2.8);
-        ctx.strokeRect(minPx - tubeW * 0.65, barY, (maxPx - minPx) + tubeW * 1.3, 2.8);
+      // Synchronized lower lift-pin actuator crossbar beneath each site's 3 guide tubes (shifts slightly up when raised)
+      const crossbarGroups = (isPyraTwinLp && Array.isArray(lpSpec.pinGroups))
+        ? lpSpec.pinGroups.map((grp) => grp.pins)
+        : [lpSpec.pins];
+      for (const grpPins of crossbarGroups) {
+        let minPx = Infinity;
+        let maxPx = -Infinity;
+        for (const pin of grpPins) {
+          if (pin.cx < minPx) minPx = pin.cx;
+          if (pin.cx > maxPx) maxPx = pin.cx;
+        }
+        if (Number.isFinite(minPx) && Number.isFinite(maxPx) && maxPx > minPx) {
+          const barY = lpSpec.isNested
+            ? (lpSpec.raised ? tubeBotY - 3.5 : tubeBotY - 1.2)
+            : (lpSpec.raised ? tubeBotY - 4.0 : tubeBotY - 1.5);
+          ctx.fillStyle = lpSpec.raised ? '#fef3c7' : '#cbd5e1';
+          ctx.strokeStyle = lpSpec.raised ? '#b45309' : '#475569';
+          ctx.lineWidth = 0.9;
+          ctx.fillRect(minPx - tubeW * 0.65, barY, (maxPx - minPx) + tubeW * 1.3, 2.8);
+          ctx.strokeRect(minPx - tubeW * 0.65, barY, (maxPx - minPx) + tubeW * 1.3, 2.8);
+        }
       }
 
       for (const pin of lpSpec.pins) {
@@ -533,16 +567,19 @@
           const ct = s.cellType[id];
 
           if (ct !== F.CELL_FLUID) {
-            // When Lift Pins are raised (Radiance / Vulcan only), blend original CELL_WAFER seat
+            // When Lift Pins are raised (Radiance / Vulcan / Pyra), blend original CELL_WAFER seat
             // seamlessly with adjacent upper/lower fluid cells so no gray ghost wafer remains.
-            if (hideWaferSeat && ct === F.CELL_WAFER) {
+            // On Producer Pyra, also blend the top pedestal seam row (fully covered by opaque pedestal CAD)
+            // so bilinear upscaling never bleeds a pale-gray ghost halo across the Process Seat edge.
+            const isPyraPedTopSeam = !!(hideWaferSeat && s.geom && s.geom.isPyraAnneal && ct === F.CELL_PYRA_PEDESTAL && j === s.geom.jPedTop);
+            if ((hideWaferSeat && ct === F.CELL_WAFER) || isPyraPedTopSeam) {
               let jUp = j + 1;
-              while (jUp < ny && s.cellType[s.idx(i, jUp)] === F.CELL_WAFER) jUp++;
+              while (jUp < ny && (s.cellType[s.idx(i, jUp)] === F.CELL_WAFER || (isPyraPedTopSeam && s.cellType[s.idx(i, jUp)] === F.CELL_PYRA_PEDESTAL))) jUp++;
               const hasUp = jUp < ny && s.cellType[s.idx(i, jUp)] === F.CELL_FLUID;
 
               let jDn = j - 1;
               while (jDn >= 0 && s.cellType[s.idx(i, jDn)] === F.CELL_WAFER) jDn--;
-              const hasDn = jDn >= 0 && s.cellType[s.idx(i, jDn)] === F.CELL_FLUID;
+              const hasDn = !isPyraPedTopSeam && jDn >= 0 && s.cellType[s.idx(i, jDn)] === F.CELL_FLUID;
 
               let valInterp = minVal;
               if (hasUp && hasDn) {
@@ -657,12 +694,16 @@
       }
 
       // Compute compact, balanced chamber drawing rect (guarantees zero overlap even on short canvases)
-      const isBottomHeat = this.solver.getChamber().heatingSide === 'bottom';
+      const activeCh = this.solver.getChamber();
+      const isBottomHeat = activeCh.heatingSide === 'bottom';
+      const isPyraSide = activeCh.chamberArch === 'pyra_anneal';
       const padL = Math.max(88, Math.min(124, cw * 0.20));
-      const padR = Math.max(80, Math.min(104, cw * 0.17));
-      // Exact hardware heights: Vulcan top=45px / bot=38px; Radiance top=43px / bot=48px
-      const padT = 72;
-      const padB = isBottomHeat ? 64 : 74;
+      const padR = isPyraSide
+        ? Math.max(92, Math.min(112, cw * 0.175))
+        : Math.max(80, Math.min(104, cw * 0.17));
+      // Exact hardware heights: Vulcan top=45px / bot=38px; Radiance top=43px / bot=48px; Pyra Twin top=47px / bot=66px
+      const padT = isPyraSide ? 78 : 72;
+      const padB = isPyraSide ? 82 : (isBottomHeat ? 64 : 74);
 
       const availW = Math.max(160, cw - padL - padR);
       const availH = Math.max(72, ch - padT - padB);
@@ -793,124 +834,136 @@
 
       if (g.isPyraAnneal) {
         // =========================================================================
-        // AMAT PRODUCER® PYRA® ANNEAL (GERSHWIN) EXTERNAL HARDWARE (chamberArch === 'pyra_anneal'):
-        //   TOP:    Water-Cooled Chamber Lid + Top Showerhead Gas Plenum (Showerhead Inlet)
-        //   BODY:   Single-Chamber Cross-Section of Producer® Twin Chamber® (GT3)
-        //   BOTTOM: Chamber Base + Symmetric Perimeter Exhaust Collector -> Right Drop-Leg to Pump + PCV
+        // AMAT PRODUCER® PYRA® ANNEAL (GERSHWIN) TWIN SITE EXTERNAL HARDWARE (chamberArch === 'pyra_anneal'):
+        //   TOP:    Common Gas Delivery Manifold splitting 50%/50% into Left (Site A) & Right (Site B) Matte Showerhead Plenums
+        //   BODY:   Producer® Twin Chamber® (GT3) Side-by-Side Site A + Center Common Exhaust Plenum + Site B
+        //   BOTTOM: Solid Twin Base Plate + Center Common Exhaust Drop-Leg -> Animated Throttle Valve (PCV) -> Vacuum Pump
+        //           (NO outer-wall bottom exhaust ports!)
         // =========================================================================
-        const lidH = 14;
+        const ts = g.twinSites;
+        const sA = ts && ts.A ? ts.A : g;
+        const sB = ts && ts.B ? ts.B : g;
+        const ce = ts && ts.centerExhaust ? ts.centerExhaust : { iExhL: g.pyraExhLeft0, iExhR: g.pyraExhLeft1, xCenter: g.xCenter };
+
+        const lidH = 11;
         const lidTopY = r.y - lidH;
-        const shL = this.physToCanvas((g.iShowerL || g.iWaferL) * s.dx, 0).cx;
-        const shR = this.physToCanvas(((g.iShowerR || g.iWaferR) + 1) * s.dx, 0).cx;
-        const shMidX = 0.5 * (shL + shR);
-        const plenW = Math.max(64, (shR - shL) * 0.52);
-        const plenH = 22;
+        const shAL = this.physToCanvas(sA.iShowerL * s.dx, 0).cx;
+        const shAR = this.physToCanvas((sA.iShowerR + 1) * s.dx, 0).cx;
+        const shAMid = 0.5 * (shAL + shAR);
+        const shBL = this.physToCanvas(sB.iShowerL * s.dx, 0).cx;
+        const shBR = this.physToCanvas((sB.iShowerR + 1) * s.dx, 0).cx;
+        const shBMid = 0.5 * (shBL + shBR);
+        const twinMidX = this.physToCanvas(ce.xCenter, 0).cx;
+
+        const plenH = 14;
         const plenY = lidTopY - plenH;
-        this.upperLidTopY = plenY;
+        const hdrH = 11;
+        const hdrY = plenY - hdrH - 3;
+        this.upperLidTopY = hdrY - 7;
 
-        // Upper chamber lid
-        this.drawHatchedRect(ctx, xChamPx - 8, lidTopY, chamW + 16, lidH, '#e5e9f0', '#94a3b8', '#334155', 6);
+        // Water-cooled Twin Chamber upper lid spanning Site A, Center Divider & Site B
+        this.drawHatchedRect(ctx, xChamPx - 6, lidTopY, chamW + 12, lidH, '#e5e9f0', '#94a3b8', '#334155', 6);
 
-        // Top Showerhead gas distribution plenum feeding downward into Matte Showerhead
-        ctx.fillStyle = '#eff6ff';
-        ctx.strokeStyle = '#1d4ed8';
-        ctx.lineWidth = 1.3;
-        this.roundRect(ctx, shMidX - plenW * 0.5, plenY, plenW, plenH + lidH * 0.45, 2);
-        ctx.fill();
-        ctx.stroke();
-
-        // Central gas supply tube + downward inlet arrows
+        // Common Gas Delivery Manifold Header bar splitting 50%/50% into Site A & Site B Plenums
         ctx.fillStyle = '#dbeafe';
-        ctx.fillRect(shMidX - 6, plenY - 8, 12, 9);
-        ctx.strokeRect(shMidX - 6, plenY - 8, 12, 9);
-        this.drawFlowArrow(ctx, shMidX, plenY - 7, shMidX, lidTopY + 5, '#1d4ed8', 1.6);
-        this.drawFlowArrow(ctx, shMidX - plenW * 0.28, plenY + 7, shMidX - plenW * 0.28, lidTopY + 5, '#2563eb', 1.25);
-        this.drawFlowArrow(ctx, shMidX + plenW * 0.28, plenY + 7, shMidX + plenW * 0.28, lidTopY + 5, '#2563eb', 1.25);
+        ctx.strokeStyle = '#1d4ed8';
+        ctx.lineWidth = 1.25;
+        ctx.fillRect(shAMid - 6, hdrY, (shBMid - shAMid) + 12, hdrH);
+        ctx.strokeRect(shAMid - 6, hdrY, (shBMid - shAMid) + 12, hdrH);
+        // Central vertical supply feed stub entering Common Gas Delivery header
+        ctx.fillRect(twinMidX - 6, hdrY - 8, 12, 9);
+        ctx.strokeRect(twinMidX - 6, hdrY - 8, 12, 9);
+        // Left & right branch drop tubes into Site A & Site B plenums
+        ctx.fillRect(shAMid - 5, hdrY + hdrH - 1, 10, 6);
+        ctx.strokeRect(shAMid - 5, hdrY + hdrH - 1, 10, 6);
+        ctx.fillRect(shBMid - 5, hdrY + hdrH - 1, 10, 6);
+        ctx.strokeRect(shBMid - 5, hdrY + hdrH - 1, 10, 6);
 
-        ctx.fillStyle = '#1e3a8a';
-        ctx.font = '700 7.8px "SF Mono", "JetBrains Mono", monospace';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText('SHOWERHEAD INLET PLENUM', shMidX, plenY + 6.5);
+        // Directional split arrows inside Common Gas Delivery header
+        this.drawFlowArrow(ctx, twinMidX, hdrY - 7, twinMidX, hdrY + hdrH * 0.55, '#1d4ed8', 1.45);
+        this.drawFlowArrow(ctx, twinMidX - 10, hdrY + hdrH * 0.5, shAMid + 12, hdrY + hdrH * 0.5, '#2563eb', 1.2);
+        this.drawFlowArrow(ctx, twinMidX + 10, hdrY + hdrH * 0.5, shBMid - 12, hdrY + hdrH * 0.5, '#2563eb', 1.2);
 
-        // Main chamber body walls
+        // Twin Showerhead Distribution Plenums (Site A left, Site B right)
+        const drawSitePlenum = (sL, sR, sMid, siteLbl) => {
+          const pw = Math.max(46, (sR - sL) * 0.68);
+          ctx.fillStyle = '#eff6ff';
+          ctx.strokeStyle = '#1d4ed8';
+          ctx.lineWidth = 1.2;
+          this.roundRect(ctx, sMid - pw * 0.5, plenY, pw, plenH + lidH * 0.4, 2);
+          ctx.fill();
+          ctx.stroke();
+          this.drawFlowArrow(ctx, sMid - pw * 0.30, plenY + 3, sMid - pw * 0.30, lidTopY + 5, '#2563eb', 1.1);
+          this.drawFlowArrow(ctx, sMid + pw * 0.30, plenY + 3, sMid + pw * 0.30, lidTopY + 5, '#2563eb', 1.1);
+          ctx.fillStyle = '#1e3a8a';
+          ctx.font = '700 7.4px "SF Mono", "JetBrains Mono", monospace';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(siteLbl, sMid, plenY + plenH * 0.52);
+        };
+        drawSitePlenum(shAL, shAR, shAMid, 'SITE A');
+        drawSitePlenum(shBL, shBR, shBMid, 'SITE B');
+
+        // Main Twin Chamber body walls
         ctx.strokeStyle = '#1e293b';
         ctx.lineWidth = 2.4;
         ctx.strokeRect(xChamPx - 1.2, r.y - 1.2, chamW + 2.4, r.h + 2.4);
 
-        // Bottom chamber base plate with perimeter exhaust openings left & right
-        const baseH = 14;
+        // Solid Twin Chamber Base Plate (NO outer-wall exhaust ports!)
+        const baseH = 11;
         const baseY = r.y + r.h;
-        this.drawHatchedRect(ctx, xChamPx - 8, baseY, chamW + 16, baseH, '#e5e9f0', '#94a3b8', '#334155', 7);
+        this.drawHatchedRect(ctx, xChamPx - 6, baseY, chamW + 12, baseH, '#e5e9f0', '#94a3b8', '#334155', 7);
 
-        // Clear exhaust channels punched through bottom base plate beneath left/right perimeter exhaust ports
-        const exL0 = this.physToCanvas((g.pyraExhLeft0 || (g.iChamL + 2)) * s.dx, 0).cx;
-        const exL1 = this.physToCanvas(((g.pyraExhLeft1 || (g.iPedL - 2)) + 1) * s.dx, 0).cx;
-        const exR0 = this.physToCanvas((g.pyraExhRight0 || (g.iPedR + 2)) * s.dx, 0).cx;
-        const exR1 = this.physToCanvas(((g.pyraExhRight1 || (s.nx - 3)) + 1) * s.dx, 0).cx;
-        const collY = baseY + baseH;
-        const collH = 10;
-
-        ctx.fillStyle = '#f5f3ff';
-        ctx.strokeStyle = '#5b21b6';
-        ctx.lineWidth = 1.1;
-        ctx.fillRect(exL0, baseY - 1, Math.max(8, exL1 - exL0), baseH + 2);
-        ctx.strokeRect(exL0, baseY - 1, Math.max(8, exL1 - exL0), baseH + 2);
-        ctx.fillRect(exR0, baseY - 1, Math.max(8, exR1 - exR0), baseH + 2);
-        ctx.strokeRect(exR0, baseY - 1, Math.max(8, exR1 - exR0), baseH + 2);
-
-        // Horizontal bottom perimeter exhaust collector duct connecting both ports to right PCV drop-leg
-        const availRPyra = this.padR || 88;
-        const dropOffsetP = Math.max(18, Math.min(30, availRPyra * 0.30));
-        const dropXP = r.x + r.w + dropOffsetP;
-        const dropWP = Math.max(18, Math.min(22, availRPyra * 0.24));
-        ctx.fillRect(exL0, collY, (dropXP + dropWP) - exL0, collH);
-        ctx.strokeRect(exL0, collY, (dropXP + dropWP) - exL0, collH);
-
-        this.drawFlowArrow(ctx, 0.5 * (exL0 + exL1), baseY + 1, 0.5 * (exL0 + exL1), collY + collH * 0.6, '#5b21b6', 1.3);
-        this.drawFlowArrow(ctx, 0.5 * (exR0 + exR1), baseY + 1, 0.5 * (exR0 + exR1), collY + collH * 0.6, '#5b21b6', 1.3);
-        this.drawFlowArrow(ctx, exR1 + 4, collY + collH * 0.5, dropXP + 2, collY + collH * 0.5, '#5b21b6', 1.35);
-
-        // Right vertical exhaust leg housing animated Butterfly PCV -> Vacuum Pump
+        // Center Common Exhaust opening punched directly through base plate beneath Center Common Exhaust Plenum
+        const exL = this.physToCanvas(ce.iExhL * s.dx, 0).cx;
+        const exR = this.physToCanvas((ce.iExhR + 1) * s.dx, 0).cx;
+        const exMidX = 0.5 * (exL + exR);
+        const dropW = Math.max(18, Math.min(28, exR - exL + 2));
+        const dropX = exMidX - dropW * 0.5;
+        const dropEndP = baseY + 36;
         const pcvPctP = s.metrics.pcvOpenPct || 35;
         const pcvOverP = !!(s.metrics.pumpOverloaded || s.metrics.pcvAlarm);
-        const dropTopP = Math.max(r.y + r.h * 0.45, collY - 46);
-        const dropEndP = collY + collH + 14;
+
         ctx.fillStyle = '#f5f3ff';
         ctx.strokeStyle = pcvOverP ? '#dc2626' : '#5b21b6';
         ctx.lineWidth = 1.35;
-        ctx.fillRect(dropXP, dropTopP, dropWP, dropEndP - dropTopP);
-        ctx.strokeRect(dropXP, dropTopP, dropWP, dropEndP - dropTopP);
+        ctx.fillRect(dropX, baseY - 1, dropW, dropEndP - baseY + 1);
+        ctx.strokeRect(dropX, baseY - 1, dropW, dropEndP - baseY + 1);
 
-        const vxP = dropXP + dropWP * 0.5;
-        const vyP = 0.5 * (dropTopP + collY);
+        // Animated Butterfly Throttle Valve (PCV) inside Center Common Exhaust drop-leg
+        const vyP = baseY + 20;
         const angP = (((pcvPctP / 100) * 90) * Math.PI) / 180;
-        const bladeRP = dropWP * 0.40;
+        const bladeRP = dropW * 0.39;
         ctx.save();
-        ctx.translate(vxP, vyP);
+        ctx.translate(exMidX, vyP);
         ctx.rotate(angP);
         ctx.strokeStyle = pcvOverP ? '#dc2626' : '#c2410c';
-        ctx.lineWidth = 2.6;
+        ctx.lineWidth = 2.5;
         ctx.beginPath();
         ctx.moveTo(-bladeRP, 0);
         ctx.lineTo(bladeRP, 0);
         ctx.stroke();
         ctx.fillStyle = '#1e293b';
         ctx.beginPath();
-        ctx.arc(0, 0, 2.3, 0, Math.PI * 2);
+        ctx.arc(0, 0, 2.2, 0, Math.PI * 2);
         ctx.fill();
         ctx.fillStyle = '#ffffff';
         ctx.beginPath();
-        ctx.arc(0, 0, 0.9, 0, Math.PI * 2);
+        ctx.arc(0, 0, 0.85, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
-        this.drawFlowArrow(ctx, vxP, vyP + 9, vxP, dropEndP - 2, '#5b21b6', 1.45);
 
-        this.pyraDropTopY = dropTopP;
-        this.exhaustDropCenterX = vxP;
+        // Downward exhaust flow arrows above & below Throttle Valve (PCV) -> Vacuum Pump
+        this.drawFlowArrow(ctx, exMidX, baseY + 1, exMidX, vyP - 7, '#5b21b6', 1.3);
+        this.drawFlowArrow(ctx, exMidX, vyP + 7, exMidX, dropEndP + 2, '#5b21b6', 1.45);
+
+        this.pyraCenterExhX = exMidX;
+        this.pyraCenterExhW = dropW;
+        this.pyraCenterExhY = vyP;
+        this.exhaustDropCenterX = exMidX;
         this.exhaustDropEndY = dropEndP;
         dropEndY = dropEndP;
-        this.bottomHardwareY = collY + collH + 12;
+        this.bottomHardwareY = dropEndP + 3;
       } else if (g.isLaserDsa) {
         // =========================================================================
         // AMAT VANTAGE® ASTRA™ DSA CROSS-SECTION EXTERNAL HARDWARE (chamberArch === 'laser_dsa'):
@@ -1412,15 +1465,12 @@
 
       if (g.isPyraAnneal) {
         // =========================================================================
-        // AMAT PRODUCER® PYRA® ANNEAL (GERSHWIN) INTERNAL HARDWARE:
-        //   1. Top Matte Showerhead (CELL_SHOWERHEAD, Ø316 mm) with micro-hole array + downward jet cues
-        //   2. Dual-Layer Quartz/Ceramic Emissive Liners (CELL_PYRA_LINER) along left & right sidewalls
-        //   3. Ceramic Pedestal Central Support Stem (CELL_PYRA_STEM)
-        //   4. Dual-Zone Resistive Ceramic Heater Pedestal (CELL_PYRA_PEDESTAL):
-        //        - Inner Coil (r = 0–95 mm) & Outer Coil (r = 95–155 mm) glowing by live heater power %
-        //        - Vacuum Chuck top micro-grooves (ON Clamped when retracted / OFF Released when Lift Pins raised)
-        //   5. 3×120° Lift Pins through pedestal (retracted Process vs raised Load/Unload aligned with left Slit Valve)
-        //   6. 300 mm Silicon Wafer shaded from PyraThermalModel (no Ghost Wafer when lifted!)
+        // AMAT PRODUCER® PYRA® ANNEAL (GERSHWIN) TWIN SITE INTERNAL HARDWARE:
+        //   - Site A (Left) + Center Common Exhaust Plenum (Middle) + Site B (Right)
+        //   - Each site renders: Top Matte Showerhead (Ø316 mm), Dual-Layer Emissive Liners,
+        //     Central Ceramic Support Stem, Dual-Zone Resistive Ceramic Heater Pedestal (Inner/Outer Coils + Vacuum Chuck),
+        //     3×120° Synchronized Lift Pins, and 300 mm Silicon Wafer (no Ghost Wafer when lifted!)
+        //   - Center Common Exhaust Plenum flanked by partition walls with bottom communication ports
         // =========================================================================
         const py = (s.metrics && s.metrics.pyra) || (s.pyraThermalModel ? s.pyraThermalModel.getState() : null);
         const innerPwr = py && Number.isFinite(py.innerPowerPct) ? Math.max(0, Math.min(1, py.innerPowerPct / 100)) : 0.32;
@@ -1429,50 +1479,85 @@
         const pinsRaisedPyra = !!(lpSpecPyra && lpSpecPyra.raised);
         const vacClampedPyra = !pinsRaisedPyra;
 
-        const wL = r.x + g.iWaferL * cellW;
-        const wR = r.x + (g.iWaferR + 1) * cellW;
+        const sites = (g.twinSites && g.twinSites.A && g.twinSites.B)
+          ? [g.twinSites.A, g.twinSites.B]
+          : [{
+            id: 'A', label: 'SITE A', xCenter: g.xCenter,
+            iWaferL: g.iWaferL, iWaferR: g.iWaferR,
+            iShowerL: g.iShowerL, iShowerR: g.iShowerR,
+            iPedL: g.iPedL, iPedR: g.iPedR,
+            iInnerZoneL: g.iInnerZoneL, iInnerZoneR: g.iInnerZoneR,
+            iStemL: g.iStemL, iStemR: g.iStemR,
+            iLinerInL0: g.iLinerInL0, iLinerInL1: g.iLinerInL1,
+            iLinerInR0: g.iLinerInR0, iLinerInR1: g.iLinerInR1,
+            iLinerOutL0: g.iLinerOutL0, iLinerOutL1: g.iLinerOutL1,
+            iLinerOutR0: g.iLinerOutR0, iLinerOutR1: g.iLinerOutR1
+          }];
+        const ce = g.twinSites && g.twinSites.centerExhaust;
+
         const wTopY = r.y + (s.ny - 1 - g.jWaferTop) * cellH;
         const wBotY = r.y + (s.ny - g.jWaferBot) * cellH;
         const wH = Math.max(3, wBotY - wTopY);
-
-        // 1. Top Matte Showerhead (Ø316 mm)
-        const shL = r.x + (g.iShowerL || g.iWaferL) * cellW;
-        const shR = r.x + ((g.iShowerR || g.iWaferR) + 1) * cellW;
         const shTopY = r.y;
         const shBotY = r.y + (s.ny - (g.jShowerBot || (s.ny - 6))) * cellH;
         const shH = Math.max(6, shBotY - shTopY);
-        const shGrad = ctx.createLinearGradient(shL, shTopY, shL, shBotY);
-        shGrad.addColorStop(0, '#475569');
-        shGrad.addColorStop(0.55, '#334155');
-        shGrad.addColorStop(1, '#1e293b');
-        ctx.fillStyle = shGrad;
-        ctx.fillRect(shL, shTopY, shR - shL, shH);
-        ctx.strokeStyle = '#0f172a';
-        ctx.lineWidth = 1.25;
-        ctx.strokeRect(shL, shTopY, shR - shL, shH);
+        const pedTopY = wBotY;
+        const pedBotY = r.y + (s.ny - (g.jPedBot || 8)) * cellH;
+        const pedH = Math.max(12, pedBotY - pedTopY);
+        const stemBotY = r.y + r.h;
+        const stemH = Math.max(8, stemBotY - pedBotY);
+        const jLB = g.jLinerBot || 10;
+        const jILT = g.jInnerLinerTop || (s.ny - 6);
+        const jOLT = g.jOuterLinerTop || (s.ny - 3);
 
-        // Matte Showerhead bottom faceplate micro-holes + uniform downward gas jet arrows (v < 0)
-        const nShHoles = 19;
-        const shSpanPx = Math.max(20, (shR - shL) - 12);
-        ctx.fillStyle = '#bae6fd';
-        for (let hk = 0; hk < nShHoles; hk++) {
-          const hx = shL + 6 + (hk / (nShHoles - 1)) * shSpanPx;
-          ctx.fillRect(hx - 1.1, shBotY - 2.4, 2.2, 2.6);
-          if (hk % 3 === 1) {
-            this.drawFlowArrow(ctx, hx, shBotY + 1, hx, shBotY + 11, 'rgba(56, 189, 248, 0.85)', 1.15);
+        // 0. Center Common Exhaust Plenum Divider Walls + Converging Exhaust Cues
+        if (ce) {
+          const divTopY = r.y;
+          const divBotY = r.y + (s.ny - 1 - ce.jPortTop) * cellH;
+          const divH = Math.max(8, divBotY - divTopY);
+          const dAL = r.x + ce.iDivAL * cellW;
+          const dAW = Math.max(3, (ce.iDivAR - ce.iDivAL + 1) * cellW);
+          const dBL = r.x + ce.iDivBL * cellW;
+          const dBW = Math.max(3, (ce.iDivBR - ce.iDivBL + 1) * cellW);
+
+          // Subtle violet translucent highlight inside Center Common Exhaust Plenum
+          const plenL = r.x + ce.iPlenumL * cellW;
+          const plenR = r.x + (ce.iPlenumR + 1) * cellW;
+          const plenMidX = 0.5 * (plenL + plenR);
+          ctx.fillStyle = 'rgba(139, 92, 246, 0.14)';
+          ctx.fillRect(plenL, r.y, plenR - plenL, r.h);
+
+          // Metallic cross-hatched center divider walls flanking Center Common Exhaust Plenum
+          this.drawHatchedRect(ctx, dAL, divTopY, dAW, divH, '#cbd5e1', '#64748b', '#1e293b', 4.5);
+          this.drawHatchedRect(ctx, dBL, divTopY, dBW, divH, '#cbd5e1', '#64748b', '#1e293b', 4.5);
+
+          // Converging exhaust flow cues through bottom communication ports into Center Common Exhaust Plenum
+          const portMidY = 0.5 * (divBotY + r.y + r.h);
+          this.drawFlowArrow(ctx, dAL - 7, portMidY, plenL + 5, portMidY, '#a78bfa', 1.3);
+          this.drawFlowArrow(ctx, dBL + dBW + 7, portMidY, plenR - 5, portMidY, '#a78bfa', 1.3);
+          this.drawFlowArrow(ctx, plenMidX, portMidY - 2, plenMidX, r.y + r.h - 2, '#c4b5fd', 1.45);
+
+          // Compact vertical Center Exhaust badge in upper-middle of plenum
+          if ((plenR - plenL) >= 16) {
+            ctx.save();
+            ctx.translate(plenMidX, r.y + divH * 0.48);
+            ctx.rotate(-Math.PI * 0.5);
+            ctx.font = '700 7.0px "SF Mono", "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.strokeStyle = 'rgba(15, 23, 42, 0.85)';
+            ctx.lineWidth = 2.4;
+            ctx.strokeText('CENTER EXH', 0, 0);
+            ctx.fillStyle = '#ede9fe';
+            ctx.fillText('CENTER EXH', 0, 0);
+            ctx.restore();
           }
         }
-        ctx.fillStyle = '#e2e8f0';
-        ctx.font = '700 7.4px "SF Mono", "JetBrains Mono", monospace';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText('MATTE SHOWERHEAD (Ø316mm)', 0.5 * (shL + shR), shTopY + shH * 0.46);
 
-        // 2. Dual-Layer Emissive Liners (Inner & Outer quartz/ceramic thermal shields on left & right sidewalls)
         const drawLinerSegment = (i0, i1, j0, j1, isInner) => {
           if (!Number.isFinite(i0) || !Number.isFinite(i1) || i1 < i0 || j1 < j0) return;
           const lx = r.x + i0 * cellW;
-          const lw = Math.max(3, (i1 - i0 + 1) * cellW);
+          const lw = Math.max(2.2, (i1 - i0 + 1) * cellW);
           const lyTop = r.y + (s.ny - 1 - j1) * cellH;
           const lyBot = r.y + (s.ny - j0) * cellH;
           const lh = Math.max(3, lyBot - lyTop);
@@ -1489,163 +1574,311 @@
           ctx.fillStyle = lGrad;
           ctx.fillRect(lx, lyTop, lw, lh);
           ctx.strokeStyle = isInner ? '#c2410c' : '#475569';
-          ctx.lineWidth = 0.95;
+          ctx.lineWidth = 0.85;
           ctx.strokeRect(lx, lyTop, lw, lh);
         };
 
-        const jLB = g.jLinerBot || 5;
-        const jILT = g.jInnerLinerTop || (s.ny - 6);
-        const jOLT = g.jOuterLinerTop || (s.ny - 3);
-        drawLinerSegment(g.iLinerInR0, g.iLinerInR1, jLB, jILT, true);
-        drawLinerSegment(g.iLinerOutR0, g.iLinerOutR1, jLB, jOLT, false);
-        drawLinerSegment(g.iLinerInL0, g.iLinerInL1, jLB, Math.max(jLB, g.jSvBot - 1), true);
-        drawLinerSegment(g.iLinerInL0, g.iLinerInL1, Math.min(jILT, g.jSvTop + 1), jILT, true);
-        drawLinerSegment(g.iLinerOutL0, g.iLinerOutL1, jLB, Math.max(jLB, g.jSvBot - 1), false);
-        drawLinerSegment(g.iLinerOutL0, g.iLinerOutL1, Math.min(jOLT, g.jSvTop + 1), jOLT, false);
-
-        // 3. Central Ceramic Pedestal Support Stem (CELL_PYRA_STEM)
-        const stemL = r.x + (g.iStemL || (g.iWaferL + 100)) * cellW;
-        const stemR = r.x + ((g.iStemR || (g.iWaferR - 100)) + 1) * cellW;
-        const pedBotY = r.y + (s.ny - (g.jPedBot || 8)) * cellH;
-        const stemBotY = r.y + r.h;
-        const stemH = Math.max(8, stemBotY - pedBotY);
-        const stemGrad = ctx.createLinearGradient(stemL, pedBotY, stemR, pedBotY);
-        stemGrad.addColorStop(0, '#94a3b8');
-        stemGrad.addColorStop(0.5, '#e2e8f0');
-        stemGrad.addColorStop(1, '#64748b');
-        ctx.fillStyle = stemGrad;
-        ctx.fillRect(stemL, pedBotY, stemR - stemL, stemH);
-        ctx.strokeStyle = '#334155';
-        ctx.lineWidth = 1.15;
-        ctx.strokeRect(stemL, pedBotY, stemR - stemL, stemH);
-        const stemMidX = 0.5 * (stemL + stemR);
-        ctx.strokeStyle = '#c2410c';
-        ctx.lineWidth = 1.1;
-        ctx.beginPath();
-        ctx.moveTo(stemMidX - 6, pedBotY + 1); ctx.lineTo(stemMidX - 6, stemBotY - 1);
-        ctx.moveTo(stemMidX + 6, pedBotY + 1); ctx.lineTo(stemMidX + 6, stemBotY - 1);
-        ctx.stroke();
-        ctx.strokeStyle = vacClampedPyra ? '#0284c7' : '#64748b';
-        ctx.lineWidth = 1.3;
-        ctx.beginPath();
-        ctx.moveTo(stemMidX, pedBotY + 1); ctx.lineTo(stemMidX, stemBotY - 1);
-        ctx.stroke();
-
-        // 4. Dual-Zone Resistive Ceramic Heater Pedestal (CELL_PYRA_PEDESTAL)
-        const pedL = r.x + (g.iPedL || g.iWaferL) * cellW;
-        const pedR = r.x + ((g.iPedR || g.iWaferR) + 1) * cellW;
-        const pedTopY = wBotY;
-        const pedH = Math.max(12, pedBotY - pedTopY);
-        const inZL = r.x + (g.iInnerZoneL || g.iWaferL) * cellW;
-        const inZR = r.x + ((g.iInnerZoneR || g.iWaferR) + 1) * cellW;
-
-        const pedGrad = ctx.createLinearGradient(pedL, pedTopY, pedL, pedBotY);
-        pedGrad.addColorStop(0, '#78716c');
-        pedGrad.addColorStop(0.45, '#57534e');
-        pedGrad.addColorStop(1, '#44403c');
-        ctx.fillStyle = pedGrad;
-        ctx.fillRect(pedL, pedTopY, pedR - pedL, pedH);
-        ctx.strokeStyle = '#1c1917';
-        ctx.lineWidth = 1.25;
-        ctx.strokeRect(pedL, pedTopY, pedR - pedL, pedH);
-
-        ctx.fillStyle = `rgba(251, 146, 60, ${0.10 + 0.16 * innerPwr})`;
-        ctx.fillRect(inZL, pedTopY + 1, inZR - inZL, pedH - 2);
-        ctx.fillStyle = `rgba(245, 158, 11, ${0.12 + 0.18 * outerPwr})`;
-        ctx.fillRect(pedL + 1, pedTopY + 1, Math.max(2, inZL - pedL - 1), pedH - 2);
-        ctx.fillRect(inZR, pedTopY + 1, Math.max(2, pedR - inZR - 1), pedH - 2);
-
-        ctx.save();
-        ctx.strokeStyle = 'rgba(254, 240, 138, 0.85)';
-        ctx.lineWidth = 1.05;
-        ctx.setLineDash([2.5, 2]);
-        ctx.beginPath();
-        ctx.moveTo(inZL, pedTopY); ctx.lineTo(inZL, pedBotY);
-        ctx.moveTo(inZR, pedTopY); ctx.lineTo(inZR, pedBotY);
-        ctx.stroke();
-        ctx.setLineDash([]);
-        ctx.restore();
-
-        // Vacuum Chuck micro-grooves
-        const vacGrooveY = pedTopY + Math.min(pedH * 0.32, 6.5);
-        const vacGrooveDepthP = Math.max(2.2, Math.min(3.6, pedH * 0.18));
-        ctx.strokeStyle = vacClampedPyra ? '#38bdf8' : '#94a3b8';
-        ctx.lineWidth = 1.0;
-        ctx.beginPath();
-        ctx.moveTo(wL + 12, vacGrooveY);
-        ctx.lineTo(wR - 12, vacGrooveY);
-        ctx.stroke();
-        for (let gk = 0; gk < 6; gk++) {
-          const gx = (wL + 12) + (gk / 5) * Math.max(10, (wR - wL) - 24);
-          ctx.fillStyle = vacClampedPyra ? '#0284c7' : '#64748b';
-          ctx.fillRect(gx - 2.6, pedTopY, 5.2, vacGrooveDepthP);
-        }
-
-        // Embedded Resistive Heater Coils: Inner (0–95mm) & Outer (95–155mm)
-        const coilYP = pedTopY + pedH * 0.68;
-        const drawCoilDots = (x0, x1, count, pwr, fillHot, strokeCol) => {
-          if (x1 <= x0 + 8) return;
+        const drawCoilDots = (x0, x1, coilYP, count, pwr, fillHot, strokeCol) => {
+          if (x1 <= x0 + 6) return;
           ctx.strokeStyle = `rgba(254, 215, 170, ${0.35 + 0.50 * pwr})`;
-          ctx.lineWidth = 1.0;
+          ctx.lineWidth = 0.9;
           ctx.beginPath();
-          ctx.moveTo(x0 + 5, coilYP);
-          ctx.lineTo(x1 - 5, coilYP);
+          ctx.moveTo(x0 + 4, coilYP);
+          ctx.lineTo(x1 - 4, coilYP);
           ctx.stroke();
           for (let ck = 0; ck < count; ck++) {
-            const cxC = x0 + 6 + (count > 1 ? (ck / (count - 1)) : 0.5) * Math.max(2, (x1 - x0) - 12);
+            const cxC = x0 + 5 + (count > 1 ? (ck / (count - 1)) : 0.5) * Math.max(2, (x1 - x0) - 10);
             ctx.fillStyle = fillHot;
             ctx.strokeStyle = strokeCol;
-            ctx.lineWidth = 0.8;
+            ctx.lineWidth = 0.75;
             ctx.beginPath();
-            ctx.arc(cxC, coilYP, 2.2, 0, Math.PI * 2);
+            ctx.arc(cxC, coilYP, 1.85, 0, Math.PI * 2);
             ctx.fill();
             ctx.stroke();
           }
         };
-        drawCoilDots(inZL + 2, inZR - 2, 7, innerPwr, `rgba(251, 146, 60, ${0.48 + 0.50 * innerPwr})`, '#7c2d12');
-        drawCoilDots(pedL + 2, inZL - 2, 3, outerPwr, `rgba(250, 204, 21, ${0.50 + 0.48 * outerPwr})`, '#854d0e');
-        drawCoilDots(inZR + 2, pedR - 2, 3, outerPwr, `rgba(250, 204, 21, ${0.50 + 0.48 * outerPwr})`, '#854d0e');
 
-        ctx.fillStyle = '#fefce8';
-        ctx.font = '700 7.1px "SF Mono", "JetBrains Mono", monospace';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        const pedLblY = pedTopY + pedH * 0.48;
-        if ((inZR - inZL) >= 62) {
-          ctx.fillText('INNER ZONE (0–95mm)', 0.5 * (inZL + inZR), pedLblY);
-        }
-        if ((inZL - pedL) >= 34) {
-          ctx.fillText('OUTER', 0.5 * (pedL + inZL), pedLblY);
-          ctx.fillText('OUTER', 0.5 * (inZR + pedR), pedLblY);
-        }
-
-        // 5. Process Seat dashed outline (no ghost wafer!) + 3× Lift Pins
         const waferTopYDrawP = lpSpecPyra ? lpSpecPyra.waferTopY : wTopY;
         const waferBotYDrawP = lpSpecPyra ? lpSpecPyra.waferBotY : wBotY;
         const waferHDrawP = Math.max(3, waferBotYDrawP - waferTopYDrawP);
 
-        if (pinsRaisedPyra && Number.isFinite(wL) && Number.isFinite(wR) && wR > wL + 4) {
-          ctx.save();
-          ctx.strokeStyle = 'rgba(241, 245, 249, 0.42)';
-          ctx.lineWidth = 0.85;
-          ctx.setLineDash([4, 4]);
-          ctx.strokeRect(wL + 0.5, wTopY + 0.5, (wR - wL) - 1, Math.max(2, wH - 1));
-          ctx.setLineDash([]);
-          if ((wR - wL) >= 130 && (wTopY - waferBotYDrawP) >= 14) {
-            ctx.font = '500 7.2px "SF Mono", "JetBrains Mono", monospace';
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            ctx.fillStyle = 'rgba(241, 245, 249, 0.56)';
-            ctx.fillText('Process Seat', wL + (wR - wL) * 0.36, wTopY - 5.5);
+        // Render Showerhead, Liners, Stem, Dual-Zone Pedestal & Process Seat for BOTH Site A & Site B
+        for (let sk = 0; sk < sites.length; sk++) {
+          const site = sites[sk];
+          const wL = r.x + site.iWaferL * cellW;
+          const wR = r.x + (site.iWaferR + 1) * cellW;
+
+          // 1. Top Matte Showerhead
+          const shL = r.x + site.iShowerL * cellW;
+          const shR = r.x + (site.iShowerR + 1) * cellW;
+          const shGrad = ctx.createLinearGradient(shL, shTopY, shL, shBotY);
+          shGrad.addColorStop(0, '#475569');
+          shGrad.addColorStop(0.55, '#334155');
+          shGrad.addColorStop(1, '#1e293b');
+          ctx.fillStyle = shGrad;
+          ctx.fillRect(shL, shTopY, shR - shL, shH);
+          ctx.strokeStyle = '#0f172a';
+          ctx.lineWidth = 1.15;
+          ctx.strokeRect(shL, shTopY, shR - shL, shH);
+
+          const nShHoles = 11;
+          const shSpanPx = Math.max(16, (shR - shL) - 10);
+          ctx.fillStyle = '#bae6fd';
+          for (let hk = 0; hk < nShHoles; hk++) {
+            const hx = shL + 5 + (hk / (nShHoles - 1)) * shSpanPx;
+            ctx.fillRect(hx - 0.9, shBotY - 2.2, 1.8, 2.4);
+            if (hk % 3 === 1) {
+              this.drawFlowArrow(ctx, hx, shBotY + 1, hx, shBotY + 10, 'rgba(56, 189, 248, 0.85)', 1.05);
+            }
           }
+          ctx.fillStyle = '#e2e8f0';
+          ctx.font = '700 6.8px "SF Mono", "JetBrains Mono", monospace';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          const shTxt = (shR - shL) >= 120 ? `${site.label} · SHOWERHEAD` : 'SHOWERHEAD';
+          ctx.fillText(shTxt, 0.5 * (shL + shR), shTopY + shH * 0.48);
+
+          // 2. Dual-Layer Emissive Liners (Site A left liners include Slit Valve transfer cutout)
+          const hasSvCutout = site.id === 'A';
+          drawLinerSegment(site.iLinerInR0, site.iLinerInR1, jLB, jILT, true);
+          drawLinerSegment(site.iLinerOutR0, site.iLinerOutR1, jLB, jOLT, false);
+          if (hasSvCutout) {
+            drawLinerSegment(site.iLinerInL0, site.iLinerInL1, jLB, Math.max(jLB, g.jSvBot - 1), true);
+            drawLinerSegment(site.iLinerInL0, site.iLinerInL1, Math.min(jILT, g.jSvTop + 1), jILT, true);
+            drawLinerSegment(site.iLinerOutL0, site.iLinerOutL1, jLB, Math.max(jLB, g.jSvBot - 1), false);
+            drawLinerSegment(site.iLinerOutL0, site.iLinerOutL1, Math.min(jOLT, g.jSvTop + 1), jOLT, false);
+          } else {
+            drawLinerSegment(site.iLinerInL0, site.iLinerInL1, jLB, jILT, true);
+            drawLinerSegment(site.iLinerOutL0, site.iLinerOutL1, jLB, jOLT, false);
+          }
+
+          // 3. Central Ceramic Pedestal Support Stem
+          const stemL = r.x + site.iStemL * cellW;
+          const stemR = r.x + (site.iStemR + 1) * cellW;
+          const stemGrad = ctx.createLinearGradient(stemL, pedBotY, stemR, pedBotY);
+          stemGrad.addColorStop(0, '#94a3b8');
+          stemGrad.addColorStop(0.5, '#e2e8f0');
+          stemGrad.addColorStop(1, '#64748b');
+          ctx.fillStyle = stemGrad;
+          ctx.fillRect(stemL, pedBotY, stemR - stemL, stemH);
+          ctx.strokeStyle = '#334155';
+          ctx.lineWidth = 1.05;
+          ctx.strokeRect(stemL, pedBotY, stemR - stemL, stemH);
+          const stemMidX = 0.5 * (stemL + stemR);
+          ctx.strokeStyle = '#c2410c';
+          ctx.lineWidth = 0.95;
+          ctx.beginPath();
+          ctx.moveTo(stemMidX - 4, pedBotY + 1); ctx.lineTo(stemMidX - 4, stemBotY - 1);
+          ctx.moveTo(stemMidX + 4, pedBotY + 1); ctx.lineTo(stemMidX + 4, stemBotY - 1);
+          ctx.stroke();
+          ctx.strokeStyle = vacClampedPyra ? '#0284c7' : '#64748b';
+          ctx.lineWidth = 1.15;
+          ctx.beginPath();
+          ctx.moveTo(stemMidX, pedBotY + 1); ctx.lineTo(stemMidX, stemBotY - 1);
+          ctx.stroke();
+
+          // 4. Dual-Zone Resistive Ceramic Heater Pedestal
+          const pedL = r.x + site.iPedL * cellW;
+          const pedR = r.x + (site.iPedR + 1) * cellW;
+          const inZL = r.x + site.iInnerZoneL * cellW;
+          const inZR = r.x + (site.iInnerZoneR + 1) * cellW;
+
+          const pedGrad = ctx.createLinearGradient(pedL, pedTopY, pedL, pedBotY);
+          pedGrad.addColorStop(0, '#78716c');
+          pedGrad.addColorStop(0.45, '#57534e');
+          pedGrad.addColorStop(1, '#44403c');
+          ctx.fillStyle = pedGrad;
+          ctx.fillRect(pedL, pedTopY, pedR - pedL, pedH);
+          ctx.strokeStyle = '#1c1917';
+          ctx.lineWidth = 1.15;
+          ctx.strokeRect(pedL, pedTopY, pedR - pedL, pedH);
+
+          ctx.fillStyle = `rgba(251, 146, 60, ${0.10 + 0.16 * innerPwr})`;
+          ctx.fillRect(inZL, pedTopY + 1, inZR - inZL, pedH - 2);
+          ctx.fillStyle = `rgba(245, 158, 11, ${0.12 + 0.18 * outerPwr})`;
+          ctx.fillRect(pedL + 1, pedTopY + 1, Math.max(2, inZL - pedL - 1), pedH - 2);
+          ctx.fillRect(inZR, pedTopY + 1, Math.max(2, pedR - inZR - 1), pedH - 2);
+
+          ctx.save();
+          ctx.strokeStyle = 'rgba(254, 240, 138, 0.85)';
+          ctx.lineWidth = 0.95;
+          ctx.setLineDash([2.5, 2]);
+          ctx.beginPath();
+          ctx.moveTo(inZL, pedTopY); ctx.lineTo(inZL, pedBotY);
+          ctx.moveTo(inZR, pedTopY); ctx.lineTo(inZR, pedBotY);
+          ctx.stroke();
+          ctx.setLineDash([]);
           ctx.restore();
+
+          // Vacuum Chuck micro-grooves
+          const vacGrooveY = pedTopY + Math.min(pedH * 0.30, 5.5);
+          const vacGrooveDepthP = Math.max(2.0, Math.min(3.2, pedH * 0.18));
+          ctx.strokeStyle = vacClampedPyra ? '#38bdf8' : '#94a3b8';
+          ctx.lineWidth = 0.9;
+          ctx.beginPath();
+          ctx.moveTo(wL + 8, vacGrooveY);
+          ctx.lineTo(wR - 8, vacGrooveY);
+          ctx.stroke();
+          for (let gk = 0; gk < 5; gk++) {
+            const gx = (wL + 8) + (gk / 4) * Math.max(8, (wR - wL) - 16);
+            ctx.fillStyle = vacClampedPyra ? '#0284c7' : '#64748b';
+            ctx.fillRect(gx - 2.0, pedTopY, 4.0, vacGrooveDepthP);
+          }
+
+          // Embedded Resistive Heater Coils
+          const coilYP = pedTopY + pedH * 0.68;
+          drawCoilDots(inZL + 2, inZR - 2, coilYP, 5, innerPwr, `rgba(251, 146, 60, ${0.48 + 0.50 * innerPwr})`, '#7c2d12');
+          drawCoilDots(pedL + 1, inZL - 1, coilYP, 2, outerPwr, `rgba(250, 204, 21, ${0.50 + 0.48 * outerPwr})`, '#854d0e');
+          drawCoilDots(inZR + 1, pedR - 1, coilYP, 2, outerPwr, `rgba(250, 204, 21, ${0.50 + 0.48 * outerPwr})`, '#854d0e');
+
+          // 5. Process Seat faint dashed outline ONLY (zero fill, no ghost wafer when lifted!)
+          if (pinsRaisedPyra && Number.isFinite(wL) && Number.isFinite(wR) && wR > wL + 4) {
+            ctx.save();
+            ctx.strokeStyle = 'rgba(241, 245, 249, 0.40)';
+            ctx.lineWidth = 0.85;
+            ctx.setLineDash([3.5, 3.5]);
+            ctx.strokeRect(wL + 0.5, wTopY + 0.5, (wR - wL) - 1, Math.max(2, wH - 1));
+            ctx.setLineDash([]);
+            ctx.restore();
+          }
         }
 
+        // Draw synchronized 3× Lift Pins on BOTH Site A & Site B before wafers so raised pins cleanly touch wafer backsides
         if (lpSpecPyra) {
           this.drawLiftPinsSide(ctx, lpSpecPyra);
         }
 
-        // 6. 300 mm Silicon Wafer shaded from PyraThermalModel (0 RPM)
+        // 5b. Draw Dual-Zone Pedestal INNER / ZONE & OUTER labels + raised Process Seat caption AFTER Lift Pins,
+        //     strictly placed in clear unobstructed bays between the 3 Lift Pin guide tubes so NO letter is ever cut!
+        const vacGrooveYLabel = pedTopY + Math.min(pedH * 0.30, 5.5);
+        const coilYLabel = pedTopY + pedH * 0.68;
+        const pedLblY = 0.5 * (vacGrooveYLabel + (coilYLabel - 2.2));
+        const isPyraTwinLpLabel = !!(lpSpecPyra && Array.isArray(lpSpecPyra.pinGroups) && lpSpecPyra.pinGroups.length > 1);
+        const halfTubePx = 0.5 * (isPyraTwinLpLabel
+          ? Math.max(3.6, Math.min(5.2, (lpSpecPyra ? lpSpecPyra.tubeDiaMm : 6.0) * cellW))
+          : Math.max(4.8, Math.min(7.4, (lpSpecPyra ? lpSpecPyra.tubeDiaMm : 6.0) * cellW)));
+
+        for (let sk = 0; sk < sites.length; sk++) {
+          const site = sites[sk];
+          const wL = r.x + site.iWaferL * cellW;
+          const wR = r.x + (site.iWaferR + 1) * cellW;
+          const pedL = r.x + site.iPedL * cellW;
+          const pedR = r.x + (site.iPedR + 1) * cellW;
+          const inZL = r.x + site.iInnerZoneL * cellW;
+          const inZR = r.x + (site.iInnerZoneR + 1) * cellW;
+
+          // Resolve sorted Lift Pin X positions for this site (Pin 2 left, Pin 1 center, Pin 3 right)
+          let sitePinXs = [];
+          if (lpSpecPyra && Array.isArray(lpSpecPyra.pinGroups)) {
+            const grp = lpSpecPyra.pinGroups.find((pg) => pg.siteId === site.id);
+            if (grp && Array.isArray(grp.pins)) {
+              sitePinXs = grp.pins.map((p) => p.cx).sort((a, b) => a - b);
+            }
+          } else if (lpSpecPyra && Array.isArray(lpSpecPyra.pins)) {
+            sitePinXs = lpSpecPyra.pins.map((p) => p.cx).sort((a, b) => a - b);
+          }
+
+          ctx.save();
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.lineJoin = 'round';
+          ctx.strokeStyle = 'rgba(28, 25, 23, 0.88)';
+          ctx.lineWidth = 2.0;
+
+          // Inner Zone labels placed strictly inside the two clear bays flanking center Lift Pin 1
+          if (sitePinXs.length >= 3) {
+            const leftBayL = sitePinXs[0] + halfTubePx + 1.0;
+            const leftBayR = sitePinXs[1] - halfTubePx - 1.0;
+            const rightBayL = sitePinXs[1] + halfTubePx + 1.0;
+            const rightBayR = sitePinXs[2] - halfTubePx - 1.0;
+            const leftBayW = leftBayR - leftBayL;
+            const rightBayW = rightBayR - rightBayL;
+            const minBayW = Math.min(leftBayW, rightBayW);
+
+            if (minBayW >= 15) {
+              let fontPx = 6.6;
+              ctx.font = `700 ${fontPx}px "Helvetica Neue", "Inter", sans-serif`;
+              const wInnerRef = ctx.measureText('INNER').width;
+              if (wInnerRef > minBayW - 1.5) {
+                fontPx = Math.max(5.2, fontPx * ((minBayW - 1.5) / Math.max(1, wInnerRef)));
+                ctx.font = `700 ${fontPx.toFixed(2)}px "Helvetica Neue", "Inter", sans-serif`;
+              }
+              const leftCx = 0.5 * (leftBayL + leftBayR);
+              const rightCx = 0.5 * (rightBayL + rightBayR);
+              ctx.strokeText('INNER', leftCx, pedLblY);
+              ctx.fillStyle = '#fefce8';
+              ctx.fillText('INNER', leftCx, pedLblY);
+              ctx.strokeText('ZONE', rightCx, pedLblY);
+              ctx.fillText('ZONE', rightCx, pedLblY);
+            } else if ((inZR - inZL) >= 34) {
+              // Ultra-narrow fallback: crisp dark pill over center so label stays 100% legible
+              ctx.font = '700 6.0px "Helvetica Neue", "Inter", sans-serif';
+              const midX = 0.5 * (inZL + inZR);
+              const tw = ctx.measureText('INNER').width + 5;
+              ctx.fillStyle = 'rgba(28, 25, 23, 0.90)';
+              this.roundRect(ctx, midX - tw * 0.5, pedLblY - 4.5, tw, 9, 1.5);
+              ctx.fill();
+              ctx.fillStyle = '#fefce8';
+              ctx.fillText('INNER', midX, pedLblY + 0.3);
+            }
+
+            // Process Seat micro-label cleanly placed in unobstructed left/right bay (never bisected by Lift Pin 1)
+            if (pinsRaisedPyra && (wTopY - waferBotYDrawP) >= 13) {
+              const seatY = wTopY - 5.2;
+              const seatBayCx = 0.5 * (leftBayL + leftBayR);
+              ctx.font = '600 6.4px "SF Mono", "JetBrains Mono", monospace';
+              const fullSeatW = ctx.measureText('Process Seat').width;
+              const seatTxt = leftBayW >= fullSeatW + 2 ? 'Process Seat' : (leftBayW >= 18 ? 'Seat' : '');
+              if (seatTxt) {
+                ctx.strokeStyle = 'rgba(15, 23, 42, 0.72)';
+                ctx.lineWidth = 1.8;
+                ctx.strokeText(seatTxt, seatBayCx, seatY);
+                ctx.fillStyle = 'rgba(241, 245, 249, 0.72)';
+                ctx.fillText(seatTxt, seatBayCx, seatY);
+              }
+            }
+          } else if ((inZR - inZL) >= 40) {
+            ctx.font = '700 6.5px "Helvetica Neue", "Inter", sans-serif';
+            ctx.strokeText('INNER ZONE', 0.5 * (inZL + inZR), pedLblY);
+            ctx.fillStyle = '#fefce8';
+            ctx.fillText('INNER ZONE', 0.5 * (inZL + inZR), pedLblY);
+          }
+
+          // Outer Zone labels (left & right outer zones contain ZERO Lift Pins!)
+          const outW = Math.min(inZL - pedL, pedR - inZR) - 2;
+          if (outW >= 12) {
+            let outFontPx = 6.4;
+            ctx.font = `700 ${outFontPx}px "Helvetica Neue", "Inter", sans-serif`;
+            const wOuter = ctx.measureText('OUTER').width;
+            let outTxt = 'OUTER';
+            if (wOuter <= outW - 1) {
+              outTxt = 'OUTER';
+            } else if (wOuter * (5.3 / outFontPx) <= outW - 1) {
+              outFontPx = Math.max(5.3, outFontPx * ((outW - 1) / wOuter));
+              ctx.font = `700 ${outFontPx.toFixed(2)}px "Helvetica Neue", "Inter", sans-serif`;
+              outTxt = 'OUTER';
+            } else {
+              outTxt = 'OUT';
+              const wOut = ctx.measureText('OUT').width;
+              if (wOut > outW - 1) {
+                outFontPx = Math.max(5.2, outFontPx * ((outW - 1) / Math.max(1, wOut)));
+                ctx.font = `700 ${outFontPx.toFixed(2)}px "Helvetica Neue", "Inter", sans-serif`;
+              }
+            }
+            ctx.strokeStyle = 'rgba(28, 25, 23, 0.88)';
+            ctx.lineWidth = 2.0;
+            ctx.fillStyle = '#fefce8';
+            const outLCx = 0.5 * (pedL + inZL);
+            const outRCx = 0.5 * (inZR + pedR);
+            ctx.strokeText(outTxt, outLCx, pedLblY);
+            ctx.fillText(outTxt, outLCx, pedLblY);
+            ctx.strokeText(outTxt, outRCx, pedLblY);
+            ctx.fillText(outTxt, outRCx, pedLblY);
+          }
+          ctx.restore();
+        }
+
+        // 6. 300 mm Silicon Wafers on BOTH Site A & Site B (shaded symmetrically from PyraThermalModel, 0 RPM)
         const waferHalfMmP = (s.getChamber().waferDiaMm || 300) * 0.5;
         const pyraWaferColor = (tC) => {
           const tn = Math.max(0, Math.min(1, (tC - 100) / 450));
@@ -1654,28 +1887,27 @@
           const cb = Math.round(125 - 88 * tn);
           return `rgb(${cr}, ${cg}, ${cb})`;
         };
-        if (s.pyraThermalModel && typeof s.pyraThermalModel.sampleWaferTempC === 'function') {
-          const wGradP = ctx.createLinearGradient(wL, waferTopYDrawP, wR, waferTopYDrawP);
-          for (let k = 0; k <= 16; k++) {
-            const frac = k / 16;
-            const rAbsMm = Math.abs(frac * 2 - 1) * waferHalfMmP;
-            wGradP.addColorStop(frac, pyraWaferColor(s.pyraThermalModel.sampleWaferTempC(rAbsMm)));
+        for (let sk = 0; sk < sites.length; sk++) {
+          const site = sites[sk];
+          const wL = r.x + site.iWaferL * cellW;
+          const wR = r.x + (site.iWaferR + 1) * cellW;
+          if (s.pyraThermalModel && typeof s.pyraThermalModel.sampleWaferTempC === 'function') {
+            const wGradP = ctx.createLinearGradient(wL, waferTopYDrawP, wR, waferTopYDrawP);
+            for (let k = 0; k <= 12; k++) {
+              const frac = k / 12;
+              const rAbsMm = Math.abs(frac * 2 - 1) * waferHalfMmP;
+              wGradP.addColorStop(frac, pyraWaferColor(s.pyraThermalModel.sampleWaferTempC(rAbsMm)));
+            }
+            ctx.fillStyle = wGradP;
+          } else {
+            ctx.fillStyle = pyraWaferColor(s.params.waferTempC || 350);
           }
-          ctx.fillStyle = wGradP;
-        } else {
-          ctx.fillStyle = pyraWaferColor(s.params.waferTempC || 350);
+          ctx.fillRect(wL, waferTopYDrawP, wR - wL, waferHDrawP);
+          ctx.strokeStyle = pinsRaisedPyra ? '#b45309' : '#0f172a';
+          ctx.lineWidth = pinsRaisedPyra ? 1.4 : 1.1;
+          ctx.strokeRect(wL, waferTopYDrawP, wR - wL, waferHDrawP);
         }
-        ctx.fillRect(wL, waferTopYDrawP, wR - wL, waferHDrawP);
-        ctx.strokeStyle = pinsRaisedPyra ? '#b45309' : '#0f172a';
-        ctx.lineWidth = pinsRaisedPyra ? 1.5 : 1.2;
-        ctx.strokeRect(wL, waferTopYDrawP, wR - wL, waferHDrawP);
 
-        const exLPx = 0.5 * (r.x + (g.pyraExhLeft0 || (g.iChamL + 2)) * cellW + r.x + ((g.pyraExhLeft1 || (g.iPedL - 2)) + 1) * cellW);
-        const exRPx = 0.5 * (r.x + (g.pyraExhRight0 || (g.iPedR + 2)) * cellW + r.x + ((g.pyraExhRight1 || (s.nx - 3)) + 1) * cellW);
-        this.drawFlowArrow(ctx, exLPx, r.y + r.h - 14, exLPx, r.y + r.h - 1, '#a78bfa', 1.4);
-        this.drawFlowArrow(ctx, exRPx, r.y + r.h - 14, exRPx, r.y + r.h - 1, '#a78bfa', 1.4);
-
-        this.pyraPedR = pedR;
         this.pyraPedMidY = pedTopY + pedH * 0.5;
         return;
       }
@@ -3128,10 +3360,23 @@
           const sp0 = Math.hypot(u0, v0);
           if (sp0 < minSp) break;
           if (g.isPyraAnneal) {
-            // Producer Pyra flows symmetrically outward from center xCenter; inward flow toward xCenter is recirculation
-            const isLeftSide = x < g.xCenter - 0.01;
-            const isRightSide = x > g.xCenter + 0.01;
-            if ((isLeftSide && u0 > 0.003 * maxSp) || (isRightSide && u0 < -0.003 * maxSp)) hasBackflow = true;
+            if (g.twinSites && g.twinSites.centerExhaust) {
+              // Twin Site Pyra: Site A sweeps toward Center (+x), Site B sweeps toward Center (-x), Center Plenum drains down (v < 0)
+              const ceS = g.twinSites.centerExhaust;
+              const xPlenL = ceS.iPlenumL * s.dx;
+              const xPlenR = (ceS.iPlenumR + 1) * s.dx;
+              if (x >= xPlenL && x <= xPlenR) {
+                if (v0 > 0.004 * maxSp) hasBackflow = true;
+              } else if (x < ceS.xCenter) {
+                if (u0 < -0.004 * maxSp) hasBackflow = true;
+              } else {
+                if (u0 > 0.004 * maxSp) hasBackflow = true;
+              }
+            } else {
+              const isLeftSide = x < g.xCenter - 0.01;
+              const isRightSide = x > g.xCenter + 0.01;
+              if ((isLeftSide && u0 > 0.003 * maxSp) || (isRightSide && u0 < -0.003 * maxSp)) hasBackflow = true;
+            }
           } else if (g.isLaserDsa) {
             // Astra DSA flows Right -> Left (u < 0); u > 0 indicates backflow recirculation
             if (u0 > 0.0025 * maxSp) hasBackflow = true;
@@ -3308,13 +3553,27 @@
         const hl = Math.max(3.6, Math.min(5.0, len * 0.38));
 
         // Backflow highlights overturning recirculation eddies
-        // (Astra DSA flows Right -> Left: u < 0 is forward; Pyra flows radially outward from xCenter!)
+        // (Astra DSA flows Right -> Left; Twin Site Pyra converges from Site A (+x) & Site B (-x) into Center Exhaust!)
         const xCellPhys = (i + 0.5) * s.dx;
-        const isBackflow = g.isPyraAnneal
-          ? ((xCellPhys < g.xCenter - 0.01 && u > 0.003 * maxSp) || (xCellPhys > g.xCenter + 0.01 && u < -0.003 * maxSp))
-          : (g.isLaserDsa
-            ? (u > 0.002 * maxSp)
-            : (u < -0.002 * maxSp));
+        let isBackflow = false;
+        if (g.isPyraAnneal) {
+          if (g.twinSites && g.twinSites.centerExhaust) {
+            const ceV = g.twinSites.centerExhaust;
+            if (i >= ceV.iPlenumL && i <= ceV.iPlenumR) {
+              isBackflow = v > 0.004 * maxSp;
+            } else if (xCellPhys < ceV.xCenter) {
+              isBackflow = u < -0.004 * maxSp;
+            } else {
+              isBackflow = u > 0.004 * maxSp;
+            }
+          } else {
+            isBackflow = (xCellPhys < g.xCenter - 0.01 && u > 0.003 * maxSp) || (xCellPhys > g.xCenter + 0.01 && u < -0.003 * maxSp);
+          }
+        } else if (g.isLaserDsa) {
+          isBackflow = u > 0.002 * maxSp;
+        } else {
+          isBackflow = u < -0.002 * maxSp;
+        }
 
         // Dark casing stroke for contrast over bright colormap zones
         ctx.strokeStyle = 'rgba(15, 23, 42, 0.58)';
@@ -3530,7 +3789,7 @@
       ctx.fillStyle = '#334155';
       ctx.fillText(metaTxt, pillX + metaW - 5, pillY + 9.5);
 
-      // Producer Pyra Dedicated Hardware, Showerhead Inlet, Dual-Zone Pedestal, Dual Emissive Liners & Perimeter Exhaust Callouts
+      // Producer Pyra Twin Site Dedicated Hardware, Common Gas Delivery, Dual-Zone Pedestal & Center Common Exhaust Callouts
       if (g.isPyraAnneal) {
         const py = (s.metrics && s.metrics.pyra) || (s.pyraThermalModel ? s.pyraThermalModel.getState() : null);
         const lpPyra = this.getLiftPinSpec();
@@ -3538,23 +3797,35 @@
         const vacTxt = pinsUp ? 'Chuck Vac: OFF (Released)' : 'Chuck Vac: ON (Clamped)';
         const gasDisp = s.params.gasId;
 
-        const headTopY = this.upperLidTopY || (r.y - 36);
+        const headTopY = this.upperLidTopY || (r.y - 46);
         ctx.textAlign = 'center';
         ctx.fillStyle = '#1d4ed8';
-        ctx.font = '700 8.5px "Helvetica Neue", "Inter", sans-serif';
-        ctx.fillText(`Showerhead Inlet · ${s.params.carrierFlowSlm.toFixed(1)} SLM ${gasDisp}`, chamMidX, Math.max(25, headTopY - 7));
+        ctx.font = '700 8.2px "Helvetica Neue", "Inter", sans-serif';
+        ctx.fillText(`Common Gas Delivery · ${s.params.carrierFlowSlm.toFixed(1)} SLM ${gasDisp} (50% / 50%)`, chamMidX, Math.max(28, headTopY - 6));
 
         if (pinsUp) {
-          const badgeTxt = '▲ Lift Pins 頂起 · Transfer / Pins Up · Chuck Vac OFF';
           ctx.save();
-          ctx.font = '700 8.6px "Helvetica Neue", "Inter", "PingFang TC", sans-serif';
-          const bw = ctx.measureText(badgeTxt).width + 14;
+          ctx.font = '700 8.1px "Helvetica Neue", "Inter", "PingFang TC", sans-serif';
+          const availTopGap = pillX - 130;
+          const fullBadgeTxt = '▲ Twin Site Lift Pins 頂起 · Chuck Vac OFF';
+          const shortBadgeTxt = '▲ Twin Pins Up · Vac OFF';
+          const tinyBadgeTxt = '▲ Pins Up';
+          let badgeTxt = fullBadgeTxt;
+          let bw = ctx.measureText(badgeTxt).width + 12;
+          if (availTopGap < bw + 8) {
+            badgeTxt = shortBadgeTxt;
+            bw = ctx.measureText(badgeTxt).width + 10;
+          }
+          if (availTopGap < bw + 8) {
+            badgeTxt = tinyBadgeTxt;
+            bw = ctx.measureText(badgeTxt).width + 10;
+          }
           const bh = 17;
-          const bx = (pillX - 134 >= bw + 8) ? Math.round(134 + (pillX - 134 - bw) * 0.5) : 10;
-          const by = (pillX - 134 >= bw + 8) ? 5 : 25;
+          const bx = Math.round(130 + Math.max(4, (availTopGap - bw) * 0.5));
+          const by = 5;
           ctx.fillStyle = 'rgba(255, 251, 235, 0.96)';
           ctx.strokeStyle = '#d97706';
-          ctx.lineWidth = 1.25;
+          ctx.lineWidth = 1.2;
           this.roundRect(ctx, bx, by, bw, bh, 2.5);
           ctx.fill();
           ctx.stroke();
@@ -3565,31 +3836,33 @@
           ctx.restore();
         }
 
+        // Left Slit Valve (Site A outer-left) callout
         const svTopY = this.physToCanvas(0, (g.jSvTop + 1) * s.dy).cy;
         const svBotY = this.physToCanvas(0, g.jSvBot * s.dy).cy;
         const svMidY = 0.5 * (svTopY + svBotY);
-        const svLeftEdge = (typeof this.svLeftMostX === 'number') ? this.svLeftMostX : (r.x - 20);
-        const svLabelX = Math.max(58, svLeftEdge - 7);
+        const svLeftEdge = (typeof this.svLeftMostX === 'number') ? this.svLeftMostX : (r.x - 16);
+        const svLabelX = Math.max(54, svLeftEdge - 5);
         ctx.textAlign = 'right';
         ctx.fillStyle = '#b91c1c';
-        ctx.font = '700 8.8px "Helvetica Neue", "Inter", sans-serif';
+        ctx.font = '700 8.5px "Helvetica Neue", "Inter", sans-serif';
         ctx.fillText('Slit Valve (關)', svLabelX, svMidY - 6);
         ctx.fillStyle = '#475569';
-        ctx.font = '600 8.0px "Helvetica Neue", "Inter", sans-serif';
-        ctx.fillText('傳片口 (9時)', svLabelX, svMidY + 6);
+        ctx.font = '600 7.8px "Helvetica Neue", "Inter", sans-serif';
+        ctx.fillText('Site A 傳片口', svLabelX, svMidY + 6);
 
+        // Compact Left Hardware Legend
         const pyraLegItems = [
           { label: 'Inner Coil (0–95)', fill: '#fb923c', stroke: '#7c2d12' },
           { label: 'Outer Coil (95–155)', fill: '#facc15', stroke: '#854d0e' },
           { label: '雙層 Emissive Liner', fill: '#fed7aa', stroke: '#c2410c' },
-          { label: '3× Lift Pins', fill: '#bae6fd', stroke: '#0369a1' }
+          { label: '3× Lift Pins (雙站)', fill: '#bae6fd', stroke: '#0369a1' }
         ];
         const rowH = 10.6;
         const padV = 4;
         const legH = pyraLegItems.length * rowH + padV * 2;
-        const legW = Math.min(98, Math.max(76, xChamPx - 10));
-        const legX = Math.max(4, xChamPx - legW - 6);
-        const legY = Math.max(svBotY + 18, Math.min(r.y + r.h - legH + 6, r.y + r.h * 0.58));
+        const legW = Math.min(96, Math.max(76, xChamPx - 8));
+        const legX = Math.max(4, xChamPx - legW - 5);
+        const legY = Math.max(svBotY + 14, Math.min(r.y + r.h - legH + 4, r.y + r.h * 0.56));
 
         ctx.fillStyle = 'rgba(255, 255, 255, 0.94)';
         ctx.strokeStyle = '#cbd5e1';
@@ -3599,65 +3872,115 @@
         ctx.stroke();
 
         ctx.textAlign = 'left';
-        ctx.font = '600 7.4px "Helvetica Neue", "Inter", sans-serif';
+        ctx.font = '600 7.2px "Helvetica Neue", "Inter", sans-serif';
         for (let k = 0; k < pyraLegItems.length; k++) {
           const item = pyraLegItems[k];
           const iy = legY + padV + (k + 0.5) * rowH;
           ctx.fillStyle = item.fill;
           ctx.strokeStyle = item.stroke;
           ctx.lineWidth = 0.9;
-          ctx.fillRect(legX + 4.0, iy - 2.8, 5.6, 5.6);
-          ctx.strokeRect(legX + 4.0, iy - 2.8, 5.6, 5.6);
+          ctx.fillRect(legX + 4.0, iy - 2.8, 5.4, 5.4);
+          ctx.strokeRect(legX + 4.0, iy - 2.8, 5.4, 5.4);
           ctx.fillStyle = '#1e293b';
-          ctx.fillText(item.label, legX + 12.0, iy + 0.3);
+          ctx.fillText(item.label, legX + 11.5, iy + 0.3);
         }
 
+        // Right Dual-Zone Heater & Process Summary Box strictly in blank white margin OUTSIDE right chamber wall
+        // (11 px clear of chamber wall & lid/baseplate overhang; Chuck Vac status moved cleanly below Site A & Site B)
+        const dispPTorr = Number.isFinite(s.metrics.actualPressureTorr) ? s.metrics.actualPressureTorr : s.params.pressureTorr;
+        const rightBoxX = r.x + r.w + 11;
+        const availRightSpace = (cw || 500) - rightBoxX - 5;
+        if (availRightSpace >= 58) {
+          const rightBoxW = Math.min(94, availRightSpace);
+          const rightBoxH = py ? 46 : 34;
+          const rightMidY = r.y + r.h * 0.50;
+          const rightBoxY = rightMidY - rightBoxH * 0.5;
+          ctx.fillStyle = 'rgba(255, 251, 245, 0.96)';
+          ctx.strokeStyle = '#fdba74';
+          ctx.lineWidth = 0.95;
+          this.roundRect(ctx, rightBoxX, rightBoxY, rightBoxW, rightBoxH, 2);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.textAlign = 'left';
+          ctx.fillStyle = '#9a3412';
+          ctx.font = '700 7.3px "SF Mono", "JetBrains Mono", monospace';
+          ctx.fillText('Dual-Zone', rightBoxX + 5, rightBoxY + 9);
+          ctx.font = '600 7.1px "SF Mono", "JetBrains Mono", monospace';
+          if (py) {
+            ctx.fillStyle = '#c2410c';
+            ctx.fillText(`內區 ${Math.round(py.innerPowerPct)}%`, rightBoxX + 5, rightBoxY + 20);
+            ctx.fillStyle = '#b45309';
+            ctx.fillText(`外區 ${Math.round(py.outerPowerPct)}%`, rightBoxX + 5, rightBoxY + 30);
+            ctx.fillStyle = '#334155';
+            ctx.fillText(`${Math.round(dispPTorr)}T · 0RPM`, rightBoxX + 5, rightBoxY + 40);
+          } else {
+            ctx.fillStyle = '#334155';
+            ctx.fillText(`${Math.round(dispPTorr)} Torr`, rightBoxX + 5, rightBoxY + 20);
+            ctx.fillText('0 RPM', rightBoxX + 5, rightBoxY + 29);
+          }
+        }
+
+        // Bottom Site A & Site B Chuck Vacuum Status Pills (strictly left & right of Center Common Exhaust duct — zero overlap!)
         const pcvPct = (s.metrics.pcvOpenPct || 0).toFixed(0);
         const pcvStuckOn = !!s.metrics.pcvAlarm;
-        const dispPTorr = Number.isFinite(s.metrics.actualPressureTorr) ? s.metrics.actualPressureTorr : s.params.pressureTorr;
-        const exLabelX = r.x + r.w + 5;
-        const exTopLblY = Math.max(r.y + 18, (this.pyraDropTopY || (r.y + r.h * 0.5)) - 22);
-        ctx.textAlign = 'left';
+        const cExhX = this.pyraCenterExhX || chamMidX;
+        const cExhW = this.pyraCenterExhW || 22;
+        const cExhY = this.pyraCenterExhY || (r.y + r.h + 20);
+        const dropEndPy = this.exhaustDropEndY || (r.y + r.h + 36);
+        const tsAnn = g.twinSites;
+
+        if (tsAnn && tsAnn.A && tsAnn.B) {
+          const siteACx = this.physToCanvas(tsAnn.A.xCenter, 0).cx;
+          const siteBCx = this.physToCanvas(tsAnn.B.xCenter, 0).cx;
+          const ductL = cExhX - cExhW * 0.5 - 6;
+          const ductR = cExhX + cExhW * 0.5 + 6;
+          const maxSpanL = Math.max(40, ductL - xChamPx);
+          const maxSpanR = Math.max(40, (r.x + r.w) - ductR);
+          const minSiteSpan = Math.min(maxSpanL, maxSpanR);
+
+          ctx.font = '700 7.4px "SF Mono", "JetBrains Mono", monospace';
+          const shortVacTxt = pinsUp ? 'Chuck Vac: OFF' : 'Chuck Vac: ON';
+          const useFullVac = (ctx.measureText(vacTxt).width + 10) <= minSiteSpan;
+          const pillVacTxt = useFullVac ? vacTxt : shortVacTxt;
+          const pillVacW = Math.min(minSiteSpan - 2, ctx.measureText(pillVacTxt).width + 10);
+          const pillVacH = 14;
+          const pillVacY = cExhY - pillVacH * 0.5 + 2;
+
+          const drawVacPill = (targetCx, minX, maxX) => {
+            const px = Math.max(minX, Math.min(maxX - pillVacW, targetCx - pillVacW * 0.5));
+            ctx.fillStyle = pinsUp ? 'rgba(255, 251, 235, 0.96)' : 'rgba(236, 253, 245, 0.96)';
+            ctx.strokeStyle = pinsUp ? '#d97706' : '#059669';
+            ctx.lineWidth = 0.9;
+            this.roundRect(ctx, px, pillVacY, pillVacW, pillVacH, 2);
+            ctx.fill();
+            ctx.stroke();
+            ctx.textAlign = 'center';
+            ctx.fillStyle = pinsUp ? '#b45309' : '#047857';
+            ctx.fillText(pillVacTxt, px + pillVacW * 0.5, pillVacY + pillVacH * 0.5 + 0.4);
+          };
+
+          drawVacPill(siteACx, xChamPx, ductL);
+          drawVacPill(siteBCx, ductR, r.x + r.w);
+        }
+
+        // Dedicated independent row for Center Common Exhaust -> PCV -> Vacuum Pump strictly BELOW exhaust drop-leg
+        const exhLineY = Math.min((chH || 450) - 21, dropEndPy + 12);
+        const exhSummaryTxt = pcvStuckOn
+          ? `Center Common Exhaust → PCV 卡滯 ${pcvPct}% → Vacuum Pump`
+          : `Center Common Exhaust → PCV ${pcvPct}% → Vacuum Pump (${Math.round(dispPTorr)} Torr)`;
+        ctx.textAlign = 'center';
+        ctx.font = '700 8.1px "SF Mono", "JetBrains Mono", monospace';
         ctx.fillStyle = pcvStuckOn ? '#dc2626' : '#5b21b6';
-        ctx.font = '700 8.6px "Helvetica Neue", "Inter", sans-serif';
-        ctx.fillText('Perimeter Exhaust', exLabelX, exTopLblY);
-        ctx.font = '600 8.2px "SF Mono", "JetBrains Mono", monospace';
-        ctx.fillStyle = pcvStuckOn ? '#dc2626' : '#111827';
-        ctx.fillText(pcvStuckOn ? `PCV 卡滯 ${pcvPct}%` : `→ Pump + PCV ${pcvPct}%`, exLabelX, exTopLblY + 11);
+        ctx.fillText(exhSummaryTxt, cExhX, exhLineY);
 
-        const pumpCx = this.exhaustDropCenterX || (r.x + r.w + 30);
-        const pumpY = Math.min((chH || 450) - 9, (this.exhaustDropEndY || (r.y + r.h + 36)) + 8);
+        // Bottom Twin Chamber Title strictly below Center Common Exhaust line (guaranteed zero overlap!)
         ctx.textAlign = 'center';
-        ctx.fillStyle = pcvStuckOn ? '#b91c1c' : '#5b21b6';
-        ctx.font = '600 8.3px "SF Mono", "JetBrains Mono", monospace';
-        ctx.fillText(`${Math.round(dispPTorr)}T → Pump`, Math.min((cw || 500) - 34, pumpCx), pumpY);
-
-        const badgePwrTxt = py
-          ? `${vacTxt} · 內${Math.round(py.innerPowerPct)}% 外${Math.round(py.outerPowerPct)}%`
-          : vacTxt;
-        ctx.save();
-        ctx.font = '700 7.6px "SF Mono", "JetBrains Mono", monospace';
-        const vtw = ctx.measureText(badgePwrTxt).width + 8;
-        const vbx = Math.min(r.x + r.w - vtw - 4, Math.max(xChamPx + 4, chamMidX - vtw * 0.5));
-        const vby = Math.min(r.y + r.h - 15, (this.pyraPedMidY || (r.y + r.h * 0.72)) + 16);
-        ctx.fillStyle = pinsUp ? 'rgba(255, 251, 235, 0.94)' : 'rgba(236, 253, 245, 0.94)';
-        ctx.strokeStyle = pinsUp ? '#d97706' : '#059669';
-        ctx.lineWidth = 0.95;
-        this.roundRect(ctx, vbx, vby, vtw, 13.5, 2);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = pinsUp ? '#b45309' : '#047857';
-        ctx.textAlign = 'center';
-        ctx.fillText(badgePwrTxt, vbx + vtw * 0.5, vby + 7.0);
-        ctx.restore();
-
-        ctx.textAlign = 'center';
-        ctx.fillStyle = '#4b5563';
-        ctx.font = '500 8.4px "Helvetica Neue", "Inter", sans-serif';
-        const minBotY = (this.bottomHardwareY || (r.y + r.h + 34)) + 12;
-        const botY = Math.min((chH || 450) - 8, minBotY);
+        ctx.fillStyle = '#334155';
+        ctx.font = '600 8.5px "Helvetica Neue", "Inter", sans-serif';
+        const botY = Math.min((chH || 450) - 7, exhLineY + 13);
         ctx.fillText(
-          `Producer® Twin Chamber® (單腔剖面) · Matte Showerhead → 雙區電阻加熱盤 · 雙層 Emissive Liner · 3×頂針(r=95mm) · 500–760 Torr`,
+          `Producer® Twin Chamber® (Twin Site: Site A + Site B)`,
           chamMidX,
           botY
         );

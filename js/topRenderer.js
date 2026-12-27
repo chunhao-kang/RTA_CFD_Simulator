@@ -65,12 +65,15 @@
       const heActive = heSccm > 0.5 && s.heNozzles && s.heNozzles.length > 0;
       const heProb = heActive ? (0.06 + 0.09 * Math.min(1, heSccm / 500)) : 0;
       if (s.isPyraAnneal) {
-        // Producer Pyra: spawn tracer particles uniformly across Top Matte Showerhead disk (radial outflow!)
+        // Producer Pyra Twin Site: spawn 50%/50% across Site A & Site B Matte Showerhead disks (converging toward Center Exhaust)
+        const siteSpawn = (s.twinSites && s.twinSites.A && s.twinSites.B)
+          ? (Math.random() < 0.5 ? s.twinSites.A : s.twinSites.B)
+          : { cx: s.cx, cz: s.cz };
         const ang = Math.random() * Math.PI * 2;
         const rSpawnMax = randomDomain ? rMax : Math.min(rMax, s.Rshowerhead || 0.158);
         const rad = Math.sqrt(Math.random()) * rSpawnMax;
-        x = s.cx + rad * Math.cos(ang);
-        z = s.cz + rad * Math.sin(ang);
+        x = siteSpawn.cx + rad * Math.cos(ang);
+        z = siteSpawn.cz + rad * Math.sin(ang);
       } else if (s.isLaserDsa) {
         if (randomDomain || rnd < 0.16) {
           const ang = Math.random() * Math.PI * 2;
@@ -198,14 +201,35 @@
         : [90, 210, 330];
       const raised = !!(s.params && s.params.liftPinsRaised);
       const pins = [];
-      for (let k = 0; k < rawAngles.length; k++) {
-        const deg = Number(rawAngles[k]);
-        if (!Number.isFinite(deg)) continue;
-        const rad = (deg * Math.PI) / 180;
-        const x = c.cx + Math.cos(rad) * pinRadPx;
-        const y = c.cy - Math.sin(rad) * pinRadPx;
-        if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
-        pins.push({ index: k, deg, x, y });
+      let pinGroups = null;
+      if (s.isPyraAnneal && s.twinSites && s.twinSites.A && s.twinSites.B) {
+        pinGroups = [];
+        for (const site of [s.twinSites.A, s.twinSites.B]) {
+          const pSite = this.physToCanvas(site.cx, site.cz);
+          const grpPins = [];
+          for (let k = 0; k < rawAngles.length; k++) {
+            const deg = Number(rawAngles[k]);
+            if (!Number.isFinite(deg)) continue;
+            const rad = (deg * Math.PI) / 180;
+            const x = pSite.cx + Math.cos(rad) * pinRadPx;
+            const y = pSite.cy - Math.sin(rad) * pinRadPx;
+            if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+            const pObj = { index: k, siteId: site.id, deg, x, y };
+            grpPins.push(pObj);
+            pins.push(pObj);
+          }
+          if (grpPins.length > 0) pinGroups.push({ siteId: site.id, cx: pSite.cx, cy: pSite.cy, pins: grpPins });
+        }
+      } else {
+        for (let k = 0; k < rawAngles.length; k++) {
+          const deg = Number(rawAngles[k]);
+          if (!Number.isFinite(deg)) continue;
+          const rad = (deg * Math.PI) / 180;
+          const x = c.cx + Math.cos(rad) * pinRadPx;
+          const y = c.cy - Math.sin(rad) * pinRadPx;
+          if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+          pins.push({ index: k, deg, x, y });
+        }
       }
       if (pins.length === 0) return null;
 
@@ -215,7 +239,8 @@
         isNested: ch.chamberArch === 'nested_backside',
         pcrMm,
         pinRadPx,
-        pins
+        pins,
+        pinGroups
       };
     }
 
@@ -370,25 +395,43 @@
       }
 
       // Compute balanced circle geometry inside 50/50 split pane (guaranteed clearance for Top View header & bottom caption)
-      const isDsaPad = !!(this.solver && (this.solver.isLaserDsa || this.solver.isPyraAnneal));
-      const padL = isDsaPad ? Math.max(82, Math.min(108, cw * 0.20)) : Math.max(92, Math.min(126, cw * 0.215));
-      const padR = isDsaPad ? Math.max(82, Math.min(108, cw * 0.20)) : Math.max(52, Math.min(72, cw * 0.13));
-      const padT = 32;
-      const padB = 34;
-      const maxRadX = (cw - padL - padR) * 0.5;
-      const maxRadY = (ch - padT - padB) * 0.5;
-      const rad = Math.max(56, Math.min(maxRadX, maxRadY));
+      const isPyraTwinTop = !!(this.solver && this.solver.isPyraAnneal && this.solver.twinSites);
+      if (isPyraTwinTop) {
+        const padL = 16;
+        const padR = 16;
+        const padT = 68;
+        const padB = 48;
+        const availW = Math.max(120, cw - padL - padR);
+        const availH = Math.max(80, ch - padT - padB);
+        const pitchRatio = (this.solver.twinSites.pitch || 0.508) / Math.max(0.05, this.solver.R);
+        const totalWRatio = pitchRatio + 2.22;
+        const siteRad = Math.max(30, Math.min(availW / totalWRatio, availH / 2.20));
+        this.circle = {
+          cx: Math.round(padL + availW * 0.5),
+          cy: Math.round(padT + availH * 0.5),
+          rad: Math.round(siteRad)
+        };
+      } else {
+        const isDsaPad = !!(this.solver && (this.solver.isLaserDsa || this.solver.isPyraAnneal));
+        const padL = isDsaPad ? Math.max(82, Math.min(108, cw * 0.20)) : Math.max(92, Math.min(126, cw * 0.215));
+        const padR = isDsaPad ? Math.max(82, Math.min(108, cw * 0.20)) : Math.max(52, Math.min(72, cw * 0.13));
+        const padT = 32;
+        const padB = 34;
+        const maxRadX = (cw - padL - padR) * 0.5;
+        const maxRadY = (ch - padT - padB) * 0.5;
+        const rad = Math.max(56, Math.min(maxRadX, maxRadY));
 
-      this.circle = {
-        cx: Math.round(padL + (cw - padL - padR) * 0.5),
-        cy: Math.round(padT + (ch - padT - padB) * 0.5),
-        rad: Math.round(rad)
-      };
+        this.circle = {
+          cx: Math.round(padL + (cw - padL - padR) * 0.5),
+          cy: Math.round(padT + (ch - padT - padB) * 0.5),
+          rad: Math.round(rad)
+        };
+      }
 
       const c = this.circle;
       const s = this.solver;
       const pxPerM = c.rad / s.R;
-      const fluidClipRad = rad * (s.rFluidMax / s.R);
+      const fluidClipRad = c.rad * (s.rFluidMax / s.R);
       const svFluidLeftPx = this.physToCanvas(s.xSvFluidLeft || s.xSvDoor, s.cz).cx;
       const svHalfPx = s.svHalfW * pxPerM;
 
@@ -399,9 +442,23 @@
       this.renderFieldBuffer();
       ctx.save();
       ctx.beginPath();
-      ctx.arc(c.cx, c.cy, fluidClipRad, 0, Math.PI * 2);
-      if (!s.isLaserDsa && !s.isPyraAnneal) {
-        ctx.rect(svFluidLeftPx, c.cy - svHalfPx, c.cx - svFluidLeftPx, svHalfPx * 2);
+      if (isPyraTwinTop) {
+        const ts = s.twinSites;
+        const pA = this.physToCanvas(ts.A.cx, ts.A.cz);
+        const pB = this.physToCanvas(ts.B.cx, ts.B.cz);
+        const ce = ts.centerExhaust;
+        const bL = this.physToCanvas(ce.xMin, ce.cz).cx;
+        const bR = this.physToCanvas(ce.xMax, ce.cz).cx;
+        const bHalfH = ce.bridgeHalfZ * pxPerM;
+        ctx.arc(pA.cx, pA.cy, fluidClipRad, 0, Math.PI * 2);
+        ctx.moveTo(pB.cx + fluidClipRad, pB.cy);
+        ctx.arc(pB.cx, pB.cy, fluidClipRad, 0, Math.PI * 2);
+        ctx.rect(bL, c.cy - bHalfH, bR - bL, bHalfH * 2);
+      } else {
+        ctx.arc(c.cx, c.cy, fluidClipRad, 0, Math.PI * 2);
+        if (!s.isLaserDsa && !s.isPyraAnneal) {
+          ctx.rect(svFluidLeftPx, c.cy - svHalfPx, c.cx - svFluidLeftPx, svHalfPx * 2);
+        }
       }
       ctx.clip();
 
@@ -455,7 +512,93 @@
       const outerR = c.rad + 7;
       const pxPerM = c.rad / s.R;
 
-      // Producer Pyra Anneal: Closed Left 9 o'clock Slit Valve Gate + 360° Perimeter Exhaust Ring -> Right Pump + PCV Duct
+      // Producer Pyra Anneal Twin Site: Outer Twin Chamber® Module Frame + Site A & Site B Circles
+      // + Center Common Exhaust Bridge (12 o'clock center tap -> PCV -> Vacuum Pump) + Front Dual Slit Valves (6 o'clock)
+      if (s.isPyraAnneal && s.twinSites && s.twinSites.A && s.twinSites.B) {
+        const ts = s.twinSites;
+        const ce = ts.centerExhaust;
+        const pA = this.physToCanvas(ts.A.cx, ts.A.cz);
+        const pB = this.physToCanvas(ts.B.cx, ts.B.cz);
+        const siteOuterR = c.rad + 5;
+        const framePad = 8;
+        const frameL = pA.cx - siteOuterR - framePad;
+        const frameR = pB.cx + siteOuterR + framePad;
+        const frameT = c.cy - siteOuterR - framePad;
+        const frameB = c.cy + siteOuterR + framePad;
+
+        // 1. Producer® Twin Chamber® outer module body frame enclosing both sites
+        ctx.save();
+        ctx.fillStyle = '#f1f5f9';
+        ctx.strokeStyle = '#334155';
+        ctx.lineWidth = 1.6;
+        this.roundRect(ctx, frameL, frameT, frameR - frameL, frameB - frameT, 10);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+
+        // 2. Center Common Exhaust Bridge + Upward Tap Duct (-> PCV -> Vacuum Pump) centered cleanly between Site A & Site B
+        const bL = this.physToCanvas(ce.xMin, ce.cz).cx;
+        const bR = this.physToCanvas(ce.xMax, ce.cz).cx;
+        const bHalfH = ce.bridgeHalfZ * pxPerM;
+        const tapW = Math.max(16, Math.min(24, (bR - bL) * 0.42));
+        const tapTopY = frameT - 10;
+
+        ctx.fillStyle = '#f5f3ff';
+        ctx.strokeStyle = '#5b21b6';
+        ctx.lineWidth = 1.4;
+        ctx.fillRect(c.cx - tapW * 0.5, tapTopY, tapW, (c.cy - bHalfH) - tapTopY + 4);
+        ctx.strokeRect(c.cx - tapW * 0.5, tapTopY, tapW, (c.cy - bHalfH) - tapTopY + 4);
+        this.drawFlowArrow(ctx, c.cx, frameT + 3, c.cx, tapTopY + 3, '#5b21b6', 1.5);
+
+        // 3. Front Dual Slit Valves (6 o'clock of Site A & Site B facing mainframe transfer robot)
+        const svHalfW = Math.max(18, c.rad * 0.56);
+        const svDepth = 8;
+        const svGateH = 6;
+        for (const pSite of [pA, pB]) {
+          this.drawHatchedRect(ctx, pSite.cx - svHalfW - 3, frameB - 2, svHalfW * 2 + 6, svDepth, '#e2e8f0', 'rgba(51, 65, 85, 0.22)', '#334155', 5);
+          this.drawHatchedRect(ctx, pSite.cx - svHalfW - 2, frameB + svDepth - 2, svHalfW * 2 + 4, svGateH, '#cbd5e1', 'rgba(30, 41, 59, 0.28)', '#1e293b', 4.5);
+          ctx.strokeStyle = '#dc2626';
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.moveTo(pSite.cx - svHalfW, frameB + svDepth - 2);
+          ctx.lineTo(pSite.cx + svHalfW, frameB + svDepth - 2);
+          ctx.stroke();
+        }
+
+        // 4. Outer Housing Rings & Dark Cavity Backdrops for Site A, Site B & Center Common Exhaust Bridge
+        for (const pSite of [pA, pB]) {
+          ctx.beginPath();
+          ctx.arc(pSite.cx, pSite.cy, siteOuterR, 0, Math.PI * 2);
+          ctx.fillStyle = '#dde3ec';
+          ctx.fill();
+          ctx.strokeStyle = '#334155';
+          ctx.lineWidth = 1.7;
+          ctx.stroke();
+        }
+        // Center Exhaust Bridge housing border
+        ctx.fillStyle = '#e9d5ff';
+        ctx.strokeStyle = '#5b21b6';
+        ctx.lineWidth = 1.6;
+        ctx.fillRect(bL - 2, c.cy - bHalfH - 4, (bR - bL) + 4, bHalfH * 2 + 8);
+        ctx.strokeRect(bL - 2, c.cy - bHalfH - 4, (bR - bL) + 4, bHalfH * 2 + 8);
+
+        // Dark cavity backdrops (holds CFD colormap cleanly)
+        ctx.fillStyle = '#1e293b';
+        for (const pSite of [pA, pB]) {
+          ctx.beginPath();
+          ctx.arc(pSite.cx, pSite.cy, c.rad, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.fillRect(bL, c.cy - bHalfH, bR - bL, bHalfH * 2);
+
+        this.insertBox = { x: frameL - 20, y: frameT, w: 16, h: frameB - frameT, svDoorPx: frameL, svHalfPx: c.rad };
+        this.pyraTopFrame = { L: frameL, R: frameR, T: frameT, B: frameB, tapTopY, svBotY: frameB + svDepth + svGateH - 2 };
+        this.pyraTopSiteA = pA;
+        this.pyraTopSiteB = pB;
+        return;
+      }
+
+      // Producer Pyra Anneal (Single-site fallback)
       if (s.isPyraAnneal) {
         const svHalfH = Math.max(16, c.rad * 0.44);
         const doorW = 8;
@@ -821,12 +964,11 @@
 
       if (isPyraTop) {
         // =========================================================================
-        // AMAT PRODUCER® PYRA® ANNEAL TOP-DOWN OVERLAY:
-        //   - Matte Showerhead hole-array projection over wafer (r <= 158 mm)
-        //   - 300 mm Silicon Wafer (0 RPM, static orientation notch)
-        //   - Dual-Zone Resistive Heater Pedestal boundary (r = 95 mm dashed circle) + Pedestal OD (155 mm)
-        //   - Dual-Layer Emissive Liners (r = 184–188 mm & 200–204 mm) & 360° Perimeter Exhaust channel
-        //   - 3×120° Lift Pins (LP1 / LP2 / LP3 at r = 95 mm) matching Radiance/Vulcan style
+        // AMAT PRODUCER® PYRA® ANNEAL TWIN SITE TOP-DOWN OVERLAY:
+        //   - Site A (Left) + Site B (Right) side-by-side circular chambers inside Twin Chamber module
+        //   - Center Common Exhaust Bridge & Central Vacuum Collector Port strictly between Site A & Site B
+        //   - Each site displays: 300 mm Wafer (0 RPM), Dual-Zone Heater boundary (r=95mm dashed),
+        //     Matte Showerhead hole-array projection, Dual-Layer Emissive Liners, and synchronized 3×120° Lift Pins (LP1/LP2/LP3)
         // =========================================================================
         const pedR = c.rad * ((s.Rpedestal || 0.155) / s.R);
         const inZoneR = c.rad * ((s.RinnerZone || 0.095) / s.R);
@@ -837,135 +979,168 @@
         const linOutOutR = c.rad * ((s.RlinerOutOut || 0.204) / s.R);
         const topLpP = this.getTopLiftPinSpec();
         const topPinsRaisedP = !!(topLpP && topLpP.raised);
+        const pxPerM = c.rad / s.R;
+
+        const siteCenters = (s.twinSites && s.twinSites.A && s.twinSites.B)
+          ? [
+            Object.assign({ id: 'A', label: 'SITE A' }, this.physToCanvas(s.twinSites.A.cx, s.twinSites.A.cz)),
+            Object.assign({ id: 'B', label: 'SITE B' }, this.physToCanvas(s.twinSites.B.cx, s.twinSites.B.cz))
+          ]
+          : [{ id: 'A', label: 'SITE A', cx: c.cx, cy: c.cy }];
 
         ctx.save();
 
-        // 360° Perimeter Exhaust outer annular channel tint (pedR -> c.rad)
-        ctx.beginPath();
-        ctx.arc(c.cx, c.cy, c.rad, 0, Math.PI * 2);
-        ctx.arc(c.cx, c.cy, pedR, 0, Math.PI * 2, true);
-        ctx.fillStyle = 'rgba(91, 33, 182, 0.14)';
-        ctx.fill('evenodd');
+        // 1. Center Common Exhaust Bridge & Central Vacuum Port between Site A & Site B
+        if (s.twinSites && s.twinSites.centerExhaust) {
+          const ce = s.twinSites.centerExhaust;
+          const sinkHalfPx = ce.halfW * pxPerM;
+          const bHalfH = ce.bridgeHalfZ * pxPerM;
+          ctx.fillStyle = 'rgba(124, 58, 237, 0.24)';
+          ctx.fillRect(c.cx - sinkHalfPx, c.cy - bHalfH, sinkHalfPx * 2, bHalfH * 2);
+          ctx.strokeStyle = 'rgba(196, 181, 253, 0.85)';
+          ctx.setLineDash([3, 2.5]);
+          ctx.lineWidth = 1.15;
+          ctx.strokeRect(c.cx - sinkHalfPx, c.cy - bHalfH, sinkHalfPx * 2, bHalfH * 2);
+          ctx.setLineDash([]);
 
-        // Dual-Layer Emissive Liner rings
-        ctx.beginPath();
-        ctx.arc(c.cx, c.cy, linInOutR, 0, Math.PI * 2);
-        ctx.arc(c.cx, c.cy, linInInR, 0, Math.PI * 2, true);
-        ctx.fillStyle = 'rgba(251, 146, 60, 0.45)';
-        ctx.fill('evenodd');
-        ctx.strokeStyle = 'rgba(253, 186, 116, 0.85)';
-        ctx.lineWidth = 1.0;
-        ctx.beginPath();
-        ctx.arc(c.cx, c.cy, linInInR, 0, Math.PI * 2);
-        ctx.stroke();
-
-        ctx.beginPath();
-        ctx.arc(c.cx, c.cy, linOutOutR, 0, Math.PI * 2);
-        ctx.arc(c.cx, c.cy, linOutInR, 0, Math.PI * 2, true);
-        ctx.fillStyle = 'rgba(148, 163, 184, 0.45)';
-        ctx.fill('evenodd');
-        ctx.strokeStyle = 'rgba(226, 232, 240, 0.78)';
-        ctx.lineWidth = 1.0;
-        ctx.beginPath();
-        ctx.arc(c.cx, c.cy, linOutInR, 0, Math.PI * 2);
-        ctx.stroke();
-
-        // 8 symmetric radial outward exhaust ticks around 360° Perimeter Exhaust channel
-        ctx.strokeStyle = 'rgba(196, 181, 253, 0.75)';
-        ctx.lineWidth = 1.2;
-        for (let k = 0; k < 8; k++) {
-          const ang = (k * Math.PI) / 4;
-          const x0 = c.cx + Math.cos(ang) * (pedR + 3);
-          const y0 = c.cy + Math.sin(ang) * (pedR + 3);
-          const x1 = c.cx + Math.cos(ang) * Math.min(c.rad - 2, linInInR - 2);
-          const y1 = c.cy + Math.sin(ang) * Math.min(c.rad - 2, linInInR - 2);
+          // Central circular common exhaust port ring + converging violet flow arrows
+          const portR = Math.max(8, Math.min(14, sinkHalfPx * 0.56));
+          ctx.fillStyle = 'rgba(76, 29, 149, 0.72)';
+          ctx.strokeStyle = '#ddd6fe';
+          ctx.lineWidth = 1.5;
           ctx.beginPath();
-          ctx.moveTo(x0, y0);
-          ctx.lineTo(x1, y1);
+          ctx.arc(c.cx, c.cy, portR, 0, Math.PI * 2);
+          ctx.fill();
           ctx.stroke();
+
+          this.drawFlowArrow(ctx, c.cx - sinkHalfPx - 5, c.cy, c.cx - portR - 2, c.cy, '#ddd6fe', 1.35);
+          this.drawFlowArrow(ctx, c.cx + sinkHalfPx + 5, c.cy, c.cx + portR + 2, c.cy, '#ddd6fe', 1.35);
+          this.drawFlowArrow(ctx, c.cx, c.cy - portR - 1, c.cx, c.cy - bHalfH - 4, '#c4b5fd', 1.35);
         }
 
-        // Ceramic Heater Pedestal collar ring outside 300 mm wafer (waferR -> pedR)
-        ctx.beginPath();
-        ctx.arc(c.cx, c.cy, pedR, 0, Math.PI * 2);
-        ctx.arc(c.cx, c.cy, waferR, 0, Math.PI * 2, true);
-        ctx.fillStyle = 'rgba(180, 83, 9, 0.25)';
-        ctx.fill('evenodd');
-        ctx.strokeStyle = 'rgba(251, 146, 60, 0.85)';
-        ctx.lineWidth = 1.3;
-        ctx.beginPath();
-        ctx.arc(c.cx, c.cy, pedR, 0, Math.PI * 2);
-        ctx.stroke();
+        // 2. Render both circular chambers (Site A left, Site B right)
+        for (const sc of siteCenters) {
+          // Dual-Layer Emissive Liner rings
+          ctx.beginPath();
+          ctx.arc(sc.cx, sc.cy, linInOutR, 0, Math.PI * 2);
+          ctx.arc(sc.cx, sc.cy, linInInR, 0, Math.PI * 2, true);
+          ctx.fillStyle = 'rgba(251, 146, 60, 0.42)';
+          ctx.fill('evenodd');
+          ctx.strokeStyle = 'rgba(253, 186, 116, 0.82)';
+          ctx.lineWidth = 0.9;
+          ctx.beginPath();
+          ctx.arc(sc.cx, sc.cy, linInInR, 0, Math.PI * 2);
+          ctx.stroke();
 
-        // Faint overhead Matte Showerhead hole-array projection (r <= shR)
-        ctx.fillStyle = 'rgba(224, 242, 254, 0.28)';
-        const holeRings = [0, 0.20, 0.40, 0.60, 0.78, 0.94];
-        const holeCounts = [1, 6, 12, 18, 24, 30];
-        for (let rk = 0; rk < holeRings.length; rk++) {
-          const rr = holeRings[rk] * shR;
-          const cnt = holeCounts[rk];
-          for (let hk = 0; hk < cnt; hk++) {
-            const a = (hk / cnt) * Math.PI * 2 + rk * 0.22;
-            const hx = c.cx + Math.cos(a) * rr;
-            const hy = c.cy + Math.sin(a) * rr;
+          ctx.beginPath();
+          ctx.arc(sc.cx, sc.cy, linOutOutR, 0, Math.PI * 2);
+          ctx.arc(sc.cx, sc.cy, linOutInR, 0, Math.PI * 2, true);
+          ctx.fillStyle = 'rgba(148, 163, 184, 0.42)';
+          ctx.fill('evenodd');
+          ctx.strokeStyle = 'rgba(226, 232, 240, 0.72)';
+          ctx.lineWidth = 0.9;
+          ctx.beginPath();
+          ctx.arc(sc.cx, sc.cy, linOutInR, 0, Math.PI * 2);
+          ctx.stroke();
+
+          // Ceramic Heater Pedestal collar ring outside 300 mm wafer (waferR -> pedR)
+          ctx.beginPath();
+          ctx.arc(sc.cx, sc.cy, pedR, 0, Math.PI * 2);
+          ctx.arc(sc.cx, sc.cy, waferR, 0, Math.PI * 2, true);
+          ctx.fillStyle = 'rgba(180, 83, 9, 0.26)';
+          ctx.fill('evenodd');
+          ctx.strokeStyle = 'rgba(251, 146, 60, 0.85)';
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.arc(sc.cx, sc.cy, pedR, 0, Math.PI * 2);
+          ctx.stroke();
+
+          // Overhead Matte Showerhead hole-array projection (r <= shR)
+          ctx.fillStyle = 'rgba(224, 242, 254, 0.28)';
+          const holeRings = [0, 0.25, 0.50, 0.74, 0.92];
+          const holeCounts = [1, 6, 12, 18, 24];
+          for (let rk = 0; rk < holeRings.length; rk++) {
+            const rr = holeRings[rk] * shR;
+            const cnt = holeCounts[rk];
+            for (let hk = 0; hk < cnt; hk++) {
+              const a = (hk / cnt) * Math.PI * 2 + rk * 0.22;
+              const hx = sc.cx + Math.cos(a) * rr;
+              const hy = sc.cy + Math.sin(a) * rr;
+              ctx.beginPath();
+              ctx.arc(hx, hy, 1.0, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
+          ctx.strokeStyle = 'rgba(125, 211, 252, 0.55)';
+          ctx.setLineDash([3, 3]);
+          ctx.lineWidth = 0.95;
+          ctx.beginPath();
+          ctx.arc(sc.cx, sc.cy, shR, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          // Dual-Zone Resistive Heater Inner/Outer Boundary Circle (r = 95 mm dashed circle)
+          ctx.strokeStyle = 'rgba(253, 224, 71, 0.82)';
+          ctx.setLineDash([4, 3]);
+          ctx.lineWidth = 1.25;
+          ctx.beginPath();
+          ctx.arc(sc.cx, sc.cy, inZoneR, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          // Stationary 300 mm Silicon Wafer Perimeter (amber highlight when Lift Pins raised; 0 RPM)
+          if (topPinsRaisedP) {
+            ctx.strokeStyle = 'rgba(251, 191, 36, 0.48)';
+            ctx.lineWidth = 4.0;
             ctx.beginPath();
-            ctx.arc(hx, hy, 1.15, 0, Math.PI * 2);
-            ctx.fill();
+            ctx.arc(sc.cx, sc.cy, waferR + 1.0, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+          ctx.strokeStyle = topPinsRaisedP ? '#fde047' : 'rgba(253, 230, 138, 0.92)';
+          ctx.lineWidth = topPinsRaisedP ? 2.0 : 1.65;
+          ctx.beginPath();
+          ctx.arc(sc.cx, sc.cy, waferR, 0, Math.PI * 2);
+          ctx.stroke();
+
+          // Static orientation notch at 6 o'clock (0 RPM)
+          ctx.fillStyle = '#fde68a';
+          ctx.beginPath();
+          ctx.arc(sc.cx, sc.cy + waferR - 3.5, 2.8, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = '#0f172a';
+          ctx.lineWidth = 0.9;
+          ctx.stroke();
+
+          // Crisp SITE A / SITE B pill centered inside each wafer (clear of LP1/LP2/LP3)
+          ctx.font = '700 8.4px "SF Mono", "JetBrains Mono", monospace';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.strokeStyle = 'rgba(15, 23, 42, 0.88)';
+          ctx.lineWidth = 2.6;
+          ctx.strokeText(sc.label, sc.cx, sc.cy - 2);
+          ctx.fillStyle = '#ffffff';
+          ctx.fillText(sc.label, sc.cx, sc.cy - 2);
+          if (c.rad >= 52) {
+            ctx.font = '600 6.8px "SF Mono", "JetBrains Mono", monospace';
+            ctx.strokeText('Ø300mm · r95', sc.cx, sc.cy + 9);
+            ctx.fillStyle = '#fef08a';
+            ctx.fillText('Ø300mm · r95', sc.cx, sc.cy + 9);
           }
         }
-        ctx.strokeStyle = 'rgba(125, 211, 252, 0.55)';
-        ctx.setLineDash([3, 3]);
-        ctx.lineWidth = 1.0;
-        ctx.beginPath();
-        ctx.arc(c.cx, c.cy, shR, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.setLineDash([]);
 
-        // Dual-Zone Resistive Heater Inner/Outer Boundary Circle (r = 95 mm dashed circle)
-        ctx.strokeStyle = 'rgba(253, 224, 71, 0.82)';
-        ctx.setLineDash([5, 3]);
-        ctx.lineWidth = 1.35;
-        ctx.beginPath();
-        ctx.arc(c.cx, c.cy, inZoneR, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.setLineDash([]);
-
-        // Stationary 300 mm Silicon Wafer Perimeter (elevated amber glow when Lift Pins raised; 0 RPM — NO rotation!)
-        if (topPinsRaisedP) {
-          ctx.strokeStyle = 'rgba(251, 191, 36, 0.45)';
-          ctx.lineWidth = 4.5;
-          ctx.beginPath();
-          ctx.arc(c.cx, c.cy, waferR + 1.0, 0, Math.PI * 2);
-          ctx.stroke();
-        }
-        ctx.strokeStyle = topPinsRaisedP ? '#fde047' : 'rgba(253, 230, 138, 0.92)';
-        ctx.lineWidth = topPinsRaisedP ? 2.2 : 1.8;
-        ctx.beginPath();
-        ctx.arc(c.cx, c.cy, waferR, 0, Math.PI * 2);
-        ctx.stroke();
-
-        // Static orientation notch at 6 o'clock (0 RPM, never rotates!)
-        ctx.fillStyle = '#fde68a';
-        ctx.beginPath();
-        ctx.arc(c.cx, c.cy + waferR - 4, 3.3, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = '#0f172a';
-        ctx.lineWidth = 1;
-        ctx.stroke();
-
-        // 3×120° Lift Pins (LP1 / LP2 / LP3 at r = 95 mm, matching Radiance/Vulcan hollow sleeve vs golden raised style!)
+        // 3. Synchronized 3×120° Lift Pins (LP1 / LP2 / LP3 at r = 95 mm) on BOTH Site A & Site B
         if (topLpP && topLpP.supported && Array.isArray(topLpP.pins) && topLpP.pins.length > 0) {
-          const sleeveOutR = Math.max(6.2, Math.min(8.4, c.rad * 0.052));
-          const sleeveInR = sleeveOutR * 0.55;
-          const tickLen = 1.9;
-          ctx.font = '700 8.2px "SF Mono", "JetBrains Mono", monospace';
+          const sleeveOutR = Math.max(4.6, Math.min(6.6, c.rad * 0.068));
+          const sleeveInR = sleeveOutR * 0.54;
+          const tickLen = 1.6;
+          ctx.font = '700 7.2px "SF Mono", "JetBrains Mono", monospace';
           ctx.textBaseline = 'middle';
           ctx.lineJoin = 'round';
 
           for (const pin of topLpP.pins) {
             if (!pin || !Number.isFinite(pin.x) || !Number.isFinite(pin.y)) continue;
             if (topPinsRaisedP) {
-              const haloR = sleeveOutR * 2.05;
+              const haloR = sleeveOutR * 2.0;
               const halo = ctx.createRadialGradient(pin.x, pin.y, sleeveInR * 0.4, pin.x, pin.y, haloR);
               halo.addColorStop(0, 'rgba(253, 224, 71, 0.72)');
               halo.addColorStop(0.50, 'rgba(245, 158, 11, 0.30)');
@@ -977,16 +1152,16 @@
 
               ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
               ctx.beginPath();
-              ctx.arc(pin.x, pin.y, sleeveOutR + 1.2, 0, Math.PI * 2);
+              ctx.arc(pin.x, pin.y, sleeveOutR + 1.0, 0, Math.PI * 2);
               ctx.fill();
 
               ctx.beginPath();
               ctx.arc(pin.x, pin.y, sleeveOutR, 0, Math.PI * 2);
-              ctx.arc(pin.x, pin.y, sleeveInR + 0.9, 0, Math.PI * 2, true);
+              ctx.arc(pin.x, pin.y, sleeveInR + 0.8, 0, Math.PI * 2, true);
               ctx.fillStyle = '#f59e0b';
               ctx.fill('evenodd');
               ctx.strokeStyle = '#fef08a';
-              ctx.lineWidth = 1.15;
+              ctx.lineWidth = 1.05;
               ctx.beginPath();
               ctx.arc(pin.x, pin.y, sleeveOutR, 0, Math.PI * 2);
               ctx.stroke();
@@ -996,11 +1171,11 @@
               ctx.arc(pin.x, pin.y, sleeveInR * 0.92, 0, Math.PI * 2);
               ctx.fill();
               ctx.strokeStyle = '#b45309';
-              ctx.lineWidth = 1.05;
+              ctx.lineWidth = 0.95;
               ctx.stroke();
             } else {
               ctx.strokeStyle = 'rgba(15, 23, 42, 0.82)';
-              ctx.lineWidth = 2.6;
+              ctx.lineWidth = 2.2;
               ctx.beginPath();
               ctx.arc(pin.x, pin.y, sleeveOutR, 0, Math.PI * 2);
               ctx.stroke();
@@ -1013,23 +1188,23 @@
               ctx.beginPath();
               ctx.arc(pin.x, pin.y, sleeveOutR, 0, Math.PI * 2);
               ctx.arc(pin.x, pin.y, sleeveInR, 0, Math.PI * 2, true);
-              ctx.fillStyle = 'rgba(226, 232, 240, 0.90)';
+              ctx.fillStyle = 'rgba(226, 232, 240, 0.92)';
               ctx.fill('evenodd');
 
               ctx.strokeStyle = '#f8fafc';
-              ctx.lineWidth = 1.25;
+              ctx.lineWidth = 1.1;
               ctx.beginPath();
               ctx.arc(pin.x, pin.y, sleeveOutR, 0, Math.PI * 2);
               ctx.stroke();
 
               ctx.strokeStyle = '#334155';
-              ctx.lineWidth = 1.1;
+              ctx.lineWidth = 1.0;
               ctx.beginPath();
               ctx.arc(pin.x, pin.y, sleeveInR, 0, Math.PI * 2);
               ctx.stroke();
 
               ctx.strokeStyle = 'rgba(226, 232, 240, 0.78)';
-              ctx.lineWidth = 0.95;
+              ctx.lineWidth = 0.85;
               ctx.beginPath();
               ctx.moveTo(pin.x - sleeveOutR - tickLen, pin.y); ctx.lineTo(pin.x - sleeveOutR + 0.3, pin.y);
               ctx.moveTo(pin.x + sleeveOutR - 0.3, pin.y); ctx.lineTo(pin.x + sleeveOutR + tickLen, pin.y);
@@ -1038,25 +1213,23 @@
               ctx.stroke();
             }
 
-            if (c.rad >= 65) {
+            if (c.rad >= 44) {
               const normDeg = ((Number(pin.deg) % 360) + 360) % 360;
               const lblTxt = topPinsRaisedP ? `LP${pin.index + 1}▲` : `LP${pin.index + 1}`;
               let lx, ly;
               if (normDeg >= 45 && normDeg <= 135) {
                 ctx.textAlign = 'left';
-                lx = pin.x + sleeveOutR + 4.5;
-                ly = pin.y - 1;
-              } else if (normDeg > 135 && normDeg < 270) {
-                ctx.textAlign = 'right';
-                lx = pin.x - sleeveOutR - 4.5;
-                ly = pin.y + 2;
+                lx = pin.x + sleeveOutR + 3.5;
+                ly = pin.y - 0.5;
               } else {
-                ctx.textAlign = 'left';
-                lx = pin.x + sleeveOutR + 4.5;
-                ly = pin.y - 5;
+                // Lower pins (LP2 at 210°, LP3 at 330°): center label cleanly below each pin
+                // so Site A LP3 & Site B LP2 stay strictly inside their wafers and clear of Center Common Exhaust!
+                ctx.textAlign = 'center';
+                lx = pin.x;
+                ly = pin.y + sleeveOutR + 6.0;
               }
-              ctx.strokeStyle = 'rgba(15, 23, 42, 0.86)';
-              ctx.lineWidth = 2.6;
+              ctx.strokeStyle = 'rgba(15, 23, 42, 0.88)';
+              ctx.lineWidth = 2.4;
               ctx.strokeText(lblTxt, lx, ly);
               ctx.fillStyle = topPinsRaisedP ? '#fef08a' : '#f1f5f9';
               ctx.fillText(lblTxt, lx, ly);
@@ -2338,25 +2511,32 @@
       const labelX = Math.max(25, ib.x + ib.w * 0.5 - 2);
       const feedShort = feedMode === 'single_top' ? '↓' : (feedMode === 'single_bottom' ? '↑' : '↕');
 
-      // Academic Figure Caption (Fig. 1(b)) — concise focus title ("Top View"), centered over circle & strictly clear of Gas Insert!
-      ctx.font = '700 11.2px "Georgia", "Times New Roman", "Noto Serif TC", serif';
-      ctx.textAlign = 'center';
-      ctx.fillStyle = '#111827';
-      const titleX = Math.max(ib.x + ib.w + 70, Math.min(cw - 68, c.cx));
-      ctx.fillText('Fig. 1(b)  Top View', titleX, 14);
-
-      // Active Producer Pyra Top-Down Annotations
+      // Academic Figure Caption (Fig. 1(b)) — concise focus title ("Top View")
       const isPyraAnn = chCfg.chamberArch === 'pyra_anneal';
+      ctx.font = '700 11.2px "Georgia", "Times New Roman", "Noto Serif TC", serif';
+      ctx.fillStyle = '#111827';
+      if (isPyraAnn) {
+        ctx.textAlign = 'left';
+        ctx.fillText('Fig. 1(b)  Top View', 10, 14);
+      } else {
+        ctx.textAlign = 'center';
+        const titleX = Math.max(ib.x + ib.w + 70, Math.min(cw - 68, c.cx));
+        ctx.fillText('Fig. 1(b)  Top View', titleX, 14);
+      }
+
+      // Active Producer Pyra Twin Site Top-Down Annotations
       if (isPyraAnn) {
         const py = s.pyraThermalModel ? s.pyraThermalModel.getState() : null;
+        let pyPillLeftX = cw - 8;
         if (py) {
           const pyTxt = `內 ${Math.round(py.innerPowerPct)}% / 外 ${Math.round(py.outerPowerPct)}% · ΔT ${py.radialDeltaTC.toFixed(1)}°C`;
-          ctx.font = '700 8.3px "SF Mono", "JetBrains Mono", monospace';
+          ctx.font = '700 8.1px "SF Mono", "JetBrains Mono", monospace';
           const pwPill = ctx.measureText(pyTxt).width + 10;
+          pyPillLeftX = cw - pwPill - 6;
           ctx.fillStyle = '#fff7ed';
           ctx.strokeStyle = '#ea580c';
           ctx.lineWidth = 1;
-          this.roundRect(ctx, cw - pwPill - 6, 5, pwPill, 17, 2);
+          this.roundRect(ctx, pyPillLeftX, 5, pwPill, 17, 2);
           ctx.fill();
           ctx.stroke();
           ctx.fillStyle = '#c2410c';
@@ -2364,77 +2544,83 @@
           ctx.fillText(pyTxt, cw - 11, 14);
         }
 
-        // Active Lift Pins raised banner
+        const pf = this.pyraTopFrame || { L: c.cx - c.rad * 2, R: c.cx + c.rad * 2, T: c.cy - c.rad, B: c.cy + c.rad, tapTopY: c.cy - c.rad - 10, svBotY: c.cy + c.rad + 14 };
         const topLpPy = this.getTopLiftPinSpec();
-        if (topLpPy && topLpPy.raised) {
-          const badgeTxt = cw < 380
-            ? '▲ Transfer / Pins Up · Chuck Vac OFF'
-            : '▲ Lift Pins 頂起 · Transfer / Pins Up · Chuck Vac OFF';
+        const pinsUpPy = !!(topLpPy && topLpPy.raised);
+
+        // Active Lift Pins raised banner strictly placed in Row 1 between Fig. 1(b) title & heater pill
+        // so it NEVER collides with the Center Common Exhaust 2-line callout below!
+        if (pinsUpPy) {
           ctx.save();
-          ctx.font = '700 8.4px "Helvetica Neue", "Inter", "PingFang TC", sans-serif';
-          const bw = ctx.measureText(badgeTxt).width + 12;
-          const bh = 16;
-          const bx = Math.max(6, Math.min(cw - bw - 6, c.cx - bw * 0.5));
-          const by = 23;
-          ctx.fillStyle = 'rgba(255, 251, 235, 0.96)';
-          ctx.strokeStyle = '#d97706';
-          ctx.lineWidth = 1.2;
-          this.roundRect(ctx, bx, by, bw, bh, 2.5);
-          ctx.fill();
-          ctx.stroke();
-          ctx.fillStyle = '#b45309';
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'middle';
-          ctx.fillText(badgeTxt, bx + bw * 0.5, by + bh * 0.5 + 0.5);
+          ctx.font = '700 7.7px "Helvetica Neue", "Inter", "PingFang TC", sans-serif';
+          const row1LeftX = 122;
+          const row1Gap = pyPillLeftX - row1LeftX;
+          const cand1 = '▲ Twin Pins Up · Vac OFF';
+          const cand2 = '▲ Pins Up · Vac OFF';
+          const cand3 = '▲ Pins Up';
+          let badgeTxt = cand1;
+          let bw = ctx.measureText(badgeTxt).width + 10;
+          if (row1Gap < bw + 8) {
+            badgeTxt = cand2;
+            bw = ctx.measureText(badgeTxt).width + 10;
+          }
+          if (row1Gap < bw + 8) {
+            badgeTxt = cand3;
+            bw = ctx.measureText(badgeTxt).width + 8;
+          }
+          if (row1Gap >= bw + 4) {
+            const bh = 16;
+            const bx = Math.round(row1LeftX + (row1Gap - bw) * 0.5);
+            const by = 5.5;
+            ctx.fillStyle = 'rgba(255, 251, 235, 0.96)';
+            ctx.strokeStyle = '#d97706';
+            ctx.lineWidth = 1.15;
+            this.roundRect(ctx, bx, by, bw, bh, 2);
+            ctx.fill();
+            ctx.stroke();
+            ctx.fillStyle = '#b45309';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(badgeTxt, bx + bw * 0.5, by + bh * 0.5 + 0.5);
+          }
           ctx.restore();
         }
 
-        // Left 9 o'clock Closed Slit Valve label
-        const leftSvHalfH = this.pyraTopSvHalfH || (c.rad * 0.44);
-        const leftLblX = Math.max(42, Math.min(c.cx - c.rad - 20, (this.pyraTopLeftEdgeX || (c.cx - c.rad - 30)) + 10));
-        ctx.textAlign = 'center';
-        ctx.fillStyle = '#b91c1c';
-        ctx.font = '700 8.6px "Helvetica Neue", "Inter", sans-serif';
-        ctx.fillText('Slit Valve', leftLblX, c.cy - leftSvHalfH - 18);
-        ctx.fillStyle = '#475569';
-        ctx.font = '600 8.0px "Helvetica Neue", "Inter", sans-serif';
-        ctx.fillText('傳片口 (關)', leftLblX, c.cy - leftSvHalfH - 7);
-
-        // Right Perimeter Exhaust -> Pump + PCV label
-        const rightExhHalfH = this.pyraTopExhHalfH || (c.rad * 0.24);
-        const rightLblX = Math.min(cw - 44, Math.max(c.cx + c.rad + 28, (this.pyraTopRightEdgeX || (c.cx + c.rad + 36)) - 12));
+        // Top Center: 2-line Center Common Exhaust -> PCV -> Vacuum Pump callout strictly ABOVE tapTopY (zero overlap with tap duct!)
+        const exhLine2Y = Math.max(38, pf.tapTopY - 8);
+        const exhLine1Y = Math.max(28, exhLine2Y - 10);
         ctx.textAlign = 'center';
         ctx.fillStyle = '#5b21b6';
-        ctx.font = '700 8.5px "Helvetica Neue", "Inter", sans-serif';
-        ctx.fillText('Perimeter Exh', rightLblX, c.cy - rightExhHalfH - 22);
+        ctx.font = '700 8.2px "Helvetica Neue", "Inter", sans-serif';
+        ctx.fillText(
+          cw < 400 ? 'Center Common Exh → PCV → Pump' : 'Center Common Exhaust → PCV → Vacuum Pump',
+          c.cx,
+          exhLine1Y
+        );
+        ctx.font = '600 7.6px "SF Mono", "JetBrains Mono", monospace';
         ctx.fillStyle = '#334155';
-        ctx.font = '600 7.9px "SF Mono", "JetBrains Mono", monospace';
-        ctx.fillText('→ Pump + PCV', rightLblX, c.cy - rightExhHalfH - 11);
-        ctx.fillStyle = '#111827';
-        ctx.fillText(`${Math.round(s.getEffectivePressureTorr())} Torr`, rightLblX, c.cy + rightExhHalfH + 12);
-        ctx.fillStyle = '#1d4ed8';
-        ctx.fillText(`${s.params.carrierFlowSlm.toFixed(1)} SLM`, rightLblX, c.cy + rightExhHalfH + 23);
+        ctx.fillText(
+          `${Math.round(s.getEffectivePressureTorr())} Torr · ${s.params.carrierFlowSlm.toFixed(1)} SLM ${s.params.gasId} (50%/50%)`,
+          c.cx,
+          exhLine2Y
+        );
 
-        // Subtle on-circle architecture labels
-        const inZoneR = c.rad * ((s.RinnerZone || 0.095) / s.R);
-        ctx.font = '700 7.4px "SF Mono", "JetBrains Mono", monospace';
+        // Bottom Front: Dual Slit Valves callout cleanly below Site A & Site B front gates
+        const svLblY = Math.min(ch - 19, pf.svBotY + 8);
         ctx.textAlign = 'center';
-        ctx.fillStyle = '#e0f2fe';
-        ctx.fillText('SHOWERHEAD INLET', c.cx, c.cy - inZoneR * 0.36);
-        ctx.fillStyle = '#fef08a';
-        ctx.fillText('r=95mm 內/外區', c.cx, c.cy + inZoneR * 0.42);
+        ctx.fillStyle = '#b91c1c';
+        ctx.font = '700 8.1px "Helvetica Neue", "Inter", sans-serif';
+        ctx.fillText('Dual Slit Valves (Site A / Site B 傳片口 · 關)', c.cx, svLblY);
 
-        const outerMidR = c.rad * (0.5 * ((s.Rpedestal || 0.155) + s.R) / s.R);
-        ctx.fillStyle = '#fed7aa';
-        ctx.fillText('PERIMETER EXH / LINERS', c.cx, c.cy - outerMidR);
-
-        // Bottom caption
+        // Bottom architecture caption strictly below Dual Slit Valves label (auto-compact on narrow panes)
         ctx.textAlign = 'center';
         ctx.fillStyle = '#4b5563';
-        ctx.font = '500 8.5px "Helvetica Neue", "Inter", sans-serif';
-        const botY = Math.min(ch - 8, c.cy + c.rad + 18);
+        ctx.font = '500 8.1px "Helvetica Neue", "Inter", sans-serif';
+        const botY = Math.min(ch - 7, Math.max(svLblY + 11, pf.svBotY + 19));
         ctx.fillText(
-          `Showerhead 孔陣列 (Ø316mm) · 雙區加熱盤 (r=95mm) · 雙層 Liner 外圍排氣 · LP1–LP3 · 0 RPM`,
+          cw < 440
+            ? 'Twin Site (A+B) · Showerhead 50%/50% → 中央共用排氣 · LP1–LP3 · 0 RPM'
+            : 'Producer® Twin Chamber® (Site A + Site B) · Showerhead 50%/50% → 中央共用排氣 · LP1–LP3 · 0 RPM',
           c.cx,
           botY
         );
@@ -2696,8 +2882,14 @@
       ctx.lineWidth = 1;
       ctx.setLineDash([3, 3]);
       ctx.beginPath();
-      ctx.moveTo(px, c.cy - c.rad); ctx.lineTo(px, c.cy + c.rad);
-      ctx.moveTo(c.cx - c.rad, py); ctx.lineTo(c.cx + c.rad, py);
+      if (this.solver.isPyraAnneal && this.pyraTopFrame) {
+        const pfH = this.pyraTopFrame;
+        ctx.moveTo(px, pfH.T); ctx.lineTo(px, pfH.B);
+        ctx.moveTo(pfH.L, py); ctx.lineTo(pfH.R, py);
+      } else {
+        ctx.moveTo(px, c.cy - c.rad); ctx.lineTo(px, c.cy + c.rad);
+        ctx.moveTo(c.cx - c.rad, py); ctx.lineTo(c.cx + c.rad, py);
+      }
       ctx.stroke();
       ctx.setLineDash([]);
 

@@ -245,6 +245,114 @@
           ? Math.max(0.012, (ch.upperGapMm - (ch.mwbcCoverThickMm || 2.25)) * 1e-3)
           : (ch.upperGapMm * 1e-3));
 
+      // Producer Pyra Anneal Twin Site (Site A left + Site B right + Center Common Exhaust Bridge):
+      // Strictly isolated to isPyraAnneal so Vulcan / Radiance / Astra DSA remain cell-for-cell identical!
+      if (this.isPyraAnneal) {
+        const pitchM = (gMm.twinSitePitchMm || 508.0) * 1e-3;
+        const halfPitchM = pitchM * 0.5;
+        this.Ldom = 1.04; // 1040 mm square domain -> dx = 10.0 mm/cell exact, fits both 430mm chambers + central exhaust bridge
+        this.dx = this.Ldom / n;
+        this.cx = this.Ldom * 0.5;
+        this.cz = this.Ldom * 0.5;
+        const cxA = this.cx - halfPitchM;
+        const cxB = this.cx + halfPitchM;
+        const cz = this.cz;
+        const rFluidMaxPyra = this.R - 0.6 * this.dx;
+        const bridgeHalfZ = 0.115; // 230 mm central exhaust bridge height
+        const sinkHalfX = 0.068;   // 136 mm central exhaust sink span between Site A & Site B (strictly outside wafers/pedestals)
+
+        this.slitValveType = C.normalizeSlitValveType(this.params.slitValveType, ch.slitValveType);
+        this.slitValveDoorFace = this.params.slitValveDoorFace || 'flat';
+        this.svHalfW = this.Rwafer + 0.014;
+        this.xSvDoor = Math.max(2.0 * this.dx, cxA - this.R - 0.02);
+        this.xSvFlange = this.xSvDoor;
+        this.xSvFluidLeft = this.xSvDoor;
+        this.exhaustMode = 'center_common';
+        this.exhaustArcDeg = 360;
+        this.dsaInletArcDeg = ch.inletArcDeg || 26;
+
+        this.twinSites = {
+          A: { id: 'A', label: 'SITE A', cx: cxA, cz },
+          B: { id: 'B', label: 'SITE B', cx: cxB, cz },
+          pitch: pitchM,
+          halfPitch: halfPitchM,
+          centerExhaust: {
+            cx: this.cx,
+            cz,
+            halfW: sinkHalfX,
+            bridgeHalfZ,
+            xMin: cxA + this.Rpedestal,
+            xMax: cxB - this.Rpedestal
+          }
+        };
+
+        this.cellType.fill(TOP_WALL);
+        this.regionType.fill(REG_ANNULUS);
+        this.baseRingSink.fill(0);
+        this.exhaustInsertMask.fill(0);
+        this.hasExhaustInsert = false;
+        this.exhaustInsert = null;
+        this.inletSource.fill(0);
+        this.purgeSource.fill(0);
+
+        for (let j = 0; j < n; j++) {
+          const zRel = (j + 0.5) * this.dx - cz;
+          for (let i = 0; i < n; i++) {
+            const xPhys = (i + 0.5) * this.dx;
+            const rA = Math.hypot(xPhys - cxA, zRel);
+            const rB = Math.hypot(xPhys - cxB, zRel);
+            const inSiteA = rA <= rFluidMaxPyra;
+            const inSiteB = rB <= rFluidMaxPyra;
+            const inBridge = (xPhys >= cxA + this.Rpedestal) && (xPhys <= cxB - this.Rpedestal) && (Math.abs(zRel) <= bridgeHalfZ);
+            if (!inSiteA && !inSiteB && !inBridge) continue;
+
+            const id = this.idx(i, j);
+            this.cellType[id] = TOP_FLUID;
+            const rMin = Math.min(rA, rB);
+            if (rMin <= this.Rwafer) {
+              this.regionType[id] = REG_WAFER;
+            } else if (rMin <= this.Rpedestal) {
+              this.regionType[id] = REG_PYRA_PEDESTAL;
+            } else {
+              this.regionType[id] = REG_PYRA_LINER_CHANNEL;
+            }
+
+            // Center Common Exhaust sink strictly between Site A & Site B (never on outer perimeter!)
+            if (Math.abs(xPhys - this.cx) <= sinkHalfX && Math.abs(zRel) <= bridgeHalfZ && rMin > this.Rpedestal) {
+              this.baseRingSink[id] = 1;
+            }
+          }
+        }
+
+        this.uFlag.fill(TFACE_SOLID);
+        this.vFlag.fill(TFACE_SOLID);
+        this.inletFaces = [];
+        this.outletFaces = [];
+        this.outletVFaces = [];
+
+        for (let j = 0; j < n; j++) {
+          for (let i = 1; i < n; i++) {
+            if (this.cellType[this.idx(i - 1, j)] === TOP_FLUID && this.cellType[this.idx(i, j)] === TOP_FLUID) {
+              this.uFlag[this.uIdx(i, j)] = TFACE_INTERIOR;
+            }
+          }
+        }
+        for (let j = 1; j < n; j++) {
+          for (let i = 0; i < n; i++) {
+            if (this.cellType[this.idx(i, j - 1)] === TOP_FLUID && this.cellType[this.idx(i, j)] === TOP_FLUID) {
+              this.vFlag[this.vIdx(i, j)] = TFACE_INTERIOR;
+            }
+          }
+        }
+
+        this.rFluidMax = rFluidMaxPyra;
+        this.rSinkInner = rFluidMaxPyra;
+        this.updateBoundaryVelocities();
+        return;
+      }
+
+      this.twinSites = null;
+
       // Expanded domain width leaves ~64 mm on left (9 o'clock) for authentic Vulcan SVB / Centura 45° Slit Valve housing
       this.Ldom = this.D * 1.25;
       this.dx = this.Ldom / n;
@@ -482,8 +590,8 @@
 
       this.uBC.fill(0);
 
-      // Producer Pyra Anneal: Top Matte Showerhead uniform circular area injection (r <= Rshowerhead)
-      // driving axisymmetric radial outflow across 300 mm wafer -> 360° Perimeter Exhaust sink
+      // Producer Pyra Anneal Twin Site: Dual Top Matte Showerheads (50% Site A / 50% Site B)
+      // uniform circular area injection converging into the Center Common Exhaust Bridge between Site A & Site B
       if (this.isPyraAnneal) {
         const n = this.n;
         this.insertManifold = null;
@@ -493,49 +601,57 @@
         this.purgeSource.fill(0);
         this.inletSourceCells = [];
 
-        let rawSum = 0;
         const rSh = this.Rshowerhead || 0.158;
-        for (let j = 1; j < n - 1; j++) {
-          const z = (j + 0.5) * this.dx - this.cz;
-          for (let i = 1; i < n - 1; i++) {
-            const id = this.idx(i, j);
-            if (this.cellType[id] !== TOP_FLUID) continue;
-            const x = (i + 0.5) * this.dx - this.cx;
-            const r = Math.hypot(x, z);
-            if (r <= rSh) {
-              const rFrac = r / Math.max(1e-4, rSh);
-              const w = Math.max(0.84, 1.0 - 0.14 * Math.pow(rFrac, 4));
-              this.inletSource[id] = w;
-              rawSum += w * this.dx * this.dx;
+        const sites = (this.twinSites && this.twinSites.A && this.twinSites.B)
+          ? [this.twinSites.A, this.twinSites.B]
+          : [{ cx: this.cx, cz: this.cz }];
+        const fluxPerSite = flux2D / sites.length;
+
+        for (let sk = 0; sk < sites.length; sk++) {
+          const site = sites[sk];
+          let rawSum = 0;
+          const siteCells = [];
+          for (let j = 1; j < n - 1; j++) {
+            const z = (j + 0.5) * this.dx - site.cz;
+            for (let i = 1; i < n - 1; i++) {
+              const id = this.idx(i, j);
+              if (this.cellType[id] !== TOP_FLUID) continue;
+              const x = (i + 0.5) * this.dx - site.cx;
+              const r = Math.hypot(x, z);
+              if (r <= rSh) {
+                const rFrac = r / Math.max(1e-4, rSh);
+                const w = Math.max(0.84, 1.0 - 0.14 * Math.pow(rFrac, 4));
+                rawSum += w * this.dx * this.dx;
+                siteCells.push({ i, j, id, w });
+              }
             }
           }
-        }
-        const scaleSh = flux2D / Math.max(1e-9, rawSum);
-        for (let j = 1; j < n - 1; j++) {
-          for (let i = 1; i < n - 1; i++) {
-            const id = this.idx(i, j);
-            if (this.inletSource[id] > 0) {
-              this.inletSource[id] *= scaleSh;
-              this.inletSourceCells.push({ i, j, id, src: this.inletSource[id] });
-            }
+          const scaleSh = fluxPerSite / Math.max(1e-9, rawSum);
+          for (let k = 0; k < siteCells.length; k++) {
+            const cCell = siteCells[k];
+            const srcVal = cCell.w * scaleSh;
+            this.inletSource[cCell.id] += srcVal;
+            this.inletSourceCells.push({ i: cCell.i, j: cCell.j, id: cCell.id, src: this.inletSource[cCell.id] });
           }
         }
 
-        this.uBulkRef = flux2D / Math.max(0.05, Math.PI * 2 * this.Rwafer);
+        this.uBulkRef = fluxPerSite / Math.max(0.05, Math.PI * this.Rwafer);
         this.qTopAct = qTopAct;
         this.qPurgeAct = 0;
         this.TmeanRef = Tmean;
 
-        // Fault 4 O2 micro-leak cells along left 9 o'clock Slit Valve seal
+        // Fault 4 O2 micro-leak cells along Dual Slit Valves (front 6 o'clock edge of Site A & Site B)
         const leakCellsPyra = [];
-        for (let j = 1; j < n - 1; j++) {
-          const z = (j + 0.5) * this.dx - this.cz;
-          if (Math.abs(z) > this.Rwafer * 0.48) continue;
-          for (let i = 1; i < n - 1; i++) {
-            const id = this.idx(i, j);
-            if (this.cellType[id] !== TOP_FLUID) continue;
-            const x = (i + 0.5) * this.dx - this.cx;
-            if (x < -this.R + 3.2 * this.dx) leakCellsPyra.push(id);
+        for (const site of sites) {
+          for (let j = 1; j < n - 1; j++) {
+            const z = (j + 0.5) * this.dx - site.cz;
+            if (z > -this.R + 3.2 * this.dx) continue;
+            for (let i = 1; i < n - 1; i++) {
+              const id = this.idx(i, j);
+              if (this.cellType[id] !== TOP_FLUID) continue;
+              const x = (i + 0.5) * this.dx - site.cx;
+              if (Math.abs(x) <= this.Rwafer * 0.45) leakCellsPyra.push(id);
+            }
           }
         }
         this.o2LeakCells = leakCellsPyra;
@@ -862,10 +978,37 @@
       }
 
       // Seed mild initial flow for rapid startup:
-      //   - Producer Pyra: symmetric radial outflow from Showerhead center to 360° Perimeter Exhaust
+      //   - Producer Pyra Twin Site: flow from Site A (left) and Site B (right) converging toward Center Common Exhaust
       //   - Astra DSA: horizontal right-to-left (-x) cross-flow from right Gas Inlet to left Door-side Exhaust
       //   - Vulcan / Radiance: horizontal left-to-right cross-flow
-      if (this.isPyraAnneal) {
+      if (this.isPyraAnneal && this.twinSites) {
+        const cxMid = this.cx;
+        const czMid = this.cz;
+        const spanX = Math.max(0.1, this.twinSites.halfPitch + this.R);
+        for (let j = 0; j < this.n; j++) {
+          const rz = (j + 0.5) * this.dx - czMid;
+          for (let i = 1; i < this.n; i++) {
+            const uid = this.uIdx(i, j);
+            if (this.uFlag[uid] === TFACE_INTERIOR) {
+              const rx = i * this.dx - cxMid;
+              const dirToCenter = rx < 0 ? 1.0 : -1.0;
+              const prox = Math.max(0.15, 1.0 - Math.abs(rx) / spanX);
+              this.u[uid] = dirToCenter * this.uBulkRef * 0.65 * prox;
+            }
+          }
+        }
+        for (let j = 1; j < this.n; j++) {
+          const rz = j * this.dx - czMid;
+          for (let i = 0; i < this.n; i++) {
+            const vid = this.vIdx(i, j);
+            if (this.vFlag[vid] === TFACE_INTERIOR) {
+              const rx = (i + 0.5) * this.dx - cxMid;
+              const nearCenter = Math.max(0, 1.0 - Math.abs(rx) / (this.twinSites.halfPitch * 0.85));
+              this.v[vid] = -this.uBulkRef * 0.35 * nearCenter * (rz / Math.max(0.05, this.R));
+            }
+          }
+        }
+      } else if (this.isPyraAnneal) {
         for (let j = 0; j < this.n; j++) {
           const rz = (j + 0.5) * this.dx - this.cz;
           for (let i = 1; i < this.n; i++) {
@@ -1598,8 +1741,17 @@
               const reg = this.regionType[id];
               let Teq;
               if (this.isPyraAnneal && reg === REG_WAFER) {
-                const xMm = ((i + 0.5) * dx - cx) * 1000.0;
-                const rMm = Math.hypot(xMm, zMm);
+                const xPhys = (i + 0.5) * dx;
+                const zPhys = (j + 0.5) * dx;
+                let rMm;
+                if (this.twinSites && this.twinSites.A && this.twinSites.B) {
+                  const rA = Math.hypot(xPhys - this.twinSites.A.cx, zPhys - this.twinSites.A.cz);
+                  const rB = Math.hypot(xPhys - this.twinSites.B.cx, zPhys - this.twinSites.B.cz);
+                  rMm = Math.min(rA, rB) * 1000.0;
+                } else {
+                  const xMm = (xPhys - cx) * 1000.0;
+                  rMm = Math.hypot(xMm, zMm);
+                }
                 const twLocalK = (this.pyraThermalModel && typeof this.pyraThermalModel.sampleWaferTempC === 'function')
                   ? (this.pyraThermalModel.sampleWaferTempC(rMm) + 273.15)
                   : Tw;
@@ -1785,15 +1937,38 @@
       const isLaserDsa = this.getChamber().chamberArch === 'laser_dsa';
       const isPyraAnneal = this.getChamber().chamberArch === 'pyra_anneal';
       const gMm = this.geomMm || C.computeChamberGeometryMm(this.getChamber());
+      let xMmOut = xMm;
+      let rMmOut = rMm;
+      let thetaDegOut = thetaDeg;
+      let pyraSitePrefix = '';
+      let inCenterExhaust = false;
+      if (isPyraAnneal && this.twinSites && this.twinSites.A && this.twinSites.B) {
+        const xPhys = (i + 0.5) * this.dx;
+        const zPhys = (j + 0.5) * this.dx;
+        const ce = this.twinSites.centerExhaust;
+        if (ce && Math.abs(xPhys - ce.cx) <= ce.halfW && Math.abs(zPhys - ce.cz) <= ce.bridgeHalfZ) {
+          inCenterExhaust = true;
+        } else {
+          const dA = Math.hypot(xPhys - this.twinSites.A.cx, zPhys - this.twinSites.A.cz);
+          const dB = Math.hypot(xPhys - this.twinSites.B.cx, zPhys - this.twinSites.B.cz);
+          const site = dA <= dB ? this.twinSites.A : this.twinSites.B;
+          pyraSitePrefix = `${site.label} · `;
+          xMmOut = (xPhys - site.cx) * 1000;
+          rMmOut = Math.hypot(xMmOut, zMm);
+          thetaDegOut = Math.atan2(zMm, xMmOut) * (180 / Math.PI);
+        }
+      }
       let regionName = '腔體外殼 (Chamber Wall)';
       if (isFluid) {
         const reg = this.regionType[id];
-        if (reg === REG_WAFER) {
+        if (isPyraAnneal && inCenterExhaust) {
+          regionName = '中央共用排氣橋 (Center Common Exhaust → PCV → Pump)';
+        } else if (reg === REG_WAFER) {
           if (isPyraAnneal) {
             const rInZ = gMm.pedestalInnerZoneRadMm || 95;
-            regionName = rMm <= rInZ
-              ? 'Matte Showerhead 下方晶圓內區 (Inner Zone · Impinging Outflow)'
-              : 'Matte Showerhead 下方晶圓外區 (Outer Zone · Radial Outflow)';
+            regionName = rMmOut <= rInZ
+              ? `${pyraSitePrefix}Matte Showerhead 晶圓內區 (Inner Zone)`
+              : `${pyraSitePrefix}Matte Showerhead 晶圓外區 (Outer Zone)`;
           } else if (isLaserDsa) {
             const rWinMm = gMm.laserWindowHalfWidthMm || 72;
             if (rMm <= rWinMm) regionName = '中央雷射光學視窗下方 (Optics Window · 微量 Window Purge)';
@@ -1802,9 +1977,9 @@
             regionName = '晶圓上方流場 (Over Wafer)';
           }
         } else if (reg === REG_PYRA_PEDESTAL) {
-          regionName = '雙區電阻陶瓷加熱盤外緣 (Pedestal Outer Edge)';
+          regionName = `${pyraSitePrefix}雙區電阻陶瓷加熱盤外緣 (Pedestal Outer Edge)`;
         } else if (reg === REG_PYRA_LINER_CHANNEL) {
-          regionName = '雙層 Emissive Liner 外圍環狀排氣通道 (Perimeter Exhaust → Pump + PCV)';
+          regionName = `${pyraSitePrefix}Emissive Liner 環狀通道 (流向中央共用排氣)`;
         } else if (reg === REG_HEATED_CHUCK) {
           regionName = '加熱真空吸盤外緣上方 (Over Heated Vacuum Chuck)';
         } else if (reg === REG_EDGE_RING) {
@@ -1844,7 +2019,7 @@
       return {
         isFluid,
         regionName,
-        xMm, zMm, rMm, thetaDeg,
+        xMm: xMmOut, zMm, rMm: rMmOut, thetaDeg: thetaDegOut,
         u: uc,
         v: vc,
         speed: isFluid ? this.speed[id] : 0,

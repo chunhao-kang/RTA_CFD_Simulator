@@ -1622,6 +1622,371 @@
     }
   }
 
+  /**
+   * 9. Veeco LSA101® Microsecond/Millisecond CO2 Laser Spike Anneal T(t) Chart:
+   *    Surface T_surf(t) (solid) vs Backside T_back(t) (dashed), showing:
+   *      - Chuck backside heat-sink baseline (150–450°C)
+   *      - Optional leading Dual-Beam Preheat shoulder (~400°C) when lsaDualBeam === true
+   *      - Main CO2 10.6 µm line beam spike (0.2–40 ms dwell, up to ~1350°C)
+   *      - Rapid crystalline Si bulk self-quenching
+   */
+  class LSATempTimeChartRenderer {
+    constructor(canvas, lsaModel) {
+      this.canvas = canvas;
+      this.lsaModel = lsaModel;
+    }
+
+    render() {
+      const { ctx, w, h } = setupHiDPI(this.canvas);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, w, h);
+
+      const lsa = this.lsaModel ? this.lsaModel.getState() : null;
+      if (!lsa || !lsa.timeProfileMs || lsa.timeProfileMs.length < 2) {
+        ctx.fillStyle = '#64748b';
+        ctx.font = '500 11px "Helvetica Neue", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('LSA 毫秒/微秒熱曲線未啟用', w * 0.5, h * 0.5);
+        return;
+      }
+
+      const padL = 44;
+      const padR = 14;
+      const padT = 22;
+      const padB = 22;
+      const pw = Math.max(40, w - padL - padR);
+      const ph = Math.max(30, h - padT - padB);
+
+      const tArr = lsa.timeProfileMs;
+      const sArr = lsa.surfaceTempProfileC;
+      const bArr = lsa.backsideTempProfileC;
+      const tMax = Math.max(0.5, lsa.totalTimeMs || tArr[tArr.length - 1] || 2.8);
+
+      const yMin = Math.max(0, Math.floor((lsa.T_chuck - 100) / 100) * 100);
+      const peakT = Math.max(lsa.T_peak_surface, lsa.T_chuck + 250);
+      const yStep = peakT > 1100 ? 300 : 200;
+      const yMax = Math.ceil((peakT + 140) / yStep) * yStep;
+
+      const mapX = (tMs) => padL + (tMs / tMax) * pw;
+      const mapY = (tC) => padT + ph - ((tC - yMin) / Math.max(1, yMax - yMin)) * ph;
+
+      // 1. Shaded thermal bands: Optional Dual-Beam Preheat band + Main CO2 10.6 µm Spike band + Self-Quench
+      if (lsa.lsaDualBeam && Number.isFinite(lsa.preheatCenterMs)) {
+        const preHalf = 2.0 * lsa.dwellTimeMs;
+        const xp0 = mapX(Math.max(0, lsa.preheatCenterMs - preHalf));
+        const xp1 = mapX(Math.min(tMax, lsa.preheatCenterMs + preHalf));
+        ctx.fillStyle = 'rgba(254, 243, 199, 0.62)';
+        ctx.fillRect(xp0, padT, Math.max(4, xp1 - xp0), ph);
+      }
+      const xMain0 = mapX(Math.max(0, lsa.mainCenterMs - 0.5 * lsa.dwellTimeMs));
+      const xMain1 = mapX(Math.min(tMax, lsa.mainCenterMs + 0.5 * lsa.dwellTimeMs));
+      ctx.fillStyle = 'rgba(254, 226, 226, 0.72)';
+      ctx.fillRect(xMain0, padT, Math.max(3, xMain1 - xMain0), ph);
+
+      ctx.fillStyle = 'rgba(240, 249, 255, 0.55)';
+      ctx.fillRect(xMain1, padT, Math.max(2, (padL + pw) - xMain1), ph);
+
+      // 2. Horizontal gridlines & Y ticks
+      ctx.font = '500 9.4px "SF Mono", "JetBrains Mono", monospace';
+      ctx.fillStyle = '#374151';
+      ctx.textAlign = 'right';
+      for (let tv = yMin; tv <= yMax; tv += yStep) {
+        const y = mapY(tv);
+        if (tv > yMin && tv < yMax) {
+          ctx.save();
+          ctx.strokeStyle = '#e5e7eb';
+          ctx.lineWidth = 1;
+          ctx.setLineDash([2, 2]);
+          ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(padL + pw, y); ctx.stroke();
+          ctx.restore();
+        }
+        ctx.fillText(`${tv}`, padL - 5, y + 3);
+      }
+
+      // 3. Vertical time gridlines & X ticks (ms)
+      const nXTicks = 4;
+      ctx.textAlign = 'center';
+      for (let k = 0; k <= nXTicks; k++) {
+        const tVal = (k / nXTicks) * tMax;
+        const x = mapX(tVal);
+        if (k > 0 && k < nXTicks) {
+          ctx.save();
+          ctx.strokeStyle = '#e5e7eb';
+          ctx.lineWidth = 1;
+          ctx.setLineDash([2, 2]);
+          ctx.beginPath(); ctx.moveTo(x, padT); ctx.lineTo(x, padT + ph); ctx.stroke();
+          ctx.restore();
+        }
+        const lbl = tVal === 0 ? '0 ms' : `${tVal.toFixed(tMax < 4 ? 2 : (tMax < 20 ? 1 : 0))} ms`;
+        ctx.fillText(lbl, k === 0 ? x + 12 : (k === nXTicks ? x - 14 : x), h - 6);
+      }
+
+      // 4. Crisp 1px plot box
+      ctx.strokeStyle = '#1f2937';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(padL + 0.5, padT + 0.5, pw, ph);
+
+      // 5. Phase captions
+      ctx.save();
+      ctx.font = '600 8.0px "Helvetica Neue", "Inter", sans-serif';
+      if (lsa.lsaDualBeam && Number.isFinite(lsa.preheatCenterMs)) {
+        ctx.fillStyle = '#b45309';
+        ctx.textAlign = 'center';
+        ctx.fillText(`Preheat ~${Math.round(lsa.T_preheat_shoulder)}°C`, Math.max(padL + 46, mapX(lsa.preheatCenterMs)), padT + 10);
+      }
+      ctx.fillStyle = '#b91c1c';
+      ctx.textAlign = 'center';
+      ctx.fillText('CO₂ Spike', Math.min(padL + pw - 36, Math.max(padL + 36, 0.5 * (xMain0 + xMain1))), padT + ph - 5);
+      ctx.fillStyle = '#0f766e';
+      ctx.textAlign = 'right';
+      ctx.fillText('Self-Quench', padL + pw - 4, padT + ph - 5);
+      ctx.restore();
+
+      // 6. T_back(t) dashed curve (Chuck backside heat sink)
+      ctx.save();
+      ctx.strokeStyle = '#0f766e';
+      ctx.lineWidth = 1.65;
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      for (let i = 0; i < tArr.length; i++) {
+        const x = mapX(tArr[i]);
+        const y = mapY(bArr[i]);
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+
+      // 7. T_surf(t) solid crimson curve + area fill above backside
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(mapX(tArr[0]), mapY(bArr[0]));
+      for (let i = 0; i < tArr.length; i++) {
+        ctx.lineTo(mapX(tArr[i]), mapY(sArr[i]));
+      }
+      for (let i = tArr.length - 1; i >= 0; i--) {
+        ctx.lineTo(mapX(tArr[i]), mapY(bArr[i]));
+      }
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(220, 38, 38, 0.11)';
+      ctx.fill();
+
+      ctx.strokeStyle = '#dc2626';
+      ctx.lineWidth = 2.1;
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      for (let i = 0; i < tArr.length; i++) {
+        const x = mapX(tArr[i]);
+        const y = mapY(sArr[i]);
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+
+      // Peak marker dot & callout
+      const pxPeak = mapX(lsa.peakTimeMs);
+      const pyPeak = mapY(lsa.T_peak_surface);
+      ctx.fillStyle = '#dc2626';
+      ctx.beginPath();
+      ctx.arc(pxPeak, pyPeak, 3.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+
+      ctx.fillStyle = '#991b1b';
+      ctx.font = '700 8.8px "SF Mono", "JetBrains Mono", monospace';
+      ctx.textAlign = 'left';
+      const peakLblX = Math.min(padL + pw - 96, pxPeak + 6);
+      ctx.fillText(`Peak ${Math.round(lsa.T_peak_surface)}°C`, peakLblX, Math.max(padT + 11, pyPeak - 2));
+
+      // Backside Chuck baseline callout
+      const yBackEnd = mapY(lsa.T_backside_at_peak);
+      ctx.fillStyle = '#0f766e';
+      ctx.font = '600 8.2px "SF Mono", "JetBrains Mono", monospace';
+      ctx.textAlign = 'right';
+      ctx.fillText(`Chuck/背面 ${Math.round(lsa.T_backside_at_peak)}°C`, padL + pw - 5, Math.min(padT + ph - 14, yBackEnd - 4));
+      ctx.restore();
+
+      // Header legend
+      ctx.font = '600 9.4px "Helvetica Neue", "Inter", sans-serif';
+      ctx.fillStyle = '#dc2626';
+      ctx.textAlign = 'left';
+      ctx.fillText(`— 表層 T_surf`, padL, 12);
+      ctx.fillStyle = '#0f766e';
+      ctx.fillText(`--- 背面 T_back`, padL + 72, 12);
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#334155';
+      ctx.font = '600 9.0px "SF Mono", "JetBrains Mono", monospace';
+      const dTxt = lsa.dwellTimeMs >= 1 ? lsa.dwellTimeMs.toFixed(1) : lsa.dwellTimeMs.toFixed(2);
+      ctx.fillText(
+        `${lsa.lsaDualBeam ? 'Dual-Beam' : 'Single'} · ${dTxt}ms · vₓ ${Math.round(lsa.scanSpeedMmS)}mm/s`,
+        padL + pw,
+        12
+      );
+    }
+  }
+
+  /**
+   * 10. Veeco LSA101® Peak-Instant Wafer Depth Profile T_peak(z) [0–775 µm]
+   */
+  class LSADepthChartRenderer {
+    constructor(canvas, lsaModel) {
+      this.canvas = canvas;
+      this.lsaModel = lsaModel;
+    }
+
+    render() {
+      const { ctx, w, h } = setupHiDPI(this.canvas);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, w, h);
+
+      const lsa = this.lsaModel ? this.lsaModel.getState() : null;
+      if (!lsa || !lsa.depthUm || lsa.depthUm.length < 2) {
+        ctx.fillStyle = '#64748b';
+        ctx.font = '500 11px "Helvetica Neue", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('LSA 深度溫度剖面未啟用', w * 0.5, h * 0.5);
+        return;
+      }
+
+      const padL = 44;
+      const padR = 14;
+      const padT = 22;
+      const padB = 22;
+      const pw = Math.max(40, w - padL - padR);
+      const ph = Math.max(30, h - padT - padB);
+
+      const zArr = lsa.depthUm;
+      const TArr = lsa.peakDepthTempC;
+      const zMax = lsa.waferThickUm || 775.0;
+      const yMin = Math.max(0, Math.floor((lsa.T_chuck - 100) / 100) * 100);
+      const peakT = Math.max(lsa.T_peak_surface, lsa.T_chuck + 250);
+      const yStep = peakT > 1100 ? 300 : 200;
+      const yMax = Math.ceil((peakT + 140) / yStep) * yStep;
+
+      const mapX = (zUm) => padL + (zUm / zMax) * pw;
+      const mapY = (tC) => padT + ph - ((tC - yMin) / Math.max(1, yMax - yMin)) * ph;
+
+      // Subtle highlight for 0–150 µm surface spike layer
+      ctx.fillStyle = 'rgba(254, 226, 226, 0.52)';
+      ctx.fillRect(padL, padT, mapX(150) - padL, ph);
+
+      // Horizontal gridlines & Y ticks
+      ctx.font = '500 9.4px "SF Mono", "JetBrains Mono", monospace';
+      ctx.fillStyle = '#374151';
+      ctx.textAlign = 'right';
+      for (let tv = yMin; tv <= yMax; tv += yStep) {
+        const y = mapY(tv);
+        if (tv > yMin && tv < yMax) {
+          ctx.save();
+          ctx.strokeStyle = '#e5e7eb';
+          ctx.lineWidth = 1;
+          ctx.setLineDash([2, 2]);
+          ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(padL + pw, y); ctx.stroke();
+          ctx.restore();
+        }
+        ctx.fillText(`${tv}`, padL - 5, y + 3);
+      }
+
+      // Vertical depth ticks (0, 150, 350, 550, 775 µm)
+      const zTicks = [0, 150, 350, 550, Math.round(zMax)];
+      ctx.textAlign = 'center';
+      for (let k = 0; k < zTicks.length; k++) {
+        const zv = zTicks[k];
+        const x = mapX(zv);
+        if (k > 0 && k < zTicks.length - 1) {
+          ctx.save();
+          ctx.strokeStyle = zv === 150 ? 'rgba(220, 38, 38, 0.40)' : '#e5e7eb';
+          ctx.lineWidth = 1;
+          ctx.setLineDash([2, 2]);
+          ctx.beginPath(); ctx.moveTo(x, padT); ctx.lineTo(x, padT + ph); ctx.stroke();
+          ctx.restore();
+        }
+        const lbl = zv === 0 ? '0 µm' : (k === zTicks.length - 1 ? `${zv} µm` : `${zv}`);
+        ctx.fillText(lbl, k === 0 ? x + 10 : (k === zTicks.length - 1 ? x - 14 : x), h - 6);
+      }
+
+      ctx.strokeStyle = '#1f2937';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(padL + 0.5, padT + 0.5, pw, ph);
+
+      // Chuck backside heat-sink baseline
+      const yCh = mapY(lsa.T_chuck);
+      ctx.save();
+      ctx.strokeStyle = 'rgba(15, 118, 110, 0.65)';
+      ctx.lineWidth = 1.1;
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath(); ctx.moveTo(padL, yCh); ctx.lineTo(padL + pw, yCh); ctx.stroke();
+      ctx.fillStyle = '#0f766e';
+      ctx.textAlign = 'right';
+      ctx.font = '600 8.3px "SF Mono", "JetBrains Mono", monospace';
+      ctx.fillText(`Chuck 熱沉 ${Math.round(lsa.T_chuck)}°C · 背面 ${Math.round(lsa.T_backside_at_peak)}°C`, padL + pw - 5, yCh - 4);
+      ctx.restore();
+
+      // z50 marker
+      const z50 = lsa.thermalDiffusionLengthUm;
+      const t50 = lsa.T_chuck + 0.5 * Math.max(1, lsa.T_peak_surface - lsa.T_chuck);
+      const x50 = mapX(Math.min(zMax, z50));
+      const y50 = mapY(t50);
+      ctx.save();
+      ctx.strokeStyle = '#dc2626';
+      ctx.lineWidth = 1.2;
+      ctx.setLineDash([3, 2]);
+      ctx.beginPath();
+      ctx.moveTo(x50, y50); ctx.lineTo(x50, padT + ph);
+      ctx.moveTo(padL, y50); ctx.lineTo(x50, y50);
+      ctx.stroke();
+      ctx.restore();
+
+      // Depth temperature curve T_peak(z)
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(mapX(zArr[0]), yCh);
+      for (let i = 0; i < zArr.length; i++) {
+        ctx.lineTo(mapX(zArr[i]), mapY(TArr[i]));
+      }
+      ctx.lineTo(mapX(zArr[zArr.length - 1]), yCh);
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(220, 38, 38, 0.11)';
+      ctx.fill();
+
+      ctx.strokeStyle = '#dc2626';
+      ctx.lineWidth = 2.1;
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      for (let i = 0; i < zArr.length; i++) {
+        const x = mapX(zArr[i]);
+        const y = mapY(TArr[i]);
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+
+      ctx.fillStyle = '#dc2626';
+      ctx.beginPath();
+      ctx.arc(x50, y50, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+
+      ctx.fillStyle = '#991b1b';
+      ctx.font = '700 8.6px "SF Mono", "JetBrains Mono", monospace';
+      ctx.textAlign = 'left';
+      ctx.fillText(`z₅₀ = ${z50.toFixed(0)} µm`, Math.min(padL + pw - 86, x50 + 6), Math.max(padT + 12, y50 - 3));
+      ctx.restore();
+
+      // Header legend
+      ctx.font = '600 9.6px "Helvetica Neue", "Inter", sans-serif';
+      ctx.fillStyle = '#b91c1c';
+      ctx.textAlign = 'left';
+      ctx.fillText(`T_peak(z) 0–775 µm`, padL, 12);
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#334155';
+      ctx.font = '600 9.0px "SF Mono", "JetBrains Mono", monospace';
+      ctx.fillText(`表層 ${Math.round(lsa.T_peak_surface)}°C → 背面 ${Math.round(lsa.T_backside_at_peak)}°C · ΔT ${Math.round(lsa.deltaT_front_back)}°C`, padL + pw, 12);
+    }
+  }
+
   global.RTPCharts = {
     TopViewRenderer,
     ProfileChartRenderer,
@@ -1630,6 +1995,8 @@
     DSATempTimeChartRenderer,
     DSADepthChartRenderer,
     FLATempTimeChartRenderer,
-    FLADepthChartRenderer
+    FLADepthChartRenderer,
+    LSATempTimeChartRenderer,
+    LSADepthChartRenderer
   };
 })(typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : this));

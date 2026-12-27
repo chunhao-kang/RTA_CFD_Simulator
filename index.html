@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AMAT Vantage® Vulcan® / Radiance® RTP, Astra™ DSA, Producer® Pyra®, Mattson Helios® XP &amp; SCREEN LA-3000-F FLA — 2D Coupled CFD Solver</title>
-  <link rel="stylesheet" href="styles.css?v=72" />
+  <title>300mm RTA / RTP / DSA / Pyra / Helios / FLA / Veeco LSA101® — 2D Coupled CFD Solver (v73)</title>
+  <link rel="stylesheet" href="styles.css?v=73" />
 </head>
 <body>
   <div class="app-shell">
@@ -24,7 +24,7 @@
         </div>
         <div>
           <h1>RTA / RTP / FLA / LSA — 2D Coupled CFD Workbench</h1>
-          <p class="subtitle">MAC Staggered Navier–Stokes · Boussinesq Buoyancy · Multi-Zone RTP PID · Double-Sided Linear Lamp DTEC/Ripple™ · Xenon FLA Millisecond Flash · Laser DSA · Dual-Zone Pyra</p>
+          <p class="subtitle">MAC Staggered Navier–Stokes · Boussinesq Buoyancy · Multi-Zone RTP PID · Double-Sided Linear Lamp DTEC/Ripple™ · Xenon FLA · Veeco LSA101® CO₂ 10.6µm · Laser DSA · Dual-Zone Pyra</p>
         </div>
       </div>
 
@@ -119,7 +119,7 @@
         </section>
 
         <!-- 3. Pressure Control (ATM Throttle on Vulcan / PCV 84 Vacuum on Radiance / Differential +2T Gauge on Astra DSA) -->
-        <section class="panel-section">
+        <section id="pressureControlSection" class="panel-section">
           <div class="section-title">
             <span id="pressureSectionTitle">3. 腔體壓力 · ATM Pressure (~760T)</span>
             <span id="pumpWarnBadge" class="tag tag-danger hidden">排氣達上限</span>
@@ -197,7 +197,7 @@
         </section>
 
         <!-- 4. Gas Flow Rate Controls (MFC 81 / 80) -->
-        <section class="panel-section">
+        <section id="gasFlowSection" class="panel-section">
           <div class="section-title">
             <span>4. 氣體流量 · Mass Flow (MFC)</span>
           </div>
@@ -594,8 +594,85 @@
           <p id="flaAssumptionsNote" class="hint-text fla-assumptions-note">查證與未揭露註記：① 量產機腔壓與氣體流量未揭露，依 US8229290B2 以常壓低氧 N₂ 氣氛建模；② 預設下方鹵素燈輔助預熱＋石英 Susceptor（2015 SCREEN 簡報 / US20180337076A1），早期 2003 報導與專利（US7381928B2）為加熱盤，實機配置待確認；③ LA-3000-F 實機測溫配置未揭露（專利參考 US20050063448A1 導光棒熱量計 / US20180337076A1 背面輻射溫度計）；④ 圖庫採用 SCREEN LA 系列（LA-3100）官方產品主圖；LA-3000-F 原廠圖 URL 未公開。</p>
         </section>
 
+        <!-- 6 (Veeco LSA101® Mode). CO2 10.6 µm Brewster-Angle Open ATM Laser Spike Anneal Controls -->
+        <section id="lsaControlSection" class="panel-section lsa-section hidden">
+          <div class="section-title">
+            <span>6. CO₂ 10.6 µm 雷射與掃描 · Veeco LSA101®</span>
+            <span class="tag tag-lsa">開放常壓 LSA</span>
+          </div>
+
+          <div class="control-group">
+            <div class="control-row">
+              <label title="標準預設為單光束（Single Beam）；選配雙光束預熱（Optional Dual-Beam Preheat）於主光束前方加入寬幅低功率預熱光束，支援低溫吸盤（150–250°C）應用">光束配置 Beam Mode</label>
+              <span id="lsaBeamModeBadge" class="mono val-accent">Single Beam</span>
+            </div>
+            <div class="segmented-toggle" id="lsaDualBeamToggle" role="group" aria-label="單光束 / 選配雙光束預熱切換">
+              <button type="button" class="seg-btn active" data-val="single">標準單光束 (Single)</button>
+              <button type="button" class="seg-btn seg-btn-raised" data-val="dual">選配雙光束預熱 (Dual)</button>
+            </div>
+          </div>
+
+          <div class="control-group">
+            <div class="control-row">
+              <label for="lsaChuckSlider" title="加熱晶圓吸盤溫度（150–450 °C）">Chuck 溫度 <span class="mono val-meta">(150–450°C)</span></label>
+              <div class="num-input-wrap">
+                <input id="lsaChuckInput" type="number" min="150" max="450" step="10" value="400" />
+                <span class="unit">°C</span>
+              </div>
+            </div>
+            <input id="lsaChuckSlider" type="range" min="150" max="450" step="10" value="400" class="slider slider-warm" />
+            <div class="quick-chips" id="lsaChuckChips">
+              <button type="button" class="chip" data-val="150">150</button>
+              <button type="button" class="chip" data-val="200">200</button>
+              <button type="button" class="chip" data-val="250">250</button>
+              <button type="button" class="chip" data-val="350">350</button>
+              <button type="button" class="chip active" data-val="400">400</button>
+              <button type="button" class="chip" data-val="450">450</button>
+            </div>
+            <p class="hint-text lsa-chuck-note">Chuck 溫度來源：專利實施例 US20060113290A1 約 400°C、低溫雙光束應用（Ultratech 2011）約 150–250°C；標準量產機官方範圍未揭露（絕非 300–450°C 官方規格）。</p>
+          </div>
+
+          <div class="control-group">
+            <div class="control-row">
+              <label for="lsaDwellSlider" title="CO₂ 10.6 µm 線光束駐留時間（0.2–40 ms，最短 200 µs）；XY 平台掃描速度 v_x = w / dwell">駐留時間 Dwell Time <span class="mono val-meta">(0.2–40 ms)</span></label>
+              <div class="num-input-wrap">
+                <input id="lsaDwellInput" type="number" min="0.2" max="40" step="0.1" value="0.4" />
+                <span class="unit">ms</span>
+              </div>
+            </div>
+            <input id="lsaDwellSlider" type="range" min="0" max="1000" step="1" value="131" class="slider slider-cyan" />
+            <div class="quick-chips" id="lsaDwellChips">
+              <button type="button" class="chip" data-val="0.2">0.2 ms</button>
+              <button type="button" class="chip active" data-val="0.4">0.4 ms</button>
+              <button type="button" class="chip" data-val="1.0">1.0 ms</button>
+              <button type="button" class="chip" data-val="5.0">5.0 ms</button>
+              <button type="button" class="chip" data-val="20.0">20 ms</button>
+            </div>
+          </div>
+
+          <div class="control-group">
+            <div class="control-row">
+              <label for="lsaPowerSlider" title="CO₂ 10.6 µm p 偏振線光束功率密度（15–400 kW/cm²），決定表層尖峰溫度（最高 ~1350°C）">CO₂ 線光束功率密度 Power</label>
+              <div class="num-input-wrap">
+                <input id="lsaPowerInput" type="number" min="15" max="400" step="1" value="194" />
+                <span class="unit">kW/cm²</span>
+              </div>
+            </div>
+            <input id="lsaPowerSlider" type="range" min="15" max="400" step="1" value="194" class="slider slider-laser" />
+            <div class="quick-chips" id="lsaPowerChips">
+              <button type="button" class="chip" data-val="50">50</button>
+              <button type="button" class="chip" data-val="112">112</button>
+              <button type="button" class="chip active" data-val="194">194</button>
+              <button type="button" class="chip" data-val="303">303</button>
+            </div>
+          </div>
+
+          <div id="lsaInfoLine" class="mwbc-info-line mono">Chuck 400°C → Peak ~1300°C · vₓ 250 mm/s · 10 kHz (±10°C)</div>
+          <p id="lsaAssumptionsNote" class="hint-text lsa-assumptions-note">開放式常壓周圍氣氛（Open ATM Ambient, ~760 Torr）受加熱 Chuck 浮力自然對流與平台掃描帶動；公開資料未揭露主動氣簾配置；無 LSA201 微腔與真空系統。上方為固定式 CO₂ 10.6 µm p 偏振光學頭（布魯斯特角 ~74°–75°）與 10 kHz 發射偵測器閉迴路測溫（~±10°C，Ultratech 2011 JTG），下方晶圓隨加熱 Chuck 在 XY 平台往復 Raster 掃描（0 RPM）。</p>
+        </section>
+
         <!-- 7. Dynamic Process Experiments -->
-        <section class="panel-section">
+        <section id="transientStudiesSection" class="panel-section">
           <div class="section-title">
             <span>7. 瞬態分析 · Transient Studies</span>
           </div>
@@ -920,6 +997,35 @@
           </div>
         </section>
 
+        <!-- Veeco LSA101® CO2 10.6 µm Laser Spike Anneal Telemetry Strip (Shown ONLY for veeco_lsa101_300) -->
+        <section id="lsaKpiStrip" class="lsa-kpi-strip hidden" aria-label="Veeco LSA101 CO2 Laser Spike Anneal Telemetry">
+          <div class="lsa-kpi-card" title="CO₂ 10.6 µm 尖峰表層溫度（最高 ~1350°C）與加熱吸盤基準溫度">
+            <div class="kpi-label">表層峰溫 · Chuck 溫度</div>
+            <div id="lsaKpiPeak" class="kpi-value mono">1300 °C</div>
+            <div id="lsaKpiChuckSub" class="kpi-sub mono">Chuck 400°C · ΔT +900°C</div>
+          </div>
+          <div class="lsa-kpi-card" title="雷射駐留時間（0.2–40 ms）與 XY 雙軸精密掃描平台移動速度 v_x = w / dwell">
+            <div class="kpi-label">駐留時間 · XY 掃描速度</div>
+            <div id="lsaKpiDwell" class="kpi-value mono">0.40 ms</div>
+            <div id="lsaKpiSpeedSub" class="kpi-sub mono">vₓ 250 mm/s · 0 RPM 往復</div>
+          </div>
+          <div class="lsa-kpi-card" title="標準單光束 / 選配雙光束預熱模式與 CO₂ 10.6 µm 布魯斯特角（~74°–75°）">
+            <div class="kpi-label">光束模式 · CO₂ 10.6 <span style="text-transform:none">µm</span></div>
+            <div id="lsaKpiMode" class="kpi-value mono">Single Beam</div>
+            <div id="lsaKpiOpticsSub" class="kpi-sub mono">p 偏振 ~74°–75° · 194 kW/cm²</div>
+          </div>
+          <div class="lsa-kpi-card" title="50% 溫升熱擴散深度 z₅₀ 與正背面溫差 ΔT_FB（矽本體極速自淬冷）">
+            <div class="kpi-label">熱擴散深度 z₅₀ · ΔT_FB</div>
+            <div id="lsaKpiDepth" class="kpi-value mono">72 µm</div>
+            <div id="lsaKpiDepthSub" class="kpi-sub mono">ΔT_FB 900°C · 10%深 185µm</div>
+          </div>
+          <div class="lsa-kpi-card" title="10 kHz 熱發射偵測器閉迴路控溫（~±10°C，Ultratech 2011 JTG）與開放式常壓周圍氣氛（~760 Torr）">
+            <div class="kpi-label">10 kHz 測溫 · Open ATM</div>
+            <div id="lsaKpiPyro" class="kpi-value mono good">~±10 °C 閉迴路</div>
+            <div id="lsaKpiAtmSub" class="kpi-sub mono">Open ATM ~760T · 無氣簾/無真空</div>
+          </div>
+        </section>
+
         <!-- Viewport Toolbar -->
         <div class="viewport-toolbar">
           <div class="toolbar-left">
@@ -985,6 +1091,7 @@
                 </div>
                 <button id="btnRunRecipe" type="button" class="btn-mini-accent" title="依此 Recipe 溫度曲線即時驅動腔內流場">執行曲線</button>
                 <select id="bottomChartModeSelect" class="select-mini" title="切換下方圖表">
+                  <option value="lsa_time" class="hidden">LSA 表層/背面熱曲線 T(t) (ms)</option>
                   <option value="fla_time" class="hidden">FLA 兩段式溫度曲線 T(t) (ms)</option>
                   <option value="dsa_time" class="hidden">DSA 表層尖峰曲線 T(t) (ms)</option>
                   <option value="recipe" selected>Recipe 溫度曲線 T(t)</option>
@@ -1080,8 +1187,8 @@
     <div class="tool-gallery-dialog">
       <div class="tg-header">
         <div class="tg-title-wrap">
-          <h2 id="toolGalleryTitle" class="tg-title">機台圖庫 · RTP / DSA / FLA / Anneal Chamber Gallery</h2>
-          <span id="toolGalleryCount" class="tg-count mono">6 / 6 台機台</span>
+          <h2 id="toolGalleryTitle" class="tg-title">機台圖庫 · RTP / DSA / FLA / LSA Chamber Gallery</h2>
+          <span id="toolGalleryCount" class="tg-count mono">7 / 7 台機台</span>
         </div>
         <button type="button" id="btnCloseToolGallery" class="tg-close-btn" aria-label="關閉機台圖庫" title="關閉 (Esc)">✕</button>
       </div>
@@ -1101,18 +1208,19 @@
   </div>
 
   <!-- Scripts loaded in clean dependency order (works over both HTTP and direct file://) -->
-  <script src="js/constants.js?v=72"></script>
-  <script src="js/colormaps.js?v=72"></script>
-  <script src="js/thermalModel.js?v=72"></script>
-  <script src="js/dsaThermalModel.js?v=72"></script>
-  <script src="js/pyraThermalModel.js?v=72"></script>
-  <script src="js/heliosThermalModel.js?v=72"></script>
-  <script src="js/flaThermalModel.js?v=72"></script>
-  <script src="js/solver.js?v=72"></script>
-  <script src="js/topSolver.js?v=72"></script>
-  <script src="js/renderer.js?v=72"></script>
-  <script src="js/topRenderer.js?v=72"></script>
-  <script src="js/charts.js?v=72"></script>
-  <script src="js/app.js?v=72"></script>
+  <script src="js/constants.js?v=73"></script>
+  <script src="js/colormaps.js?v=73"></script>
+  <script src="js/thermalModel.js?v=73"></script>
+  <script src="js/dsaThermalModel.js?v=73"></script>
+  <script src="js/pyraThermalModel.js?v=73"></script>
+  <script src="js/heliosThermalModel.js?v=73"></script>
+  <script src="js/flaThermalModel.js?v=73"></script>
+  <script src="js/lsaThermalModel.js?v=73"></script>
+  <script src="js/solver.js?v=73"></script>
+  <script src="js/topSolver.js?v=73"></script>
+  <script src="js/renderer.js?v=73"></script>
+  <script src="js/topRenderer.js?v=73"></script>
+  <script src="js/charts.js?v=73"></script>
+  <script src="js/app.js?v=73"></script>
 </body>
 </html>

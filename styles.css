@@ -502,6 +502,66 @@ html, body {
   border-right: none;
 }
 
+/* Veeco LSA101® Open Atmospheric CO2 10.6 µm Laser Spike Anneal Controls & Telemetry Strip */
+.tag-lsa {
+  background: #fef2f2;
+  color: #b91c1c;
+  border: 1px solid #fca5a5;
+}
+
+.lsa-section {
+  background: #fffafa;
+  border-color: #fca5a5;
+}
+
+.lsa-chuck-note {
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  border-left: 2.5px solid #d97706;
+  padding: 4px 6px;
+  border-radius: 2px;
+  color: #78350f;
+  font-size: 9.5px;
+  line-height: 1.35;
+  margin-top: 3px;
+}
+
+.lsa-assumptions-note {
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  border-left: 2.5px solid #dc2626;
+  padding: 5px 7px;
+  border-radius: 2px;
+  color: #7f1d1d;
+  font-size: 9.8px;
+  line-height: 1.38;
+}
+
+.lsa-kpi-strip {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0;
+  background: #ffffff;
+  border: 1px solid #f87171;
+  border-radius: 2px;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
+.lsa-kpi-card {
+  background: #fffbfb;
+  border-right: 1px solid #fecaca;
+  padding: 5px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.lsa-kpi-card:last-child {
+  border-right: none;
+}
+
 .dsa-shock-row {
   display: flex;
   align-items: center;
@@ -719,13 +779,13 @@ html, body {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 10px;
+  padding: 8px;
 }
 
 .tool-gallery-dialog {
-  width: min(1180px, 95vw);
+  width: min(1260px, 96vw);
   max-width: none;
-  max-height: 95vh;
+  max-height: 96vh;
   background: var(--bg-card);
   border: 1px solid var(--border-hi);
   border-radius: 4px;
@@ -740,7 +800,7 @@ html, body {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 7px 14px;
+  padding: 6px 14px;
   background: var(--bg-chrome);
   border-bottom: 1px solid var(--border);
   flex-shrink: 0;
@@ -795,8 +855,8 @@ html, body {
 .tg-controls {
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  padding: 6px 14px;
+  gap: 4px;
+  padding: 5px 14px;
   background: var(--bg-panel);
   border-bottom: 1px solid var(--border);
   flex-shrink: 0;
@@ -844,14 +904,14 @@ html, body {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 9px 12px;
+  padding: 8px 11px;
   background: #f8fafc;
 }
 
 .tg-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 9px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
 }
 
 .tool-card {
@@ -950,10 +1010,10 @@ html, body {
 }
 
 .tool-card-content {
-  padding: 6px 9px 7px;
+  padding: 5.5px 8px 6.5px;
   display: flex;
   flex-direction: column;
-  gap: 3.5px;
+  gap: 3px;
   flex: 1;
 }
 
@@ -2366,6 +2426,9 @@ html, body {
   .fla-kpi-strip {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
+  .lsa-kpi-strip {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
   .tg-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -2441,35 +2504,38 @@ html, body {
 
 @media (max-height: 830px) {
   .tool-gallery-modal {
-    padding: 8px;
+    padding: 6px;
   }
   .tool-gallery-dialog {
     max-height: 96vh;
   }
   .tg-header {
-    padding: 6px 12px;
+    padding: 5px 12px;
   }
   .tg-controls {
-    padding: 5px 12px;
+    padding: 4px 12px;
     gap: 4px;
   }
   .tg-body {
-    padding: 8px 10px;
+    padding: 6px 10px;
   }
   .tg-grid {
     gap: 7px;
   }
   .tool-card-media {
-    height: 98px;
+    height: 92px;
   }
   .tool-card-content {
-    padding: 5px 8px 6px;
-    gap: 3px;
+    padding: 4.5px 7px 5.5px;
+    gap: 2.5px;
+  }
+  .tool-card-title {
+    font-size: 11.8px;
   }
   .tool-card-summary {
     -webkit-line-clamp: 2;
     line-clamp: 2;
-    font-size: 9.8px;
-    line-height: 1.32;
+    font-size: 9.5px;
+    line-height: 1.28;
   }
 }

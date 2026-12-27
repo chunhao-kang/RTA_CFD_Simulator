@@ -46,6 +46,9 @@
   const CELL_FLA_QUARTZ_WINDOW = 24;  // SCREEN LA-3000-F: Upper Transparent Quartz Window & Lower Assist Quartz Window
   const CELL_FLA_SUSCEPTOR = 25;      // SCREEN LA-3000-F: Quartz Susceptor & Support Pins (stationary 0 RPM, US20180337076A1)
   const CELL_FLA_ASSIST_LAMP = 26;    // SCREEN LA-3000-F: Lower Halogen Assist Heating Chamber (200–600°C preheat)
+  const CELL_LSA_OPTICS_HEAD = 27;    // Veeco LSA101®: Upper Fixed CO2 10.6 µm Brewster-Angle Optical Head + 10 kHz Thermal Emission Detector
+  const CELL_LSA_CHUCK = 28;          // Veeco LSA101®: Heated Wafer Chuck (150–450°C) mounted on XY Scanning Stage
+  const CELL_LSA_XY_STAGE = 29;       // Veeco LSA101®: XY Dual-Axis Precision Scanning Stage base (open atmospheric platform)
 
   // Face boundary flags
   const FACE_INTERIOR = 0;
@@ -90,10 +93,12 @@
       this.pyraThermalModel = (options && options.pyraThermalModel) || (params && params.pyraThermalModel) || null;
       this.heliosThermalModel = (options && options.heliosThermalModel) || (params && params.heliosThermalModel) || null;
       this.flaThermalModel = (options && options.flaThermalModel) || (params && params.flaThermalModel) || null;
+      this.lsaThermalModel = (options && options.lsaThermalModel) || (params && params.lsaThermalModel) || null;
       this.dsaState = null;
       this.pyraState = null;
       this.heliosState = null;
       this.flaState = null;
+      this.lsaState = null;
       this.waferTempProfileC = null; // Optional length-7 radial wafer temperature array [°C] (P1..P7)
       this.ringTempOverrideC = null;
       this.zoneConvFluxWm2 = new Float64Array(7);
@@ -325,6 +330,18 @@
     }
 
     /**
+     * Attach or detach an LSAThermalModel instance for Veeco LSA101® open-atmospheric CO2 10.6 µm LSA.
+     */
+    attachLSAThermalModel(lsaModel) {
+      this.lsaThermalModel = lsaModel || null;
+      this.lsaState = this.lsaThermalModel ? this.lsaThermalModel.getState() : null;
+      if (this.geom && this.geom.isVeecoLsa) {
+        this.applyScalarBC();
+        this.computeDerivedAndMetrics();
+      }
+    }
+
+    /**
      * Compute radial convective heat flux [W/m^2] from BOTH top and bottom wafer surfaces in
      * Mattson Helios® XP thin-quartz dual-sided horizontal flow for closed-loop coupling into HeliosThermalModel.
      */
@@ -436,6 +453,14 @@
      * falling back cleanly to uniform this.params.waferTempC for full backward compatibility).
      */
     getWaferTempKAtCol(i) {
+      if (this.geom && this.geom.isVeecoLsa) {
+        const xRelMm = ((i + 0.5) * this.dx - this.xCenter) * 1000.0;
+        if (this.lsaThermalModel && typeof this.lsaThermalModel.sampleCrossSectionSurfaceTempC === 'function') {
+          return this.lsaThermalModel.sampleCrossSectionSurfaceTempC(xRelMm) + 273.15;
+        }
+        const tCh = Number.isFinite(this.params.chuckTempC) ? this.params.chuckTempC : this.params.waferTempC;
+        return tCh + 273.15;
+      }
       if (this.geom && this.geom.isScreenFla) {
         const rAbsMm = Math.abs((i + 0.5) * this.dx - this.xCenter) * 1000.0;
         if (this.flaThermalModel && typeof this.flaThermalModel.sampleWaferSurfaceTempC === 'function') {
@@ -496,6 +521,15 @@
      * Evaluate active mean wafer temperature [K] (uses thermalModel mean when attached).
      */
     getEffectiveWaferMeanK() {
+      if (this.geom && this.geom.isVeecoLsa) {
+        if (this.lsaThermalModel) {
+          const st = this.lsaState || this.lsaThermalModel.getState();
+          const tC = st.T_chuck + 0.14 * st.jumpSurfaceC;
+          return (Number.isFinite(tC) ? tC : this.params.waferTempC) + 273.15;
+        }
+        const tCh = Number.isFinite(this.params.chuckTempC) ? this.params.chuckTempC : this.params.waferTempC;
+        return tCh + 273.15;
+      }
       if (this.geom && this.geom.isScreenFla) {
         if (this.flaThermalModel) {
           const st = this.flaState || this.flaThermalModel.getState();
@@ -749,6 +783,7 @@
       const ny = this.ny;
       const iChamL = this.svCellsX; // True left inner wall of circular main chamber
       const cNx = this.chamberNx;
+      const isVeecoLsa = ch.chamberArch === 'veeco_lsa';
       const isScreenFla = ch.chamberArch === 'screen_fla';
       const isMattsonHelios = ch.chamberArch === 'mattson_helios';
       const isPyraAnneal = ch.chamberArch === 'pyra_anneal';
@@ -864,6 +899,179 @@
       const iSuppR = iCylOutR;
 
       this.cellType.fill(CELL_FLUID);
+
+      if (isVeecoLsa) {
+        // =========================================================================
+        // VEECO LSA101® 300mm OPEN ATMOSPHERIC CO2 10.6 µm LASER SPIKE ANNEAL (LSA):
+        //   - Open Atmospheric Ambient (~760 Torr): NO vacuum chamber, NO pump, NO throttle valve,
+        //     NO LSA201 micro-chamber, NO N2 purge curtain / active purge nozzles!
+        //   - Upper FIXED CO2 Optical Head (p-polarized 10.6 µm Brewster ~74°–75° line beam)
+        //     + 10 kHz Thermal Emission Detector centered at xCenter
+        //   - Lower Heated Wafer Chuck (150–450°C) + 300 mm Wafer on XY Dual-Axis Scanning Stage
+        //   - Left, Right, and Top (flanking fixed optics head) are OPEN atmospheric boundaries
+        //     (FACE_OUTLET_TOP, p = 0 Dirichlet) allowing natural buoyancy convection & entrainment.
+        // =========================================================================
+        const stageCellsY = Math.max(7, Math.round(((gMm.xyStageThickMm || 10.0) * 1e-3) / this.dy));
+        const chuckCellsY = Math.max(6, Math.round(((gMm.chuckThickMm || 9.0) * 1e-3) / this.dy));
+        const opticsCellsY = Math.max(11, Math.round(((gMm.opticsHeadBoxMm || 16.0) * 1e-3) / this.dy));
+
+        const jStageTopL = stageCellsY - 1;
+        const jChuckBotL = jStageTopL + 1;
+        const jChuckTopL = jChuckBotL + chuckCellsY - 1;
+        const jWaferBotL = jChuckTopL + 1;
+        const jWaferTopL = Math.min(ny - opticsCellsY - 14, jWaferBotL + waferCellsY - 1);
+        const jOpticsBotL = ny - opticsCellsY;
+
+        const halfChuckCells = Math.min(halfChamCells - 24, Math.round(((gMm.chuckRadMm || 159.0) * 1e-3) / this.dx));
+        const iChuckL = iMidL - halfChuckCells + 1;
+        const iChuckR = iMidR + halfChuckCells - 1;
+
+        const halfOpticsCells = Math.min(halfChamCells - 40, Math.round(((gMm.opticsHeadHalfWidthMm || 84.0) * 1e-3) / this.dx));
+        const iOpticsL = iMidL - halfOpticsCells + 1;
+        const iOpticsR = iMidR + halfOpticsCells - 1;
+
+        for (let j = 0; j < ny; j++) {
+          for (let i = 0; i < iChamL; i++) {
+            this.cellType[this.idx(i, j)] = CELL_WALL;
+          }
+        }
+        for (let j = 0; j <= jStageTopL; j++) {
+          for (let i = iChamL; i < nx; i++) {
+            this.cellType[this.idx(i, j)] = CELL_LSA_XY_STAGE;
+          }
+        }
+        for (let j = jChuckBotL; j <= jChuckTopL; j++) {
+          for (let i = iChuckL; i <= iChuckR; i++) {
+            this.cellType[this.idx(i, j)] = CELL_LSA_CHUCK;
+          }
+        }
+        for (let j = jWaferBotL; j <= jWaferTopL; j++) {
+          for (let i = iWaferL; i <= iWaferR; i++) {
+            this.cellType[this.idx(i, j)] = CELL_WAFER;
+          }
+        }
+        for (let j = jOpticsBotL; j < ny; j++) {
+          for (let i = iOpticsL; i <= iOpticsR; i++) {
+            this.cellType[this.idx(i, j)] = CELL_LSA_OPTICS_HEAD;
+          }
+        }
+
+        this.geom = {
+          W: this.W,
+          Wchamber: Wcham,
+          xChamL: this.xChamL,
+          xCenter: this.xCenter,
+          H,
+          dx: this.dx,
+          dy: this.dy,
+          geomMm: gMm,
+          chamberArch: 'veeco_lsa',
+          isVeecoLsa: true,
+          isOpenAmbient: true,
+          isScreenFla: false,
+          isMattsonHelios: false,
+          isPyraAnneal: false,
+          isTwinSite: false,
+          isLaserDsa: false,
+          isNestedBackside: false,
+          isFourLayer: false,
+          hasRotorCover: false,
+          hasMwbc: false,
+          jMwbcBot: ny, jMwbcTop: -1, iMwbcL: -1, iMwbcR: -1,
+          heatingSide: 'co2_laser_top',
+          hePorts: [],
+          jHeFace: ny,
+          lowerPurgePorts: [],
+          windowPurgePorts: [],
+          jStageTop: jStageTopL,
+          jChuckBot: jChuckBotL,
+          jChuckTop: jChuckTopL,
+          iChuckL, iChuckR,
+          jOpticsBot: jOpticsBotL,
+          iOpticsL, iOpticsR,
+          jChannelBot: jStageTopL + 1,
+          jChannelTop: ny - 1,
+          iLampL: iOpticsL, iLampR: iOpticsR, jWindowBot: jOpticsBotL, jWindowTop: ny - 1,
+          iCoolL: -1, iCoolR: -1, jCoolBot: ny,
+          iChamL,
+          iIns0: iChamL, iIns1: iChamL,
+          iSvFlange: Math.max(10, iChamL - Math.round(22e-3 / this.dx)),
+          iDoorTop: 0, iDoorBot: 0, iPlugEnd: 0,
+          slitValveType: 'vulcan_lmotion',
+          slitValveDoorFace: 'open_ambient',
+          svDeadDepthMm: 0,
+          jSvBot: jWaferBotL, jSvTop: jWaferTopL,
+          jWaferBot: jWaferBotL, jWaferTop: jWaferTopL,
+          jLedgeBot: jChuckBotL, jUniRingBot: jChuckBotL, jSupportRingBot: jChuckBotL,
+          jSupportRingOuterTop: jWaferTopL, jShoulderBot: jChuckBotL,
+          jSuppBot: -1, jSuppTop: -1,
+          jRcBot: -1, jRcTop: -1,
+          jRotorBot: -1, jRotorTop: -1,
+          iWaferL, iWaferR,
+          iLedgeL: iWaferL, iLedgeR: iWaferR,
+          iEdgeL: iChuckL, iEdgeR: iChuckR,
+          iSuppRingOutL: iChuckL, iSuppRingOutR: iChuckR,
+          iShldOutL: iChuckL, iShldInL: iWaferL, iShldInR: iWaferR, iShldOutR: iChuckR,
+          iCylOutL: -1, iCylInL: -1, iCylInR: -1, iCylOutR: -1,
+          iRcInL: -1, iRcInR: -1, iRcOutL: -1, iRcOutR: -1,
+          iRotorL0: -1, iRotorL1: -1, iRotorR0: -1, iRotorR1: -1,
+          iReflL: iOpticsL, iReflR: iOpticsR,
+          iSuppL: -1, iSuppR: -1,
+          jInletBot: jWaferTopL + 1, jInletTop: jOpticsBotL - 1,
+          jExhSideBot: jWaferTopL + 1, jExhSideTop: ny - 1,
+          exhaustMode: 'open_ambient',
+          upperVolumeM3: Math.PI * Math.pow(Wcham * 0.5, 2) * ((gMm.openAirGapMm || 42.0) * 1e-3),
+          lowerVolumeM3: 1e-4
+        };
+
+        this.uFlag.fill(FACE_INTERIOR);
+        this.vFlag.fill(FACE_INTERIOR);
+        for (let j = 0; j < ny; j++) {
+          this.uFlag[this.uIdx(0, j)] = FACE_SOLID;
+          this.uFlag[this.uIdx(nx, j)] = FACE_SOLID;
+        }
+        for (let i = 0; i < nx; i++) {
+          this.vFlag[this.vIdx(i, 0)] = FACE_SOLID;
+          this.vFlag[this.vIdx(i, ny)] = FACE_SOLID;
+        }
+        for (let j = 0; j < ny; j++) {
+          for (let i = 1; i < nx; i++) {
+            const leftSolid = this.cellType[this.idx(i - 1, j)] !== CELL_FLUID;
+            const rightSolid = this.cellType[this.idx(i, j)] !== CELL_FLUID;
+            if (leftSolid || rightSolid) this.uFlag[this.uIdx(i, j)] = FACE_SOLID;
+          }
+        }
+        for (let j = 1; j < ny; j++) {
+          for (let i = 0; i < nx; i++) {
+            const botSolid = this.cellType[this.idx(i, j - 1)] !== CELL_FLUID;
+            const topSolid = this.cellType[this.idx(i, j)] !== CELL_FLUID;
+            if (botSolid || topSolid) this.vFlag[this.vIdx(i, j)] = FACE_SOLID;
+          }
+        }
+
+        // Open atmospheric ambient boundaries (p = 0 Dirichlet; NO forced inlet jets, NO N2 purge curtain)
+        for (let j = jStageTopL + 1; j < ny; j++) {
+          if (this.cellType[this.idx(iChamL, j)] === CELL_FLUID) {
+            this.uFlag[this.uIdx(iChamL, j)] = FACE_OUTLET_TOP;
+          }
+          if (this.cellType[this.idx(nx - 1, j)] === CELL_FLUID) {
+            this.uFlag[this.uIdx(nx, j)] = FACE_OUTLET_TOP;
+          }
+        }
+        for (let i = iChamL; i < nx; i++) {
+          if (this.cellType[this.idx(i, ny - 1)] === CELL_FLUID) {
+            this.vFlag[this.vIdx(i, ny)] = FACE_OUTLET_TOP;
+          }
+        }
+
+        this._collectOutletFaces();
+        this.o2LeakCells = [];
+        this.o2LeakAreaM2 = 0;
+
+        this.rebuildPoissonCoeffs();
+        this.updateBoundaryVelocities();
+        return;
+      }
 
       if (isScreenFla) {
         // =========================================================================
@@ -2427,7 +2635,7 @@
       const o2Fraction = Math.min(0.5, Math.max(0, p.o2SetPpm * 1e-6));
       const o2FlowSlm = p.carrierFlowSlm * (o2Fraction / Math.max(0.5, 1.0 - o2Fraction));
       const totalTopSlm = Math.max(0.05, p.carrierFlowSlm + o2FlowSlm);
-      const lowerPurgeSlm = (g.isLaserDsa || g.isPyraAnneal || g.isMattsonHelios || g.isScreenFla) ? 0 : Math.max(0, Math.min(20, Number(p.lowerPurgeSlm !== undefined ? p.lowerPurgeSlm : (ch.defaultLowerPurgeSlm || 2.0)) || 0));
+      const lowerPurgeSlm = (g.isLaserDsa || g.isPyraAnneal || g.isMattsonHelios || g.isScreenFla || g.isVeecoLsa) ? 0 : Math.max(0, Math.min(20, Number(p.lowerPurgeSlm !== undefined ? p.lowerPurgeSlm : (ch.defaultLowerPurgeSlm || 2.0)) || 0));
       const windowPurgeSlm = g.isLaserDsa ? Math.max(0, Number(ch.windowPurgeSlm !== undefined ? ch.windowPurgeSlm : 2.5)) : 0;
       const heQuenchSccm = (ch.heatingSide === 'bottom') ? Math.max(0, Math.min(500, p.heQuenchSccm || 0)) : 0;
       const heQuenchSlm = heQuenchSccm / 1000.0;
@@ -2463,6 +2671,32 @@
 
       this.uBC.fill(0);
       this.vBC.fill(0);
+
+      // Veeco LSA101®: Open Atmospheric Ambient (~760 Torr) — NO forced inlet jets, NO N2 purge curtain, NO vacuum exhaust
+      if (g.isVeecoLsa) {
+        const lsaSt = this.lsaThermalModel ? (this.lsaState || this.lsaThermalModel.getState()) : null;
+        const stageSpeedMS = lsaSt ? Math.min(0.40, Math.max(0.02, (lsaSt.scanSpeedMmS || 100) * 0.001)) : 0.12;
+        this.insertMountTop = false;
+        this.uInletAvg = 0;
+        this.uJetPhysical = 0;
+        this.insertDeltaPPa = 0;
+        this.insertChoked = false;
+        this.insertManifold = null;
+        this.insertTiltRad = 0;
+        this.uBulkRef = Math.max(0.06, stageSpeedMS * 0.45);
+        this.qTopAct = 1e-4;
+        this.qHeAct = 0;
+        this.qPurgeAct = 0;
+        this.windowPurgeSlm = 0;
+        this.totalTopSlm = 0;
+        this.totalExhaustSlm = 0;
+        this.o2FlowSlm = 0;
+        this.TmeanRef = Math.max(298.15, 0.72 * 298.15 + 0.28 * Tw);
+        this.gasProps = C.computeGasMixtureProperties
+          ? C.computeGasMixtureProperties('N2', 760.0, this.TmeanRef, 0, 0)
+          : C.computeGasProperties('N2', 760.0, this.TmeanRef);
+        return;
+      }
 
       // SCREEN LA-3000-F (US8229290B2): Atmospheric low-O2 N2 Left Inlet Buffer + multi-hole supply ports
       // flowing horizontally (+x) across the wafer surface beneath the Upper Quartz Window -> Right Opposite ATM Exhaust
@@ -2961,6 +3195,13 @@
             const fSt = this.flaThermalModel ? (this.flaState || this.flaThermalModel.getState()) : null;
             const tPre = fSt ? fSt.T_preheat : 450;
             this.T[id] = (tPre + 80.0) + 273.15;
+          } else if (ct === CELL_LSA_OPTICS_HEAD) {
+            this.T[id] = 298.15 + 6.0;
+          } else if (ct === CELL_LSA_CHUCK) {
+            const lSt = this.lsaThermalModel ? (this.lsaState || this.lsaThermalModel.getState()) : null;
+            this.T[id] = (lSt ? lSt.T_chuck : (p.chuckTempC || 400)) + 273.15;
+          } else if (ct === CELL_LSA_XY_STAGE) {
+            this.T[id] = 298.15 + 12.0;
           } else if (ct === CELL_SUPPORT) {
             const frac = j / Math.max(1, g.jWaferBot);
             const tTop = g.isFourLayer ? (Twin + 0.72 * (Tw - Twin)) : (Twin + 0.85 * (Tw - Twin));
@@ -2983,13 +3224,26 @@
       }
 
       // Seed initial velocity field for fast startup:
-      //   - SCREEN LA-3000-F: clean left-to-right (+x) atmospheric N2 laminar flow between wafer & Upper Quartz Window
-      //   - Mattson Helios® XP: clean right-to-left (-x) laminar flow through BOTH upper & lower sub-channels of thin quartz chamber
-      //   - Producer Pyra Twin Site: downward Showerhead impingement (v < 0) on both Site A & Site B,
-      //     sweeping inward toward Center Common Exhaust Plenum and exiting downward at j = 0
-      //   - Astra DSA: clean right-to-left (-x) laminar cross-flow from right Gas Inlet to left Door-side Exhaust
-      //   - Vulcan / Radiance: horizontal left-to-right cross-flow above wafer
-      if (g.isScreenFla) {
+      if (g.isVeecoLsa) {
+        const lSt0 = this.lsaThermalModel ? (this.lsaState || this.lsaThermalModel.getState()) : null;
+        const dir0 = lSt0 ? (lSt0.stageVelDir || 1) : 1;
+        for (let j = g.jWaferTop + 1; j < this.ny; j++) {
+          const fy = (j - g.jWaferTop) / Math.max(1, this.ny - g.jWaferTop);
+          for (let i = g.iChamL + 1; i < this.nx; i++) {
+            const dxNorm = ((i + 0.5) * this.dx - this.xCenter) / Math.max(0.05, this.Wchamber * 0.5);
+            const vid = this.vIdx(i, j);
+            if (this.vFlag[vid] === FACE_INTERIOR) {
+              const plume = Math.exp(-dxNorm * dxNorm * 2.2) * Math.sin(Math.PI * Math.min(1, fy));
+              this.v[vid] = 0.14 * plume;
+            }
+            const uid = this.uIdx(i, j);
+            if (this.uFlag[uid] === FACE_INTERIOR) {
+              const nearWafer = Math.exp(-(j - g.jWaferTop) * 0.35);
+              this.u[uid] = dir0 * 0.06 * nearWafer - 0.04 * dxNorm * (1.0 - fy);
+            }
+          }
+        }
+      } else if (g.isScreenFla) {
         for (let j = g.jWaferTop + 1; j <= g.jChannelTop; j++) {
           const f = (j - g.jWaferTop) / Math.max(1, g.jChannelTop - g.jWaferTop + 1);
           const prof = Math.max(0.25, 4 * f * (1 - f));
@@ -3474,6 +3728,13 @@
             const fSt = this.flaThermalModel ? (this.flaState || this.flaThermalModel.getState()) : null;
             const tPre = fSt ? fSt.T_preheat : 450;
             this.T[id] = (tPre + 80.0) + 273.15;
+          } else if (ct === CELL_LSA_OPTICS_HEAD) {
+            this.T[id] = 298.15 + 6.0;
+          } else if (ct === CELL_LSA_CHUCK) {
+            const lSt = this.lsaThermalModel ? (this.lsaState || this.lsaThermalModel.getState()) : null;
+            this.T[id] = (lSt ? lSt.T_chuck : (p.chuckTempC || 400)) + 273.15;
+          } else if (ct === CELL_LSA_XY_STAGE) {
+            this.T[id] = 298.15 + 12.0;
           } else if (ct === CELL_SUPPORT) {
             const frac = j / Math.max(1, g.jWaferBot);
             const tTop = g.isFourLayer ? TsuppRing : Tedge;
@@ -3880,8 +4141,8 @@
         }
       }
 
-      // Gas Insert jet tilt steering inside the Slit Valve tunnel mouth (Vulcan / Radiance ONLY; skipped on Astra DSA, Pyra, Helios & SCREEN FLA)
-      const cosTiltSteer = (g.isLaserDsa || g.isPyraAnneal || g.isMattsonHelios || g.isScreenFla) ? 0 : Math.cos(this.insertTiltRad || 0);
+      // Gas Insert jet tilt steering inside the Slit Valve tunnel mouth (Vulcan / Radiance ONLY; skipped on Astra DSA, Pyra, Helios, SCREEN FLA & Veeco LSA)
+      const cosTiltSteer = (g.isLaserDsa || g.isPyraAnneal || g.isMattsonHelios || g.isScreenFla || g.isVeecoLsa) ? 0 : Math.cos(this.insertTiltRad || 0);
       if (cosTiltSteer > 0.05) {
         const uTarget = Math.abs(this.uInletAvg) * 1.15 * cosTiltSteer;
         const iSteerMax = Math.min(nx - 2, g.iChamL + Math.max(2, Math.round(6e-3 / dx)));
@@ -3896,8 +4157,26 @@
         }
       }
 
+      // Veeco LSA101®: mild Couette/entrainment air drag above moving XY scanning stage + heated chuck
+      if (g.isVeecoLsa) {
+        const lStEnt = this.lsaThermalModel ? (this.lsaState || this.lsaThermalModel.getState()) : null;
+        const dirEnt = lStEnt ? (lStEnt.stageVelDir || 1) : 1;
+        const uStageTarget = dirEnt * Math.min(0.28, Math.max(0.03, ((lStEnt && lStEnt.scanSpeedMmS) || 120) * 0.0008));
+        const jDragMax = Math.min(ny - 2, g.jWaferTop + 5);
+        for (let j = g.jWaferTop + 1; j <= jDragMax; j++) {
+          const decayY = Math.exp(-(j - g.jWaferTop - 1) * 0.55);
+          const blend = Math.min(0.32, dt * 10.0 * decayY);
+          for (let i = Math.max(g.iChamL + 2, g.iChuckL); i <= Math.min(nx - 2, g.iChuckR); i++) {
+            const uid = this.uIdx(i, j);
+            if (this.uFlag[uid] === FACE_INTERIOR) {
+              this.uTmp[uid] = this.uTmp[uid] * (1.0 - blend) + (uStageTarget * decayY) * blend;
+            }
+          }
+        }
+      }
+
       // Inlet jet shear-layer Kelvin-Helmholtz perturbation right downstream of the Slit Valve entrance (Vulcan / Radiance ONLY)
-      if (!g.isLaserDsa && !g.isPyraAnneal && !g.isMattsonHelios && !g.isScreenFla && chiJet > 0.08) {
+      if (!g.isLaserDsa && !g.isPyraAnneal && !g.isMattsonHelios && !g.isScreenFla && !g.isVeecoLsa && chiJet > 0.08) {
         const fSt = 0.26 * (Math.abs(this.uInletAvg) / Math.max(0.004, Hinlet));
         const phase = 2 * Math.PI * Math.min(45, fSt) * this.simTime;
         const pertAmp = 0.14 * chiJet * Math.abs(this.uInletAvg);
@@ -4113,13 +4392,23 @@
       }
 
       // Update ALL exhaust face velocities smoothly prior to projection (Neumann extrapolation; supports interior Shield Exhaust & Top Perimeter Exhaust!)
-      for (const f of this.outletFacesU) {
-        if (f.dir > 0) this.u[f.uid] = Math.max(0, this.u[f.uid - 1]);
-        else this.u[f.uid] = Math.min(0, this.u[f.uid + 1]);
-      }
-      for (const f of this.outletFacesV) {
-        if (f.dir > 0) this.v[f.vid] = Math.max(0, this.v[f.vid - nx]);
-        else this.v[f.vid] = Math.min(0, this.v[f.vid + nx]);
+      if (g.isVeecoLsa) {
+        // Open Atmospheric Ambient (~760 Torr): allow bi-directional entrainment inward & buoyancy plume outflow upward
+        for (const f of this.outletFacesU) {
+          this.u[f.uid] = f.dir > 0 ? this.u[f.uid - 1] : this.u[f.uid + 1];
+        }
+        for (const f of this.outletFacesV) {
+          this.v[f.vid] = f.dir > 0 ? this.v[f.vid - nx] : this.v[f.vid + nx];
+        }
+      } else {
+        for (const f of this.outletFacesU) {
+          if (f.dir > 0) this.u[f.uid] = Math.max(0, this.u[f.uid - 1]);
+          else this.u[f.uid] = Math.min(0, this.u[f.uid + 1]);
+        }
+        for (const f of this.outletFacesV) {
+          if (f.dir > 0) this.v[f.vid] = Math.max(0, this.v[f.vid - nx]);
+          else this.v[f.vid] = Math.min(0, this.v[f.vid + nx]);
+        }
       }
       this.applyVelocityBC();
 
@@ -4557,9 +4846,25 @@
         : C.computeGasProperties(p.gasId, effPNow, TrefUpper);
 
       // Extract convective heat flux and advance coupled thermal model
-      // (SCREEN LA-3000-F advances FLAThermalModel; Mattson Helios® XP advances HeliosThermalModel;
+      // (Veeco LSA101® advances LSAThermalModel; SCREEN LA-3000-F advances FLAThermalModel; Mattson Helios® XP advances HeliosThermalModel;
       //  Producer Pyra advances PyraThermalModel; Astra DSA advances DSAThermalModel; Vulcan/Radiance advance 7-zone RTPThermalModel)
-      if (g.isScreenFla) {
+      if (g.isVeecoLsa) {
+        if (this.lsaThermalModel) {
+          this.lsaState = this.lsaThermalModel.step(dt);
+        }
+        const TroomK = 298.15;
+        for (let j = g.jStageTop + 1; j < ny; j++) {
+          const idL = this.idx(g.iChamL, j);
+          if (this.cellType[idL] === CELL_FLUID && this.u[this.uIdx(g.iChamL, j)] > 0) {
+            this.T[idL] = 0.7 * this.T[idL] + 0.3 * TroomK;
+          }
+          const idR = this.idx(nx - 1, j);
+          if (this.cellType[idR] === CELL_FLUID && this.u[this.uIdx(nx, j)] < 0) {
+            this.T[idR] = 0.7 * this.T[idR] + 0.3 * TroomK;
+          }
+        }
+        this.applyScalarBC();
+      } else if (g.isScreenFla) {
         if (this.flaThermalModel) {
           this.flaState = this.flaThermalModel.step(dt);
         }
@@ -4915,7 +5220,15 @@
       let regime = '強制對流層流';
       let regimeEn = 'Forced Laminar Cross-Flow';
       let regimeLevel = 'good'; // good | warn | alert
-      if (Kn > 0.01) {
+      if (g.isVeecoLsa) {
+        regime = '開放常壓自然對流＋掃描帶動';
+        regimeEn = 'Open ATM Buoyancy + Stage Entrainment';
+        regimeLevel = 'good';
+        pcvOpenPct = 0;
+        pumpOverloaded = false;
+        pcvAlarm = false;
+        pcvAlarmText = '';
+      } else if (Kn > 0.01) {
         regime = '滑移流區 (極低壓)';
         regimeEn = 'Slip-Flow Regime (Kn > 0.01)';
         regimeLevel = 'warn';
@@ -5010,11 +5323,12 @@
         liftPinsRaised: this.liftPinsRaised,
         mwbcCoverTempC,
         waferMeanTempC,
-        thermal: (!g.isLaserDsa && !g.isPyraAnneal && !g.isMattsonHelios && !g.isScreenFla && this.thermalModel) ? (this.thermalState || this.thermalModel.getState()) : null,
+        thermal: (!g.isLaserDsa && !g.isPyraAnneal && !g.isMattsonHelios && !g.isScreenFla && !g.isVeecoLsa && this.thermalModel) ? (this.thermalState || this.thermalModel.getState()) : null,
         dsa: (g.isLaserDsa && this.dsaThermalModel) ? (this.dsaState || this.dsaThermalModel.getState()) : null,
         pyra: (g.isPyraAnneal && this.pyraThermalModel) ? (this.pyraState || this.pyraThermalModel.getState()) : null,
         helios: (g.isMattsonHelios && this.heliosThermalModel) ? (this.heliosState || this.heliosThermalModel.getState()) : null,
         fla: (g.isScreenFla && this.flaThermalModel) ? (this.flaState || this.flaThermalModel.getState()) : null,
+        lsa: (g.isVeecoLsa && this.lsaThermalModel) ? (this.lsaState || this.lsaThermalModel.getState()) : null,
         windowPurgeSlm: this.windowPurgeSlm || 0,
         zoneConvFluxWm2: Array.from(this.zoneConvFluxWm2),
         profile
@@ -5025,7 +5339,7 @@
       const interval = Math.max(0.02, Math.min(0.25, (this.metrics.tauUpper || 1) * 0.08));
       if (!force && (this.simTime - this.lastHistoryTime) < interval) return;
       this.lastHistoryTime = this.simTime;
-      const th = (!this.geom.isLaserDsa && !this.geom.isPyraAnneal && !this.geom.isMattsonHelios && !this.geom.isScreenFla && this.thermalModel)
+      const th = (!this.geom.isLaserDsa && !this.geom.isPyraAnneal && !this.geom.isMattsonHelios && !this.geom.isScreenFla && !this.geom.isVeecoLsa && this.thermalModel)
         ? (this.thermalState || this.thermalModel.getState())
         : null;
       const py = (this.geom.isPyraAnneal && this.pyraThermalModel)
@@ -5037,13 +5351,16 @@
       const fla = (this.geom.isScreenFla && this.flaThermalModel)
         ? (this.flaState || this.flaThermalModel.getState())
         : null;
+      const lsa = (this.geom.isVeecoLsa && this.lsaThermalModel)
+        ? (this.lsaState || this.lsaThermalModel.getState())
+        : null;
       this.history.push({
         t: this.simTime,
         o2Mean: this.metrics.o2MeanPpm,
         o2Max: this.metrics.o2MaxPpm,
-        waferTempC: fla ? fla.currentSurfaceTempC : (hel ? hel.waferMeanTempC : (py ? py.waferMeanTempC : (th ? th.meanTempC : this.params.waferTempC))),
-        targetTempC: fla ? fla.T_peak_surface : this.params.waferTempC,
-        radialDeltaTC: fla ? fla.deltaT_front_back : (hel ? hel.radialDeltaTC : (py ? py.radialDeltaTC : (th ? th.radialDeltaTC : 0))),
+        waferTempC: lsa ? lsa.T_peak_surface : (fla ? fla.currentSurfaceTempC : (hel ? hel.waferMeanTempC : (py ? py.waferMeanTempC : (th ? th.meanTempC : this.params.waferTempC)))),
+        targetTempC: lsa ? lsa.T_chuck : (fla ? fla.T_peak_surface : this.params.waferTempC),
+        radialDeltaTC: lsa ? lsa.deltaT_front_back : (fla ? fla.deltaT_front_back : (hel ? hel.radialDeltaTC : (py ? py.radialDeltaTC : (th ? th.radialDeltaTC : 0)))),
         pressureTorr: this.getEffectivePressureTorr()
       });
       if (this.history.length > 260) {
@@ -5096,7 +5413,10 @@
         '上方氙氣閃光燈室與鏡面反射板 (Xenon Flash Lamp Array + Reflector)',
         '透明石英腔窗 (Upper / Lower Quartz Window)',
         '石英 Susceptor 與支撐針 (Quartz Susceptor · 0 RPM 靜止)',
-        '下方輔助預熱鹵素燈室 (Lower Halogen Assist Heating · 200–600°C)'
+        '下方輔助預熱鹵素燈室 (Lower Halogen Assist Heating · 200–600°C)',
+        '固定式 CO₂ 10.6 µm 光學頭 + 10 kHz 發射偵測器 (Fixed CO₂ Optical Head)',
+        '加熱晶圓吸盤 (Heated Wafer Chuck · 150–450°C)',
+        'XY 雙軸精密掃描平台 (XY Dual-Axis Precision Scanning Stage)'
       ];
       const uc = 0.5 * (this.u[this.uIdx(i, j)] + this.u[this.uIdx(i + 1, j)]);
       const vc = 0.5 * (this.v[this.vIdx(i, j)] + this.v[this.vIdx(i, j + 1)]);
@@ -5158,6 +5478,7 @@
     CELL_SHOWERHEAD, CELL_PYRA_PEDESTAL, CELL_PYRA_STEM, CELL_PYRA_LINER,
     CELL_HELIOS_LAMP_BANK, CELL_HELIOS_QUARTZ_WALL, CELL_HELIOS_HOTSHIELD,
     CELL_FLA_LAMP_CHAMBER, CELL_FLA_QUARTZ_WINDOW, CELL_FLA_SUSCEPTOR, CELL_FLA_ASSIST_LAMP,
+    CELL_LSA_OPTICS_HEAD, CELL_LSA_CHUCK, CELL_LSA_XY_STAGE,
     FACE_INTERIOR, FACE_SOLID, FACE_INLET_TOP, FACE_OUTLET_TOP, FACE_INLET_PURGE, FACE_OUTLET_PURGE, FACE_INLET_HE_QUENCH, FACE_INLET_WINDOW_PURGE
   };
 })(typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : this));

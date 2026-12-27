@@ -1,8 +1,8 @@
-# RTA / RTP / FLA / LSA — 2D Coupled CFD Workbench · v71
+# RTA / RTP / FLA / LSA — 2D Coupled CFD Workbench · v73
 
 [![Live Demo (GitHub Pages)](https://img.shields.io/badge/Live_Demo-GitHub_Pages-1d4ed8?style=flat-square)](https://chunhao-kang.github.io/amat-rtp-cfd-simulator/)
 
-零外部相依（Zero-Dependency）純瀏覽器即時 2D 耦合計算流體力學（CFD）與多區輻射／雙面線性燈／氙氣閃光退火（FLA）／毫秒雷射／雙區電阻熱控模擬平台，涵蓋 **Applied Materials (AMAT) 300 mm Vantage® Vulcan®（常壓背照內嵌式 RTP）**、**Radiance®（真空／全壓正照式 RTP）**、**Vantage® Astra™ DSA（毫秒級連續波雷射動態表面退火）**、**Producer® Pyra® Anneal（Gershwin，MOL/BEOL 低中溫長溫電阻加熱退火）**、**Mattson Helios® XP（300 mm 雙面線性鹵素燈薄型石英腔常壓 RTP）** 與 **SCREEN LA-3000-F（300 mm 氙氣閃光燈退火 Flash Lamp Annealer, FLA）** 共 6 台 300 mm 機型，支援同步剖面（`x–y`）與上視（`x–z`）流場求解、7 區 RTP PID、Helios® XP 雙面 DTEC 與 Ripple™ 主動放射率補償／MBC、SCREEN LA-3000-F 兩段式預熱＋毫秒氙氣閃光 1D 深度熱模型、1D 深度解析毫秒雷射熱傳導與 Raster Scan、Pyra 雙區電阻加熱盤熱模型、真實切向旋流（`u_θ`）與下腔 Purge 防倒灌、統一物理時間軸、30 組原廠專利／製程配方、自訂多步驟 Recipe 編輯器與 RCA 異常／故障注入分析。
+零外部相依（Zero-Dependency）純瀏覽器即時 2D 耦合計算流體力學（CFD）與多區輻射／雙面線性燈／氙氣閃光退火（FLA）／CO₂ 10.6 µm 雷射尖峰退火（LSA）／毫秒雷射／雙區電阻熱控模擬平台，涵蓋 **Applied Materials (AMAT) 300 mm Vantage® Vulcan®（常壓背照內嵌式 RTP）**、**Radiance®（真空／全壓正照式 RTP）**、**Vantage® Astra™ DSA（毫秒級連續波雷射動態表面退火）**、**Producer® Pyra® Anneal（Gershwin，MOL/BEOL 低中溫長溫電阻加熱退火）**、**Mattson Helios® XP（300 mm 雙面線性鹵素燈薄型石英腔常壓 RTP）**、**SCREEN LA-3000-F（300 mm 氙氣閃光燈退火 Flash Lamp Annealer, FLA）** 與 **Veeco LSA101®（300 mm 開放式常壓 CO₂ 10.6 µm 雷射尖峰退火 Laser Spike Anneal, LSA）** 共 7 台 300 mm 機型，支援同步剖面（`x–y`）與上視（`x–z`）流場求解、7 區 RTP PID、Helios® XP 雙面 DTEC 與 Ripple™ 主動放射率補償／MBC、SCREEN LA-3000-F 兩段式預熱＋毫秒氙氣閃光 1D 深度熱模型、Veeco LSA101® 開放常壓 CO₂ 10.6 µm 布魯斯特角 1D 深度熱模型（含選配雙光束預熱）、1D 深度解析毫秒雷射熱傳導與 Raster Scan、Pyra 雙區電阻加熱盤熱模型、真實切向旋流（`u_θ`）與下腔 Purge 防倒灌、統一物理時間軸、34 組原廠專利／製程配方、自訂多步驟 Recipe 編輯器與 RCA 異常／故障注入分析。
 
 👉 **線上直接開啟模擬器**：https://chunhao-kang.github.io/amat-rtp-cfd-simulator/
 
@@ -19,7 +19,7 @@
 
 ## 支援 300 mm 腔體架構與機台圖庫切換介面
 
-側欄「1. 腔體幾何 · Geometry」採 **目前機台小卡（Active Tool Card）＋彈出式機台圖庫（Tool Gallery Modal，緊湊 3×2 格線一頁呈現 6 台機型）** 設計，點擊小卡、「切換機台」按鈕或頂部平台標籤（`#platformBadge`）即可開啟機台圖庫，支援篩選標籤列（`全部`，以及由 `CHAMBERS` 自動產生之類別 `RTP` / `DSA` / `Anneal` / `FLA`、廠牌 `AMAT` / `Mattson` / `SCREEN` 與加熱／壓力架構標籤 `背照`、`正照`、`雙面線性燈`、`氙氣閃光燈`、`雷射掃描`、`電阻加熱`、`常壓`、`真空`、`微減壓`），點擊機台卡片即可直接切換腔體幾何、預設配方與熱模型設定（支援點擊背景或按 `Esc` 關閉）。
+側欄「1. 腔體幾何 · Geometry」採 **目前機台小卡（Active Tool Card）＋彈出式機台圖庫（Tool Gallery Modal，緊湊 4×2 格線一頁無捲軸呈現 7 台機型）** 設計，點擊小卡、「切換機台」按鈕或頂部平台標籤（`#platformBadge`）即可開啟機台圖庫，支援篩選標籤列（`全部`，以及由 `CHAMBERS` 自動產生之類別 `RTP` / `DSA` / `Anneal` / `FLA` / `LSA`、廠牌 `AMAT` / `Mattson` / `SCREEN` / `Veeco` 與加熱／壓力架構標籤 `背照`、`正照`、`雙面線性燈`、`氙氣閃光燈`、`CO₂ 10.6µm`、`雷射掃描`、`電阻加熱`、`常壓`、`開放常壓`、`真空`、`微減壓`），點擊機台卡片即可直接切換腔體幾何、預設配方與熱模型設定（支援點擊背景或按 `Esc` 關閉）。
 
 * **資料驅動擴充架構（`js/constants.js`）**：圖庫內容、類別與架構篩選標籤完全由 `CHAMBERS` 中繼資料（`vendor`、`category`、`heatingTag`、`pressureTag`、`image`、`shortSpecs`、`summary`）動態生成；未來新增機台與圖片路徑至 `CHAMBERS` 即可自動顯示於圖庫，且會自動去重以排除相容別名（如 `mozart_300`）。
 * **原廠機台照片路徑（`assets/tools/`）**：
@@ -29,6 +29,7 @@
   * Producer® Pyra® Anneal (Gershwin)：`assets/tools/producer_pyra.jpg`
   * Mattson Helios® XP：`assets/tools/mattson_helios.jpg`
   * SCREEN LA-3000-F：`assets/tools/screen_la3000.jpg`（圖庫採用 SCREEN LA 系列 LA-3100 官方產品主圖；LA-3000-F 原廠圖 URL 未公開）
+  * Veeco LSA101®：`assets/tools/veeco_lsa101.jpg`
   * 圖片載入失敗時皆具備 `onerror` 優雅降級佔位圖。
 
 | 腔體構型 | 操作壓力區間 | 加熱、支撐結構與測溫架構 | 進／排氣、Gas Insert 與傳片閥 | MWBC 套件 (`US9449858B2`) |
@@ -39,6 +40,7 @@
 | **Producer® Pyra® Anneal (Gershwin, 300 mm MOL/BEOL 低中溫退火)** | 減壓 / 常壓：`18 – 760 Torr`（預設 `530 Torr`） | **Producer® Twin Chamber® (GT3) 完整 Twin Site（Site A + Site B 並排）**；每站各自配備下置 **雙區電阻式陶瓷加熱盤（Dual-Zone Resistive Heater Pedestal）**，分內區（`Inner Coil, r = 0–95 mm`）與外區（`Outer Coil, r = 95–155 mm`）獨立電阻加熱與中心陶瓷支撐軸（Pedestal Stem）；搭配 **Vacuum Chuck** 吸附固定（`0 RPM` 不旋轉）與雙站同步 **3×120° Lift Pins**（穿過加熱盤導孔升降）；各站側壁具 **雙層石英／陶瓷 Emissive Liners**（參考 AMAT 公開產品頁與 `US20260028689A1`；未公開細部尺寸為文獻／工程可調參數，非實測機台尺寸） | 上方共用進氣總管（Common Gas Delivery）50%/50% 分流至 Site A 與 Site B 雙組頂部 **Matte Showerhead（Ø316 mm，工程可調參數）** 均勻垂直向下進氣（兩站晶圓上方皆 $v < 0$），氣流經兩站內側環狀抽氣道匯流進入兩站正中央之 **共用排氣通道（Center Common Exhaust Plenum）**，由中央底部接控壓閥（PCV）＋真空泵排出（兩站最外側底部不設排氣口）；雙傳片口（Dual Slit Valves）位於正面，左右剖面外牆對稱無側邊傳片口（無 Gas Insert） | 不適用（自動隱藏） |
 | **Mattson Helios® XP (300 mm 雙面線性鹵素燈常壓 RTP · v68)** | 常壓 ATM：`740 – 780 Torr`（預設 `760 Torr`、`O₂ < 1 ppm`） | **上下雙面線性鹵素燈陣列＋冷卻反射罩**（`200–1300°C`、`5–250 °C/s`）包覆**薄型透明石英反應腔（Upper / Lower Quartz Walls）**；300 mm 晶圓懸於流道中央由**尖頭石英針（Sharp Quartz Pins）**支撐並旋轉（預設 `90 rpm`，可調），外圍配置**非接觸式 HotShield™ 邊緣保護環**（保留微間隙，不套用 AMAT Edge Ring / Uni Ring / 三頂針升降）；以 **DTEC 上／下燈功率比（預設 50%/50%，範圍 30%–70%）** 與 **Ripple™ Pyrometer（Wafer Pyro + Lamp Pyro）主動放射率補償＋MBC** 控溫 | 依 **STEAG/AST (`US5965047A`)** 技術路線建模：常壓主製程氣流由右側（門對面）水平進入薄型石英腔，同步流經晶圓上下雙面流道（並含些微上方 TGF 分量），穩定往左側（門側）排氣口排出 | 不適用（自動隱藏） |
 | **SCREEN LA-3000-F (300 mm 氙氣閃光燈退火 FLA · v71)** | 常壓低氧 N₂：`740 – 780 Torr`（預設 `760 Torr`；量產機腔壓與氣體流量未揭露，依 `US8229290B2` 採常壓低氧 N₂ 建模） | 兩段式加熱：**上方氙氣閃光燈陣列（Xenon Flash Lamp Array）＋鏡面反射板（Reflector）＋上方透明石英腔窗（Upper Quartz Window）** 觸發 `0.5–10 ms` 毫秒高能閃光（Single / Long / Soak Pulse），將表層瞬時加熱至 `850–1200°C` 後靠本體自淬冷；**下方輔助預熱（Assist Heating，200–600°C）** 預設繪製下方鹵素燈＋石英 Susceptor 與支撐針（`0 RPM` 靜止晶圓，不旋轉、無 AMAT 三頂針；早期 2003 報導與 `US7381928B2` 為加熱盤，實機配置待確認）；實機測溫配置未揭露（專利參考 `US20050063448A1` / `US20180337076A1`） | 依 **SCREEN `US8229290B2`** 建模：左側壁進氣緩衝區（Inlet Buffer）＋多孔供氣孔導入低氧 N₂ → 水平掃過晶圓表面與上方石英窗之間 → 右側對側常壓排氣口排出（非真空腔）；左側壁標示晶圓傳送閘閥（Gate Valve） | 不適用（自動隱藏） |
+| **Veeco LSA101® (300 mm 開放式常壓 CO₂ 10.6 µm LSA · v73)** | Open ATM (`~760 Torr`) 開放式常壓周圍氣氛 | 上方 **固定式 CO₂ 光學頭** 以 **10.6 µm p 偏振線光束於布魯斯特角（`~74°–75°`）** 斜向入射，鄰接 **10 kHz 熱發射偵測器閉迴路測溫（`~±10°C`，Ultratech 2011 JTG）**；下方 **加熱晶圓吸盤（150–450°C）** 裝載於 **XY 雙軸精密掃描平台** 帶動 300 mm 晶圓往復 Raster 掃描（`0.2–40 ms` 駐留、峰溫最高 `1350°C`、`0 RPM` 不旋轉、無頂針、無燈管／支撐環）；標準預設單光束（Single Beam），支援切換 **選配雙光束預熱（Optional Dual-Beam Preheat）** | **開放式常壓周圍氣氛（Open ATM Ambient, ~760 Torr）受加熱 Chuck 浮力自然對流與平台掃描帶動**；公開資料未揭露主動氣簾配置；無 LSA201 微腔與真空系統（無真空泵、無節流閥、無主動氣簾噴嘴） | 不適用（自動隱藏） |
 
 ## 物理與數值求解模型
 
@@ -108,6 +110,21 @@
 | `fla_nisi_lowpre` | 低預熱矽化物／接觸層閃光退火 | `300°C → ~1020°C` | `Single Pulse · 1.2 ms` | `35.0 J/cm²` · 常壓低氧 `N₂` | `SCREEN · FLA` |
 | `fla_ge_soakpulse` | Ge / 先進通道 Soak Pulse 退火 | `350°C → ~850°C` | `Soak Pulse · 1.4 + 4.0 ms` | `46.0 J/cm²` · 常壓低氧 `N₂` | `SCREEN 2015 JTG` |
 
+### 1f. Veeco LSA101®（v73）開放式常壓 CO₂ 10.6 µm 雷射尖峰退火（LSA）1D 深度熱模型與流場（`js/lsaThermalModel.js`、`js/solver.js`、`js/topSolver.js`）
+* **硬體真實性架構（依 `US20060113290A1`、Ultratech Datasheet / 2011 JTG Presentation、Semiconductor Digest 2014）**：
+  * **開放式常壓掃描平台（Open ATM Ambient, ~760 Torr）**：無真空腔、無真空泵、無控壓節流閥、無 LSA201 微腔，且公開資料未揭露主動 N₂ 氣簾配置，故流場僅建模加熱 Chuck 浮力自然對流與 XY 平台掃描帶動。
+  * **光學頭固定、晶圓隨加熱 Chuck 在 XY 平台往復 Raster 掃描**：上方固定式 CO₂ 光學頭射出 `10.6 µm` p 偏振線光束於布魯斯特角（`~74°–75°`）聚焦，鄰接 **10 kHz 熱發射偵測器（Thermal Emission Detector）** 進行閉迴路控溫（`~±10°C`）；下方加熱吸盤與 300 mm 晶圓於 XY 雙軸精密掃描平台上往復平移（`v_x = w / dwell`，駐留 `0.2–40 ms`，峰溫最高 `1350°C`，`0 RPM`、無頂針）。
+  * **標準單光束與選配雙光束預熱（Optional Dual-Beam Preheat）**：標準預設為單光束（`lsaDualBeam: false`）；開啟選配雙光束預熱時於主光束前方繪製寬幅低功率前導預熱光束，於低溫 Chuck（`150–250°C`）下將矽表層局部預熱至 `~400°C` 平台以開啟 10.6 µm 自由載子吸收並降低熱應力梯度。
+  * **誠實 Chuck 溫度來源標註**：Chuck 溫度來源為專利實施例 `US20060113290A1` 約 `400°C`、低溫雙光束應用（Ultratech 2011）約 `150–250°C`；標準量產機官方範圍未揭露（絕非 300–450°C 官方規格）。
+* **Veeco LSA101® 4 組預設製程（`js/constants.js`）**：
+
+| Preset ID | 製程名稱 | 光束配置 | Chuck → 表層峰溫 | 駐留時間 / 掃描速 | 參考來源 |
+| :--- | :--- | :---: | :---: | :---: | :--- |
+| `lsa_usj_single` | USJ 單光束 CO₂ 雷射尖峰退火 | Single Beam（標準） | `400°C → ~1300°C` | `0.4 ms` (`250 mm/s`) | `US20060113290A1`（預設配方） |
+| `lsa_ultrashort_200us` | 超短 200 µs 低熱預算退火 | Single Beam（標準） | `350°C → ~1350°C` | `0.2 ms` (`500 mm/s`) | Ultratech Datasheet / 2011 JTG |
+| `lsa_dualbeam_lowtemp` | 低溫雙光束選配退火 | Dual-Beam（選配） | `200°C → ~400°C → ~1150°C` | `1.0 ms` (`100 mm/s`) | Ultratech 2011 JTG |
+| `lsa_millisecond_soak` | 毫秒級延伸退火 | Single Beam（標準） | `400°C → ~1200°C` | `5.0 ms` (`20 mm/s`) | Semiconductor Digest 2014 |
+
 ### 2. 雙視角 MAC 流場、真實切向流 `u_θ` 與下腔 Purge（`js/solver.js`、`js/topSolver.js`）
 * **剖面視角 Side (`x–y`)（`492 × 74` 高解析網格，`dx = 1.00 mm`、`dy = 0.68–0.79 mm`，含傳片閥死區）**：於固體遮罩中直接解析 Vulcan 四層旋轉支撐結構（無固定式外側遮板、無 MWBC Liner）與 Radiance 單片 Edge Ring／同心 Rotor Cover 窄間隙；採 RK2 半拉格朗日對流、隱式紅黑高斯–賽德爾黏性擴散、各向異性壓力泊松投影（Red-Black SOR）、理想氣體 Boussinesq 熱浮力 $f_y = g (T - T_{\text{ref}})/T$、渦度約束（Vorticity Confinement）、熱傳與 $O_2$ 濃度／局部滯留時間傳輸。
 * **真實切向速度場 $u_\theta$ 與離心體積力**：於剖面求解器對流體格點求解切向速度 $w = u_\theta$ 對流–擴散方程（所有旋轉固體施加無滑移邊界 $u_\theta = \omega r$，靜止壁面 $u_\theta = 0$），並將真實離心體積力 $F_r = +\operatorname{sign}(x - x_c)\,\rho u_\theta^2 / \max(r, r_{\min})$ 耦合回水平動量方程，同時以真實切向剪率與晶圓熱慣性推導物理基準旋轉熱通量均勻性（1σ WIWNU）。
@@ -126,7 +143,7 @@
   * **頂起（Load/Unload）**：3 根頂針自底部導管／加熱盤導孔向上伸出至晶圓背面，將晶圓平穩頂離 Edge Ring（Radiance）、Uni Ring（Vulcan）或加熱盤（Pyra）並與左側 Slit Valve 傳片開口高度對齊；頂起期間 Vulcan/Radiance 停止旋轉，Pyra 則同步釋放 Vacuum Chuck（`Chuck Vac: OFF (Released)`），剖面與上視圖同步顯示 `Transfer / Pins Up` 狀態提示。
 
 ### 3. 製程配方、自訂 Recipe 編輯器與故障注入（RCA）
-* **30 組原廠專利與製程配方（`js/constants.js`、`js/charts.js`）**：依腔體架構自動篩選 6 組 Vulcan 常壓專利（`US7414224B2`、`US8939760B2`、`US8222574B2`、`US6828234B2`、`US6215106B1`、`US7700376B2`）、8 組 Radiance 真空專利（`US6897131B2`、`US6803297B2`、`US6927169B2`、`US9117661B2`、`US7112763B2`、`US7972441B2`、`US20230115130A1`、`US20230178365A1`）、4 組 Astra™ DSA 毫秒雷射配方（`dsa_nisi` NiSi 矽化物、`dsa_hkmg_nh3` Sharma et al. 2018 HKMG NH₃ 氮化、`dsa_usj_spike` US7494272B2 USJ 活化、`dsa_oxy_dopant` US20230411183A1 含氧毫秒退火）、4 組 Producer® Pyra® Anneal 配方（`pyra_cu_reflow`、`pyra_mp_cure`、`pyra_mol_silicide`、`pyra_lowk_soak`）、4 組 Mattson Helios® XP 配方（`helios_usj_spike`、`helios_nisi_lowt`、`helios_hkmg_soak`、`helios_uht_wafer`），以及 4 組 SCREEN LA-3000-F 氙氣閃光退火配方（`fla_usj_single`、`fla_deep_longpulse`、`fla_nisi_lowpre`、`fla_ge_soakpulse`）。
+* **34 組原廠專利與製程配方（`js/constants.js`、`js/charts.js`）**：依腔體架構自動篩選 6 組 Vulcan 常壓專利（`US7414224B2`、`US8939760B2`、`US8222574B2`、`US6828234B2`、`US6215106B1`、`US7700376B2`）、8 組 Radiance 真空專利（`US6897131B2`、`US6803297B2`、`US6927169B2`、`US9117661B2`、`US7112763B2`、`US7972441B2`、`US20230115130A1`、`US20230178365A1`）、4 組 Astra™ DSA 毫秒雷射配方（`dsa_nisi` NiSi 矽化物、`dsa_hkmg_nh3` Sharma et al. 2018 HKMG NH₃ 氮化、`dsa_usj_spike` US7494272B2 USJ 活化、`dsa_oxy_dopant` US20230411183A1 含氧毫秒退火）、4 組 Producer® Pyra® Anneal 配方（`pyra_cu_reflow`、`pyra_mp_cure`、`pyra_mol_silicide`、`pyra_lowk_soak`）、4 組 Mattson Helios® XP 配方（`helios_usj_spike`、`helios_nisi_lowt`、`helios_hkmg_soak`、`helios_uht_wafer`）、4 組 SCREEN LA-3000-F 氙氣閃光退火配方（`fla_usj_single`、`fla_deep_longpulse`、`fla_nisi_lowpre`、`fla_ge_soakpulse`），以及 4 組 Veeco LSA101® CO₂ 10.6 µm 雷射尖峰退火配方（`lsa_usj_single`、`lsa_ultrashort_200us`、`lsa_dualbeam_lowtemp`、`lsa_millisecond_soak`）。
 * **自訂 Recipe 步驟編輯器（Custom Recipe Editor）**：可於下方 Table 1 卡片一鍵展開／切換，編輯多步驟清單（步驟名稱、持續時間 `s`、目標溫度 `°C`、載氣流量 `SLM`、轉速 `RPM`、He 急冷 `sccm`），支援新增／刪除步驟、由目前預設載入範本、即時預覽 `T(t)` 曲線，並於統一物理時間軸下同步驅動閉迴路熱模型與流場致動器。
 * **異常／故障注入面板（Fault Injection，RCA 分析用）**：側欄可收合面板（預設全關），支援一鍵「清除所有故障」與頂部醒目「故障注入中（Fault Active）」提示標籤，包含 5 項獨立物理故障：
   1. **單區燈管衰退／斷絲**：設定 `Zone 1–7` 輸出效率 `0%–100%`（`0%` 代表斷絲），直接乘於 `thermalModel.js` 燈管輻射輸出與外環耦合項，可重現邊緣失溫與 PID 飽和。
@@ -138,4 +155,4 @@
 
 ## 免責聲明
 
-本模擬器係依據公開美國專利文獻與經典傳輸現象方程式所建立之教學與工程分析視覺化工具，與 Applied Materials, Inc.、Mattson Technology, Inc. 或 SCREEN Semiconductor Solutions Co., Ltd. 無任何官方隸屬或授權關係。
+本模擬器係依據公開美國專利文獻與經典傳輸現象方程式所建立之教學與工程分析視覺化工具，與 Applied Materials, Inc.、Mattson Technology, Inc.、SCREEN Semiconductor Solutions Co., Ltd. 或 Veeco Instruments Inc. 無任何官方隸屬或授權關係。

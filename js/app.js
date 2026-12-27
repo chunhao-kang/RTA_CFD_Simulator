@@ -859,7 +859,7 @@
         el.pressureSectionTitle.textContent = '3. 腔體差壓 · Gauge (+2T vs Atm)';
       }
       if (el.pcvLabelText) {
-        el.pcvLabelText.textContent = 'Shield 排氣控壓閥 (Diff. Exhaust)';
+        el.pcvLabelText.textContent = 'Door-side 排氣控壓閥 (Diff. Exhaust)';
       }
       return;
     }

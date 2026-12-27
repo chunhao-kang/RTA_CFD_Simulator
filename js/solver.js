@@ -590,18 +590,11 @@
       if (isLaserDsa) {
         // =========================================================================
         // AMAT VANTAGE® ASTRA™ DSA CHAMBER ARCHITECTURE (chamberArch === 'laser_dsa'):
-        //   依據原廠專利主結構建置（非左進右排）：
-        //   - US20130087547A1 (Hunter, Behdjat, Adams, AMAT) Fig. 2 & [0018]–[0021]:
-        //       * 晶圓上方為遮罩 Shield，頂端為透明光學視窗 Window 114
-        //       * 第一進氣口 (First gas inlet port 238, Window-side Inlet) 位於窗旁、shield 上端圓周，氣流沿 flow path 236 向下保護窗口
-        //       * 第二進氣口 (Second gas inlet port 242, Lower Shield Inlet) 位於 shield 圓柱段圓周靠晶圓側
-        //       * 排氣口 (Gas outlet ports 244, Shield Exhaust) 開在圓柱段側壁、上下兩層進氣通道之間，連至 exhaust gas channel 246
-        //   - US9557111B2 (Moffatt, Hunter, AMAT) Fig. 2A–2C:
-        //       * 平坦 Shield 位於雷射源與晶圓之間，中央開口上方覆蓋 Window
-        //       * 上端 Window-side Inlet (openings 230) 向下保護視窗，下端開口側壁設 Shield Exhaust (openings 226)
-        //       * Shield 底面另設 openings 220 (Lower Shield Inlet) 將 purge 送入遮罩與晶圓間並徑向向外流至超出晶圓外緣的周邊排氣
-        //   - 左側傳片口僅保留為關閉之密封壁面，不作為製程進氣；右側亦不設單側主排氣。
-        //   - 300 mm 晶圓由 Heated Vacuum Chuck 均勻真空吸附並由 X-Y Scanning Stage 掃描（0 RPM）。
+        //   - 主製程進氣（Gas Inlet）：設於右側，門的對面（3 點鐘方向，i = nx）
+        //   - 排氣（Door-side Exhaust）：設於左側傳片門端（9 點鐘方向，i = iChamL）
+        //   - 無 Shield Exhaust，無上下兩層 shield 圓周進氣，無 360° 外周排氣
+        //   - 頂部雷射光學視窗（CELL_LASER_WINDOW）僅保留微量保護性 Window Purge
+        //   - 300 mm 晶圓由 Heated Vacuum Chuck 均勻真空吸附並由 X-Y Scanning Stage 掃描（0 RPM）
         // =========================================================================
         const laserWinCellsY = Math.max(3, Math.round(((gMm.laserWindowThickMm || 3.0) * 1e-3) / this.dy));
         const jLaserWinBot = ny - laserWinCellsY;
@@ -620,57 +613,31 @@
         const iStageL = iMidL - halfStageCells + 1;
         const iStageR = iMidR + halfStageCells - 1;
 
-        // Symmetric Shield flanking central optical opening (US20130087547A1 & US9557111B2)
-        // Window-side Inlet slots occupy 7 mm immediately outside each window edge before shield inner sidewall
-        const winInletWidthCells = Math.max(5, Math.min(9, Math.round((((gMm.shieldInRadMm || 80.0) - (gMm.laserWindowHalfWidthMm || 72.0)) * 1e-3) / this.dx)));
+        // Top Laser Optics Window trace protective Window Purge slots (narrow 4-5 mm slots flanking window ONLY — NOT main process inlet!)
+        const winPurgeWidthCells = Math.max(4, Math.min(6, Math.round(4.5e-3 / this.dx)));
         const wpL1 = iLaserWinL - 1;
-        const wpL0 = Math.max(iChamL + 30, iLaserWinL - winInletWidthCells);
+        const wpL0 = Math.max(iChamL + 20, iLaserWinL - winPurgeWidthCells);
         const wpR0 = iLaserWinR + 1;
-        const wpR1 = Math.min(nx - 31, iLaserWinR + winInletWidthCells);
+        const wpR1 = Math.min(nx - 21, iLaserWinR + winPurgeWidthCells);
         const windowPurgePorts = [[wpL0, wpL1], [wpR0, wpR1]];
 
-        const iShieldInL = wpL0 - 1;
-        const iShieldInR = wpR1 + 1;
-        const halfShieldOutCells = Math.min(halfChamCells - 16, Math.round(((gMm.shieldOutRadMm || 186.0) * 1e-3) / this.dx));
-        const iShieldOutL = Math.max(iChamL + 16, iMidL - halfShieldOutCells + 1);
-        const iShieldOutR = Math.min(nx - 17, iMidR + halfShieldOutCells - 1);
-
-        const shieldGapCells = Math.max(8, Math.round(((gMm.shieldWaferGapMm || 7.0) * 1e-3) / this.dy));
-        const jShieldBot = Math.min(jLaserWinBot - 16, jWaferTop + shieldGapCells);
-
-        // Vertically stacked circumferential ports along both left & right cylindrical shield inner walls (US20130087547A1 Fig. 2):
-        //   - Top (j = ny): Window-side Inlet (port 238 / openings 230), downward purge protecting window
-        //   - Middle (jShieldExhBot .. jShieldExhTop): Shield Exhaust (ports 244 / openings 226) BETWEEN upper & lower inlets
-        //   - Lower (jLowerInBot .. jLowerInTop): Lower Shield Inlet (port 242), closer to wafer/substrate support enclosure
-        const jLowerInBot = jShieldBot + 1;
-        const jLowerInTop = Math.min(jLaserWinBot - 11, jShieldBot + 4);
-        const jShieldExhBot = jLowerInTop + 4;
-        const jShieldExhTop = Math.min(jLaserWinBot - 2, jShieldExhBot + 5);
-
-        // Under-shield openings 220 (US9557111B2): symmetric downward wafer-gap purge ports near central opening
-        const usL1 = iShieldInL - 6;
-        const usL0 = Math.max(iShieldOutL + 8, usL1 - 10);
-        const usR0 = iShieldInR + 6;
-        const usR1 = Math.min(iShieldOutR - 8, usR0 + 10);
-        const dsaUnderShieldInletPorts = [[usL0, usL1], [usR0, usR1]];
-
-        // Peripheral Shield Exhaust (US9557111B2): symmetric exhaust/collection outside shield outer perimeter (beyond wafer edge)
-        const peL0 = iChamL + 4;
-        const peL1 = Math.max(peL0 + 3, iShieldOutL - 4);
-        const peR0 = iShieldOutR + 4;
-        const peR1 = Math.max(peR0 + 3, nx - 5);
-        const dsaPerimExhPorts = [[peL0, peL1], [peR0, peR1]];
-
-        // Left transfer slit-valve height reference (strictly CLOSED solid wall — NOT a process gas inlet!)
-        const slitCellsDsa = Math.max(6, Math.round((ch.inletSlitHeightMm * 1e-3) / this.dy));
-        const jSvBotDsa = jWaferTop + 1;
-        const jSvTopDsa = Math.min(jShieldBot - 1, jSvBotDsa + slitCellsDsa - 1);
+        // Right-side Main Process Gas Inlet (3 o'clock, opposite Door, i = nx)
+        // and Left-side Door-side Exhaust (9 o'clock, Door side, i = iChamL)
+        const slitCellsDsa = Math.max(8, Math.round((ch.inletSlitHeightMm * 1e-3) / this.dy));
+        const jPortBotDsa = jWaferTop + 2;
+        const jPortTopDsa = Math.min(jLaserWinBot - 3, jPortBotDsa + slitCellsDsa - 1);
+        const jInletBotDsa = jPortBotDsa;
+        const jInletTopDsa = jPortTopDsa;
+        const jExhBotDsa = jPortBotDsa;
+        const jExhTopDsa = jPortTopDsa;
+        const jSvBotDsa = jPortBotDsa;
+        const jSvTopDsa = jPortTopDsa;
         const iSvFlangeDsa = Math.max(10, iChamL - Math.round(25e-3 / this.dx));
         const iIns0Dsa = iChamL;
         const iIns1Dsa = iChamL;
         const svTypeDsa = C.normalizeSlitValveType(this.params.slitValveType, ch.slitValveType);
 
-        // Left exterior domain (i < iChamL) is completely sealed solid wall on Astra DSA (no left gas insert dead pocket)
+        // Left exterior domain (i < iChamL) is solid wall outside the left Door-side Exhaust plane
         for (let j = 0; j < ny; j++) {
           for (let i = 0; i < iChamL; i++) {
             this.cellType[this.idx(i, j)] = CELL_WALL;
@@ -695,19 +662,10 @@
             this.cellType[this.idx(i, j)] = CELL_XY_STAGE;
           }
         }
-        // 4. Top Laser Optics Window (CELL_LASER_WINDOW, US20130087547A1 window 114)
+        // 4. Top Laser Optics Window (CELL_LASER_WINDOW)
         for (let j = jLaserWinBot; j < ny; j++) {
           for (let i = iLaserWinL; i <= iLaserWinR; i++) {
             this.cellType[this.idx(i, j)] = CELL_LASER_WINDOW;
-          }
-        }
-        // 5. Symmetric Upper Shield (CELL_DSA_SHIELD, US20130087547A1 Fig. 2 / US9557111B2 Fig. 2A–2C)
-        for (let j = jShieldBot; j < ny; j++) {
-          for (let i = iShieldOutL; i <= iShieldInL; i++) {
-            this.cellType[this.idx(i, j)] = CELL_DSA_SHIELD;
-          }
-          for (let i = iShieldInR; i <= iShieldOutR; i++) {
-            this.cellType[this.idx(i, j)] = CELL_DSA_SHIELD;
           }
         }
 
@@ -732,12 +690,6 @@
           jHeFace: ny,
           lowerPurgePorts: [],
           windowPurgePorts,
-          dsaUnderShieldInletPorts,
-          dsaPerimExhPorts,
-          iShieldInL, iShieldOutL, iShieldInR, iShieldOutR,
-          jShieldBot,
-          jLowerInBot, jLowerInTop,
-          jShieldExhBot, jShieldExhTop,
           iChuckL, iChuckR, jChuckBot, jChuckTop,
           iStageL, iStageR,
           iLaserWinL, iLaserWinR, jLaserWinBot,
@@ -748,7 +700,7 @@
           iSvFlange: iSvFlangeDsa,
           iDoorTop: 0, iDoorBot: 0, iPlugEnd: 0,
           slitValveType: svTypeDsa,
-          slitValveDoorFace: 'closed_wall',
+          slitValveDoorFace: 'door_exhaust',
           svDeadDepthMm: 0,
           jSvBot: jSvBotDsa, jSvTop: jSvTopDsa,
           jWaferBot, jWaferTop,
@@ -766,15 +718,14 @@
           iRotorL0: -1, iRotorL1: -1, iRotorR0: -1, iRotorR1: -1,
           iReflL: iWaferL, iReflR: iWaferR,
           iSuppL: iStageL, iSuppR: iStageR,
-          jInletBot: jLowerInBot, jInletTop: jLowerInTop,
-          jExhSideBot: jShieldExhBot, jExhSideTop: jShieldExhTop,
-          exhaustMode: 'shield_dual',
-          upperVolumeM3: Math.PI * Math.pow(Wcham * 0.5, 2) * ((gMm.shieldWaferGapMm || 7.0) * 1e-3) +
-            Math.PI * Math.pow((gMm.shieldInRadMm || 80.0) * 1e-3, 2) * ((ch.upperGapMm - (gMm.shieldWaferGapMm || 7.0)) * 1e-3),
+          jInletBot: jInletBotDsa, jInletTop: jInletTopDsa,
+          jExhSideBot: jExhBotDsa, jExhSideTop: jExhTopDsa,
+          exhaustMode: 'door_side',
+          upperVolumeM3: Math.PI * Math.pow(Wcham * 0.5, 2) * (ch.upperGapMm * 1e-3),
           lowerVolumeM3: Math.PI * Math.pow(Wcham * 0.5, 2) * (ch.lowerGapMm * 1e-3) * 0.30
         };
 
-        // Assign face flags: all outer walls & solid interfaces default to FACE_SOLID (no left inlet, no right single exhaust!)
+        // Assign face flags: all outer walls & solid interfaces default to FACE_SOLID
         this.uFlag.fill(FACE_INTERIOR);
         this.vFlag.fill(FACE_INTERIOR);
         for (let j = 0; j < ny; j++) {
@@ -800,24 +751,24 @@
           }
         }
 
-        // 1. Symmetric Shield Sidewall Exhaust (US20130087547A1 gas outlet ports 244 / US9557111B2 openings 226)
-        //    Positioned strictly BETWEEN upper Window-side Inlet (j=ny) and Lower Shield Inlet (jLowerInBot..jLowerInTop)
-        for (let j = jShieldExhBot; j <= jShieldExhTop; j++) {
-          this.uFlag[this.uIdx(iShieldInL + 1, j)] = FACE_OUTLET_TOP; // Left shield inner wall (outward = -x into left exhaust channel 246)
-          this.uFlag[this.uIdx(iShieldInR, j)] = FACE_OUTLET_TOP;     // Right shield inner wall (outward = +x into right exhaust channel 246)
+        // Left Door-side Exhaust (9 o'clock, Door side at i = iChamL, outward normal = -x)
+        // NO Shield Exhaust and NO Perimeter Exhaust!
+        for (let j = jExhBotDsa; j <= jExhTopDsa; j++) {
+          if (this.cellType[this.idx(iChamL, j)] === CELL_FLUID) {
+            this.uFlag[this.uIdx(iChamL, j)] = FACE_OUTLET_TOP;
+          }
         }
-        // 2. Symmetric Peripheral Shield Exhaust (US9557111B2) beyond shield OD / wafer outer edge
-        for (const [i0, i1] of dsaPerimExhPorts) {
-          for (let i = i0; i <= i1; i++) {
-            if (this.cellType[this.idx(i, ny - 1)] === CELL_FLUID) {
-              this.vFlag[this.vIdx(i, ny)] = FACE_OUTLET_TOP;
-            }
+
+        // Right Main Process Gas Inlet (3 o'clock, opposite Door at i = nx)
+        for (let j = jInletBotDsa; j <= jInletTopDsa; j++) {
+          if (this.cellType[this.idx(nx - 1, j)] === CELL_FLUID) {
+            this.uFlag[this.uIdx(nx, j)] = FACE_INLET_TOP;
           }
         }
 
         this._collectOutletFaces();
 
-        // O2 micro-leak cells right along closed left Slit Valve seal (Fault 4 support without making Slit Valve a process inlet)
+        // O2 micro-leak cells right along left Door-side seal (Fault 4 support)
         const leakCellsDsa = [];
         for (let j = jSvBotDsa; j <= jSvTopDsa; j++) {
           for (let i = iChamL; i <= Math.min(nx - 2, iChamL + 2); i++) {
@@ -1413,21 +1364,41 @@
       this.uBC.fill(0);
       this.vBC.fill(0);
 
-      // Astra DSA Patent-Accurate Symmetric Shield Inlets (US20130087547A1 Fig. 2 & US9557111B2 Fig. 2A–2C):
-      //   - NO left Slit Valve process inlet; NO right-side single exhaust.
-      //   - 40% Window-side Inlet (port 238 / openings 230): downward pure purge flanking top Laser Optics Window
-      //   - 25% Lower Shield Throat Inlet (port 242): symmetric inward injection on lower shield sidewalls toward mid-height Shield Exhaust
-      //   - 35% Under-Shield Wafer-Gap Inlet (openings 220): symmetric downward purge feeding radial outward flow to outer Perimeter Exhaust
+      // Astra DSA Right-Inlet (Opposite Door, 3 o'clock) -> Left Door-side Exhaust (9 o'clock):
+      //   - 100% of main process gas (totalTopSlm) enters from Right wall (i = nx, uBC < 0)
+      //   - Top Laser Optics Window retains ONLY a trace protective Window Purge (capped <= 15% of main flow, default ~1.5 SLM)
+      //   - NO Shield Exhaust, NO dual-layer shield circumferential inlets, NO 360° Perimeter Exhaust.
       if (g.isLaserDsa) {
-        const windowInletSlm = totalTopSlm * 0.40;
-        const lowerThroatSlm = totalTopSlm * 0.25;
-        const underShieldSlm = totalTopSlm * 0.35;
-        const fluxWinIn2D = (windowInletSlm * scaleActBulk) / this.effDepth;
-        const fluxLowerThroat2D = (lowerThroatSlm * scaleActBulk) / this.effDepth;
-        const fluxUnderShield2D = (underShieldSlm * scaleActBulk) / this.effDepth;
+        const traceWinPurgeSlm = Math.min(
+          Math.max(0, Number(ch.windowPurgeSlm !== undefined ? ch.windowPurgeSlm : 1.5)),
+          Math.max(0.2, totalTopSlm * 0.15)
+        );
+        const qWinTraceAct = traceWinPurgeSlm * scaleActBulk;
+        const fluxWinTrace2D = qWinTraceAct / this.effDepth;
 
-        // 1. Window-side Inlet (downward at j = ny flanking window, US20130087547A1 port 238 / US9557111B2 openings 230)
-        if (g.windowPurgePorts && g.windowPurgePorts.length > 0) {
+        // 1. Right-side Main Process Gas Inlet (i = nx, j = jInletBot..jInletTop, flowing leftward -x!)
+        const nInRows = Math.max(1, g.jInletTop - g.jInletBot + 1);
+        let wInSum = 0;
+        const inRows = [];
+        for (let j = g.jInletBot; j <= g.jInletTop; j++) {
+          this.uFlag[this.uIdx(nx, j)] = FACE_SOLID;
+          if (this.cellType[this.idx(nx - 1, j)] !== CELL_FLUID) continue;
+          const s = nInRows > 1 ? (((j - g.jInletBot + 0.5) / nInRows) * 2 - 1) : 0;
+          const wt = Math.max(0.32, 1.0 - 0.62 * s * s);
+          wInSum += wt * this.dy;
+          inRows.push({ j, wt });
+        }
+        if (wInSum > 1e-9) {
+          const uPeakIn = fluxTop2D / wInSum;
+          for (const row of inRows) {
+            const uid = this.uIdx(nx, row.j);
+            this.uFlag[uid] = FACE_INLET_TOP;
+            this.uBC[uid] = -uPeakIn * row.wt; // Right -> Left (-x)
+          }
+        }
+
+        // 2. Top Laser Optics Window trace protective Window Purge (j = ny, narrow slots flanking window ONLY)
+        if (g.windowPurgePorts && g.windowPurgePorts.length > 0 && traceWinPurgeSlm > 0.01) {
           let wWinSum = 0;
           const winFaces = [];
           for (const [i0, i1] of g.windowPurgePorts) {
@@ -1442,7 +1413,7 @@
             }
           }
           if (wWinSum > 1e-9) {
-            const vWinDown = -fluxWinIn2D / wWinSum;
+            const vWinDown = -fluxWinTrace2D / wWinSum;
             for (const f of winFaces) {
               const vid = this.vIdx(f.i, ny);
               this.vFlag[vid] = FACE_INLET_WINDOW_PURGE;
@@ -1451,69 +1422,22 @@
           }
         }
 
-        // 2. Lower Shield Throat Inlet (symmetric left +x & right -x at lower shield sidewalls, US20130087547A1 port 242)
-        const nLowerRows = Math.max(1, g.jLowerInTop - g.jLowerInBot + 1);
-        let wSideSum = 0;
-        const sideRows = [];
-        for (let j = g.jLowerInBot; j <= g.jLowerInTop; j++) {
-          const s = nLowerRows > 1 ? (((j - g.jLowerInBot + 0.5) / nLowerRows) * 2 - 1) : 0;
-          const wt = Math.max(0.35, 1.0 - 0.55 * s * s);
-          wSideSum += 2.0 * wt * this.dy; // both left and right symmetric circumferential slots
-          sideRows.push({ j, wt });
-        }
-        if (wSideSum > 1e-9) {
-          const uPeakSide = fluxLowerThroat2D / wSideSum;
-          for (const row of sideRows) {
-            const uLeftId = this.uIdx(g.iShieldInL + 1, row.j);
-            const uRightId = this.uIdx(g.iShieldInR, row.j);
-            this.uFlag[uLeftId] = FACE_INLET_TOP;
-            this.uBC[uLeftId] = +uPeakSide * row.wt;
-            this.uFlag[uRightId] = FACE_INLET_TOP;
-            this.uBC[uRightId] = -uPeakSide * row.wt;
-          }
-        }
-
-        // 3. Under-Shield Wafer-Gap Inlet (symmetric downward openings 220 at j = jShieldBot, US9557111B2)
-        if (g.dsaUnderShieldInletPorts && g.dsaUnderShieldInletPorts.length > 0) {
-          let wUsSum = 0;
-          const usFaces = [];
-          for (const [i0, i1] of g.dsaUnderShieldInletPorts) {
-            const span = Math.max(1, i1 - i0 + 1);
-            for (let i = i0; i <= i1; i++) {
-              this.vFlag[this.vIdx(i, g.jShieldBot)] = FACE_SOLID;
-              if (this.cellType[this.idx(i, g.jShieldBot - 1)] !== CELL_FLUID) continue;
-              const s = span > 1 ? (((i - i0 + 0.5) / span) * 2 - 1) : 0;
-              const wt = Math.max(0.35, 1.0 - 0.55 * s * s);
-              wUsSum += wt * this.dx;
-              usFaces.push({ i, wt });
-            }
-          }
-          if (wUsSum > 1e-9) {
-            const vUsDown = -fluxUnderShield2D / wUsSum;
-            for (const f of usFaces) {
-              const vid = this.vIdx(f.i, g.jShieldBot);
-              this.vFlag[vid] = FACE_INLET_TOP;
-              this.vBC[vid] = vUsDown * f.wt;
-            }
-          }
-        }
-
-        const shieldGapM = Math.max(0.006, (g.geomMm.shieldWaferGapMm || 7.0) * 1e-3);
+        const upperHeightM = ch.upperGapMm * 1e-3;
+        const slitHeightM = Math.max(1, g.jInletTop - g.jInletBot + 1) * this.dy;
         this.insertMountTop = false;
-        this.uInletAvg = fluxTop2D / Math.max(0.012, 2.0 * shieldGapM);
+        this.uInletAvg = fluxTop2D / Math.max(1e-4, slitHeightM);
         this.uJetPhysical = this.uInletAvg;
         this.insertDeltaPPa = 0;
         this.insertChoked = false;
         this.insertManifold = null;
         this.insertTiltRad = 0;
-        this.uBulkRef = fluxTop2D / (2.0 * shieldGapM);
-        this.qTopAct = qTopAct;
+        this.uBulkRef = (fluxTop2D + 0.5 * fluxWinTrace2D) / Math.max(0.01, upperHeightM);
+        this.qTopAct = qTopAct + qWinTraceAct;
         this.qHeAct = 0;
         this.qPurgeAct = 0;
-        this.windowPurgeSlm = windowInletSlm;
-        this.lowerShieldInletSlm = lowerThroatSlm + underShieldSlm;
-        this.totalTopSlm = totalTopSlm;
-        this.totalExhaustSlm = totalTopSlm;
+        this.windowPurgeSlm = traceWinPurgeSlm;
+        this.totalTopSlm = totalTopSlm + traceWinPurgeSlm;
+        this.totalExhaustSlm = totalTopSlm + traceWinPurgeSlm;
         this.o2FlowSlm = o2FlowSlm;
         this.TmeanRef = Tmean;
         return;
@@ -1727,18 +1651,16 @@
       }
 
       // Seed initial velocity field for fast startup:
-      //   - Astra DSA: symmetric radially outward laminar flow beneath shield (no left-to-right cross-flow!)
-      //   - Vulcan / Radiance: horizontal cross-flow above wafer
+      //   - Astra DSA: clean right-to-left (-x) laminar cross-flow from right Gas Inlet to left Door-side Exhaust
+      //   - Vulcan / Radiance: horizontal left-to-right cross-flow above wafer
       if (g.isLaserDsa) {
-        for (let j = g.jWaferTop + 1; j < g.jShieldBot; j++) {
-          const f = (j - g.jWaferTop) / Math.max(1, g.jShieldBot - g.jWaferTop);
+        for (let j = g.jWaferTop + 1; j < g.jLaserWinBot; j++) {
+          const f = (j - g.jWaferTop) / Math.max(1, g.jLaserWinBot - g.jWaferTop);
           const prof = 4 * f * (1 - f);
           for (let i = g.iChamL + 1; i < this.nx; i++) {
             const uid = this.uIdx(i, j);
             if (this.uFlag[uid] === FACE_INTERIOR) {
-              const dxC = i * this.dx - this.xCenter;
-              const signR = Math.abs(dxC) < 0.02 ? (dxC / 0.02) : (dxC >= 0 ? 1 : -1);
-              this.u[uid] = signR * this.uBulkRef * 0.45 * prof;
+              this.u[uid] = -this.uBulkRef * prof;
             }
           }
         }
@@ -3478,7 +3400,6 @@
         thermal: (!g.isLaserDsa && this.thermalModel) ? (this.thermalState || this.thermalModel.getState()) : null,
         dsa: (g.isLaserDsa && this.dsaThermalModel) ? (this.dsaState || this.dsaThermalModel.getState()) : null,
         windowPurgeSlm: this.windowPurgeSlm || 0,
-        lowerShieldInletSlm: this.lowerShieldInletSlm || 0,
         zoneConvFluxWm2: Array.from(this.zoneConvFluxWm2),
         profile
       };
@@ -3536,8 +3457,8 @@
         '支撐環 (Support Ring · 外延覆蓋至腔壁 3mm 間隙＋遮光肩部)',
         '加熱真空吸盤 (Heated Vacuum Chuck · 100–500°C 預熱 / 真空吸附)',
         'X-Y 掃描平台底座 (X-Y Scanning Stage)',
-        '頂部雷射光學視窗 (Laser Optics Window · US20130087547A1)',
-        'DSA 氣幕遮罩 (Shield · US20130087547A1 / US9557111B2)'
+        '頂部雷射光學視窗 (Laser Optics Window · 微量 Window Purge)',
+        '腔體壁面 (Wall)'
       ];
       const uc = 0.5 * (this.u[this.uIdx(i, j)] + this.u[this.uIdx(i + 1, j)]);
       const vc = 0.5 * (this.v[this.vIdx(i, j)] + this.v[this.vIdx(i, j + 1)]);

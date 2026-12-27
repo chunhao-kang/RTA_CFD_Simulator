@@ -70,17 +70,21 @@
           const rad = Math.sqrt(Math.random()) * rMax;
           x = s.cx + rad * Math.cos(ang);
           z = s.cz + rad * Math.sin(ang);
-        } else {
-          // Astra DSA (US20130087547A1 / US9557111B2): spawn particles near central optical opening (Window-side / Lower Shield Inlet)
+        } else if (rnd < 0.28) {
+          // Trace protective Window Purge particles near central Laser Optics Window
           const ang = Math.random() * Math.PI * 2;
           const rWin = s.Rwin || 0.072;
-          const rShldIn = s.RshieldIn || 0.080;
-          const rad = (rnd < 0.55)
-            ? (rWin + Math.random() * Math.max(0.008, rShldIn - rWin + 0.004))
-            : (rShldIn + Math.random() * 0.018);
+          const rad = rWin * (0.82 + 0.28 * Math.random());
           x = s.cx + rad * Math.cos(ang);
           z = s.cz + rad * Math.sin(ang);
-          isHe = rnd < 0.55;
+          isHe = true;
+        } else {
+          // Main Process Gas Inlet along Right 3 o'clock arc (opposite Door), flowing right-to-left
+          const inHalfRad = (s.dsaInletArcDeg || 26) * (Math.PI / 180);
+          const ang = (Math.random() * 2 - 1) * inHalfRad;
+          const rad = rMax - 0.5 * s.dx;
+          x = s.cx + rad * Math.cos(ang);
+          z = s.cz + rad * Math.sin(ang);
         }
       } else if (randomDomain || rnd < 0.18) {
         const ang = Math.random() * Math.PI * 2;
@@ -306,8 +310,9 @@
       }
 
       // Compute balanced circle geometry inside 50/50 split pane (guaranteed clearance for Top View header & bottom caption)
-      const padL = Math.max(92, Math.min(126, cw * 0.215));
-      const padR = Math.max(52, Math.min(72, cw * 0.13));
+      const isDsaPad = !!(this.solver && this.solver.isLaserDsa);
+      const padL = isDsaPad ? Math.max(82, Math.min(108, cw * 0.20)) : Math.max(92, Math.min(126, cw * 0.215));
+      const padR = isDsaPad ? Math.max(82, Math.min(108, cw * 0.20)) : Math.max(52, Math.min(72, cw * 0.13));
       const padT = 32;
       const padB = 34;
       const maxRadX = (cw - padL - padR) * 0.5;
@@ -390,41 +395,67 @@
       const outerR = c.rad + 7;
       const pxPerM = c.rad / s.R;
 
-      // Astra DSA (US20130087547A1 / US9557111B2):
-      //   - Closed flush Slit Valve door on left (NO Gas Insert manifold, NO process gas inflow)
-      //   - 360° Perimeter Shield Exhaust collar (NO single right-side exhaust duct)
+      // Astra DSA: Right 3 o'clock Main Process Gas Inlet (opposite Door) -> Left 9 o'clock Door-side Exhaust
+      //   - NO Shield Exhaust, NO 360° Perimeter Shield Exhaust
       if (s.isLaserDsa) {
-        const svHalfPx = Math.min(c.rad * 0.62, s.svHalfW * pxPerM * 0.78);
-        const doorW = 9;
-        const doorX = c.cx - outerR - doorW + 2;
-        this.insertBox = { x: doorX - 24, y: c.cy - svHalfPx, w: 20, h: svHalfPx * 2, svDoorPx: doorX, svHalfPx };
+        const exArcDeg = s.exhaustArcDeg || 20;
+        const inArcDeg = s.dsaInletArcDeg || 26;
+        const exhHalfH = Math.max(12, c.rad * Math.sin((exArcDeg * Math.PI) / 180));
+        const inHalfH = Math.max(14, c.rad * Math.sin((inArcDeg * Math.PI) / 180));
+        const ductW = 30;
+        const doorW = 8;
 
-        // Closed flush Slit Valve transfer door on left 9 o'clock outer rim
+        // Left 9 o'clock Door-side Exhaust Manifold Duct + Closed Transfer Door flange
+        const exhX = c.cx - outerR - ductW + 4;
+        ctx.fillStyle = '#f5f3ff';
+        ctx.strokeStyle = '#5b21b6';
+        ctx.lineWidth = 1.4;
+        ctx.fillRect(exhX, c.cy - exhHalfH, ductW, exhHalfH * 2);
+        ctx.strokeRect(exhX, c.cy - exhHalfH, ductW, exhHalfH * 2);
+        this.drawFlowArrow(ctx, c.cx - outerR - 2, c.cy, exhX + 5, c.cy, '#5b21b6', 1.6);
+
+        // Sealed Transfer Door bar backing the left 9 o'clock Door-side Exhaust flange + crimson O-ring seal line
+        const doorX = exhX - doorW;
         this.drawHatchedRect(
           ctx,
           doorX,
-          c.cy - svHalfPx,
+          c.cy - exhHalfH - 4,
           doorW,
-          svHalfPx * 2,
+          exhHalfH * 2 + 8,
           '#cbd5e1',
           'rgba(30, 41, 59, 0.28)',
           '#1e293b',
-          5
+          4.5
         );
         ctx.strokeStyle = '#dc2626';
-        ctx.lineWidth = 1.8;
+        ctx.lineWidth = 1.7;
         ctx.beginPath();
-        ctx.moveTo(doorX + doorW - 1, c.cy - svHalfPx + 3);
-        ctx.lineTo(doorX + doorW - 1, c.cy + svHalfPx - 3);
+        ctx.moveTo(exhX - 0.8, c.cy - exhHalfH - 1);
+        ctx.lineTo(exhX - 0.8, c.cy + exhHalfH + 1);
         ctx.stroke();
 
-        // Outer Chamber Housing Ring + 360° Perimeter Exhaust Collector border
+        // Right 3 o'clock Main Process Gas Inlet Manifold Duct (opposite Door)
+        const inX = c.cx + outerR - 4;
+        ctx.fillStyle = '#eff6ff';
+        ctx.strokeStyle = '#1d4ed8';
+        ctx.lineWidth = 1.4;
+        ctx.fillRect(inX, c.cy - inHalfH, ductW, inHalfH * 2);
+        ctx.strokeRect(inX, c.cy - inHalfH, ductW, inHalfH * 2);
+        this.drawFlowArrow(ctx, inX + ductW - 5, c.cy, c.cx + outerR + 2, c.cy, '#1d4ed8', 1.65);
+
+        this.insertBox = { x: doorX - 24, y: c.cy - exhHalfH, w: 20, h: exhHalfH * 2, svDoorPx: doorX, svHalfPx: exhHalfH };
+        this.dsaTopLeftEdgeX = doorX;
+        this.dsaTopRightEdgeX = inX + ductW;
+        this.dsaTopExhHalfH = exhHalfH;
+        this.dsaTopInHalfH = inHalfH;
+
+        // Outer Chamber Housing Ring (clean stainless drafting steel, NO 360° Perimeter Exhaust!)
         ctx.beginPath();
         ctx.arc(c.cx, c.cy, outerR, 0, Math.PI * 2);
         ctx.fillStyle = '#dde3ec';
         ctx.fill();
-        ctx.strokeStyle = '#5b21b6';
-        ctx.lineWidth = 2.1;
+        ctx.strokeStyle = '#1e293b';
+        ctx.lineWidth = 1.8;
         ctx.stroke();
 
         // Inner circular chamber cavity backdrop
@@ -677,35 +708,19 @@
 
       if (isLaserDsaTop) {
         // =========================================================================
-        // AMAT VANTAGE® ASTRA™ DSA TOP-DOWN OVERLAY (US20130087547A1 & US9557111B2):
-        //   - 360° Perimeter Shield Exhaust ring outside shield OD (beyond wafer outer edge)
-        //   - Heated Vacuum Chuck outer ring + vacuum clamping grooves supporting stationary 300 mm wafer (0 RPM)
-        //   - Central Laser Optics Window + concentric Window-side Inlet / Shield Exhaust / Lower Shield Inlet rings
+        // AMAT VANTAGE® ASTRA™ DSA TOP-DOWN OVERLAY (Right Inlet -> Left Door-side Exhaust):
+        //   - Right 3 o'clock Main Process Gas Inlet arc (opposite Door)
+        //   - Left 9 o'clock Door-side Exhaust arc (NO Shield Exhaust, NO 360° Perimeter Exhaust)
+        //   - Heated Vacuum Chuck outer ring supporting stationary 300 mm wafer (0 RPM)
+        //   - Central Laser Optics Window aperture (trace Window Purge only)
         //   - Multi-pass Raster Scan lanes + bright Laser Line Beam with decaying high-temp trailing wake
-        //   - ZERO Gas Insert bar, ZERO right-side single exhaust arc, ZERO Edge Ring / Rotor / Pyrometers
         // =========================================================================
         const chuckR = c.rad * ((s.Rchuck || (s.Rwafer + 0.012)) / s.R);
         const winR = c.rad * ((s.Rwin || 0.072) / s.R);
-        const shieldInR = c.rad * ((s.RshieldIn || 0.080) / s.R);
-        const shieldOutR = c.rad * ((s.RshieldOut || 0.186) / s.R);
         const pxPerM = c.rad / s.R;
         const dsa = s.dsaThermalModel ? s.dsaThermalModel.getState() : null;
 
         ctx.save();
-        // 360° Perimeter Shield Exhaust collection ring (shieldOutR -> c.rad, US9557111B2)
-        ctx.beginPath();
-        ctx.arc(c.cx, c.cy, c.rad, 0, Math.PI * 2);
-        ctx.arc(c.cx, c.cy, shieldOutR, 0, Math.PI * 2, true);
-        ctx.fillStyle = 'rgba(139, 92, 246, 0.22)';
-        ctx.fill('evenodd');
-        ctx.strokeStyle = 'rgba(167, 139, 250, 0.88)';
-        ctx.setLineDash([4, 3]);
-        ctx.lineWidth = 1.3;
-        ctx.beginPath();
-        ctx.arc(c.cx, c.cy, shieldOutR, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.setLineDash([]);
-
         // Heated Vacuum Chuck collar ring outside 300 mm wafer
         ctx.beginPath();
         ctx.arc(c.cx, c.cy, chuckR, 0, Math.PI * 2);
@@ -796,48 +811,40 @@
         ctx.lineWidth = 1;
         ctx.stroke();
 
-        // Overhead Patent Shield Concentric Aperture & Port Rings (US20130087547A1 & US9557111B2):
-        //   1. Central Laser Optics Window aperture (winR, sky-blue)
-        ctx.strokeStyle = 'rgba(125, 211, 252, 0.90)';
-        ctx.lineWidth = 1.5;
+        // Central Top Laser Optics Window aperture (trace protective Window Purge only — NO Shield Exhaust / Lower Shield Inlet!)
+        ctx.strokeStyle = 'rgba(125, 211, 252, 0.86)';
+        ctx.setLineDash([4, 3]);
+        ctx.lineWidth = 1.35;
         ctx.beginPath();
         ctx.arc(c.cx, c.cy, winR, 0, Math.PI * 2);
         ctx.stroke();
-
-        //   2. Window-side Inlet ring (port 238 / openings 230) flanking optical window (cyan dotted nozzles)
-        const winInR = 0.5 * (winR + shieldInR);
-        ctx.fillStyle = '#22d3ee';
-        for (let k = 0; k < 24; k++) {
-          const ang = (k / 24) * Math.PI * 2;
-          ctx.beginPath();
-          ctx.arc(c.cx + Math.cos(ang) * winInR, c.cy + Math.sin(ang) * winInR, 1.55, 0, Math.PI * 2);
-          ctx.fill();
-        }
-
-        //   3. Shield Exhaust ring (ports 244 / openings 226) along cylindrical shield inner wall (violet dashed ring)
-        ctx.strokeStyle = 'rgba(196, 181, 253, 0.92)';
-        ctx.setLineDash([4, 3]);
-        ctx.lineWidth = 1.6;
-        ctx.beginPath();
-        ctx.arc(c.cx, c.cy, shieldInR + 2.0, 0, Math.PI * 2);
-        ctx.stroke();
         ctx.setLineDash([]);
 
-        //   4. Lower Shield Inlet ring (openings 220, US9557111B2) feeding radial outward wafer purge (blue dots)
-        const lowInR = shieldInR + 0.011 * pxPerM;
-        ctx.fillStyle = '#3b82f6';
-        for (let k = 0; k < 20; k++) {
-          const ang = ((k + 0.5) / 20) * Math.PI * 2;
+        // Right 3 o'clock Main Process Gas Inlet Arc (opposite Door) + subtle leftward entry ticks
+        const inArcRad = (s.dsaInletArcDeg || 26) * (Math.PI / 180);
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 4.0;
+        ctx.beginPath();
+        ctx.arc(c.cx, c.cy, c.rad, -inArcRad, inArcRad);
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.65)';
+        ctx.lineWidth = 1.25;
+        for (let k = -3; k <= 3; k++) {
+          const a = (k / 3.4) * inArcRad;
+          const x0 = c.cx + Math.cos(a) * (c.rad - 1);
+          const y0 = c.cy + Math.sin(a) * (c.rad - 1);
           ctx.beginPath();
-          ctx.arc(c.cx + Math.cos(ang) * lowInR, c.cy + Math.sin(ang) * lowInR, 1.65, 0, Math.PI * 2);
-          ctx.fill();
+          ctx.moveTo(x0, y0);
+          ctx.lineTo(x0 - 8, y0);
+          ctx.stroke();
         }
 
-        //   5. 360° Perimeter Exhaust outer highlight ring
-        ctx.strokeStyle = 'rgba(167, 139, 250, 0.90)';
-        ctx.lineWidth = 2.6;
+        // Left 9 o'clock Door-side Exhaust Arc (Door side)
+        const exArcRad = (s.exhaustArcDeg || 20) * (Math.PI / 180);
+        ctx.strokeStyle = '#a78bfa';
+        ctx.lineWidth = 4.0;
         ctx.beginPath();
-        ctx.arc(c.cx, c.cy, c.rad, 0, Math.PI * 2);
+        ctx.arc(c.cx, c.cy, c.rad, Math.PI - exArcRad, Math.PI + exArcRad);
         ctx.stroke();
 
         ctx.restore();
@@ -1769,7 +1776,7 @@
       const titleX = Math.max(ib.x + ib.w + 70, Math.min(cw - 68, c.cx));
       ctx.fillText('Fig. 1(b)  Top View', titleX, 14);
 
-      // Active Astra DSA Patent Top-Down Annotations (US20130087547A1 / US9557111B2 — NO left Gas Insert / right single Exhaust!)
+      // Active Astra DSA Top-Down Annotations (Right 3 o'clock Gas Inlet -> Left 9 o'clock Door-side Exhaust)
       const isLaserDsaAnn = chCfg.chamberArch === 'laser_dsa';
       if (isLaserDsaAnn) {
         if (s.dsaThermalModel) {
@@ -1788,66 +1795,48 @@
           ctx.fillText(dsaTxt, cw - 11, 14);
         }
 
-        // Left closed Slit Valve wall callout (not an inlet)
-        const svEdgeX = c.cx - c.rad - 18;
-        ctx.textAlign = 'right';
-        ctx.fillStyle = '#64748b';
-        ctx.font = '700 8.5px "Helvetica Neue", "Inter", sans-serif';
-        ctx.fillText('Slit Valve (閉)', Math.max(58, svEdgeX - 2), c.cy - 6);
-        ctx.font = '500 7.8px "Helvetica Neue", "Inter", sans-serif';
-        ctx.fillText('僅傳片·非進氣', Math.max(58, svEdgeX - 2), c.cy + 6);
-
-        // Left-top patent inlet/exhaust legend card
-        const dsaTopLeg = [
-          { col: '#22d3ee', txt: 'Window-side Inlet' },
-          { col: '#3b82f6', txt: 'Lower Shield Inlet' },
-          { col: '#a78bfa', txt: 'Shield / Perim Exh' }
-        ];
-        const lW = 104;
-        const lH = 38;
-        const lX = 6;
-        const lY = 26;
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
-        ctx.strokeStyle = '#cbd5e1';
-        ctx.lineWidth = 0.9;
-        this.roundRect(ctx, lX, lY, lW, lH, 2);
-        ctx.fill();
-        ctx.stroke();
-        ctx.textAlign = 'left';
-        ctx.font = '600 7.6px "Helvetica Neue", "Inter", sans-serif';
-        for (let k = 0; k < dsaTopLeg.length; k++) {
-          const iy = lY + 7.5 + k * 11.2;
-          ctx.fillStyle = dsaTopLeg[k].col;
-          ctx.beginPath();
-          ctx.arc(lX + 7, iy, 2.7, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.fillStyle = '#1e293b';
-          ctx.fillText(dsaTopLeg[k].txt, lX + 13.5, iy + 0.4);
-        }
-
-        // Right-side 360° Perimeter Exhaust & Differential Pressure readout
+        // LEFT (9 o'clock, Door side): Door-side Exhaust + Differential Pressure readout
         const ambT = Number.isFinite(s.params.ambientAtmTorr) ? s.params.ambientAtmTorr : 760.0;
         const effP = s.getEffectivePressureTorr();
         const effG = effP - ambT;
         const gSign = effG >= 0 ? '+' : '';
-        const rightX = Math.min(cw - 6, c.cx + c.rad + 14);
-        ctx.textAlign = 'left';
+        const leftExhHalfH = this.dsaTopExhHalfH || (c.rad * 0.34);
+        const leftLblX = Math.max(46, Math.min(c.cx - c.rad - 24, (this.dsaTopLeftEdgeX || (c.cx - c.rad - 38)) + 16));
+        ctx.textAlign = 'center';
         ctx.fillStyle = '#5b21b6';
-        ctx.font = '700 8.6px "Helvetica Neue", "Inter", sans-serif';
-        ctx.fillText('360° Perim', rightX - 6, c.cy - 18);
-        ctx.fillText('Shield Exh', rightX - 6, c.cy - 7);
+        ctx.font = '700 8.8px "Helvetica Neue", "Inter", sans-serif';
+        ctx.fillText('Door-side Exh', leftLblX, c.cy - leftExhHalfH - 22);
+        ctx.font = '600 8.0px "Helvetica Neue", "Inter", sans-serif';
+        ctx.fillStyle = '#475569';
+        ctx.fillText('傳片門側 (9時)', leftLblX, c.cy - leftExhHalfH - 10);
         ctx.font = '600 8.2px "SF Mono", "JetBrains Mono", monospace';
         ctx.fillStyle = '#047857';
-        ctx.fillText(`${gSign}${effG.toFixed(1)}T G`, rightX - 6, c.cy + 7);
+        ctx.fillText(`${gSign}${effG.toFixed(1)}T Gauge`, leftLblX, c.cy + leftExhHalfH + 13);
         ctx.fillStyle = '#334155';
-        ctx.fillText(`${effP.toFixed(1)}T`, rightX - 6, c.cy + 18);
+        ctx.fillText(`${effP.toFixed(1)}T Abs`, leftLblX, c.cy + leftExhHalfH + 24);
 
-        // On-circle labels for Central Optical Opening & Heated Vacuum Chuck
+        // RIGHT (3 o'clock, opposite Door): Main Process Gas Inlet readout
+        const rightInHalfH = this.dsaTopInHalfH || (c.rad * 0.44);
+        const rightLblX = Math.min(cw - 44, Math.max(c.cx + c.rad + 26, (this.dsaTopRightEdgeX || (c.cx + c.rad + 32)) - 12));
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#1d4ed8';
+        ctx.font = '700 8.8px "Helvetica Neue", "Inter", sans-serif';
+        ctx.fillText('Gas Inlet', rightLblX, c.cy - rightInHalfH - 21);
+        ctx.font = '600 8.0px "Helvetica Neue", "Inter", sans-serif';
+        ctx.fillStyle = '#334155';
+        ctx.fillText('門對面 (3時)', rightLblX, c.cy - rightInHalfH - 10);
+        ctx.font = '600 8.4px "SF Mono", "JetBrains Mono", monospace';
+        ctx.fillStyle = '#111827';
+        ctx.fillText(`${s.params.carrierFlowSlm.toFixed(1)} SLM`, rightLblX, c.cy + rightInHalfH + 12);
+        ctx.fillStyle = '#1d4ed8';
+        ctx.fillText(`${s.params.gasId}`, rightLblX, c.cy + rightInHalfH + 23);
+
+        // On-circle labels for Central Optical Window (trace Window Purge) & Heated Vacuum Chuck
         const winR = c.rad * ((s.Rwin || 0.072) / s.R);
-        ctx.font = '700 7.7px "SF Mono", "JetBrains Mono", monospace';
+        ctx.font = '700 7.4px "SF Mono", "JetBrains Mono", monospace';
         ctx.textAlign = 'center';
         ctx.fillStyle = '#e0f2fe';
-        ctx.fillText('OPTICS WINDOW', c.cx, c.cy - winR * 0.56);
+        ctx.fillText('OPTICS WINDOW (微量 Purge)', c.cx, c.cy - winR * 0.58);
 
         const chuckMidR = c.rad * (0.5 * (s.Rwafer + (s.Rchuck || s.R)) / s.R);
         ctx.font = '700 7.8px "SF Mono", "JetBrains Mono", monospace';
@@ -1857,11 +1846,11 @@
         // Bottom caption strictly below circular chamber
         ctx.textAlign = 'center';
         ctx.fillStyle = '#4b5563';
-        ctx.font = '500 8.6px "Helvetica Neue", "Inter", sans-serif';
+        ctx.font = '500 8.5px "Helvetica Neue", "Inter", sans-serif';
         const dsaSt = s.dsaThermalModel ? s.dsaThermalModel.getState() : null;
         const botY = Math.min(ch - 8, c.cy + c.rad + 18);
         ctx.fillText(
-          `中央光學開口進氣 (Window-side / Lower Shield Inlet) → 徑向外流至 Shield / 360° Perimeter Exhaust · 光束物理寬 ${dsaSt ? Math.round(dsaSt.beamWidthUm) : 75}µm`,
+          `右側 Gas Inlet (門對面 3時) → 左側 Door-side Exhaust (傳片門側 9時) · 頂部微量 Window Purge · 光束寬 ${dsaSt ? Math.round(dsaSt.beamWidthUm) : 75}µm`,
           c.cx,
           botY
         );

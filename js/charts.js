@@ -1243,12 +1243,393 @@
     }
   }
 
+  /**
+   * 7. SCREEN LA-3000-F Two-Stage FLA Temperature Curve T(t) [ms]:
+   *    Clearly separates Lower Assist Preheat Hold (200–600°C plateau) ->
+   *    Upper Xenon Flash Fire (>1000–1200°C ms spike) -> Rapid Bulk Self-Quench,
+   *    plotting BOTH T_surface(t) (solid) and T_backside(t) (dashed) + live phase cursor.
+   */
+  class FLATempTimeChartRenderer {
+    constructor(canvas, flaModel) {
+      this.canvas = canvas;
+      this.flaModel = flaModel;
+    }
+
+    render() {
+      const { ctx, w, h } = setupHiDPI(this.canvas);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, w, h);
+
+      const fla = this.flaModel ? this.flaModel.getState() : null;
+      if (!fla || !fla.timeProfileMs || fla.timeProfileMs.length < 2) {
+        ctx.fillStyle = '#64748b';
+        ctx.font = '500 11px "Helvetica Neue", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('FLA 閃光退火熱模型未啟用', w * 0.5, h * 0.5);
+        return;
+      }
+
+      const padL = 44;
+      const padR = 14;
+      const padT = 22;
+      const padB = 22;
+      const pw = Math.max(40, w - padL - padR);
+      const ph = Math.max(30, h - padT - padB);
+
+      const tArr = fla.timeProfileMs;
+      const sArr = fla.surfaceTempProfileC;
+      const bArr = fla.backsideTempProfileC;
+      const tMax = Math.max(1.0, tArr[tArr.length - 1]);
+      const yMin = 0;
+      const peakT = Math.max(fla.T_peak_surface || 1000, fla.T_preheat + 200);
+      const yStep = peakT > 1050 ? 300 : 200;
+      const yMax = Math.ceil((peakT + 140) / yStep) * yStep;
+
+      const mapX = (tMs) => padL + (tMs / tMax) * pw;
+      const mapY = (tC) => padT + ph - ((tC - yMin) / Math.max(1, yMax - yMin)) * ph;
+
+      // 1. Shaded Three FLA Thermal Stages: Preheat Hold -> Flash Fire -> Rapid Bulk Self-Quench
+      const xFlash0 = mapX(fla.flashStartMs);
+      const xFlash1 = mapX(fla.flashEndMs);
+      ctx.fillStyle = 'rgba(254, 243, 199, 0.50)'; // Lower Preheat Hold plateau (warm amber)
+      ctx.fillRect(padL, padT, Math.max(2, xFlash0 - padL), ph);
+      ctx.fillStyle = 'rgba(186, 230, 253, 0.65)'; // Upper Xenon Flash Fire (blue-white)
+      ctx.fillRect(xFlash0, padT, Math.max(3, xFlash1 - xFlash0), ph);
+      ctx.fillStyle = 'rgba(240, 249, 255, 0.68)'; // Rapid Bulk Self-Quench (ice-blue)
+      ctx.fillRect(xFlash1, padT, Math.max(2, (padL + pw) - xFlash1), ph);
+
+      // 2. Horizontal temperature gridlines & Y ticks
+      ctx.font = '500 9.4px "SF Mono", "JetBrains Mono", monospace';
+      ctx.fillStyle = '#374151';
+      ctx.textAlign = 'right';
+      for (let tv = yMin; tv <= yMax; tv += yStep) {
+        const y = mapY(tv);
+        if (tv > yMin && tv < yMax) {
+          ctx.save();
+          ctx.strokeStyle = '#e5e7eb';
+          ctx.lineWidth = 1;
+          ctx.setLineDash([2, 2]);
+          ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(padL + pw, y); ctx.stroke();
+          ctx.restore();
+        }
+        ctx.fillText(`${tv}`, padL - 5, y + 3);
+      }
+
+      // 3. Vertical time gridlines & X ticks (ms)
+      const nXTicks = 4;
+      ctx.textAlign = 'center';
+      for (let k = 0; k <= nXTicks; k++) {
+        const tVal = (k / nXTicks) * tMax;
+        const x = mapX(tVal);
+        if (k > 0 && k < nXTicks) {
+          ctx.save();
+          ctx.strokeStyle = '#e5e7eb';
+          ctx.lineWidth = 1;
+          ctx.setLineDash([2, 2]);
+          ctx.beginPath(); ctx.moveTo(x, padT); ctx.lineTo(x, padT + ph); ctx.stroke();
+          ctx.restore();
+        }
+        const lbl = tVal === 0 ? '0 ms' : `${tVal.toFixed(tMax < 10 ? 1 : 0)} ms`;
+        ctx.fillText(lbl, k === 0 ? x + 12 : (k === nXTicks ? x - 14 : x), h - 6);
+      }
+
+      // 4. Crisp 1px plot box
+      ctx.strokeStyle = '#1f2937';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(padL + 0.5, padT + 0.5, pw, ph);
+
+      // 5. Stage captions tucked neatly at bottom of plot
+      ctx.save();
+      ctx.font = '600 8.1px "Helvetica Neue", "Inter", sans-serif';
+      ctx.fillStyle = '#b45309';
+      ctx.textAlign = 'left';
+      ctx.fillText('Preheat Hold', padL + 4, padT + ph - 5);
+      ctx.fillStyle = '#0369a1';
+      ctx.textAlign = 'center';
+      ctx.fillText('Flash', Math.max(padL + 48, 0.5 * (xFlash0 + xFlash1)), padT + 10);
+      ctx.fillStyle = '#0f766e';
+      ctx.textAlign = 'right';
+      ctx.fillText('Self-Quench', padL + pw - 4, padT + ph - 5);
+      ctx.restore();
+
+      // 6. T_backside(t) dashed curve (775 µm backside stays near T_preheat!)
+      ctx.save();
+      ctx.strokeStyle = '#0f766e';
+      ctx.lineWidth = 1.65;
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      for (let i = 0; i < tArr.length; i++) {
+        const x = mapX(tArr[i]);
+        const y = mapY(bArr[i]);
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+
+      // 7. T_surface(t) solid crimson-orange curve + subtle area fill above backside
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(mapX(tArr[0]), mapY(bArr[0]));
+      for (let i = 0; i < tArr.length; i++) {
+        ctx.lineTo(mapX(tArr[i]), mapY(sArr[i]));
+      }
+      for (let i = tArr.length - 1; i >= 0; i--) {
+        ctx.lineTo(mapX(tArr[i]), mapY(bArr[i]));
+      }
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(220, 38, 38, 0.11)';
+      ctx.fill();
+
+      ctx.strokeStyle = '#dc2626';
+      ctx.lineWidth = 2.1;
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      for (let i = 0; i < tArr.length; i++) {
+        const x = mapX(tArr[i]);
+        const y = mapY(sArr[i]);
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+
+      // Peak marker dot & callout
+      const pxPeak = mapX(fla.peakTimeMs);
+      const pyPeak = mapY(fla.T_peak_surface);
+      ctx.fillStyle = '#dc2626';
+      ctx.beginPath();
+      ctx.arc(pxPeak, pyPeak, 3.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+
+      ctx.fillStyle = '#991b1b';
+      ctx.font = '700 8.8px "SF Mono", "JetBrains Mono", monospace';
+      ctx.textAlign = 'left';
+      const peakLblX = Math.min(padL + pw - 92, pxPeak + 6);
+      ctx.fillText(`Peak ${Math.round(fla.T_peak_surface)}°C`, peakLblX, Math.max(padT + 11, pyPeak - 2));
+
+      // Backside label near preheat plateau
+      const yBackEnd = mapY(fla.T_peak_backside);
+      ctx.fillStyle = '#0f766e';
+      ctx.font = '600 8.2px "SF Mono", "JetBrains Mono", monospace';
+      ctx.textAlign = 'right';
+      ctx.fillText(`背面 ${Math.round(fla.T_backside_at_peak)}°C`, padL + pw - 5, Math.min(padT + ph - 14, yBackEnd - 4));
+
+      // 8. Live periodic animation cursor synced with Side/Top View Xenon Flash Pulse
+      if (Number.isFinite(fla.currentCurveTimeMs)) {
+        const cxCur = mapX(Math.max(0, Math.min(tMax, fla.currentCurveTimeMs)));
+        const cyCur = mapY(fla.currentSurfaceTempC);
+        const curCol = fla.phaseId === 'flash' ? '#0284c7' : (fla.phaseId === 'quench' ? '#059669' : '#d97706');
+        ctx.strokeStyle = curCol;
+        ctx.lineWidth = 1.25;
+        ctx.setLineDash([3, 2]);
+        ctx.beginPath();
+        ctx.moveTo(cxCur, padT);
+        ctx.lineTo(cxCur, padT + ph);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = curCol;
+        ctx.beginPath();
+        ctx.arc(cxCur, cyCur, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.1;
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // Header legend (clear solid vs dashed distinction!)
+      ctx.font = '600 9.4px "Helvetica Neue", "Inter", sans-serif';
+      ctx.fillStyle = '#dc2626';
+      ctx.textAlign = 'left';
+      ctx.fillText(`— 表層 T_surf`, padL, 12);
+      ctx.fillStyle = '#0f766e';
+      ctx.fillText(`--- 背面 T_back`, padL + 72, 12);
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#334155';
+      ctx.font = '600 9.0px "SF Mono", "JetBrains Mono", monospace';
+      ctx.fillText(
+        `${fla.pulseWidthMs.toFixed(1)}ms · ${fla.energyDensityJcm2.toFixed(0)}J/cm² · ΔT_FB ${Math.round(fla.deltaT_front_back)}°C`,
+        padL + pw,
+        12
+      );
+    }
+  }
+
+  /**
+   * 8. SCREEN LA-3000-F Peak-Instant Wafer Depth Profile T_peak(z) [0–775 µm]
+   */
+  class FLADepthChartRenderer {
+    constructor(canvas, flaModel) {
+      this.canvas = canvas;
+      this.flaModel = flaModel;
+    }
+
+    render() {
+      const { ctx, w, h } = setupHiDPI(this.canvas);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, w, h);
+
+      const fla = this.flaModel ? this.flaModel.getState() : null;
+      if (!fla || !fla.depthUm || fla.depthUm.length < 2) {
+        ctx.fillStyle = '#64748b';
+        ctx.font = '500 11px "Helvetica Neue", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('FLA 深度溫度剖面未啟用', w * 0.5, h * 0.5);
+        return;
+      }
+
+      const padL = 44;
+      const padR = 14;
+      const padT = 22;
+      const padB = 22;
+      const pw = Math.max(40, w - padL - padR);
+      const ph = Math.max(30, h - padT - padB);
+
+      const zArr = fla.depthUm;
+      const TArr = fla.peakDepthTempC;
+      const zMax = fla.waferThickUm || 775.0;
+      const yMin = Math.max(0, Math.floor((fla.T_preheat - 100) / 100) * 100);
+      const peakT = Math.max(fla.T_peak_surface, fla.T_preheat + 200);
+      const yStep = peakT > 1050 ? 300 : 200;
+      const yMax = Math.ceil((peakT + 120) / yStep) * yStep;
+
+      const mapX = (zUm) => padL + (zUm / zMax) * pw;
+      const mapY = (tC) => padT + ph - ((tC - yMin) / Math.max(1, yMax - yMin)) * ph;
+
+      // Subtle highlight for 0–150 µm flash surface heating layer
+      ctx.fillStyle = 'rgba(224, 242, 254, 0.65)';
+      ctx.fillRect(padL, padT, mapX(150) - padL, ph);
+
+      // Horizontal gridlines & Y ticks
+      ctx.font = '500 9.4px "SF Mono", "JetBrains Mono", monospace';
+      ctx.fillStyle = '#374151';
+      ctx.textAlign = 'right';
+      for (let tv = yMin; tv <= yMax; tv += yStep) {
+        const y = mapY(tv);
+        if (tv > yMin && tv < yMax) {
+          ctx.save();
+          ctx.strokeStyle = '#e5e7eb';
+          ctx.lineWidth = 1;
+          ctx.setLineDash([2, 2]);
+          ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(padL + pw, y); ctx.stroke();
+          ctx.restore();
+        }
+        ctx.fillText(`${tv}`, padL - 5, y + 3);
+      }
+
+      // Vertical depth ticks (0, 150, 350, 550, 775 µm)
+      const zTicks = [0, 150, 350, 550, Math.round(zMax)];
+      ctx.textAlign = 'center';
+      for (let k = 0; k < zTicks.length; k++) {
+        const zv = zTicks[k];
+        const x = mapX(zv);
+        if (k > 0 && k < zTicks.length - 1) {
+          ctx.save();
+          ctx.strokeStyle = zv === 150 ? 'rgba(2, 132, 199, 0.45)' : '#e5e7eb';
+          ctx.lineWidth = 1;
+          ctx.setLineDash([2, 2]);
+          ctx.beginPath(); ctx.moveTo(x, padT); ctx.lineTo(x, padT + ph); ctx.stroke();
+          ctx.restore();
+        }
+        const lbl = zv === 0 ? '0 µm' : (k === zTicks.length - 1 ? `${zv} µm` : `${zv}`);
+        ctx.fillText(lbl, k === 0 ? x + 10 : (k === zTicks.length - 1 ? x - 14 : x), h - 6);
+      }
+
+      // Crisp 1px plot box
+      ctx.strokeStyle = '#1f2937';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(padL + 0.5, padT + 0.5, pw, ph);
+
+      // Lower Preheat baseline
+      const yPre = mapY(fla.T_preheat);
+      ctx.save();
+      ctx.strokeStyle = 'rgba(180, 83, 9, 0.65)';
+      ctx.lineWidth = 1.1;
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath(); ctx.moveTo(padL, yPre); ctx.lineTo(padL + pw, yPre); ctx.stroke();
+      ctx.fillStyle = '#9a3412';
+      ctx.textAlign = 'right';
+      ctx.font = '600 8.3px "SF Mono", "JetBrains Mono", monospace';
+      ctx.fillText(`下方預熱 T_preheat ${Math.round(fla.T_preheat)}°C · 背面 ${Math.round(fla.T_backside_at_peak)}°C`, padL + pw - 5, yPre - 4);
+      ctx.restore();
+
+      // 50% rise thermal diffusion depth marker z_50
+      const z50 = fla.thermalDiffusionLengthUm;
+      const t50 = fla.T_preheat + 0.5 * Math.max(1, fla.T_peak_surface - fla.T_preheat);
+      const x50 = mapX(Math.min(zMax, z50));
+      const y50 = mapY(t50);
+      ctx.save();
+      ctx.strokeStyle = '#0284c7';
+      ctx.lineWidth = 1.2;
+      ctx.setLineDash([3, 2]);
+      ctx.beginPath();
+      ctx.moveTo(x50, y50);
+      ctx.lineTo(x50, padT + ph);
+      ctx.moveTo(padL, y50);
+      ctx.lineTo(x50, y50);
+      ctx.stroke();
+      ctx.restore();
+
+      // Depth temperature curve T_peak(z)
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(mapX(zArr[0]), yPre);
+      for (let i = 0; i < zArr.length; i++) {
+        ctx.lineTo(mapX(zArr[i]), mapY(TArr[i]));
+      }
+      ctx.lineTo(mapX(zArr[zArr.length - 1]), yPre);
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(2, 132, 199, 0.11)';
+      ctx.fill();
+
+      ctx.strokeStyle = '#0284c7';
+      ctx.lineWidth = 2.1;
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      for (let i = 0; i < zArr.length; i++) {
+        const x = mapX(zArr[i]);
+        const y = mapY(TArr[i]);
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+
+      // z_50 intersection dot & label
+      ctx.fillStyle = '#0284c7';
+      ctx.beginPath();
+      ctx.arc(x50, y50, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+
+      ctx.fillStyle = '#0369a1';
+      ctx.font = '700 8.6px "SF Mono", "JetBrains Mono", monospace';
+      ctx.textAlign = 'left';
+      ctx.fillText(`z₅₀ = ${z50.toFixed(0)} µm`, Math.min(padL + pw - 86, x50 + 6), Math.max(padT + 12, y50 - 3));
+      ctx.restore();
+
+      // Header legend
+      ctx.font = '600 9.6px "Helvetica Neue", "Inter", sans-serif';
+      ctx.fillStyle = '#0369a1';
+      ctx.textAlign = 'left';
+      ctx.fillText(`T_peak(z) 0–775 µm`, padL, 12);
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#334155';
+      ctx.font = '600 9.0px "SF Mono", "JetBrains Mono", monospace';
+      ctx.fillText(`表層 ${Math.round(fla.T_peak_surface)}°C → 背面 ${Math.round(fla.T_backside_at_peak)}°C · ΔT ${Math.round(fla.deltaT_front_back)}°C`, padL + pw, 12);
+    }
+  }
+
   global.RTPCharts = {
     TopViewRenderer,
     ProfileChartRenderer,
     TransientChartRenderer,
     RecipeTempChartRenderer,
     DSATempTimeChartRenderer,
-    DSADepthChartRenderer
+    DSADepthChartRenderer,
+    FLATempTimeChartRenderer,
+    FLADepthChartRenderer
   };
 })(typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : this));

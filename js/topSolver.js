@@ -27,6 +27,7 @@
   const REG_PYRA_PEDESTAL = 7;
   const REG_PYRA_LINER_CHANNEL = 8;
   const REG_HELIOS_HOTSHIELD = 9;
+  const REG_FLA_SUSCEPTOR = 10;
 
   const TFACE_INTERIOR = 0;
   const TFACE_SOLID = 1;
@@ -42,6 +43,7 @@
       this.dsaThermalModel = (options && options.dsaThermalModel) || (params && params.dsaThermalModel) || null;
       this.pyraThermalModel = (options && options.pyraThermalModel) || (params && params.pyraThermalModel) || null;
       this.heliosThermalModel = (options && options.heliosThermalModel) || (params && params.heliosThermalModel) || null;
+      this.flaThermalModel = (options && options.flaThermalModel) || (params && params.flaThermalModel) || null;
 
       // Masks
       this.cellType = new Uint8Array(this.nCells);
@@ -110,6 +112,7 @@
       if (this.params.dsaThermalModel) delete this.params.dsaThermalModel;
       if (this.params.pyraThermalModel) delete this.params.pyraThermalModel;
       if (this.params.heliosThermalModel) delete this.params.heliosThermalModel;
+      if (this.params.flaThermalModel) delete this.params.flaThermalModel;
       if (this.params.thermalModel) delete this.params.thermalModel;
       if (initCh.isDifferentialPressure) {
         const ambMin = initCh.minAmbientAtmTorr !== undefined ? initCh.minAmbientAtmTorr : 740.0;
@@ -195,6 +198,10 @@
       this.heliosThermalModel = heliosModel || null;
     }
 
+    attachFLAThermalModel(flaModel) {
+      this.flaThermalModel = flaModel || null;
+    }
+
     getEffectivePressureTorr() {
       if (this.params.pcvStuckEnabled && Number.isFinite(this.actualPressureTorr)) {
         return this.actualPressureTorr;
@@ -217,6 +224,7 @@
       const gMm = C.computeChamberGeometryMm(ch);
       const n = this.n;
       this.geomMm = gMm;
+      this.isScreenFla = !!gMm.isScreenFla;
       this.isMattsonHelios = !!gMm.isMattsonHelios;
       this.isPyraAnneal = !!gMm.isPyraAnneal;
       this.isLaserDsa = !!gMm.isLaserDsa;
@@ -225,6 +233,7 @@
       this.D = ch.chamberDiaMm * 1e-3;
       this.R = gMm.chamberRadMm * 1e-3;
       this.Rwafer = gMm.waferRadMm * 1e-3;
+      this.Rsusceptor = (gMm.susceptorRadMm || 163.0) * 1e-3;
       this.RhsIn = (gMm.hotShieldInRadMm || 152.5) * 1e-3;
       this.RhsOut = (gMm.hotShieldOutRadMm || 174.5) * 1e-3;
       this.RsharpPin = (gMm.sharpPinPcrMm || 105.0) * 1e-3;
@@ -247,11 +256,11 @@
       this.RshldIn = gMm.shoulderInRadMm * 1e-3;
       this.RshldOut = (gMm.shoulderOutRadMm || gMm.edgeOutRadMm) * 1e-3;
       this.Redge = gMm.edgeOutRadMm * 1e-3;
-      const hasMwbc = !this.isLaserDsa && !this.isPyraAnneal && !this.isMattsonHelios && (this.params.mwbcKit !== false);
+      const hasMwbc = !this.isLaserDsa && !this.isPyraAnneal && !this.isMattsonHelios && !this.isScreenFla && (this.params.mwbcKit !== false);
       this.hasMwbc = hasMwbc;
       this.RbaffleIn = gMm.outerBaffleInRadMm * 1e-3;
       this.RrcIn = this.RbaffleIn;
-      this.Hgap = (this.isLaserDsa || this.isPyraAnneal || this.isMattsonHelios)
+      this.Hgap = (this.isLaserDsa || this.isPyraAnneal || this.isMattsonHelios || this.isScreenFla)
         ? (ch.upperGapMm * 1e-3)
         : ((ch.chamberArch === 'nested_backside' && hasMwbc)
           ? Math.max(0.012, (ch.upperGapMm - (ch.mwbcCoverThickMm || 2.25)) * 1e-3)
@@ -388,6 +397,7 @@
         ? this.params.exhaustArcDeg
         : (ch.exhaustArcDeg || 16);
       this.dsaInletArcDeg = ch.inletArcDeg || 26;
+      this.flaInletArcDeg = ch.inletArcDeg || 28;
 
       const cx = this.cx;
       const cz = this.cz;
@@ -413,7 +423,9 @@
           if (r <= rFluidMax) {
             this.cellType[id] = TOP_FLUID;
             if (r <= this.Rwafer) this.regionType[id] = REG_WAFER;
-            else if (this.isPyraAnneal) {
+            else if (this.isScreenFla) {
+              this.regionType[id] = r <= this.Rsusceptor ? REG_FLA_SUSCEPTOR : REG_ANNULUS;
+            } else if (this.isPyraAnneal) {
               this.regionType[id] = r <= this.Rpedestal ? REG_PYRA_PEDESTAL : REG_PYRA_LINER_CHANNEL;
               if (r >= this.Rpedestal) this.baseRingSink[id] = 1;
             } else if (this.isMattsonHelios) {
@@ -426,7 +438,7 @@
               this.regionType[id] = r <= this.RsuppRingOut ? REG_SUPPORT_RING : REG_ANNULUS;
             } else if (r <= this.RbaffleIn) this.regionType[id] = REG_ANNULUS;
             else this.regionType[id] = REG_ROTOR_COVER;
-          } else if (!this.isLaserDsa && !this.isPyraAnneal && !this.isMattsonHelios && xPhys >= this.xSvFluidLeft && x <= 0 && Math.abs(z) <= this.svHalfW) {
+          } else if (!this.isLaserDsa && !this.isPyraAnneal && !this.isMattsonHelios && !this.isScreenFla && xPhys >= this.xSvFluidLeft && x <= 0 && Math.abs(z) <= this.svHalfW) {
             // Closed Slit Valve recessed transfer tunnel pocket at 9 o'clock (Vulcan / Radiance ONLY)
             this.cellType[id] = TOP_FLUID;
             this.regionType[id] = REG_SLIT_VALVE;
@@ -436,6 +448,7 @@
 
       const exhaustHalfAngle = this.exhaustArcDeg * (Math.PI / 180);
       const dsaInletHalfAngle = this.dsaInletArcDeg * (Math.PI / 180);
+      const flaInletHalfAngle = this.flaInletArcDeg * (Math.PI / 180);
 
       // Face flags
       this.uFlag.fill(TFACE_SOLID);
@@ -456,6 +469,22 @@
             this.uFlag[uid] = TFACE_INTERIOR;
           } else if (this.isPyraAnneal) {
             // Producer Pyra drains symmetrically through 360° perimeter baseRingSink; outer circular wall is solid
+          } else if (this.isScreenFla && !leftFluid && rightFluid) {
+            // SCREEN LA-3000-F (US8229290B2): Left 9 o'clock Inlet Buffer + Multi-Hole N2 Supply (flowing rightward +x)
+            const x = i * this.dx - cx;
+            const angFromNegX = Math.abs(Math.atan2(z, -x));
+            if (x < 0 && angFromNegX <= flaInletHalfAngle) {
+              this.uFlag[uid] = TFACE_INLET;
+              this.inletFaces.push({ i, j, uid, z, ang: Math.atan2(z, -x) });
+            }
+          } else if (this.isScreenFla && leftFluid && !rightFluid) {
+            // SCREEN LA-3000-F (US8229290B2): Right 3 o'clock Opposite ATM Exhaust Port (outward normal = +x)
+            const x = i * this.dx - cx;
+            const angFromPosX = Math.abs(Math.atan2(z, x));
+            if (x > 0 && angFromPosX <= exhaustHalfAngle) {
+              this.uFlag[uid] = TFACE_OUTLET;
+              this.outletFaces.push({ i, j, uid, dir: 1 });
+            }
           } else if ((this.isLaserDsa || this.isMattsonHelios) && !leftFluid && rightFluid) {
             // Astra DSA / Mattson Helios® XP: Left 9 o'clock Door-side Exhaust (outward normal = -x)
             const x = i * this.dx - cx;
@@ -575,7 +604,7 @@
       const o2Frac = Math.min(0.5, Math.max(0, p.o2SetPpm * 1e-6));
       const o2FlowSlm = p.carrierFlowSlm * (o2Frac / Math.max(0.5, 1 - o2Frac));
       const totalTopSlm = Math.max(0.05, p.carrierFlowSlm + o2FlowSlm);
-      const lowerPurgeSlm = (this.isLaserDsa || this.isPyraAnneal || this.isMattsonHelios) ? 0 : Math.max(0, Math.min(20, Number(p.lowerPurgeSlm !== undefined ? p.lowerPurgeSlm : (ch.defaultLowerPurgeSlm || 2.0)) || 0));
+      const lowerPurgeSlm = (this.isLaserDsa || this.isPyraAnneal || this.isMattsonHelios || this.isScreenFla) ? 0 : Math.max(0, Math.min(20, Number(p.lowerPurgeSlm !== undefined ? p.lowerPurgeSlm : (ch.defaultLowerPurgeSlm || 2.0)) || 0));
       const heQuenchSccm = (ch.heatingSide === 'bottom') ? Math.max(0, Math.min(500, p.heQuenchSccm || 0)) : 0;
       const heQuenchSlm = heQuenchSccm / 1000.0;
       const heMoleFrac = heQuenchSlm / Math.max(1e-6, totalTopSlm + heQuenchSlm);
@@ -603,6 +632,53 @@
       this.flux2D = flux2D;
 
       this.uBC.fill(0);
+
+      // SCREEN LA-3000-F (US8229290B2): Left 9 o'clock Inlet Buffer + Multi-Hole N2 Supply -> Right 3 o'clock Opposite Exhaust
+      if (this.isScreenFla) {
+        const n = this.n;
+        this.insertManifold = null;
+        this.insertOrifices = [];
+        this.heNozzles = [];
+        this.inletSource.fill(0);
+        this.purgeSource.fill(0);
+        this.inletSourceCells = [];
+
+        const inHalfRad = (this.flaInletArcDeg || 28) * (Math.PI / 180);
+        let wInSum = 0;
+        const inWeights = [];
+        for (const f of this.inletFaces) {
+          const sNorm = inHalfRad > 1e-4 ? (f.ang / inHalfRad) : 0;
+          const wt = Math.max(0.45, 1.0 - 0.42 * sNorm * sNorm);
+          wInSum += wt * this.dx;
+          inWeights.push(wt);
+        }
+        if (wInSum > 1e-9) {
+          const uPeakIn = flux2D / wInSum;
+          for (let k = 0; k < this.inletFaces.length; k++) {
+            this.uBC[this.inletFaces[k].uid] = uPeakIn * inWeights[k]; // Left -> Right (+x)
+          }
+        }
+
+        this.uBulkRef = flux2D / Math.max(0.05, this.D * 0.85);
+        this.qTopAct = qTopAct;
+        this.qPurgeAct = 0;
+        this.TmeanRef = Tmean;
+
+        const leakCellsFla = [];
+        for (let j = 1; j < n - 1; j++) {
+          const z = (j + 0.5) * this.dx - this.cz;
+          if (Math.abs(z) > this.Rwafer * 0.45) continue;
+          for (let i = 1; i < n - 1; i++) {
+            const id = this.idx(i, j);
+            if (this.cellType[id] !== TOP_FLUID) continue;
+            const x = (i + 0.5) * this.dx - this.cx;
+            if (x < -this.R + 3.2 * this.dx) leakCellsFla.push(id);
+          }
+        }
+        this.o2LeakCells = leakCellsFla;
+        this.o2LeakAreaM2 = leakCellsFla.length * this.dx * this.dx;
+        return;
+      }
 
       // Mattson Helios® XP: Right 3 o'clock uniform ATM Gas Inlet (88% horizontal) + mild upper TGF (12%)
       // -> Left 9 o'clock Door-side Exhaust (STEAG/AST US5965047A route) + rotating 300 mm wafer swirl
@@ -1065,6 +1141,7 @@
           }
           const reg = this.regionType[id];
           if (reg === REG_WAFER) this.T[id] = 0.50 * Tw + 0.50 * Twin;
+          else if (reg === REG_FLA_SUSCEPTOR) this.T[id] = 0.42 * Tw + 0.58 * Twin;
           else if (reg === REG_HELIOS_HOTSHIELD) this.T[id] = 0.46 * Tw + 0.54 * Twin;
           else if (reg === REG_EDGE_RING) this.T[id] = 0.42 * Tw + 0.58 * Twin;
           else if (reg === REG_SUPPORT_RING) this.T[id] = 0.36 * Tw + 0.64 * Twin;
@@ -1515,8 +1592,8 @@
           }
         }
 
-        // Mild Strouhal shear fluctuation just downstream of Gas Insert orifices (skipped on Pyra & Helios)
-        if (!this.isPyraAnneal && !this.isMattsonHelios) {
+        // Mild Strouhal shear fluctuation just downstream of Gas Insert orifices (skipped on Pyra, Helios & SCREEN FLA)
+        if (!this.isPyraAnneal && !this.isMattsonHelios && !this.isScreenFla) {
           const pertAmp = 0.10 * chiTop * Math.max(this.uBulkRef, 0.05);
           for (const sc of this.inletSourceCells) {
             const i = Math.min(n - 3, sc.i + 2);
@@ -1529,8 +1606,8 @@
         }
       }
 
-      // Momentum kick from active gas inlet (Vulcan / Radiance Gas Insert ONLY; skipped on Astra DSA, Pyra & Helios)
-      if (!this.isLaserDsa && !this.isPyraAnneal && !this.isMattsonHelios) {
+      // Momentum kick from active gas inlet (Vulcan / Radiance Gas Insert ONLY; skipped on Astra DSA, Pyra, Helios & SCREEN FLA)
+      if (!this.isLaserDsa && !this.isPyraAnneal && !this.isMattsonHelios && !this.isScreenFla) {
         for (const sc of this.inletSourceCells) {
           const uidR = this.uIdx(sc.i + 1, sc.j);
           if (this.uFlag[uidR] === TFACE_INTERIOR) {
@@ -1833,11 +1910,15 @@
       const TeqPyraLiner = pyraStTop ? (0.45 * (pyraStTop.linerInnerTempC + 273.15) + 0.55 * Twin) : (Twin + 28);
       const heliosStTop = this.isMattsonHelios && this.heliosThermalModel ? this.heliosThermalModel.getState() : null;
       const TeqHeliosHs = heliosStTop ? (0.50 * (heliosStTop.hotShieldTempC + 273.15) + 0.50 * Twin) : (0.46 * Tw + 0.54 * Twin);
+      const flaPreK = this.isScreenFla
+        ? ((this.flaThermalModel ? this.flaThermalModel.preheatTempC : p.waferTempC) + 273.15)
+        : Tw;
+      const TeqFlaSusc = 0.44 * flaPreK + 0.56 * Twin;
 
       for (let iter = 0; iter < 8; iter++) {
         for (let color = 0; color < 2; color++) {
           for (let j = 1; j < n - 1; j++) {
-            const zMm = (this.isLaserDsa || this.isPyraAnneal || this.isMattsonHelios) ? (((j + 0.5) * dx - cz) * 1000.0) : 0;
+            const zMm = (this.isLaserDsa || this.isPyraAnneal || this.isMattsonHelios || this.isScreenFla) ? (((j + 0.5) * dx - cz) * 1000.0) : 0;
             const iStart = 1 + ((j + color) & 1);
             for (let i = iStart; i < n - 1; i += 2) {
               const id = this.idx(i, j);
@@ -1845,14 +1926,25 @@
 
               const reg = this.regionType[id];
               let Teq;
-              if (this.isMattsonHelios && reg === REG_WAFER) {
+              if (this.isScreenFla && reg === REG_WAFER) {
+                const xMm = ((i + 0.5) * dx - cx) * 1000.0;
+                const rMm = Math.hypot(xMm, zMm);
+                const twLocalK = (this.flaThermalModel && typeof this.flaThermalModel.sampleWaferSurfaceTempC === 'function')
+                  ? (this.flaThermalModel.sampleWaferSurfaceTempC(rMm) + 273.15)
+                  : flaPreK;
+                Teq = 0.56 * twLocalK + 0.44 * Twin;
+              } else if (reg === REG_FLA_SUSCEPTOR) {
+                Teq = TeqFlaSusc;
+              } else if (this.isMattsonHelios && reg === REG_WAFER) {
                 const xMm = ((i + 0.5) * dx - cx) * 1000.0;
                 const rMm = Math.hypot(xMm, zMm);
                 const twLocalK = (this.heliosThermalModel && typeof this.heliosThermalModel.sampleWaferTempC === 'function')
                   ? (this.heliosThermalModel.sampleWaferTempC(rMm) + 273.15)
                   : Tw;
                 Teq = 0.56 * twLocalK + 0.44 * Twin;
-              } else if (reg === REG_HELIOS_HOTSHIELD) {
+              } else if (reg === REG_FLA_SUSCEPTOR) {
+          regionName = '石英 Susceptor 承載環上方流場 (0 RPM 靜止)';
+        } else if (reg === REG_HELIOS_HOTSHIELD) {
                 Teq = TeqHeliosHs;
               } else if (this.isPyraAnneal && reg === REG_WAFER) {
                 const xPhys = (i + 0.5) * dx;
@@ -1870,7 +1962,9 @@
                   ? (this.pyraThermalModel.sampleWaferTempC(rMm) + 273.15)
                   : Tw;
                 Teq = 0.58 * twLocalK + 0.42 * Twin;
-              } else if (reg === REG_HELIOS_HOTSHIELD) {
+              } else if (reg === REG_FLA_SUSCEPTOR) {
+          regionName = '石英 Susceptor 承載環上方流場 (0 RPM 靜止)';
+        } else if (reg === REG_HELIOS_HOTSHIELD) {
           regionName = '非接觸式 HotShield™ 邊緣保護環上方流道';
         } else if (reg === REG_PYRA_PEDESTAL) {
                 Teq = TeqPyraPed;
@@ -2053,6 +2147,7 @@
       const isLaserDsa = this.getChamber().chamberArch === 'laser_dsa';
       const isPyraAnneal = this.getChamber().chamberArch === 'pyra_anneal';
       const isMattsonHelios = this.getChamber().chamberArch === 'mattson_helios';
+      const isScreenFla = this.getChamber().chamberArch === 'screen_fla';
       const gMm = this.geomMm || C.computeChamberGeometryMm(this.getChamber());
       let xMmOut = xMm;
       let rMmOut = rMm;
@@ -2081,7 +2176,9 @@
         if (isPyraAnneal && inCenterExhaust) {
           regionName = '中央共用排氣橋 (Center Common Exhaust → PCV → Pump)';
         } else if (reg === REG_WAFER) {
-          if (isMattsonHelios) {
+          if (isScreenFla) {
+            regionName = '300 mm 靜止晶圓上方流場 (SCREEN LA-3000-F · 氙氣閃光燈脈衝)';
+          } else if (isMattsonHelios) {
             regionName = '300 mm 旋轉晶圓上方流場 (Mattson Helios® XP · 雙面線性燈)';
           } else if (isPyraAnneal) {
             const rInZ = gMm.pedestalInnerZoneRadMm || 95;
@@ -2095,6 +2192,8 @@
           } else {
             regionName = '晶圓上方流場 (Over Wafer)';
           }
+        } else if (reg === REG_FLA_SUSCEPTOR) {
+          regionName = '石英 Susceptor 承載環上方流場 (0 RPM 靜止)';
         } else if (reg === REG_HELIOS_HOTSHIELD) {
           regionName = '非接觸式 HotShield™ 邊緣保護環上方流道';
         } else if (reg === REG_PYRA_PEDESTAL) {
@@ -2124,15 +2223,17 @@
             ? 'Centura 45° 斜向閥座死區 (Slit Valve)'
             : 'Vulcan L-Motion 獨立閥箱死區 (SVB)';
         } else {
-          regionName = isMattsonHelios
-            ? '薄型石英反應腔水平流道 (ATM · 右進左排 · STEAG/AST 路線)'
-            : (isLaserDsa
-              ? ((this.exhaustInsertMask && this.exhaustInsertMask[id])
-                ? '排氣整流 Insert 區 (Door-side Exhaust Insert)'
-                : '腔體外環流道 (DSA Outer Chamber Flow · 右進左排)')
-              : (isNested
-                ? 'Support Ring—腔壁 3mm 旋轉間隙 (Wall Gap)'
-                : '邊緣環—遮板窄間隙 (Annular Gap)'));
+          regionName = isScreenFla
+            ? '常壓低氧 N₂ 水平掃氣流道 (左側 Buffer 多孔供氣 → 右側排氣 · US8229290B2)'
+            : (isMattsonHelios
+              ? '薄型石英反應腔水平流道 (ATM · 右進左排 · STEAG/AST 路線)'
+              : (isLaserDsa
+                ? ((this.exhaustInsertMask && this.exhaustInsertMask[id])
+                  ? '排氣整流 Insert 區 (Door-side Exhaust Insert)'
+                  : '腔體外環流道 (DSA Outer Chamber Flow · 右進左排)')
+                : (isNested
+                  ? 'Support Ring—腔壁 3mm 旋轉間隙 (Wall Gap)'
+                  : '邊緣環—遮板窄間隙 (Annular Gap)')));
         }
       }
 
@@ -2157,7 +2258,7 @@
 
   global.TopDownCFDSolver = TopDownCFDSolver;
   global.TopDownFlags = {
-    TOP_FLUID, TOP_WALL, REG_ANNULUS, REG_WAFER, REG_EDGE_RING, REG_ROTOR_COVER, REG_SLIT_VALVE, REG_SUPPORT_RING, REG_HEATED_CHUCK, REG_PYRA_PEDESTAL, REG_PYRA_LINER_CHANNEL, REG_HELIOS_HOTSHIELD,
+    TOP_FLUID, TOP_WALL, REG_ANNULUS, REG_WAFER, REG_EDGE_RING, REG_ROTOR_COVER, REG_SLIT_VALVE, REG_SUPPORT_RING, REG_HEATED_CHUCK, REG_PYRA_PEDESTAL, REG_PYRA_LINER_CHANNEL, REG_HELIOS_HOTSHIELD, REG_FLA_SUSCEPTOR,
     TFACE_INTERIOR, TFACE_SOLID, TFACE_INLET, TFACE_OUTLET
   };
 })(typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : this));

@@ -486,6 +486,60 @@
       mwbcCoverThickMm: 0,
       hasLiftPins: false,            // 公開資料未揭露 Helios XP 頂針數量與取放機構，故不套用 AMAT 三頂針升降
       description: '300mm Mattson Helios® XP 雙面線性鹵素燈常壓 RTP（ATM 740–780 Torr、預設 760 Torr、O₂ < 1 ppm、200–1300°C、升溫 5–250 °C/s）：採薄型石英反應腔（上／下石英壁），上下外側配置雙面線性鹵素燈與冷卻反射罩，晶圓由尖頭石英針（Sharp Quartz Pins）支撐並旋轉（預設 90 rpm，可調），外圍配置非接觸式 HotShield™ 邊緣保護環；以 DTEC 上／下燈功率比（預設 50% / 50%，範圍 30%–70%）與 Ripple™ Pyrometer（Wafer Pyro + Lamp Pyro）主動放射率補償／MBC 控溫。註：公開資料未揭露 Helios XP 頂針數量與取放機構（故不套用 AMAT 三頂針升降），亦未揭露上下燈管排列方向（上視圖假設正交 90°）與實機排氣位置（氣流依 STEAG/AST US5965047A 技術路線建置右進左排，涵蓋晶圓上下雙面流道與微量上方 TGF 分量）。'
+    },
+    screen_la3000_300: {
+      id: 'screen_la3000_300',
+      name: 'SCREEN LA-3000-F',
+      galleryTitle: 'SCREEN LA-3000-F',
+      shortName: 'SCREEN LA-3000-F',
+      platform: 'LA-3000-F',
+      vendor: 'SCREEN',
+      category: 'FLA',
+      heatingTag: '氙氣閃光燈',
+      pressureTag: '常壓',
+      image: 'assets/tools/screen_la3000.jpg',
+      shortSpecs: ['300 mm', '氙氣閃光燈', '常壓', '0.5–10 ms'],
+      summary: '300mm 氙氣閃光燈毫秒退火（下方 200–600°C 預熱＋上方 >1000°C 脈衝閃光，常壓低氧 N₂）。註：圖庫採用 SCREEN LA 系列（LA-3100）官方產品主圖；LA-3000-F 原廠圖 URL 未公開。',
+      chamberArch: 'screen_fla',
+      isAtmospheric: true,
+      pressureRangeTorr: [740, 780],
+      minPressureTorr: 740,
+      maxPressureTorr: 780,
+      defaultPressureTorr: 760,
+      defaultPresetId: 'fla_usj_single',
+      heatingSide: 'xenon_flash_top', // Upper Xenon Flash Lamp Array (Pulse) + Lower Assist Heating (200–600°C)
+      rotationSupported: false,       // 靜止 300 mm 晶圓，不旋轉 (0 RPM)
+      defaultRpm: 0,
+      maxRpm: 0,
+      defaultLowerPurgeSlm: 0,
+      waferDiaMm: 300,
+      chamberDiaMm: 430,              // 工程可調參數（非實測機台尺寸）
+      reflectorDiaMm: 370,            // 上方鏡面反射板與氙氣閃光燈陣列跨度
+      upperFlashBoxMm: 13.5,          // 上方氙氣閃光燈室＋鏡面反射板區高度（非流體區）
+      upperQuartzWinMm: 3.5,          // 上方透光石英腔窗厚度
+      upperGapMm: 22.0,               // 晶圓表層至上方透光石英腔窗之 N₂ 水平掃氣通道高度
+      waferThickMm: 2.5,              // 2D CFD 網格視覺厚度（1D FLA 熱模型採用精確 775 µm）
+      lowerGapMm: 10.0,               // 晶圓下方石英 Susceptor 與支撐針空間高度
+      lowerQuartzSepMm: 2.5,          // 下方輔助加熱隔離石英窗厚度
+      lowerAssistBoxMm: 12.0,         // 下方鹵素燈輔助預熱室高度（200–600°C，非流體區）
+      susceptorDiaMm: 326.0,          // 石英 Susceptor 支撐外徑
+      inletSlitHeightMm: 16,
+      inletArcDeg: 28,
+      exhaustMode: 'side',            // 左側壁進氣緩衝區（Buffer）＋多孔供氣孔 → 水平跨晶圓 → 右側對側排氣口（US8229290B2）
+      exhaustArcDeg: 26,
+      slitValveType: 'vulcan_lmotion',
+      pyrometerCount: 0,              // LA-3000-F 實機測溫配置未揭露
+      pumpSpeedLps: 2.8,
+      valveCmaxLps: 4.2,
+      mwbcCoverThickMm: 0,
+      hasLiftPins: false,             // 隱藏 AMAT 三頂針切換
+      // FLA 預設熱模型參數
+      defaultPreheatTempC: 450,
+      defaultPulseMode: 'single',
+      defaultPulseWidthMs: 0.8,
+      defaultSoakDurationMs: 4.0,
+      defaultEnergyDensityJcm2: 27.0,
+      description: '300mm SCREEN LA-3000-F 氙氣閃光燈毫秒退火機（Flash Lamp Annealer, FLA；參考 US7381928B2 / US8229290B2 / US9437456B2 / US20180337076A1）：採分離式兩段加熱——下方輔助預熱（200–600°C，預設繪製下方鹵素燈＋石英 Susceptor 與支撐針；註：早期 2003 報導與專利 US7381928B2 為加熱盤，實機配置待確認）與上方多支平行管狀氙氣閃光燈陣列＋鏡面反射板＋透光石英腔窗（0.5–10 ms Single / Long / Soak 脈衝將表層瞬間加熱至 >1000–1200°C 後靠矽本體快速自淬冷）。晶圓靜止（0 RPM，無旋轉、無 AMAT 三頂針）。氣流依 US8229290B2 由左側進氣緩衝區（Buffer）與多孔供氣孔導入常壓低氧 N₂ 水平掃過晶圓與石英窗之間並自右側對側排氣口排出（量產機腔壓與氣體流量未揭露，以常壓低氧 N₂ 氣氛建模）。LA-3000-F 實機測溫配置未揭露（專利參考 US20050063448A1 導光棒熱量計 / US20180337076A1 背面輻射溫度計）。圖庫採用 SCREEN LA 系列（LA-3100）官方產品主圖；LA-3000-F 原廠圖 URL 未公開。'
     }
   };
 
@@ -538,6 +592,7 @@
    */
   function computeChamberGeometryMm(chamber) {
     const ch = typeof chamber === 'string' ? getChamber(chamber) : (chamber || CHAMBERS.vulcan_300);
+    const isScreenFla = ch.chamberArch === 'screen_fla';
     const isMattsonHelios = ch.chamberArch === 'mattson_helios';
     const isPyraAnneal = ch.chamberArch === 'pyra_anneal';
     const isLaserDsa = ch.chamberArch === 'laser_dsa';
@@ -545,6 +600,115 @@
     const isFourLayer = isNested;
     const chamberRadMm = ch.chamberDiaMm * 0.5;
     const waferRadMm = ch.waferDiaMm * 0.5;
+
+    if (isScreenFla) {
+      // SCREEN LA-3000-F (300 mm Xenon Flash Lamp Annealer, FLA):
+      //   - Upper Xenon Flash Lamp Chamber + Mirror Reflector (non-fluid)
+      //   - Upper Transparent Quartz Window
+      //   - Atmospheric low-O2 N2 horizontal cross-flow channel (Left Inlet Buffer + Multi-hole Supply -> Right Exhaust, US8229290B2)
+      //   - Stationary 300 mm Silicon Wafer (0 RPM) supported on Quartz Susceptor with support pins
+      //   - Lower Assist Heating Chamber (200–600°C Lower Halogen Assist Lamps; early 2003 / US7381928B2 hotplate noted)
+      const lowerAssistBoxMm = ch.lowerAssistBoxMm !== undefined ? ch.lowerAssistBoxMm : 12.0;
+      const lowerQuartzSepMm = ch.lowerQuartzSepMm !== undefined ? ch.lowerQuartzSepMm : 2.5;
+      const lowerGapMm = ch.lowerGapMm !== undefined ? ch.lowerGapMm : 10.0;
+      const waferThickMm = ch.waferThickMm !== undefined ? ch.waferThickMm : 2.5;
+      const upperGapMm = ch.upperGapMm !== undefined ? ch.upperGapMm : 22.0;
+      const upperQuartzWinMm = ch.upperQuartzWinMm !== undefined ? ch.upperQuartzWinMm : 3.5;
+      const upperFlashBoxMm = ch.upperFlashBoxMm !== undefined ? ch.upperFlashBoxMm : 13.5;
+
+      const lowerQzBotMm = lowerAssistBoxMm;
+      const lowerQzTopMm = lowerQzBotMm + lowerQuartzSepMm;
+      const waferBotMm = lowerQzTopMm + lowerGapMm;
+      const waferTopMm = waferBotMm + waferThickMm;
+      const upperQzBotMm = waferTopMm + upperGapMm;
+      const upperQzTopMm = upperQzBotMm + upperQuartzWinMm;
+      const totalHeightMm = upperQzTopMm + upperFlashBoxMm;
+      const susceptorRadMm = (ch.susceptorDiaMm || 326.0) * 0.5;
+
+      return {
+        isScreenFla: true,
+        isMattsonHelios: false,
+        isPyraAnneal: false,
+        isTwinSite: false,
+        isLaserDsa: false,
+        isNested: false,
+        isFourLayer: false,
+        hasOuterBaffle: false,
+        chamberRadMm,
+        waferRadMm,
+        ledgeOverlapMm: 0,
+        ledgeInRadMm: waferRadMm,
+        edgeOutRadMm: susceptorRadMm,
+        shoulderThickMm: 0,
+        shoulderInRadMm: susceptorRadMm,
+        shoulderOutRadMm: susceptorRadMm,
+        supportCylOutRadMm: 0,
+        supportCylWallMm: 0,
+        supportCylInRadMm: 0,
+        outerGapMm: chamberRadMm - susceptorRadMm,
+        outerBaffleInRadMm: chamberRadMm,
+        outerBaffleOutRadMm: chamberRadMm,
+        nestedLampheadRadMm: 0,
+        reflectorRadMm: (ch.reflectorDiaMm || 370) * 0.5,
+        totalHeightMm,
+        waferBotMm,
+        waferTopMm,
+        ledgeThickMm: 0,
+        ledgeBotMm: waferBotMm,
+        shoulderDropMm: 0,
+        shoulderBotMm: waferBotMm,
+        outerBaffleThickMm: 0,
+        outerBaffleTopMm: 0,
+        outerBaffleBotMm: 0,
+        // SCREEN LA-3000-F specific dimensions (mm, 工程可調參數)
+        lowerAssistBoxMm,
+        lowerQuartzSepMm,
+        lowerGapMm,
+        upperGapMm,
+        upperQuartzWinMm,
+        upperFlashBoxMm,
+        lowerQzBotMm,
+        lowerQzTopMm,
+        upperQzBotMm,
+        upperQzTopMm,
+        susceptorRadMm,
+        // Safe numeric placeholders for shared consumers
+        uniRingWidthMm: 0,
+        uniRingLedgeOverlapMm: 0,
+        uniRingLedgeInRadMm: waferRadMm,
+        uniRingOutRadMm: susceptorRadMm,
+        uniRingLedgeThickMm: 0,
+        uniRingBotMm: waferBotMm,
+        uniRingTopMm: waferTopMm,
+        supportRingInRadMm: waferRadMm,
+        supportRingOutRadMm: susceptorRadMm,
+        supportRingWallGapMm: chamberRadMm - susceptorRadMm,
+        supportRingThickMm: 0,
+        supportRingTopMm: waferBotMm,
+        supportRingBotMm: waferBotMm,
+        supportRingOuterTopDropMm: 0,
+        supportRingOuterTopMm: waferBotMm,
+        supportRingShoulderDropMm: 0,
+        supportRingShoulderThickMm: 0,
+        supportRingShoulderInRadMm: susceptorRadMm,
+        supportRingShoulderOutRadMm: susceptorRadMm,
+        supportRingShoulderBotMm: waferBotMm,
+        supportCylBotMm: 0,
+        supportCylTopMm: 0,
+        rotorInRadMm: 0,
+        rotorOutRadMm: 0,
+        rotorWidthMm: 0,
+        rotorWallGapMm: chamberRadMm,
+        rotorBotMm: 0,
+        rotorTopMm: 0,
+        hasLiftPins: false,
+        liftPinCount: 0,
+        liftPinPcrMm: 0,
+        liftPinDiaMm: 0,
+        liftPinTubeDiaMm: 0,
+        liftPinAnglesDeg: []
+      };
+    }
 
     if (isMattsonHelios) {
       // Mattson Helios® XP (Double-Sided Linear Halogen Lamp Thin-Quartz ATM RTP):
@@ -1599,6 +1763,104 @@
       rpm: 120,
       dtecTopRatio: 0.50,
       note: 'Mattson Helios® XP 超高溫晶圓基材退火（1250°C、760 Torr ATM、N₂、O₂ < 1 ppm、120 rpm、DTEC 50%/50%）：於 1250°C 超高溫下以雙面線性鹵素燈均勻供熱降低晶圓正背面熱應力梯度，搭配 HotShield™ 邊緣輻射補償與 120 rpm 旋轉抑制高溫滑移線風險。'
+    },
+
+    // --- SCREEN LA-3000-F 300mm XENON FLASH LAMP ANNEALER (FLA) PRESETS (ATM Low-O2 N2) ---
+    fla_usj_single: {
+      id: 'fla_usj_single',
+      patentId: 'US7381928B2',
+      year: 'FLA',
+      patentTitle: 'Flash Lamp Annealing — USJ Single-Pulse Activation (Preheat 450°C → Peak ~1150°C, 0.8 ms)',
+      patentUrl: 'https://patents.google.com/patent/US7381928B2/en',
+      tag: 'US7381928B2',
+      name: 'USJ 單脈衝閃光退火 (450→1150°C · 0.8ms)',
+      chamberId: 'screen_la3000_300',
+      gasId: 'N2',
+      pressureTorr: 760,
+      carrierFlowSlm: 15,
+      lowerPurgeSlm: 0,
+      o2SetPpm: 5,
+      waferTempC: 450,
+      windowTempC: 55,
+      rpm: 0,
+      preheatTempC: 450,
+      pulseMode: 'single',
+      pulseWidthMs: 0.8,
+      soakDurationMs: 4.0,
+      energyDensityJcm2: 27.0,
+      note: 'USJ 超淺接面單脈衝閃光退火（參考 US7381928B2）：下方輔助預熱先將整片 300 mm 晶圓穩定於 450°C 平台，再由上方氙氣閃光燈陣列發射 0.8 ms Single Pulse（27.0 J/cm²），瞬間將表層加熱至 ~1150°C 活化摻質並以矽本體極速自淬冷抑制擴散；量產機腔壓與氣體流量未揭露，依 US8229290B2 以常壓低氧 N₂ 氣氛建模。'
+    },
+    fla_deep_longpulse: {
+      id: 'fla_deep_longpulse',
+      patentId: 'US9437456B2',
+      year: 'FLA',
+      patentTitle: 'Long Pulsed Technology — Deep Junction Flash Lamp Anneal (Preheat 500°C → Peak ~1100°C, 5.0 ms)',
+      patentUrl: 'https://patents.google.com/patent/US9437456B2/en',
+      tag: 'US9437456B2',
+      name: '深接面長脈衝退火 (500→1100°C · 5.0ms)',
+      chamberId: 'screen_la3000_300',
+      gasId: 'N2',
+      pressureTorr: 760,
+      carrierFlowSlm: 15,
+      lowerPurgeSlm: 0,
+      o2SetPpm: 5,
+      waferTempC: 500,
+      windowTempC: 55,
+      rpm: 0,
+      preheatTempC: 500,
+      pulseMode: 'long',
+      pulseWidthMs: 5.0,
+      soakDurationMs: 4.0,
+      energyDensityJcm2: 48.0,
+      note: '深接面長脈衝退火（參考 US9437456B2 Long Pulsed Technology）：下方預熱維持 500°C 平台，上方氙氣閃光燈以 5.0 ms Long Pulse（48.0 J/cm²）將表層加熱至 ~1100°C，適度加深熱擴散深度以修復較深佈植損傷並降低漏電；量產機腔壓與氣體流量未揭露，以常壓低氧 N₂ 氣氛建模。'
+    },
+    fla_nisi_lowpre: {
+      id: 'fla_nisi_lowpre',
+      patentId: 'SCREEN · FLA',
+      year: 'FLA',
+      patentTitle: 'Low-Preheat Silicide / Contact Flash Lamp Anneal (Preheat 300°C → Peak ~1020°C, 1.2 ms)',
+      patentUrl: 'https://patents.google.com/patent/US8229290B2/en',
+      tag: 'SCREEN · FLA',
+      name: '低預熱矽化物／接觸層 (300→1020°C · 1.2ms)',
+      chamberId: 'screen_la3000_300',
+      gasId: 'N2',
+      pressureTorr: 760,
+      carrierFlowSlm: 14,
+      lowerPurgeSlm: 0,
+      o2SetPpm: 2,
+      waferTempC: 300,
+      windowTempC: 50,
+      rpm: 0,
+      preheatTempC: 300,
+      pulseMode: 'single',
+      pulseWidthMs: 1.2,
+      soakDurationMs: 4.0,
+      energyDensityJcm2: 35.0,
+      note: '低預熱矽化物／接觸層閃光退火（SCREEN · FLA）：以 300°C 低預熱保護熱敏感下層元件，上方氙氣閃光燈發射 1.2 ms Single Pulse（35.0 J/cm²）使表層達 ~1020°C 降低接觸電阻並抑制金屬團聚，背面維持近 300°C 形成極速自淬冷；量產機腔壓與氣體流量未揭露，以常壓低氧 N₂ 氣氛建模。'
+    },
+    fla_ge_soakpulse: {
+      id: 'fla_ge_soakpulse',
+      patentId: 'SCREEN 2015 JTG',
+      year: 'FLA',
+      patentTitle: 'Ge / Advanced Channel Soak Pulse Flash Anneal (1.4 ms + 4.0 ms Soak, 350→850°C)',
+      patentUrl: 'https://patents.google.com/patent/US20180337076A1/en',
+      tag: 'SCREEN 2015 JTG',
+      name: 'Ge / 先進通道 Soak Pulse (350→850°C)',
+      chamberId: 'screen_la3000_300',
+      gasId: 'N2',
+      pressureTorr: 760,
+      carrierFlowSlm: 15,
+      lowerPurgeSlm: 0,
+      o2SetPpm: 2,
+      waferTempC: 350,
+      windowTempC: 50,
+      rpm: 0,
+      preheatTempC: 350,
+      pulseMode: 'soak',
+      pulseWidthMs: 1.4,
+      soakDurationMs: 4.0,
+      energyDensityJcm2: 46.0,
+      note: 'Ge / 先進通道 Soak Pulse 退火（SCREEN 2015 JTG）：下方輔助預熱維持 350°C 平台，上方閃光採 1.4 ms 主脈衝搭配 4.0 ms 維持段（Soak Pulse，46.0 J/cm²）將表層溫控於 ~850°C（低於 Ge 熔點 938°C）達成高電性活化與低缺陷密度；量產機腔壓與氣體流量未揭露，以常壓低氧 N₂ 氣氛建模。'
     }
   };
 
@@ -2501,6 +2763,83 @@
       coolStart: 19.2,
       objective: '在 1250°C 超高溫區間執行基材修復與高溫均熱退火，藉由上下雙面等比輻射（DTEC 50/50）與非接觸式 HotShield™ 減少軸向與徑向熱應力，降低高溫滑移風險。',
       flowRationale: '22 SLM 常壓 N₂ 由右側進入薄型石英腔上下流道並往左側排出，配合 120 rpm 較高轉速強化周向勻場，有效平抑 1250°C 超高溫常壓浮力效應。'
+    },
+    fla_usj_single: {
+      title: 'USJ 超淺接面單脈衝閃光退火 (SCREEN LA-3000-F)',
+      category: 'Millisecond Xenon Flash Lamp USJ Activation (US7381928B2)',
+      peakSpec: '450°C 預熱 → ~1150°C · 0.8 ms Single Pulse',
+      rampSpec: '27.0 J/cm² · 矽本體極速自淬冷',
+      ambientSpec: '~760 Torr ATM 低氧 N₂ (實機未揭露，常壓建模)',
+      targetMetric: '0 RPM 靜止 · 表層淺熱擴散 · 正背面高溫差',
+      points: [
+        [0, 450, 'Preheat Hold'],
+        [2.0, 450, 'Preheat Hold'],
+        [2.8, 1150, 'Flash Peak'],
+        [4.5, 580, 'Self-Quench'],
+        [8.0, 480, 'Bulk Equil.']
+      ],
+      soakWindow: [2.0, 2.8],
+      coolStart: 2.8,
+      objective: '參考 US7381928B2：下方輔助預熱先將 300 mm 晶圓預熱至 450°C 平台以降低熱衝擊，上方平行管狀氙氣閃光燈陣列再以 0.8 ms 單脈衝瞬間加熱表層至 ~1150°C，極大化超淺接面摻雜活化並抑制硼/磷瞬態增強擴散（TED）。',
+      flowRationale: '依 SCREEN US8229290B2 專利建模：常壓低氧 N₂ 由左側壁進氣緩衝區（Buffer）與多孔供氣孔導入，水平層流掃過靜止晶圓表面與上方透光石英窗之間，自右側對側排氣口排出（量產機腔壓與流量未揭露，以常壓低氧 N₂ 建模；測溫配置未揭露，參考 US20050063448A1 / US20180337076A1）。'
+    },
+    fla_deep_longpulse: {
+      title: '深接面長脈衝閃光退火 (Long Pulsed Technology)',
+      category: 'Long-Pulse Millisecond FLA Deep Junction Anneal (US9437456B2)',
+      peakSpec: '500°C 預熱 → ~1100°C · 5.0 ms Long Pulse',
+      rampSpec: '48.0 J/cm² · 長脈衝平滑熱剖面',
+      ambientSpec: '~760 Torr ATM 低氧 N₂ (實機未揭露，常壓建模)',
+      targetMetric: '0 RPM 靜止 · 深接面損傷修復 · 低漏電',
+      points: [
+        [0, 500, 'Preheat Hold'],
+        [3.2, 500, 'Preheat Hold'],
+        [8.2, 1100, '5.0 ms Long Pulse'],
+        [12.0, 660, 'Self-Quench'],
+        [17.5, 560, 'Bulk Equil.']
+      ],
+      soakWindow: [3.2, 8.2],
+      coolStart: 8.2,
+      objective: '參考 US9437456B2（Long Pulsed Technology）：於 500°C 下方預熱平台上施加 5.0 ms 長脈衝閃光至 ~1100°C，延長表層熱擴散深度並溫和降低瞬時熱應力梯度，適用於深接面與高劑量佈植之晶格缺陷修復。',
+      flowRationale: '常壓低氧 N₂ 經左側進氣緩衝區與多孔供氣孔均勻橫掃晶圓與上方石英窗之間並自右側排出（US8229290B2），排除高能閃光脫氣副產物並維持低氧氛圍；下方預熱預設繪製鹵素燈＋石英 Susceptor（早期 2003 報導與 US7381928B2 為加熱盤，實機配置待確認）。'
+    },
+    fla_nisi_lowpre: {
+      title: '低預熱矽化物／接觸層閃光退火 (SCREEN · FLA)',
+      category: 'Low-Preheat Contact / Silicide Millisecond FLA',
+      peakSpec: '300°C 預熱 → ~1020°C · 1.2 ms Single Pulse',
+      rampSpec: '35.0 J/cm² · 低預熱極速自淬冷',
+      ambientSpec: '~760 Torr ATM 低氧 N₂ (實機未揭露，常壓建模)',
+      targetMetric: '0 RPM 靜止 · 抑金屬團聚 · 超低熱預算',
+      points: [
+        [0, 300, 'Low Preheat'],
+        [2.0, 300, 'Preheat Hold'],
+        [3.2, 1020, 'Flash Peak'],
+        [5.5, 440, 'Self-Quench'],
+        [9.0, 340, 'Bulk Equil.']
+      ],
+      soakWindow: [2.0, 3.2],
+      coolStart: 3.2,
+      objective: '針對金屬矽化物與先進接觸層，將下方輔助預熱壓低至 300°C 以保護下層元件熱預算，再利用 1.2 ms 上方氙氣閃光脈衝將表層瞬時升至 ~1020°C 形成低阻接觸介面，並仰賴低溫矽本體極速自淬冷防止金屬團聚。',
+      flowRationale: '常壓低氧 N₂ 由左側多孔供氣緩衝區水平掃過晶圓表面至右側排氣口（US8229290B2），避免表層矽化物在毫秒高溫瞬間氧化；量產機腔壓與流量未揭露，採常壓低氧 N₂ 建模。'
+    },
+    fla_ge_soakpulse: {
+      title: 'Ge / 先進通道 Soak Pulse 閃光退火 (SCREEN 2015 JTG)',
+      category: 'Ge / Advanced Channel Soak-Pulse Millisecond FLA',
+      peakSpec: '350°C 預熱 → ~850°C · 1.4 ms + 4.0 ms Soak',
+      rampSpec: '46.0 J/cm² · 主脈衝＋維持段溫控平台',
+      ambientSpec: '~760 Torr ATM 低氧 N₂ (實機未揭露，常壓建模)',
+      targetMetric: '0 RPM 靜止 · 嚴控低於 Ge 熔點 (938°C)',
+      points: [
+        [0, 350, 'Preheat Hold'],
+        [3.5, 350, 'Preheat Hold'],
+        [4.9, 850, '1.4 ms Main Pulse'],
+        [8.9, 845, '4.0 ms Soak Pulse'],
+        [14.0, 480, 'Self-Quench'],
+        [19.0, 410, 'Bulk Equil.']
+      ],
+      soakWindow: [4.9, 8.9],
+      coolStart: 8.9,
+      objective: '參考 SCREEN 2015 JTG：針對低熔點 Ge（938°C）或先進高遷移率通道，採 350°C 下方預熱搭配 1.4 ms 主脈衝＋4.0 ms 維持段（Soak Pulse），在 ~850°C 安全溫度窗內維持毫秒級平坦熱平台以提升摻質活化並防止熔融。',
+      flowRationale: '常壓低氧 N₂ 由左側進氣緩衝區（Buffer）＋多孔供氣孔水平流過靜止晶圓與上方透光石英窗之間並自右側排氣口排出（US8229290B2）；測溫配置未揭露（專利參考 US20050063448A1 導光棒熱量計 / US20180337076A1 背面輻射溫度計）。'
     }
   };
 

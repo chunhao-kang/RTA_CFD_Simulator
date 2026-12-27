@@ -64,7 +64,21 @@
       const heSccm = s.heQuenchSccm || 0;
       const heActive = heSccm > 0.5 && s.heNozzles && s.heNozzles.length > 0;
       const heProb = heActive ? (0.06 + 0.09 * Math.min(1, heSccm / 500)) : 0;
-      if (s.isMattsonHelios) {
+      if (s.isScreenFla) {
+        // SCREEN LA-3000-F (US8229290B2): Left 9 o'clock Inlet Buffer multi-hole N2 supply -> Right 3 o'clock ATM Exhaust
+        if (randomDomain || rnd < 0.18) {
+          const ang = Math.random() * Math.PI * 2;
+          const rad = Math.sqrt(Math.random()) * rMax;
+          x = s.cx + rad * Math.cos(ang);
+          z = s.cz + rad * Math.sin(ang);
+        } else {
+          const inHalfRad = (s.flaInletArcDeg || 30) * (Math.PI / 180);
+          const ang = Math.PI + (Math.random() * 2 - 1) * inHalfRad;
+          const rad = rMax - 0.5 * s.dx;
+          x = s.cx + rad * Math.cos(ang);
+          z = s.cz + rad * Math.sin(ang);
+        }
+      } else if (s.isMattsonHelios) {
         // Mattson Helios® XP: Right 3 o'clock ATM horizontal inlet -> Left 9 o'clock Door-side exhaust
         if (randomDomain || rnd < 0.18) {
           const ang = Math.random() * Math.PI * 2;
@@ -300,7 +314,13 @@
         maxVal = Math.max(0.06, m.maxSpeed * 0.92);
       } else if (mode === 'temperature') {
         minVal = Math.max(20, s.params.windowTempC - 10);
-        if (s.isMattsonHelios) {
+        if (s.isScreenFla) {
+          const fla = s.flaThermalModel ? s.flaThermalModel.getState() : null;
+          const peakC = fla ? Math.max(fla.T_peak_surface, fla.currentSurfaceTempC) : 1150;
+          const preC = fla ? fla.T_preheat : 450;
+          const topT = 0.58 * (preC + 0.85 * Math.max(80, peakC - preC)) + 0.42 * s.params.windowTempC;
+          maxVal = Math.max(minVal + 60, topT);
+        } else if (s.isMattsonHelios) {
           const hel = s.heliosThermalModel ? s.heliosThermalModel.getState() : null;
           const helMean = hel && Number.isFinite(hel.waferMeanTempC) ? hel.waferMeanTempC : s.params.waferTempC;
           const topT = 0.60 * helMean + 0.40 * s.params.windowTempC;
@@ -431,11 +451,11 @@
           rad: Math.round(siteRad)
         };
       } else {
-        const isDsaPad = !!(this.solver && (this.solver.isLaserDsa || this.solver.isPyraAnneal || this.solver.isMattsonHelios));
+        const isDsaPad = !!(this.solver && (this.solver.isLaserDsa || this.solver.isPyraAnneal || this.solver.isMattsonHelios || this.solver.isScreenFla));
         const padL = isDsaPad ? Math.max(82, Math.min(108, cw * 0.20)) : Math.max(92, Math.min(126, cw * 0.215));
         const padR = isDsaPad ? Math.max(82, Math.min(108, cw * 0.20)) : Math.max(52, Math.min(72, cw * 0.13));
-        const padT = this.solver && this.solver.isMattsonHelios ? 36 : 32;
-        const padB = this.solver && this.solver.isMattsonHelios ? 42 : 34;
+        const padT = this.solver && (this.solver.isMattsonHelios || this.solver.isScreenFla) ? 36 : 32;
+        const padB = this.solver && (this.solver.isMattsonHelios || this.solver.isScreenFla) ? 42 : 34;
         const maxRadX = (cw - padL - padR) * 0.5;
         const maxRadY = (ch - padT - padB) * 0.5;
         const rad = Math.max(56, Math.min(maxRadX, maxRadY));
@@ -475,7 +495,7 @@
         ctx.rect(bL, c.cy - bHalfH, bR - bL, bHalfH * 2);
       } else {
         ctx.arc(c.cx, c.cy, fluidClipRad, 0, Math.PI * 2);
-        if (!s.isLaserDsa && !s.isPyraAnneal && !s.isMattsonHelios) {
+        if (!s.isLaserDsa && !s.isPyraAnneal && !s.isMattsonHelios && !s.isScreenFla) {
           ctx.rect(svFluidLeftPx, c.cy - svHalfPx, c.cx - svFluidLeftPx, svHalfPx * 2);
         }
       }
@@ -530,6 +550,79 @@
       const s = this.solver;
       const outerR = c.rad + 7;
       const pxPerM = c.rad / s.R;
+
+      // SCREEN LA-3000-F (US8229290B2): Left 9 o'clock Inlet Buffer + Multi-Hole Supply Plate + Gate Valve
+      // -> Horizontal cross-wafer atmospheric N2 flow (+x) -> Right 3 o'clock Opposite ATM Exhaust (NO vacuum pump!)
+      if (s.isScreenFla) {
+        const inArcDeg = s.flaInletArcDeg || 30;
+        const exArcDeg = s.exhaustArcDeg || 24;
+        const inHalfH = Math.max(15, c.rad * Math.sin((inArcDeg * Math.PI) / 180));
+        const exhHalfH = Math.max(13, c.rad * Math.sin((exArcDeg * Math.PI) / 180));
+        const bufW = 28;
+        const gateW = 8;
+        const ductW = 28;
+
+        // Left 9 o'clock Inlet Buffer Plenum + Multi-Hole Plate + Gate Valve bar
+        const bufX = c.cx - outerR - bufW + 4;
+        ctx.fillStyle = '#e0f2fe';
+        ctx.strokeStyle = '#0284c7';
+        ctx.lineWidth = 1.4;
+        ctx.fillRect(bufX, c.cy - inHalfH, bufW, inHalfH * 2);
+        ctx.strokeRect(bufX, c.cy - inHalfH, bufW, inHalfH * 2);
+        this.drawFlowArrow(ctx, bufX + 5, c.cy, c.cx - outerR - 1, c.cy, '#0284c7', 1.6);
+
+        // Multi-hole distribution baffle inside buffer mouth
+        ctx.save();
+        ctx.strokeStyle = '#0369a1';
+        ctx.lineWidth = 1.4;
+        ctx.setLineDash([2.5, 2.5]);
+        ctx.beginPath();
+        ctx.moveTo(c.cx - outerR - 2, c.cy - inHalfH + 2);
+        ctx.lineTo(c.cx - outerR - 2, c.cy + inHalfH - 2);
+        ctx.stroke();
+        ctx.restore();
+
+        // Sealed Gate Valve transfer flange backing the left port + crimson O-ring
+        const gateX = bufX - gateW;
+        this.drawHatchedRect(ctx, gateX, c.cy - inHalfH - 4, gateW, inHalfH * 2 + 8, '#cbd5e1', 'rgba(30, 41, 59, 0.28)', '#1e293b', 4.5);
+        ctx.strokeStyle = '#dc2626';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(bufX - 0.8, c.cy - inHalfH - 1);
+        ctx.lineTo(bufX - 0.8, c.cy + inHalfH + 1);
+        ctx.stroke();
+
+        // Right 3 o'clock Opposite ATM Exhaust Duct (NO vacuum pump!)
+        const exhX = c.cx + outerR - 4;
+        ctx.fillStyle = '#f5f3ff';
+        ctx.strokeStyle = '#5b21b6';
+        ctx.lineWidth = 1.4;
+        ctx.fillRect(exhX, c.cy - exhHalfH, ductW, exhHalfH * 2);
+        ctx.strokeRect(exhX, c.cy - exhHalfH, ductW, exhHalfH * 2);
+        this.drawFlowArrow(ctx, c.cx + outerR + 2, c.cy, exhX + ductW - 5, c.cy, '#5b21b6', 1.55);
+
+        this.insertBox = { x: gateX - 24, y: c.cy - inHalfH, w: 20, h: inHalfH * 2, svDoorPx: gateX, svHalfPx: inHalfH };
+        this.flaTopLeftEdgeX = gateX;
+        this.flaTopRightEdgeX = exhX + ductW;
+        this.flaTopInHalfH = inHalfH;
+        this.flaTopExhHalfH = exhHalfH;
+
+        // Outer Chamber Ring (ice-blue upper quartz window rim inside stainless body)
+        ctx.beginPath();
+        ctx.arc(c.cx, c.cy, outerR, 0, Math.PI * 2);
+        ctx.fillStyle = '#dbeafe';
+        ctx.fill();
+        ctx.strokeStyle = '#1e293b';
+        ctx.lineWidth = 1.9;
+        ctx.stroke();
+
+        // Inner cavity backdrop
+        ctx.beginPath();
+        ctx.arc(c.cx, c.cy, c.rad, 0, Math.PI * 2);
+        ctx.fillStyle = '#1e293b';
+        ctx.fill();
+        return;
+      }
 
       // Mattson Helios® XP: Thin Quartz Chamber + Right 3 o'clock ATM Gas Inlet -> Left 9 o'clock Door-side Exhaust
       if (s.isMattsonHelios) {
@@ -1036,10 +1129,161 @@
       const baffleOutR = c.rad; // Concentric Rotor Cover (Radiance) extends 360° to chamber wall!
 
       const chCfgIn = s.getChamber();
+      const isScreenFlaTop = chCfgIn.chamberArch === 'screen_fla';
       const isMattsonHeliosTop = chCfgIn.chamberArch === 'mattson_helios';
       const isPyraTop = chCfgIn.chamberArch === 'pyra_anneal';
       const isLaserDsaTop = chCfgIn.chamberArch === 'laser_dsa';
       const isNestedTop = chCfgIn.chamberArch === 'nested_backside';
+
+      if (isScreenFlaTop) {
+        // =========================================================================
+        // SCREEN LA-3000-F TOP-DOWN OVERLAY (100% GEOMETRICALLY CONSISTENT WITH SIDE VIEW!):
+        //   - Multiple parallel VERTICAL (along top-bottom Z axis) tubular Xenon Flash Lamps
+        //     (Side View cuts horizontally along X across these vertical tubes -> circular cross-sections!)
+        //   - Blue-white Flash Pulse Burst glow during Flash Fire; cool silver-blue standby during Preheat/Quench
+        //   - Quartz Susceptor outer ring + discrete quartz support pins
+        //   - Stationary 300 mm Wafer (0 RPM, static notch at 6 o'clock — NO rotation arrows, NO AMAT 3 lift pins!)
+        //   - Left 9 o'clock Multi-Hole Inlet Buffer arc -> Right 3 o'clock Opposite ATM Exhaust arc
+        // =========================================================================
+        const fla = s.flaThermalModel ? s.flaThermalModel.getState() : null;
+        const flashI = fla ? Math.max(0, Math.min(1, fla.flashIntensity || 0)) : 0;
+        const suscR = c.rad * ((s.Rsusceptor || 0.163) / s.R);
+
+        ctx.save();
+
+        // 1. Parallel VERTICAL (along top-bottom Y/Z axis) Tubular Xenon Flash Lamp Array clipped inside chamber
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(c.cx, c.cy, c.rad - 1.5, 0, Math.PI * 2);
+        ctx.clip();
+
+        // Subtle blue-white flash illumination wash across entire circular window during Flash Fire
+        if (flashI > 0.04) {
+          const wGrad = ctx.createRadialGradient(c.cx, c.cy, waferR * 0.1, c.cx, c.cy, c.rad);
+          wGrad.addColorStop(0, `rgba(224, 242, 254, ${(0.36 * flashI).toFixed(3)})`);
+          wGrad.addColorStop(0.7, `rgba(56, 189, 248, ${(0.22 * flashI).toFixed(3)})`);
+          wGrad.addColorStop(1, `rgba(14, 165, 233, ${(0.08 * flashI).toFixed(3)})`);
+          ctx.fillStyle = wGrad;
+          ctx.fillRect(c.cx - c.rad, c.cy - c.rad, c.rad * 2, c.rad * 2);
+        }
+
+        const nXeTubesTop = 11;
+        const spanX = c.rad * 0.88;
+        for (let k = 0; k < nXeTubesTop; k++) {
+          const frac = (k / (nXeTubesTop - 1)) * 2 - 1;
+          const lx = c.cx + frac * spanX;
+          // Outer flash aura when firing
+          if (flashI > 0.04) {
+            ctx.strokeStyle = `rgba(56, 189, 248, ${(0.45 * flashI).toFixed(3)})`;
+            ctx.lineWidth = Math.max(4.0, c.rad * 0.046);
+            ctx.beginPath();
+            ctx.moveTo(lx, c.cy - c.rad);
+            ctx.lineTo(lx, c.cy + c.rad);
+            ctx.stroke();
+          }
+          // Tubular Xenon Flash Lamp body (cool silver-blue standby -> brilliant blue-white flash pulse!)
+          ctx.strokeStyle = flashI > 0.04
+            ? `rgba(224, 242, 254, ${(0.48 + 0.48 * flashI).toFixed(3)})`
+            : 'rgba(186, 230, 253, 0.24)';
+          ctx.lineWidth = Math.max(1.9, c.rad * 0.022);
+          ctx.beginPath();
+          ctx.moveTo(lx, c.cy - c.rad);
+          ctx.lineTo(lx, c.cy + c.rad);
+          ctx.stroke();
+
+          if (flashI > 0.06) {
+            ctx.strokeStyle = `rgba(255, 255, 255, ${(0.75 * flashI).toFixed(3)})`;
+            ctx.lineWidth = Math.max(1.0, c.rad * 0.010);
+            ctx.beginPath();
+            ctx.moveTo(lx, c.cy - c.rad);
+            ctx.lineTo(lx, c.cy + c.rad);
+            ctx.stroke();
+          }
+        }
+        ctx.restore();
+
+        // 2. Quartz Susceptor Outer Ring (waferR -> suscR)
+        ctx.beginPath();
+        ctx.arc(c.cx, c.cy, suscR, 0, Math.PI * 2);
+        ctx.arc(c.cx, c.cy, waferR, 0, Math.PI * 2, true);
+        ctx.fillStyle = 'rgba(186, 230, 253, 0.20)';
+        ctx.fill('evenodd');
+        ctx.strokeStyle = 'rgba(125, 211, 252, 0.85)';
+        ctx.lineWidth = 1.25;
+        ctx.beginPath();
+        ctx.arc(c.cx, c.cy, suscR, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // 3. Stationary 300 mm Silicon Wafer Perimeter (STATIC notch at 6 o'clock, strictly 0 RPM, NO rotation arrow!)
+        ctx.strokeStyle = flashI > 0.08 ? 'rgba(255, 255, 255, 0.96)' : 'rgba(254, 240, 138, 0.90)';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.arc(c.cx, c.cy, waferR, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Static orientation notch at 6 o'clock
+        ctx.fillStyle = '#fef08a';
+        ctx.beginPath();
+        ctx.arc(c.cx, c.cy + waferR - 3.5, 2.8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 0.9;
+        ctx.stroke();
+
+        // 4. Discrete Quartz Susceptor Support Pin markers (subtle translucent dots on outer susceptor collar)
+        const pinRingR = 0.5 * (waferR + suscR);
+        for (const deg of [45, 135, 225, 315]) {
+          const rad = (deg * Math.PI) / 180;
+          const px = c.cx + Math.cos(rad) * pinRingR;
+          const py = c.cy - Math.sin(rad) * pinRingR;
+          ctx.fillStyle = '#e0f2fe';
+          ctx.strokeStyle = '#0369a1';
+          ctx.lineWidth = 1.0;
+          ctx.beginPath();
+          ctx.arc(px, py, 2.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+
+        // 5. Stationary status badge inside wafer center (explicitly 0 RPM — NO rotation arrow!)
+        ctx.font = '700 8.0px "SF Mono", "JetBrains Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.strokeStyle = 'rgba(15, 23, 42, 0.85)';
+        ctx.lineWidth = 2.6;
+        const statTxt = '0 RPM · 靜止';
+        ctx.strokeText(statTxt, c.cx, c.cy);
+        ctx.fillStyle = flashI > 0.08 ? '#e0f2fe' : '#fef08a';
+        ctx.fillText(statTxt, c.cx, c.cy);
+
+        // 6. Left 9 o'clock Multi-Hole Inlet Buffer Arc & Right 3 o'clock Opposite ATM Exhaust Arc
+        const inArcRad = (s.flaInletArcDeg || 30) * (Math.PI / 180);
+        const exArcRad = (s.exhaustArcDeg || 24) * (Math.PI / 180);
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 4.0;
+        ctx.beginPath();
+        ctx.arc(c.cx, c.cy, c.rad, Math.PI - inArcRad, Math.PI + inArcRad);
+        ctx.stroke();
+
+        // Multi-hole supply orifice dots along left 9 o'clock inlet arc (US8229290B2)
+        const nArcHoles = 7;
+        ctx.fillStyle = '#e0f2fe';
+        for (let hk = 0; hk < nArcHoles; hk++) {
+          const a = Math.PI - inArcRad + ((hk + 0.5) / nArcHoles) * (2 * inArcRad);
+          ctx.beginPath();
+          ctx.arc(c.cx + Math.cos(a) * c.rad, c.cy + Math.sin(a) * c.rad, 1.35, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        ctx.strokeStyle = '#a78bfa';
+        ctx.lineWidth = 4.0;
+        ctx.beginPath();
+        ctx.arc(c.cx, c.cy, c.rad, -exArcRad, exArcRad);
+        ctx.stroke();
+
+        ctx.restore();
+        return;
+      }
 
       if (isMattsonHeliosTop) {
         // =========================================================================
@@ -2750,17 +2994,93 @@
       const feedShort = feedMode === 'single_top' ? '↓' : (feedMode === 'single_bottom' ? '↑' : '↕');
 
       // Academic Figure Caption (Fig. 1(b)) — concise focus title ("Top View")
+      const isScreenFlaAnn = chCfg.chamberArch === 'screen_fla';
       const isMattsonHeliosAnn = chCfg.chamberArch === 'mattson_helios';
       const isPyraAnn = chCfg.chamberArch === 'pyra_anneal';
       ctx.font = '700 11.2px "Georgia", "Times New Roman", "Noto Serif TC", serif';
       ctx.fillStyle = '#111827';
-      if (isPyraAnn || isMattsonHeliosAnn) {
+      if (isPyraAnn || isMattsonHeliosAnn || isScreenFlaAnn) {
         ctx.textAlign = 'left';
         ctx.fillText('Fig. 1(b)  Top View', 10, 14);
       } else {
         ctx.textAlign = 'center';
         const titleX = Math.max(ib.x + ib.w + 70, Math.min(cw - 68, c.cx));
         ctx.fillText('Fig. 1(b)  Top View', titleX, 14);
+      }
+
+      // SCREEN LA-3000-F Top-Down Annotations
+      if (isScreenFlaAnn) {
+        const fla = s.flaThermalModel ? s.flaThermalModel.getState() : null;
+        const phaseId = fla ? fla.phaseId : 'preheat';
+        const flaPillTxt = phaseId === 'flash'
+          ? `⚡ Flash ${fla.pulseWidthMs.toFixed(1)}ms · ${Math.round(fla.T_peak_surface)}°C`
+          : `Preheat ${Math.round(fla ? fla.T_preheat : 450)}°C → Peak ${Math.round(fla ? fla.T_peak_surface : 1150)}°C`;
+        ctx.font = '700 8.0px "SF Mono", "JetBrains Mono", monospace';
+        const fpw = ctx.measureText(flaPillTxt).width + 10;
+        ctx.fillStyle = phaseId === 'flash' ? '#e0f2fe' : '#fff7ed';
+        ctx.strokeStyle = phaseId === 'flash' ? '#0284c7' : '#d97706';
+        ctx.lineWidth = 1;
+        this.roundRect(ctx, cw - fpw - 6, 5, fpw, 17, 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = phaseId === 'flash' ? '#0369a1' : '#b45309';
+        ctx.textAlign = 'right';
+        ctx.fillText(flaPillTxt, cw - 11, 14);
+
+        // LEFT (9 o'clock): Inlet Buffer + Multi-Hole Supply + Gate Valve
+        const leftInHalfH = this.flaTopInHalfH || (c.rad * 0.48);
+        const leftLblX = Math.max(46, Math.min(c.cx - c.rad - 24, (this.flaTopLeftEdgeX || (c.cx - c.rad - 36)) + 14));
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#0369a1';
+        ctx.font = '700 8.4px "Helvetica Neue", "Inter", sans-serif';
+        ctx.fillText('Inlet Buffer', leftLblX, c.cy - leftInHalfH - 22);
+        ctx.font = '600 7.4px "Helvetica Neue", "Inter", sans-serif';
+        ctx.fillStyle = '#334155';
+        ctx.fillText('多孔供氣 N₂', leftLblX, c.cy - leftInHalfH - 11);
+        ctx.font = '600 7.9px "SF Mono", "JetBrains Mono", monospace';
+        ctx.fillStyle = '#111827';
+        ctx.fillText(`${s.params.carrierFlowSlm.toFixed(1)} SLM`, leftLblX, c.cy + leftInHalfH + 12);
+        ctx.fillStyle = '#475569';
+        ctx.fillText('Gate Valve', leftLblX, c.cy + leftInHalfH + 23);
+
+        // RIGHT (3 o'clock): Opposite ATM Exhaust
+        const rightExhHalfH = this.flaTopExhHalfH || (c.rad * 0.40);
+        const rightLblX = Math.min(cw - 44, Math.max(c.cx + c.rad + 26, (this.flaTopRightEdgeX || (c.cx + c.rad + 32)) - 12));
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#5b21b6';
+        ctx.font = '700 8.4px "Helvetica Neue", "Inter", sans-serif';
+        ctx.fillText('ATM Exhaust', rightLblX, c.cy - rightExhHalfH - 21);
+        ctx.font = '600 7.4px "Helvetica Neue", "Inter", sans-serif';
+        ctx.fillStyle = '#475569';
+        ctx.fillText('對側排氣 (3時)', rightLblX, c.cy - rightExhHalfH - 10);
+        ctx.font = '600 8.0px "SF Mono", "JetBrains Mono", monospace';
+        ctx.fillStyle = '#047857';
+        ctx.fillText(`${Math.round(s.getEffectivePressureTorr())}T ATM`, rightLblX, c.cy + rightExhHalfH + 12);
+        ctx.fillStyle = '#475569';
+        ctx.fillText('低氧 N₂', rightLblX, c.cy + rightExhHalfH + 23);
+
+        // On-circle Susceptor label along top arc
+        const suscMidR = c.rad * (0.5 * (s.Rwafer + (s.Rsusceptor || 0.163)) / s.R);
+        ctx.font = '700 7.4px "SF Mono", "JetBrains Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.strokeStyle = 'rgba(15, 23, 42, 0.85)';
+        ctx.lineWidth = 2.4;
+        ctx.strokeText('Susceptor', c.cx, c.cy - suscMidR);
+        ctx.fillStyle = '#e0f2fe';
+        ctx.fillText('Susceptor', c.cx, c.cy - suscMidR);
+
+        // Bottom caption strictly BELOW circle
+        const botY1 = Math.min(ch - 18, c.cy + c.rad + 14);
+        const botY2 = Math.min(ch - 6, botY1 + 12);
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#0369a1';
+        ctx.font = '700 8.0px "Helvetica Neue", "Inter", sans-serif';
+        ctx.fillText('上方縱向平行氙氣閃光燈陣列 (與剖面圓形燈管截面幾何一致) · 0 RPM 靜止', c.cx, botY1);
+        ctx.fillStyle = '#4b5563';
+        ctx.font = '500 7.8px "Helvetica Neue", "Inter", sans-serif';
+        ctx.fillText('左進氣緩衝多孔供氣 → 水平跨晶圓 → 右對側常壓排氣 (依 US8229290B2 常壓低氧 N₂ 建模)', c.cx, botY2);
+        ctx.restore();
+        return;
       }
 
       // Mattson Helios® XP Top-Down Annotations (with mandatory orthogonal lamp assumption disclosure!)

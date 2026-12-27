@@ -365,6 +365,64 @@
       defaultLaserAbsorptance: 0.55,
       defaultVacuumChuckClamped: true,
       description: '300mm AMAT Vantage® Astra™ DSA 毫秒級動態表面退火腔體（相對大氣壓 +2.0 Torr 正壓差壓控制，預設 762.0 Torr Abs，參考 US7494272B2 / US20230411183A1）：晶圓由 100–500°C Heated Vacuum Chuck 均勻真空吸附並由 X-Y 平台掃描（0 RPM）；主製程進氣設於右側（門的對面，3 點鐘方向），流經晶圓上方往左側傳片門端（9 點鐘方向）Door-side Exhaust 排出（無 Shield Exhaust、無雙層遮罩圓周進氣），頂部雷射光學視窗僅保留微量 Window Purge 保護視窗（未公開細部尺寸為文獻／工程可調參數）。'
+    },
+    producer_pyra_300: {
+      id: 'producer_pyra_300',
+      name: 'AMAT Producer® Pyra® Anneal (Gershwin)',
+      shortName: 'Producer® Pyra®',
+      platform: 'Producer® Twin Chamber® (GT3)',
+      vendor: 'AMAT',
+      category: 'Anneal',
+      heatingTag: '電阻加熱',
+      pressureTag: '微減壓',
+      image: 'assets/tools/producer_pyra.jpg',
+      shortSpecs: ['300 mm', '雙區電阻加熱', '500–760 Torr', 'Showerhead'],
+      heatingMethodLabel: '雙區電阻加熱盤 (Dual-Zone Resistive)',
+      pressureControlLabel: '常壓 / 微減壓 (500–760 Torr)',
+      summary: '雙區電阻加熱盤＋頂部 Matte Showerhead 均勻向下進氣＋Vacuum Chuck＋3 根 Lift Pins＋雙層 Emissive Liner，常壓／微減壓 500–760 Torr MOL/BEOL 低中溫長溫退火。',
+      chamberArch: 'pyra_anneal',
+      isAtmospheric: false,          // 常壓／微減壓 500–760 Torr（接真空泵＋控壓閥 PCV）
+      minPressureTorr: 500,
+      maxPressureTorr: 760,
+      defaultPressureTorr: 530,
+      defaultPresetId: 'pyra_cu_reflow',
+      heatingSide: 'pedestal_bottom',// 雙區電阻式陶瓷加熱盤由下加熱晶圓（不觸發 RTP 燈頭與 He 急冷分支）
+      rotationSupported: false,      // 晶圓固定於 Vacuum Chuck 上不旋轉
+      maxRpm: 0,
+      defaultLowerPurgeSlm: 0,
+      waferDiaMm: 300,
+      chamberDiaMm: 430,             // 文獻／工程可調參數，非實測機台尺寸（單腔有效內徑）
+      reflectorDiaMm: 316,           // 文獻／工程可調參數，非實測機台尺寸
+      showerheadDiaMm: 316,          // 文獻／工程可調參數，非實測機台尺寸（頂部 Matte Showerhead 直徑 ~310–320 mm）
+      showerheadThickMm: 5.0,        // 文獻／工程可調參數，非實測機台尺寸（Showerhead 面板厚度）
+      pedestalDiaMm: 310,            // 文獻／工程可調參數，非實測機台尺寸（雙區電阻加熱盤外徑，r = 155 mm）
+      pedestalInnerZoneRadMm: 95.0,  // 文獻／工程可調參數，非實測機台尺寸（內區電阻線圈半徑 r = 0–95 mm）
+      pedestalOuterZoneRadMm: 155.0, // 文獻／工程可調參數，非實測機台尺寸（外區電阻線圈外緣半徑 r = 95–155 mm）
+      pedestalThickMm: 12.0,         // 文獻／工程可調參數，非實測機台尺寸（陶瓷加熱盤垂直厚度）
+      pedestalStemDiaMm: 76.0,       // 文獻／工程可調參數，非實測機台尺寸（中心支撐軸外徑）
+      upperGapMm: 22,                // 文獻／工程可調參數，非實測機台尺寸（晶圓上表面至 Matte Showerhead 噴氣面間隙）
+      waferThickMm: 2.5,             // 2D CFD 網格視覺厚度表示（熱模型採用標準 0.775 mm）
+      lowerGapMm: 30,                // 文獻／工程可調參數，非實測機台尺寸（加熱盤、支撐軸與底部環狀排氣集流腔總高）
+      linerInnerInRadMm: 184.0,      // 文獻／工程可調參數，非實測機台尺寸（內層 Emissive Liner 內半徑）
+      linerInnerOutRadMm: 188.0,     // 文獻／工程可調參數，非實測機台尺寸（內層 Emissive Liner 外半徑）
+      linerOuterInRadMm: 200.0,      // 文獻／工程可調參數，非實測機台尺寸（外層 Emissive Liner 內半徑）
+      linerOuterOutRadMm: 204.0,     // 文獻／工程可調參數，非實測機台尺寸（外層 Emissive Liner 外半徑）
+      inletSlitHeightMm: 11,
+      exhaustMode: 'perimeter_bottom',
+      exhaustArcDeg: 360,
+      slitValveType: 'vulcan_lmotion',
+      pyrometerCount: 0,
+      pumpSpeedLps: 6.5,             // 文獻／工程可調參數，非實測機台尺寸（微減壓乾式幫浦等效抽速）
+      valveCmaxLps: 10.5,            // 文獻／工程可調參數，非實測機台尺寸（控壓閥滿開導通率）
+      mwbcCoverThickMm: 0,
+      // Lift Pins（頂針）結構配置（文獻／工程可調參數，非實測機台尺寸）
+      hasLiftPins: true,
+      liftPinCount: 3,
+      liftPinPcrMm: 95.0,
+      liftPinDiaMm: 3.2,
+      liftPinTubeDiaMm: 6.0,
+      liftPinAnglesDeg: [90, 210, 330],
+      description: '300mm AMAT Producer® Pyra® Anneal (Gershwin，Producer® Twin Chamber® GT3 單腔剖面，500–760 Torr 常壓／微減壓，參考公開產品資訊與 US20260028689A1）：採雙區電阻式陶瓷加熱盤（Inner Zone r = 0–95 mm / Outer Zone r = 95–155 mm）搭配 Vacuum Chuck 真空吸附固定晶圓（0 RPM 不旋轉）與 3 根 120° 均佈 Lift Pins；頂部 Matte Showerhead（Ø316 mm）均勻垂直向下噴氣撞擊晶圓表面後徑向對稱外流，沿加熱盤外圍與雙層 Emissive Liner 環狀抽氣通道往下側排氣口抽至真空泵＋控壓閥，專為 MOL/BEOL 低中溫（100–550°C）高產能長溫退火設計（未公開細部尺寸為文獻／工程可調參數，非實測機台尺寸）。'
     }
   };
 
@@ -417,11 +475,124 @@
    */
   function computeChamberGeometryMm(chamber) {
     const ch = typeof chamber === 'string' ? getChamber(chamber) : (chamber || CHAMBERS.vulcan_300);
+    const isPyraAnneal = ch.chamberArch === 'pyra_anneal';
     const isLaserDsa = ch.chamberArch === 'laser_dsa';
     const isNested = ch.chamberArch === 'nested_backside';
     const isFourLayer = isNested;
     const chamberRadMm = ch.chamberDiaMm * 0.5;
     const waferRadMm = ch.waferDiaMm * 0.5;
+
+    if (isPyraAnneal) {
+      // AMAT Producer® Pyra® Anneal (Gershwin) — Producer® Twin Chamber® 單腔幾何（文獻／工程可調參數，非實測機台尺寸）：
+      //   - 頂部 Matte Showerhead (Ø316 mm) 均勻垂直向下進氣 -> 撞擊晶圓後徑向對稱外流
+      //   - 雙區電阻式陶瓷加熱盤 (Inner r=0–95 mm, Outer r=95–155 mm) + Vacuum Chuck + 中心支撐軸 + 3 根 Lift Pins
+      //   - 腔體側壁雙層 Emissive Liner + 外圍／下側環狀排氣通道 (Perimeter Exhaust -> Pump + PCV)
+      const totalHeightMm = ch.upperGapMm + ch.waferThickMm + ch.lowerGapMm;
+      const waferBotMm = ch.lowerGapMm;
+      const waferTopMm = waferBotMm + ch.waferThickMm;
+      const showerheadDiaMm = ch.showerheadDiaMm || 316.0;
+      const showerheadRadMm = showerheadDiaMm * 0.5;
+      const showerheadThickMm = ch.showerheadThickMm !== undefined ? ch.showerheadThickMm : 5.0;
+      const pedestalRadMm = (ch.pedestalDiaMm || 310.0) * 0.5;
+      const pedestalInnerZoneRadMm = ch.pedestalInnerZoneRadMm !== undefined ? ch.pedestalInnerZoneRadMm : 95.0;
+      const pedestalOuterZoneRadMm = ch.pedestalOuterZoneRadMm !== undefined ? ch.pedestalOuterZoneRadMm : pedestalRadMm;
+      const pedestalThickMm = ch.pedestalThickMm !== undefined ? ch.pedestalThickMm : 12.0;
+      const pedestalTopMm = waferBotMm;
+      const pedestalBotMm = Math.max(6.0, pedestalTopMm - pedestalThickMm);
+      const pedestalStemRadMm = (ch.pedestalStemDiaMm || 76.0) * 0.5;
+      const linerInnerInRadMm = ch.linerInnerInRadMm !== undefined ? ch.linerInnerInRadMm : 184.0;
+      const linerInnerOutRadMm = ch.linerInnerOutRadMm !== undefined ? ch.linerInnerOutRadMm : 188.0;
+      const linerOuterInRadMm = ch.linerOuterInRadMm !== undefined ? ch.linerOuterInRadMm : 200.0;
+      const linerOuterOutRadMm = ch.linerOuterOutRadMm !== undefined ? ch.linerOuterOutRadMm : 204.0;
+
+      return {
+        isPyraAnneal: true,
+        isLaserDsa: false,
+        isNested: false,
+        isFourLayer: false,
+        hasOuterBaffle: false,
+        chamberRadMm,
+        waferRadMm,
+        ledgeOverlapMm: 0,
+        ledgeInRadMm: waferRadMm,
+        edgeOutRadMm: pedestalRadMm,
+        shoulderThickMm: 0,
+        shoulderInRadMm: pedestalRadMm,
+        shoulderOutRadMm: pedestalRadMm,
+        supportCylOutRadMm: pedestalStemRadMm,
+        supportCylWallMm: 0,
+        supportCylInRadMm: 0,
+        outerGapMm: chamberRadMm - pedestalRadMm,
+        outerBaffleInRadMm: linerInnerInRadMm,
+        outerBaffleOutRadMm: linerOuterOutRadMm,
+        nestedLampheadRadMm: 0,
+        reflectorRadMm: showerheadRadMm,
+        totalHeightMm,
+        waferBotMm,
+        waferTopMm,
+        ledgeThickMm: 0,
+        ledgeBotMm: waferBotMm,
+        shoulderDropMm: 0,
+        shoulderBotMm: pedestalBotMm,
+        outerBaffleThickMm: 0,
+        outerBaffleTopMm: 0,
+        outerBaffleBotMm: 0,
+        // Pyra-specific geometry (mm, 文獻／工程可調參數，非實測機台尺寸)
+        showerheadDiaMm,
+        showerheadRadMm,
+        showerheadThickMm,
+        upperGapMm: ch.upperGapMm,
+        pedestalRadMm,
+        pedestalInnerZoneRadMm,
+        pedestalOuterZoneRadMm,
+        pedestalThickMm,
+        pedestalTopMm,
+        pedestalBotMm,
+        pedestalStemRadMm,
+        linerInnerInRadMm,
+        linerInnerOutRadMm,
+        linerOuterInRadMm,
+        linerOuterOutRadMm,
+        // Safe numeric placeholders for shared consumers
+        uniRingWidthMm: 0,
+        uniRingLedgeOverlapMm: 0,
+        uniRingLedgeInRadMm: waferRadMm,
+        uniRingOutRadMm: pedestalRadMm,
+        uniRingLedgeThickMm: 0,
+        uniRingBotMm: waferBotMm,
+        uniRingTopMm: waferTopMm,
+        supportRingInRadMm: waferRadMm,
+        supportRingOutRadMm: pedestalRadMm,
+        supportRingWallGapMm: chamberRadMm - pedestalRadMm,
+        supportRingThickMm: 0,
+        supportRingTopMm: waferBotMm,
+        supportRingBotMm: pedestalBotMm,
+        supportRingOuterTopDropMm: 0,
+        supportRingOuterTopMm: waferBotMm,
+        supportRingShoulderDropMm: 0,
+        supportRingShoulderThickMm: 0,
+        supportRingShoulderInRadMm: pedestalRadMm,
+        supportRingShoulderOutRadMm: pedestalRadMm,
+        supportRingShoulderBotMm: pedestalBotMm,
+        supportCylBotMm: 0,
+        supportCylTopMm: pedestalBotMm,
+        rotorInRadMm: 0,
+        rotorOutRadMm: 0,
+        rotorWidthMm: 0,
+        rotorWallGapMm: chamberRadMm,
+        rotorBotMm: 0,
+        rotorTopMm: 0,
+        // Lift Pins（3 根 120° 均佈頂針，文獻／工程可調參數，非實測機台尺寸）
+        hasLiftPins: !!ch.hasLiftPins,
+        liftPinCount: ch.hasLiftPins ? (ch.liftPinCount || 3) : 0,
+        liftPinPcrMm: ch.hasLiftPins ? (ch.liftPinPcrMm !== undefined ? ch.liftPinPcrMm : 95.0) : 0,
+        liftPinDiaMm: ch.hasLiftPins ? (ch.liftPinDiaMm !== undefined ? ch.liftPinDiaMm : 3.2) : 0,
+        liftPinTubeDiaMm: ch.hasLiftPins ? (ch.liftPinTubeDiaMm !== undefined ? ch.liftPinTubeDiaMm : 6.0) : 0,
+        liftPinAnglesDeg: ch.hasLiftPins && Array.isArray(ch.liftPinAnglesDeg)
+          ? ch.liftPinAnglesDeg.slice()
+          : (ch.hasLiftPins ? [90, 210, 330] : [])
+      };
+    }
 
     if (isLaserDsa) {
       // AMAT Vantage® Astra™ DSA:
@@ -1073,6 +1244,92 @@
       beamWidthUm: 80,
       laserAbsorptance: 0.56,
       note: '參考 US20230411183A1 含氧毫秒退火（Oxygenated DSA）：250°C Heated Vacuum Chuck 預熱、+2.0 Torr 正壓差壓（762.0 Torr Abs）N₂ 混入微量 O₂（5,000 ppm）搭配 0.64 ms 掃描（峰溫 ~1110°C），同步活化摻質並以微量氧鈍化表層缺陷。'
+    },
+
+    // --- PRODUCER® PYRA® ANNEAL (GERSHWIN) 300mm LOW/MID-TEMP SOAK ANNEAL PRESETS (500–760 Torr) ---
+    pyra_cu_reflow: {
+      id: 'pyra_cu_reflow',
+      patentId: 'Producer® Pyra®',
+      year: 2024,
+      patentTitle: 'BEOL Cu/Co Metal Reflow Gap-Fill Soak Anneal (N₂ + 4% H₂ Forming Gas)',
+      patentUrl: 'https://www.appliedmaterials.com/us/en/semiconductor/products/producer-pyra.html',
+      tag: 'BEOL · Cu/Co',
+      name: 'BEOL Cu/Co 金屬迴流 (350°C · 530T)',
+      chamberId: 'producer_pyra_300',
+      gasId: 'N2',
+      gasLabel: 'N₂ + 4% H₂',
+      pressureTorr: 530,
+      carrierFlowSlm: 15,
+      lowerPurgeSlm: 0,
+      o2SetPpm: 0,
+      waferTempC: 350,
+      windowTempC: 80,
+      rpm: 0,
+      soakTimeSec: 120,
+      note: 'BEOL Cu/Co 金屬迴流填孔退火（350°C、530 Torr、N₂ + 4% H₂ 還原混合氣、恆溫 120 s，主載氣模擬採 N₂ 物性）：雙區電阻加熱盤經 Vacuum Chuck 穩定均熱，頂部 Matte Showerhead 均勻向下噴氣於微減壓下抑制孔隙並達成高深寬比金屬迴流。'
+    },
+    pyra_mp_cure: {
+      id: 'pyra_mp_cure',
+      patentId: 'US20260028689A1',
+      year: 2026,
+      patentTitle: 'Thermal processing chamber with dual emissive liners and matte showerhead — Multi-Patterning Film Cure',
+      patentUrl: 'https://patents.google.com/patent/US20260028689A1/en',
+      tag: 'US20260028689A1',
+      name: '多重圖案化薄膜改質 (150°C · 530T)',
+      chamberId: 'producer_pyra_300',
+      gasId: 'N2',
+      gasLabel: 'N₂',
+      pressureTorr: 530,
+      carrierFlowSlm: 12,
+      lowerPurgeSlm: 0,
+      o2SetPpm: 0,
+      waferTempC: 150,
+      windowTempC: 55,
+      rpm: 0,
+      soakTimeSec: 120,
+      note: '參考 US20260028689A1 多重圖案化薄膜改質（150°C、530 Torr、N₂、恆溫 120 s）：針對低溫光阻／多重圖案化硬遮罩薄膜進行極低溫均勻改質，雙層 Emissive Liner 與雙區電阻加熱盤確保超低徑向溫差 ΔT。'
+    },
+    pyra_mol_silicide: {
+      id: 'pyra_mol_silicide',
+      patentId: 'Producer® Pyra®',
+      year: 2024,
+      patentTitle: 'MOL Contact Low-Temperature Long-Soak Anneal (420°C · 760 Torr N₂)',
+      patentUrl: 'https://www.appliedmaterials.com/us/en/semiconductor/products/producer-pyra.html',
+      tag: 'MOL · 420°C',
+      name: 'MOL 接觸層長溫退火 (420°C · 760T)',
+      chamberId: 'producer_pyra_300',
+      gasId: 'N2',
+      gasLabel: 'N₂',
+      pressureTorr: 760,
+      carrierFlowSlm: 18,
+      lowerPurgeSlm: 0,
+      o2SetPpm: 0,
+      waferTempC: 420,
+      windowTempC: 90,
+      rpm: 0,
+      soakTimeSec: 90,
+      note: 'MOL 接觸層低溫長溫退火（420°C、760 Torr 常壓 N₂、恆溫 90 s）：以常壓高密度惰氣環境搭配雙區電阻加熱盤與 Vacuum Chuck 背面導熱，穩定降低接觸電阻並抑制高溫金屬擴散。'
+    },
+    pyra_lowk_soak: {
+      id: 'pyra_lowk_soak',
+      patentId: 'Producer® Pyra®',
+      year: 2024,
+      patentTitle: 'BEOL Low-k Dielectric Outgassing & Stabilization Soak (300°C · 500 Torr He/N₂)',
+      patentUrl: 'https://www.appliedmaterials.com/us/en/semiconductor/products/producer-pyra.html',
+      tag: 'Low-k · He/N₂',
+      name: 'Low-k 介電除氣穩定 (300°C · 500T)',
+      chamberId: 'producer_pyra_300',
+      gasId: 'He',
+      gasLabel: 'He/N₂',
+      pressureTorr: 500,
+      carrierFlowSlm: 15,
+      lowerPurgeSlm: 0,
+      o2SetPpm: 0,
+      waferTempC: 300,
+      windowTempC: 70,
+      rpm: 0,
+      soakTimeSec: 120,
+      note: 'Low-k 介電層除氣穩定化（300°C、500 Torr 微減壓、He/N₂ 混合氣、恆溫 120 s，主載氣模擬採 He 高導熱物性）：利用 500 Torr 微減壓外圍抽氣與高導熱 He/N₂ 均勻吹掃，迅速移除多孔 Low-k 層殘留水氣與揮發性副產物。'
     }
   };
 
@@ -1811,6 +2068,86 @@
       coolStart: 1.52,
       objective: '參考 US20230411183A1 含氧毫秒退火（Oxygenated DSA）：在 250°C Heated Vacuum Chuck 預熱與 +2.0 Torr 正壓差壓 N₂＋微量 O₂ 環境下以 0.64 ms 雷射掃描活化表層摻質並同步修補介面氧空位與抑制表面蝕坑。',
       flowRationale: '5,000 ppm O₂/N₂ 主製程氣體由右側（門對面 3 點鐘）進氣橫掃晶圓後自左側 Door-side Exhaust 排出（無 Shield Exhaust），頂部雷射光學視窗保留微量純惰氣 Window Purge 保護視窗。'
+    },
+    pyra_cu_reflow: {
+      title: 'BEOL Cu/Co 金屬迴流退火 (Producer® Pyra®)',
+      category: 'BEOL Cu/Co Metal Reflow & Gap-Fill Soak Anneal',
+      peakSpec: '350 °C · Soak 120 s',
+      rampSpec: '+12 / −8 °C/s (Pedestal)',
+      ambientSpec: '530 Torr · N₂ + 4% H₂ · 15 SLM',
+      targetMetric: '雙區電阻控溫 · Chuck Vac ON · 0 RPM',
+      points: [
+        [0, 120, 'Load / Pump'],
+        [8, 120, 'N₂+4%H₂ Purge'],
+        [28, 350, 'Ramp-Up'],
+        [148, 350, '350°C Reflow Soak (120s)'],
+        [172, 160, 'Cool-Down'],
+        [180, 140, 'Pins Up / Unload']
+      ],
+      soakWindow: [28, 148],
+      coolStart: 148,
+      objective: '用於先進 BEOL 銅／鈷（Cu/Co）導線與接觸孔之微減壓長溫迴流退火（350°C、120 s），於 N₂ + 4% H₂ 還原氣氛下消除金屬氧化物並促進無孔隙（Void-Free）填孔與晶粒長大。',
+      flowRationale: '頂部 Matte Showerhead 均勻向下噴氣撞擊晶圓表面後對稱徑向擴散，沿雙層 Emissive Liner 外圍環狀排氣通道抽至真空泵＋控壓閥，於 530 Torr 維持高度軸對稱溫度與氣流場。'
+    },
+    pyra_mp_cure: {
+      title: '多重圖案化薄膜改質 (US20260028689A1)',
+      category: 'Low-Temp Multi-Patterning Film Modification Soak',
+      peakSpec: '150 °C · Soak 120 s',
+      rampSpec: '+6 / −5 °C/s (Pedestal)',
+      ambientSpec: '530 Torr · N₂ · 12 SLM',
+      targetMetric: '超低溫均勻改質 · 雙層 Emissive Liner',
+      points: [
+        [0, 80, 'Load / Pump'],
+        [8, 80, 'N₂ Purge'],
+        [20, 150, 'Gentle Ramp'],
+        [140, 150, '150°C Film Cure (120s)'],
+        [156, 90, 'Cool-Down'],
+        [164, 80, 'Pins Up / Unload']
+      ],
+      soakWindow: [20, 140],
+      coolStart: 140,
+      objective: '參考 US20260028689A1，在 150°C 超低溫與 530 Torr N₂ 下進行 120 s 多重圖案化薄膜改質，強化微影圖案抗蝕刻性與線寬粗糙度（LWR）控制而不傷及熱敏感下層結構。',
+      flowRationale: '150°C 低溫段自然浮力微弱，頂部 Showerhead 垂直向下衝擊流於晶圓表面形成均勻邊界層，配合雙區電阻加熱盤獨立補償邊緣熱損達成極致跨晶圓均溫性。'
+    },
+    pyra_mol_silicide: {
+      title: 'MOL 接觸層低溫長溫退火 (Producer® Pyra®)',
+      category: 'Middle-of-Line (MOL) Contact Soak Anneal',
+      peakSpec: '420 °C · Soak 90 s',
+      rampSpec: '+15 / −10 °C/s (Pedestal)',
+      ambientSpec: '760 Torr · N₂ · 18 SLM',
+      targetMetric: '常壓均熱 · Chuck Vac ON · 0 RPM',
+      points: [
+        [0, 150, 'Load / Purge'],
+        [8, 150, 'N₂ Stabilize'],
+        [26, 420, 'Ramp-Up'],
+        [116, 420, '420°C MOL Soak (90s)'],
+        [142, 180, 'Cool-Down'],
+        [150, 150, 'Pins Up / Unload']
+      ],
+      soakWindow: [26, 116],
+      coolStart: 116,
+      objective: '針對中段製程（MOL）接觸金屬與阻障層執行 420°C、90 s 長溫退火，透過穩態低中溫熱預算降低接觸電阻（Rc）並確保晶圓內與晶圓間高度重複性。',
+      flowRationale: '760 Torr 常壓高密度 N₂ 由 Matte Showerhead 向下均勻沖刷晶圓後對稱外流至雙層 Emissive Liner 外圍排氣口，有效壓制高溫自然浮力羽流並維持軸對稱熱通量。'
+    },
+    pyra_lowk_soak: {
+      title: 'Low-k 介電層除氣穩定化 (He/N₂ Soak)',
+      category: 'BEOL Porous Low-k Dielectric Outgassing & Stabilization',
+      peakSpec: '300 °C · Soak 120 s',
+      rampSpec: '+10 / −8 °C/s (Pedestal)',
+      ambientSpec: '500 Torr · He/N₂ · 15 SLM',
+      targetMetric: '微減壓除氣 · 高導熱 He/N₂ 勻場',
+      points: [
+        [0, 110, 'Load / Pump'],
+        [8, 110, 'He/N₂ Purge'],
+        [26, 300, 'Ramp-Up'],
+        [146, 300, '300°C Outgas Soak (120s)'],
+        [168, 140, 'Cool-Down'],
+        [176, 120, 'Pins Up / Unload']
+      ],
+      soakWindow: [26, 146],
+      coolStart: 146,
+      objective: '於 300°C、500 Torr 微減壓與 He/N₂ 混合氛圍下執行 120 s 除氣退火，徹底排除多孔 Low-k 介電層內殘留水氣與製程副產物並穩定 k 值與機械強度。',
+      flowRationale: '500 Torr 微減壓與高導熱低密度 He/N₂ 透過 Showerhead 垂直向下均勻掃氣並由雙層 Liner 外圍環狀排氣抽出，加速除氣置換並保持優異徑向溫控均勻度。'
     }
   };
 

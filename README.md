@@ -1,8 +1,8 @@
-# AMAT Vantage® Vulcan® / Radiance® RTP & Astra™ DSA — 2D Coupled CFD Workbench
+# AMAT Vantage® Vulcan® / Radiance® RTP, Astra™ DSA & Producer® Pyra® — 2D Coupled CFD Workbench
 
 [![Live Demo (GitHub Pages)](https://img.shields.io/badge/Live_Demo-GitHub_Pages-1d4ed8?style=flat-square)](https://chunhao-kang.github.io/amat-rtp-cfd-simulator/)
 
-零外部相依（Zero-Dependency）純瀏覽器即時 2D 耦合計算流體力學（CFD）與多區輻射／毫秒雷射熱控模擬平台，針對 **Applied Materials (AMAT) 300 mm Vantage® Vulcan®（常壓背照內嵌式 RTP）**、**Radiance®（真空／全壓正照式 RTP）** 與 **Vantage® Astra™ DSA（毫秒級連續波雷射動態表面退火）** 反應腔建置，支援同步剖面（`x–y`）與上視（`x–z`）流場求解、7 區 RTP 輻射熱平衡與多區 PID 閉迴路控溫、1D 深度解析毫秒雷射熱傳導與多道次 Raster Scan 掃描、真實切向旋流（`u_θ`）與下腔 Purge 防倒灌、統一物理時間軸、18 組原廠專利／文獻製程配方、自訂多步驟 Recipe 編輯器與 RCA 異常／故障注入分析。
+零外部相依（Zero-Dependency）純瀏覽器即時 2D 耦合計算流體力學（CFD）與多區輻射／毫秒雷射／雙區電阻熱控模擬平台，針對 **Applied Materials (AMAT) 300 mm Vantage® Vulcan®（常壓背照內嵌式 RTP）**、**Radiance®（真空／全壓正照式 RTP）**、**Vantage® Astra™ DSA（毫秒級連續波雷射動態表面退火）** 與 **Producer® Pyra® Anneal（Gershwin，MOL/BEOL 低中溫長溫電阻加熱退火）** 反應腔建置，支援同步剖面（`x–y`）與上視（`x–z`）流場求解、7 區 RTP 輻射熱平衡與多區 PID 閉迴路控溫、1D 深度解析毫秒雷射熱傳導與多道次 Raster Scan 掃描、Pyra 1D 軸對稱徑向雙區電阻加熱盤熱模型、真實切向旋流（`u_θ`）與下腔 Purge 防倒灌、統一物理時間軸、22 組原廠專利／文獻製程配方、自訂多步驟 Recipe 編輯器與 RCA 異常／故障注入分析。
 
 👉 **線上直接開啟模擬器**：https://chunhao-kang.github.io/amat-rtp-cfd-simulator/
 
@@ -18,13 +18,14 @@
 
 ## 支援 300 mm 腔體架構與機台圖庫切換介面
 
-側欄「1. 腔體幾何 · Geometry」採 **目前機台小卡（Active Tool Card）＋彈出式機台圖庫（Tool Gallery Modal）** 設計，點擊小卡、「切換機台」按鈕或頂部平台標籤（`#platformBadge`）即可開啟機台圖庫，支援關鍵字即時搜尋（型號／廠牌／規格／說明）與篩選標籤列（`全部`，以及由 `CHAMBERS` 自動產生之類別 `RTP` / `DSA`、廠牌 `AMAT` 與加熱／壓力架構標籤 `背照`、`正照`、`雷射掃描`、`常壓`、`真空`），點擊機台卡片即可直接切換腔體幾何、預設配方與熱模型設定（支援點擊背景或按 `Esc` 關閉）。
+側欄「1. 腔體幾何 · Geometry」採 **目前機台小卡（Active Tool Card）＋彈出式機台圖庫（Tool Gallery Modal）** 設計，點擊小卡、「切換機台」按鈕或頂部平台標籤（`#platformBadge`）即可開啟機台圖庫，支援關鍵字即時搜尋（型號／廠牌／規格／說明）與篩選標籤列（`全部`，以及由 `CHAMBERS` 自動產生之類別 `RTP` / `DSA` / `Anneal`、廠牌 `AMAT` 與加熱／壓力架構標籤 `背照`、`正照`、`雷射掃描`、`電阻加熱`、`常壓`、`真空`、`微減壓`），點擊機台卡片即可直接切換腔體幾何、預設配方與熱模型設定（支援點擊背景或按 `Esc` 關閉）。
 
 * **資料驅動擴充架構（`js/constants.js`）**：圖庫內容、類別與架構篩選標籤完全由 `CHAMBERS` 中繼資料（`vendor`、`category`、`heatingTag`、`pressureTag`、`image`、`shortSpecs`、`summary`）動態生成；未來新增機台與圖片路徑至 `CHAMBERS` 即可自動顯示於圖庫，且會自動去重以排除相容別名（如 `mozart_300`）。
 * **原廠機台照片路徑（`assets/tools/`）**：
   * Vantage® Vulcan®：`assets/tools/vulcan.jpg`
   * Radiance®：`assets/tools/radiance.jpg`
   * Vantage® Astra™ DSA：`assets/tools/astra_dsa.jpg`
+  * Producer® Pyra® Anneal (Gershwin)：`assets/tools/producer_pyra.jpg`
   * 圖片載入失敗時皆具備 `onerror` 優雅降級佔位圖。
 
 | 腔體構型 | 操作壓力區間 | 加熱、支撐結構與測溫架構 | 進／排氣、Gas Insert 與傳片閥 | MWBC 套件 (`US9449858B2`) |
@@ -32,6 +33,7 @@
 | **Vantage® Vulcan® (300 mm 常壓背照內嵌式)** | `700 – 800 Torr`（預設 `760 Torr`） | 下置內嵌式蜂巢燈頭（`106`）＋下石英窗／3 頂針（`114/144`）置於**四層旋轉支撐結構**內徑中央——由下而上依序為 **Rotor（寬環磁浮轉子）→ Support Cylinder（旋轉石英支撐筒）→ Support Ring（階梯式外延支撐環，承載 Uni Ring 並向外延伸覆蓋整個外側區域至距腔壁 `3.0 mm` 旋轉間隙，無固定式外側遮板，且具向下遮光肩部套於支撐筒外緣）→ Uni Ring（均勻環，內側 `2.0 mm` 承載台階托住晶圓且上表面與晶圓齊平）**；上置全寬平齊水冷反射急冷板（`180`）含 7 點上視光管高溫計（`P1–P7`）與 **2 孔微量 He 急冷（`50–500 sccm`）**（參考 `US7414224B2`、`US6280183B1`、`US10128144B2`、`US8939760B2`、`US8980767B2`） | 左側多孔 Gas Insert（固定 30 孔、Ø1.0 mm、單端進氣）＋ L-Motion 獨立傳片閥箱（SVB）；右側對向 `Port 166` 接常壓節流閥；下腔底部設惰氣 Purge 進氣口 | 全寬平齊透明石英反射防護蓋板（`28`）＋陶瓷支撐柱間隙（`33/44`）＋背面介電反射膜（`35`）（**無 MWBC 排氣 Liner**） |
 | **Radiance® (300 mm 真空正照式)** | `1 – 900 Torr`（主力 `4 – 100 Torr`） | 上置蜂巢燈頭與水冷石英窗；下置反射板與 7 點下視光管高溫計（`P1–P7`）；**單片階梯式 Edge Ring** 具內側 `2.0 mm` 承載台階與外側 `2.21 mm` 向下遮光肩部，套合 `4.0 mm` 旋轉石英支撐筒外側並與同心對稱 **Rotor Cover** 保留 `3.0 mm` 窄間隙（參考 `US6897131B2`、`US6280183B1`、`US10128144B2`、`US5226632A`） | 左側多孔 Gas Insert（固定 30 孔、Ø1.0 mm、單端進氣）＋ Centura 45° 斜向閥座與波紋管推桿；右側 `Port 32` 下接 PCV 84 蝶閥與乾式真空幫浦；下腔轉子井底部設惰氣 Purge 進氣口 | 下反射板上方透明石英反射防護蓋板（`28`）＋`P1–P7` 盲孔設計（**無 MWBC 排氣 Liner**） |
 | **Vantage® Astra™ DSA (300 mm 毫秒雷射退火)** | 差壓控壓：環境大氣壓 `740 – 780 Torr`（預設 `760.0 Torr`）＋正壓差壓 `0.0 – +10.0 Torr`（預設 `+2.0 Torr`）→ 絕對腔壓 `762.0 Torr` | 頂部 **Laser Optics Head & Window**（連續波二極體線光束掃描，`<1 ms` Dwell）；300 mm 晶圓平放並由 **Heated Vacuum Chuck（100–500°C 預熱、內嵌加熱元素、頂面真空吸附溝槽與抽氣通道，`Chuck Vac: ON (Clamped)`）** 均勻背面真空吸附於 **X-Y Scanning Stage** 上（`0 RPM` 不旋轉，無 Rotor / 支撐環 / 7 區燈頭 / 高溫計）（參考 `US7494272B2`、Sharma et al. 2018、`US20230411183A1`；未公開細部尺寸與背面接觸熱導 $h_c$ 為文獻／工程可調參數） | **右側（門的對面，3 點鐘方向）主製程進氣（Gas Inlet）→ 左側 Door 端（傳片門側，9 點鐘方向）排氣（Door-side Exhaust）**，形成乾淨的右進左排層流場；**沒有 Shield Exhaust**，無上下兩層遮罩圓周進氣與外周對稱排氣；頂部雷射光學視窗僅保留微量 **Window Purge** 保護視窗 | 不適用（自動隱藏） |
+| **Producer® Pyra® Anneal (Gershwin, 300 mm MOL/BEOL 低中溫退火)** | 常壓 / 微減壓：`500 – 760 Torr`（預設 `530 Torr`） | **Producer® Twin Chamber® (GT3)** 單腔剖面；下置 **雙區電阻式陶瓷加熱盤（Dual-Zone Resistive Heater Pedestal）**，分內區（`Inner Coil, r = 0–95 mm`）與外區（`Outer Coil, r = 95–155 mm`）獨立電阻加熱與中心陶瓷支撐軸（Pedestal Stem）；搭配 **Vacuum Chuck** 吸附固定（`0 RPM` 不旋轉）與 **3×120° Lift Pins**（穿過加熱盤導孔升降）；腔體側壁具 **雙層石英／陶瓷 Emissive Liners**（參考 AMAT 公開產品頁與 `US20260028689A1`；未公開細部尺寸為文獻／工程可調參數，非實測機台尺寸） | 頂部 **Matte Showerhead（Ø316 mm，工程可調參數）** 均勻垂直向下進氣（晶圓上方 $v < 0$），撞擊晶圓表面後對稱徑向外流（Impinging Radial Outflow），經雙層 Emissive Liner 與加熱盤外圍之 **360° 環狀抽氣通道（Perimeter / Bottom-Side Exhaust）** 往下方抽氣口接控壓閥（PCV）＋真空泵排出；左側設封閉式 **Slit Valve** 傳片口（無 Gas Insert） | 不適用（自動隱藏） |
 
 ## 物理與數值求解模型
 
@@ -48,6 +50,18 @@
 * **即時雷射與掃描指標**：可調 Heated Vacuum Chuck 預熱溫度（`100–500°C`）、真空吸附狀態（`ON/OFF`）、線光束功率密度（`50–350 kW/cm²`）、掃描速度（`30–500 mm/s`）、光束寬度（`30–200 µm`）與表層吸收率（`0.20–0.90`，文獻／工程可調參數），即時計算駐留時間 `dwellTimeMs`、表層峰溫 `peakTempC`、溫升 `jumpTempC`、最高升溫速率 `maxRampRateCPerS`（`~10⁵–2×10⁶ °C/s`）、50% 溫升熱擴散深度 `thermalDepthUm`（及 10% 輔助指標）與熱衝擊風險分級。
 * **多道次 Raster Scan 與雙視角 CFD 耦合**：追蹤線光束於 300 mm 晶圓上的即時位置（`scanXMm`、`scanZMm`、`passIndex`），於剖面圖驅動跟隨焦點移動的高斯高溫熱羽流，於上視圖呈現亮光掃描帶與漸暗尾跡，並於下方圖表區同步繪製毫秒級表層 $T(t)$ 尖峰曲線（ms）與尖峰瞬間深度溫度剖面 $T(z)$（µm）。
 
+### 1c. Producer® Pyra® Anneal (Gershwin) 雙區電阻加熱盤 1D 徑向熱模型與 Showerhead 均勻進氣（`js/pyraThermalModel.js`、`js/solver.js`、`js/topSolver.js`）
+* **1D 軸對稱徑向有限體積晶圓＋雙區陶瓷加熱盤耦合**：將 300 mm 晶圓劃分為 15 個等寬同心環狀控制體積（`r = 0–150 mm`，`Δr = 10 mm`，節點中心涵蓋中心 `r = 5 mm`、中環 `r = 75 mm`、邊緣 `r = 145 mm`），採無條件穩定隱式 Backward Euler 與 Thomas 三對角求解器（嚴格 M-matrix，零 NaN 風險），耦合溫度相依單晶矽 $c_p(T)$、$k_{\text{Si}}(T)$、**內區（`r = 0–95 mm`）／外區（`r = 95–155 mm`）獨立電阻加熱線圈與閉迴路 PI 溫控**、**Vacuum Chuck 背面接觸熱傳導**（縮回 `ON (Clamped)` 高熱導 vs 頂起 `OFF (Released)` 氣隙低熱導）、**雙層 Emissive Liner 輻射屏蔽** 與 **頂部 Matte Showerhead 氣體對流**（所有未公開幾何、熱容、熱導與增益皆標註為文獻／工程可調參數，非實測機台尺寸）。
+* **Showerhead 垂直向下撞擊流＋360° 外圍排氣（Impinging Radial Outflow）**：剖面流場自頂部 Matte Showerhead 均勻垂直向下進氣（晶圓上方垂直速度 $v < 0$），撞擊 300 mm 晶圓後左右對稱徑向外流，沿加熱盤外圍與雙層 Emissive Liner 環狀抽氣通道向下排出接控壓閥（PCV）與真空泵（`500–760 Torr`）；上視圖對應圓形 Showerhead 均勻面進氣與 360° 外圍環狀抽氣匯集，並疊繪孔陣列投影與 `r = 95 mm` 內外區虛線分界（不旋轉，`0 RPM`）。
+* **Producer® Pyra® 4 組預設製程（`js/constants.js`）**：
+
+| Preset ID | 製程名稱 | 溫度 (°C) | 腔壓 (Torr) | 氣氛 / 載氣流量 | 恆溫時間 | 應用與參考 |
+| :--- | :--- | :---: | :---: | :---: | :---: | :--- |
+| `pyra_cu_reflow` | BEOL Cu/Co 金屬迴流退火 | `350°C` | `530 Torr` | `N₂ + 4% H₂`（主載氣 `N2`, `15 SLM`） | `120 s` | BEOL 銅／鈷金屬迴流填孔降低孔洞與線阻（預設配方） |
+| `pyra_mp_cure` | 多重圖案化薄膜改質 | `150°C` | `530 Torr` | `N₂`（`12 SLM`） | `120 s` | MOL/BEOL 多重圖案化低溫薄膜改質穩定化（參考 `US20260028689A1`） |
+| `pyra_mol_silicide` | MOL 接觸層低溫長溫退火 | `420°C` | `760 Torr` | `N₂`（`18 SLM`） | `90 s` | MOL 接觸介面低溫矽化物／金屬長溫退火 |
+| `pyra_lowk_soak` | Low-k 介電層除氣穩定化 | `300°C` | `500 Torr` | `He/N₂`（主載氣 `He`, `14 SLM`） | `120 s` | BEOL Low-k 介電層微減壓除氣與結構固化 |
+
 ### 2. 雙視角 MAC 流場、真實切向流 `u_θ` 與下腔 Purge（`js/solver.js`、`js/topSolver.js`）
 * **剖面視角 Side (`x–y`)（`492 × 74` 高解析網格，`dx = 1.00 mm`、`dy = 0.68–0.79 mm`，含傳片閥死區）**：於固體遮罩中直接解析 Vulcan 四層旋轉支撐結構（無固定式外側遮板、無 MWBC Liner）與 Radiance 單片 Edge Ring／同心 Rotor Cover 窄間隙；採 RK2 半拉格朗日對流、隱式紅黑高斯–賽德爾黏性擴散、各向異性壓力泊松投影（Red-Black SOR）、理想氣體 Boussinesq 熱浮力 $f_y = g (T - T_{\text{ref}})/T$、渦度約束（Vorticity Confinement）、熱傳與 $O_2$ 濃度／局部滯留時間傳輸。
 * **真實切向速度場 $u_\theta$ 與離心體積力**：於剖面求解器對流體格點求解切向速度 $w = u_\theta$ 對流–擴散方程（所有旋轉固體施加無滑移邊界 $u_\theta = \omega r$，靜止壁面 $u_\theta = 0$），並將真實離心體積力 $F_r = +\operatorname{sign}(x - x_c)\,\rho u_\theta^2 / \max(r, r_{\min})$ 耦合回水平動量方程，同時以真實切向剪率與晶圓熱慣性推導物理基準旋轉熱通量均勻性（1σ WIWNU）。
@@ -55,17 +69,18 @@
 * **上視角度 Top-Down (`x–z`)（`104 × 104` 圓形腔體＋左側 SVB 凹槽）**：與剖面共用 `computeChamberGeometryMm` 單一幾何定義，求解深度平均 Navier–Stokes、Hele-Shaw 阻力、晶圓 Couette 旋流、離心泵送、360° 旋轉間隙下腔 Purge 上湧，並耦合 **1D 單端／雙端給氣分流歧管模型（Bajura–Jones 靜壓回復 ＋ Fanno 摩擦壓降）**。
 * **統一物理時間軸（`1× / 2× / 5×`）**：CFD 剖面、上視流場、切向流、7 區熱控模型、$O_2$ 吹掃與 Recipe 溫度曲線共用同一條物理時間步進 `dt`，倍率按鈕僅調整物理時間播放倍率，無任何失真獨立加速。
 
-### 2b. Lift Pins（頂針）結構與傳片升降狀態（僅適用 Radiance® / Vulcan®）
-* **3×120° 均佈配置（工程可調參數，非實測機台尺寸）**：兩台 300 mm RTP 腔體（`radiance_300`、`vulcan_300`）皆配置 3 根 `120°` 均佈（`90° / 210° / 330°`）石英／陶瓷 Lift Pins，分佈半徑（Pitch Circle Radius）`r ≈ 95 mm`（位於 150 mm 晶圓半徑與 Support Cylinder / Edge Ring / Uni Ring 內側，避開 `P1–P7` 光管與 Vulcan 2 孔 He 急冷口）：
+### 2b. Lift Pins（頂針）結構與傳片升降狀態（適用 Radiance® / Vulcan® / Producer® Pyra®）
+* **3×120° 均佈配置（工程可調參數，非實測機台尺寸）**：`radiance_300`、`vulcan_300` 與 `producer_pyra_300` 皆配置 3 根 `120°` 均佈（`90° / 210° / 330°`）石英／陶瓷 Lift Pins，分佈半徑（Pitch Circle Radius）`r ≈ 95 mm`：
   * **Radiance®（正照）**：3 根 Lift Pins 穿過底部反射板（Bottom Reflector Plate）與水冷底板之 3 組升降套筒／導管（Lift Pin Tubes）向上伸出。
   * **Vulcan®（背照）**：3 根 Lift Pins 穿過內嵌下蜂巢燈頭與下石英窗內側的 3 組 Lift Pin 導管向上伸出承載晶圓背面。
+  * **Producer® Pyra® Anneal（電阻加熱盤）**：3 根 Lift Pins 穿過雙區電阻式陶瓷加熱盤導孔升降；**縮回（Process）** 時晶圓緊貼加熱盤並顯示 `Chuck Vac: ON (Clamped)`，**頂起（Load/Unload）** 時 Vacuum Chuck 自動釋放顯示 `Chuck Vac: OFF (Released)`，頂針將晶圓頂升對齊左側 Slit Valve 傳片高度（原晶圓處僅留淡虛線 Process Seat，無殘影），上視圖高亮 `LP1▲ / LP2▲ / LP3▲`。
   * **Astra™ DSA（`astra_dsa_300`）**：採 Heated Vacuum Chuck 真空吸附固定，不適用 Lift Pins；切換至 `astra_dsa_300` 時側欄控制項自動隱藏，且剖面與上視圖均不繪製 Lift Pins。
 * **縮回（Process，預設）與頂起（Load/Unload）雙狀態切換**：
-  * **縮回（Process）**：Radiance 頂針齊平／略低於底部反射板，Vulcan 頂針縮回於晶圓與下石英窗之間的安全縮回位；上視圖標示 3 個 `120°` 導管孔位，且完全不更動縮回時之 CFD 流場、網格邊界、旋轉或熱模型數值結果。
-  * **頂起（Load/Unload）**：3 根頂針自底部導管一路伸出至晶圓背面，將晶圓平穩頂離 Edge Ring（Radiance）或 Uni Ring（Vulcan）並與左側 Slit Valve 傳片開口高度對齊；頂起期間晶圓停止旋轉（上視圖旋轉動畫與旋轉箭頭暫停），剖面與上視圖同步顯示 `Transfer / Pins Up · 旋轉停止` 狀態提示，切回縮回時恢復旋轉顯示。
+  * **縮回（Process）**：Radiance 頂針齊平／略低於底部反射板，Vulcan 頂針縮回於晶圓與下石英窗之間的安全縮回位，Pyra 頂針縮回於雙區加熱盤導孔內（`Chuck Vac: ON (Clamped)`）；上視圖標示 3 個 `120°` 導管孔位（`LP1 / LP2 / LP3`），且完全不更動既有機型縮回時之 CFD 流場、網格邊界、旋轉或熱模型數值結果。
+  * **頂起（Load/Unload）**：3 根頂針自底部導管／加熱盤導孔向上伸出至晶圓背面，將晶圓平穩頂離 Edge Ring（Radiance）、Uni Ring（Vulcan）或加熱盤（Pyra）並與左側 Slit Valve 傳片開口高度對齊；頂起期間 Vulcan/Radiance 停止旋轉，Pyra 則同步釋放 Vacuum Chuck（`Chuck Vac: OFF (Released)`），剖面與上視圖同步顯示 `Transfer / Pins Up` 狀態提示。
 
 ### 3. 製程配方、自訂 Recipe 編輯器與故障注入（RCA）
-* **18 組 AMAT 原廠專利與文獻配方（`js/constants.js`、`js/charts.js`）**：依腔體架構自動篩選 6 組 Vulcan 常壓專利（`US7414224B2`、`US8939760B2`、`US8222574B2`、`US6828234B2`、`US6215106B1`、`US7700376B2`）、8 組 Radiance 真空專利（`US6897131B2`、`US6803297B2`、`US6927169B2`、`US9117661B2`、`US7112763B2`、`US7972441B2`、`US20230115130A1`、`US20230178365A1`），以及 4 組 Astra™ DSA 毫秒雷射配方（`dsa_nisi` NiSi 矽化物、`dsa_hkmg_nh3` Sharma et al. 2018 HKMG NH₃ 氮化、`dsa_usj_spike` US7494272B2 USJ 活化、`dsa_oxy_dopant` US20230411183A1 含氧毫秒退火）。
+* **22 組 AMAT 原廠專利與文獻配方（`js/constants.js`、`js/charts.js`）**：依腔體架構自動篩選 6 組 Vulcan 常壓專利（`US7414224B2`、`US8939760B2`、`US8222574B2`、`US6828234B2`、`US6215106B1`、`US7700376B2`）、8 組 Radiance 真空專利（`US6897131B2`、`US6803297B2`、`US6927169B2`、`US9117661B2`、`US7112763B2`、`US7972441B2`、`US20230115130A1`、`US20230178365A1`）、4 組 Astra™ DSA 毫秒雷射配方（`dsa_nisi` NiSi 矽化物、`dsa_hkmg_nh3` Sharma et al. 2018 HKMG NH₃ 氮化、`dsa_usj_spike` US7494272B2 USJ 活化、`dsa_oxy_dopant` US20230411183A1 含氧毫秒退火），以及 4 組 Producer® Pyra® Anneal 配方（`pyra_cu_reflow`、`pyra_mp_cure`、`pyra_mol_silicide`、`pyra_lowk_soak`）。
 * **自訂 Recipe 步驟編輯器（Custom Recipe Editor）**：可於下方 Table 1 卡片一鍵展開／切換，編輯多步驟清單（步驟名稱、持續時間 `s`、目標溫度 `°C`、載氣流量 `SLM`、轉速 `RPM`、He 急冷 `sccm`），支援新增／刪除步驟、由目前預設載入範本、即時預覽 `T(t)` 曲線，並於統一物理時間軸下同步驅動閉迴路熱模型與流場致動器。
 * **異常／故障注入面板（Fault Injection，RCA 分析用）**：側欄可收合面板（預設全關），支援一鍵「清除所有故障」與頂部醒目「故障注入中（Fault Active）」提示標籤，包含 5 項獨立物理故障：
   1. **單區燈管衰退／斷絲**：設定 `Zone 1–7` 輸出效率 `0%–100%`（`0%` 代表斷絲），直接乘於 `thermalModel.js` 燈管輻射輸出與外環耦合項，可重現邊緣失溫與 PID 飽和。

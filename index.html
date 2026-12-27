@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AMAT Vantage® Vulcan® / Radiance® RTP &amp; Astra™ DSA — 2D Coupled CFD Solver</title>
-  <link rel="stylesheet" href="styles.css?v=62" />
+  <title>AMAT Vantage® Vulcan® / Radiance® RTP, Astra™ DSA &amp; Producer® Pyra® — 2D Coupled CFD Solver</title>
+  <link rel="stylesheet" href="styles.css?v=63" />
 </head>
 <body>
   <div class="app-shell">
@@ -23,8 +23,8 @@
           </svg>
         </div>
         <div>
-          <h1>AMAT Vantage® Vulcan® / Radiance® RTP &amp; Astra™ DSA — 2D Coupled CFD Workbench</h1>
-          <p class="subtitle">MAC Staggered Navier–Stokes · Boussinesq Buoyancy · Multi-Zone RTP PID · Millisecond Laser DSA · Species Transport</p>
+          <h1>AMAT Vantage® Vulcan® / Radiance® RTP, Astra™ DSA &amp; Producer® Pyra® — 2D Coupled CFD Workbench</h1>
+          <p class="subtitle">MAC Staggered Navier–Stokes · Boussinesq Buoyancy · Multi-Zone RTP PID · Millisecond Laser DSA · Dual-Zone Resistive Pyra · Species Transport</p>
         </div>
       </div>
 
@@ -712,6 +712,38 @@
           </div>
         </section>
 
+        <!-- Producer® Pyra® Anneal Dual-Zone Resistive Heater Telemetry Strip (Shown ONLY for producer_pyra_300) -->
+        <section id="pyraKpiStrip" class="pyra-kpi-strip hidden" aria-label="Producer Pyra Dual-Zone Resistive Heater Telemetry">
+          <div class="pyra-kpi-card" title="文獻／工程可調參數：雙區電阻式陶瓷加熱盤內區線圈 (r = 0–95 mm)">
+            <div class="kpi-label">內區加熱器 Inner Zone</div>
+            <div id="pyraKpiInnerPower" class="kpi-value mono">32.0%</div>
+            <div id="pyraKpiInnerPedTemp" class="kpi-sub mono">盤溫 352.0°C · r=0–95mm</div>
+          </div>
+          <div class="pyra-kpi-card" title="文獻／工程可調參數：雙區電阻式陶瓷加熱盤外區線圈 (r = 95–155 mm)">
+            <div class="kpi-label">外區加熱器 Outer Zone</div>
+            <div id="pyraKpiOuterPower" class="kpi-value mono">45.0%</div>
+            <div id="pyraKpiOuterPedTemp" class="kpi-sub mono">盤溫 355.0°C · r=95–155mm</div>
+          </div>
+          <div class="pyra-kpi-card" title="1D 軸對稱徑向有限體積求解晶圓中心 (r=5 mm) 與中環 (r=75 mm) 溫度">
+            <div class="kpi-label">晶圓中心 / 中環溫度</div>
+            <div id="pyraKpiCenterMid" class="kpi-value mono">350.2 / 349.9°C</div>
+            <div id="pyraKpiCenterMidSub" class="kpi-sub mono">中心 r=5 · 中環 r=75mm</div>
+          </div>
+          <div class="pyra-kpi-card" title="晶圓邊緣溫度 (r=145 mm) 與跨晶圓徑向最大溫差 ΔT = max − min">
+            <div class="kpi-label">邊緣溫度 / 徑向 ΔT</div>
+            <div class="dsa-shock-row">
+              <span id="pyraKpiDeltaT" class="kpi-value mono">1.1 °C</span>
+              <span id="pyraKpiUnifBadge" class="slip-badge slip-low">均勻</span>
+            </div>
+            <div id="pyraKpiEdgeSub" class="kpi-sub mono">邊緣 349.1°C (r=145mm)</div>
+          </div>
+          <div class="pyra-kpi-card" title="Vacuum Chuck 真空吸附狀態（縮回 Process = ON Clamped；Lift Pins 頂起 Load/Unload = OFF Released）">
+            <div class="kpi-label">真空吸盤 Vacuum Chuck</div>
+            <div id="pyraKpiChuckVac" class="kpi-value mono good">Chuck Vac: ON</div>
+            <div id="pyraKpiChuckSub" class="kpi-sub mono">Clamped · 3×Lift Pins 縮回</div>
+          </div>
+        </section>
+
         <!-- Viewport Toolbar -->
         <div class="viewport-toolbar">
           <div class="toolbar-left">
@@ -871,8 +903,8 @@
     <div class="tool-gallery-dialog">
       <div class="tg-header">
         <div class="tg-title-wrap">
-          <h2 id="toolGalleryTitle" class="tg-title">機台圖庫 · RTP / DSA Chamber Gallery</h2>
-          <span id="toolGalleryCount" class="tg-count mono">3 / 3 台機台</span>
+          <h2 id="toolGalleryTitle" class="tg-title">機台圖庫 · RTP / DSA / Anneal Chamber Gallery</h2>
+          <span id="toolGalleryCount" class="tg-count mono">4 / 4 台機台</span>
         </div>
         <button type="button" id="btnCloseToolGallery" class="tg-close-btn" aria-label="關閉機台圖庫" title="關閉 (Esc)">✕</button>
       </div>
@@ -883,7 +915,7 @@
             <circle cx="7" cy="7" r="4.8" stroke="currentColor" stroke-width="1.5"/>
             <line x1="10.6" y1="10.6" x2="14.2" y2="14.2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
           </svg>
-          <input id="toolGallerySearch" type="search" class="tg-search-input" placeholder="搜尋機台型號、廠牌、規格或說明（例如 Vulcan、Radiance、Astra、DSA、雷射掃描）..." autocomplete="off" />
+          <input id="toolGallerySearch" type="search" class="tg-search-input" placeholder="搜尋機台型號、廠牌、規格或說明（例如 Vulcan、Radiance、Astra、Pyra、Gershwin、Showerhead）..." autocomplete="off" />
         </div>
         <div id="toolGalleryFilters" class="tg-filters" role="group" aria-label="機台廠牌與架構篩選"></div>
       </div>
@@ -899,15 +931,16 @@
   </div>
 
   <!-- Scripts loaded in clean dependency order (works over both HTTP and direct file://) -->
-  <script src="js/constants.js?v=62"></script>
-  <script src="js/colormaps.js?v=62"></script>
-  <script src="js/thermalModel.js?v=62"></script>
-  <script src="js/dsaThermalModel.js?v=62"></script>
-  <script src="js/solver.js?v=62"></script>
-  <script src="js/topSolver.js?v=62"></script>
-  <script src="js/renderer.js?v=62"></script>
-  <script src="js/topRenderer.js?v=62"></script>
-  <script src="js/charts.js?v=62"></script>
-  <script src="js/app.js?v=62"></script>
+  <script src="js/constants.js?v=63"></script>
+  <script src="js/colormaps.js?v=63"></script>
+  <script src="js/thermalModel.js?v=63"></script>
+  <script src="js/dsaThermalModel.js?v=63"></script>
+  <script src="js/pyraThermalModel.js?v=63"></script>
+  <script src="js/solver.js?v=63"></script>
+  <script src="js/topSolver.js?v=63"></script>
+  <script src="js/renderer.js?v=63"></script>
+  <script src="js/topRenderer.js?v=63"></script>
+  <script src="js/charts.js?v=63"></script>
+  <script src="js/app.js?v=63"></script>
 </body>
 </html>

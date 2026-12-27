@@ -64,7 +64,14 @@
       const heSccm = s.heQuenchSccm || 0;
       const heActive = heSccm > 0.5 && s.heNozzles && s.heNozzles.length > 0;
       const heProb = heActive ? (0.06 + 0.09 * Math.min(1, heSccm / 500)) : 0;
-      if (s.isLaserDsa) {
+      if (s.isPyraAnneal) {
+        // Producer Pyra: spawn tracer particles uniformly across Top Matte Showerhead disk (radial outflow!)
+        const ang = Math.random() * Math.PI * 2;
+        const rSpawnMax = randomDomain ? rMax : Math.min(rMax, s.Rshowerhead || 0.158);
+        const rad = Math.sqrt(Math.random()) * rSpawnMax;
+        x = s.cx + rad * Math.cos(ang);
+        z = s.cz + rad * Math.sin(ang);
+      } else if (s.isLaserDsa) {
         if (randomDomain || rnd < 0.16) {
           const ang = Math.random() * Math.PI * 2;
           const rad = Math.sqrt(Math.random()) * rMax;
@@ -254,7 +261,12 @@
         maxVal = Math.max(0.06, m.maxSpeed * 0.92);
       } else if (mode === 'temperature') {
         minVal = Math.max(20, s.params.windowTempC - 10);
-        if (s.isLaserDsa && s.dsaThermalModel) {
+        if (s.isPyraAnneal) {
+          const py = s.pyraThermalModel ? s.pyraThermalModel.getState() : null;
+          const pyMean = py && Number.isFinite(py.waferMeanTempC) ? py.waferMeanTempC : s.params.waferTempC;
+          const topT = 0.62 * pyMean + 0.38 * s.params.windowTempC;
+          maxVal = Math.max(minVal + 50, topT);
+        } else if (s.isLaserDsa && s.dsaThermalModel) {
           const dsa = s.dsaThermalModel.getState();
           const topT = 0.56 * (dsa.preheatTempC + 0.85 * dsa.jumpTempC) + 0.44 * s.params.windowTempC;
           maxVal = Math.max(minVal + 80, topT);
@@ -358,7 +370,7 @@
       }
 
       // Compute balanced circle geometry inside 50/50 split pane (guaranteed clearance for Top View header & bottom caption)
-      const isDsaPad = !!(this.solver && this.solver.isLaserDsa);
+      const isDsaPad = !!(this.solver && (this.solver.isLaserDsa || this.solver.isPyraAnneal));
       const padL = isDsaPad ? Math.max(82, Math.min(108, cw * 0.20)) : Math.max(92, Math.min(126, cw * 0.215));
       const padR = isDsaPad ? Math.max(82, Math.min(108, cw * 0.20)) : Math.max(52, Math.min(72, cw * 0.13));
       const padT = 32;
@@ -388,7 +400,7 @@
       ctx.save();
       ctx.beginPath();
       ctx.arc(c.cx, c.cy, fluidClipRad, 0, Math.PI * 2);
-      if (!s.isLaserDsa) {
+      if (!s.isLaserDsa && !s.isPyraAnneal) {
         ctx.rect(svFluidLeftPx, c.cy - svHalfPx, c.cx - svFluidLeftPx, svHalfPx * 2);
       }
       ctx.clip();
@@ -442,6 +454,58 @@
       const s = this.solver;
       const outerR = c.rad + 7;
       const pxPerM = c.rad / s.R;
+
+      // Producer Pyra Anneal: Closed Left 9 o'clock Slit Valve Gate + 360° Perimeter Exhaust Ring -> Right Pump + PCV Duct
+      if (s.isPyraAnneal) {
+        const svHalfH = Math.max(16, c.rad * 0.44);
+        const doorW = 8;
+        const throatW = 14;
+        const throatX = c.cx - outerR - throatW + 4;
+        const doorX = throatX - doorW;
+
+        // Left 9 o'clock Closed Slit Valve flange & gate bar + crimson O-ring seal
+        this.drawHatchedRect(ctx, throatX, c.cy - svHalfH - 4, throatW, svHalfH * 2 + 8, '#e2e8f0', 'rgba(51, 65, 85, 0.22)', '#334155', 5);
+        this.drawHatchedRect(ctx, doorX, c.cy - svHalfH - 4, doorW, svHalfH * 2 + 8, '#cbd5e1', 'rgba(30, 41, 59, 0.28)', '#1e293b', 4.5);
+        ctx.strokeStyle = '#dc2626';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(throatX - 0.8, c.cy - svHalfH);
+        ctx.lineTo(throatX - 0.8, c.cy + svHalfH);
+        ctx.stroke();
+
+        // Right Exhaust Manifold Duct tapping off 360° Perimeter Exhaust -> Pump + PCV
+        const exhHalfH = Math.max(12, c.rad * 0.24);
+        const ductW = 34;
+        const exhX = c.cx + outerR - 4;
+        ctx.fillStyle = '#f5f3ff';
+        ctx.strokeStyle = '#5b21b6';
+        ctx.lineWidth = 1.4;
+        ctx.fillRect(exhX, c.cy - exhHalfH, ductW, exhHalfH * 2);
+        ctx.strokeRect(exhX, c.cy - exhHalfH, ductW, exhHalfH * 2);
+        this.drawFlowArrow(ctx, c.cx + outerR + 2, c.cy, exhX + ductW - 5, c.cy, '#5b21b6', 1.6);
+
+        this.insertBox = { x: doorX - 24, y: c.cy - svHalfH, w: 20, h: svHalfH * 2, svDoorPx: doorX, svHalfPx: svHalfH };
+        this.pyraTopLeftEdgeX = doorX;
+        this.pyraTopRightEdgeX = exhX + ductW;
+        this.pyraTopExhHalfH = exhHalfH;
+        this.pyraTopSvHalfH = svHalfH;
+
+        // Outer Chamber Housing Ring + subtle violet 360° Perimeter Exhaust manifold accent
+        ctx.beginPath();
+        ctx.arc(c.cx, c.cy, outerR, 0, Math.PI * 2);
+        ctx.fillStyle = '#dde3ec';
+        ctx.fill();
+        ctx.strokeStyle = '#5b21b6';
+        ctx.lineWidth = 2.1;
+        ctx.stroke();
+
+        // Inner circular chamber cavity backdrop
+        ctx.beginPath();
+        ctx.arc(c.cx, c.cy, c.rad, 0, Math.PI * 2);
+        ctx.fillStyle = '#1e293b';
+        ctx.fill();
+        return;
+      }
 
       // Astra DSA: Right 3 o'clock Main Process Gas Inlet (opposite Door) -> Left 9 o'clock Door-side Exhaust
       //   - NO Shield Exhaust, NO 360° Perimeter Shield Exhaust
@@ -751,8 +815,258 @@
       const baffleOutR = c.rad; // Concentric Rotor Cover (Radiance) extends 360° to chamber wall!
 
       const chCfgIn = s.getChamber();
+      const isPyraTop = chCfgIn.chamberArch === 'pyra_anneal';
       const isLaserDsaTop = chCfgIn.chamberArch === 'laser_dsa';
       const isNestedTop = chCfgIn.chamberArch === 'nested_backside';
+
+      if (isPyraTop) {
+        // =========================================================================
+        // AMAT PRODUCER® PYRA® ANNEAL TOP-DOWN OVERLAY:
+        //   - Matte Showerhead hole-array projection over wafer (r <= 158 mm)
+        //   - 300 mm Silicon Wafer (0 RPM, static orientation notch)
+        //   - Dual-Zone Resistive Heater Pedestal boundary (r = 95 mm dashed circle) + Pedestal OD (155 mm)
+        //   - Dual-Layer Emissive Liners (r = 184–188 mm & 200–204 mm) & 360° Perimeter Exhaust channel
+        //   - 3×120° Lift Pins (LP1 / LP2 / LP3 at r = 95 mm) matching Radiance/Vulcan style
+        // =========================================================================
+        const pedR = c.rad * ((s.Rpedestal || 0.155) / s.R);
+        const inZoneR = c.rad * ((s.RinnerZone || 0.095) / s.R);
+        const shR = c.rad * ((s.Rshowerhead || 0.158) / s.R);
+        const linInInR = c.rad * ((s.RlinerInIn || 0.184) / s.R);
+        const linInOutR = c.rad * ((s.RlinerInOut || 0.188) / s.R);
+        const linOutInR = c.rad * ((s.RlinerOutIn || 0.200) / s.R);
+        const linOutOutR = c.rad * ((s.RlinerOutOut || 0.204) / s.R);
+        const topLpP = this.getTopLiftPinSpec();
+        const topPinsRaisedP = !!(topLpP && topLpP.raised);
+
+        ctx.save();
+
+        // 360° Perimeter Exhaust outer annular channel tint (pedR -> c.rad)
+        ctx.beginPath();
+        ctx.arc(c.cx, c.cy, c.rad, 0, Math.PI * 2);
+        ctx.arc(c.cx, c.cy, pedR, 0, Math.PI * 2, true);
+        ctx.fillStyle = 'rgba(91, 33, 182, 0.14)';
+        ctx.fill('evenodd');
+
+        // Dual-Layer Emissive Liner rings
+        ctx.beginPath();
+        ctx.arc(c.cx, c.cy, linInOutR, 0, Math.PI * 2);
+        ctx.arc(c.cx, c.cy, linInInR, 0, Math.PI * 2, true);
+        ctx.fillStyle = 'rgba(251, 146, 60, 0.45)';
+        ctx.fill('evenodd');
+        ctx.strokeStyle = 'rgba(253, 186, 116, 0.85)';
+        ctx.lineWidth = 1.0;
+        ctx.beginPath();
+        ctx.arc(c.cx, c.cy, linInInR, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(c.cx, c.cy, linOutOutR, 0, Math.PI * 2);
+        ctx.arc(c.cx, c.cy, linOutInR, 0, Math.PI * 2, true);
+        ctx.fillStyle = 'rgba(148, 163, 184, 0.45)';
+        ctx.fill('evenodd');
+        ctx.strokeStyle = 'rgba(226, 232, 240, 0.78)';
+        ctx.lineWidth = 1.0;
+        ctx.beginPath();
+        ctx.arc(c.cx, c.cy, linOutInR, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // 8 symmetric radial outward exhaust ticks around 360° Perimeter Exhaust channel
+        ctx.strokeStyle = 'rgba(196, 181, 253, 0.75)';
+        ctx.lineWidth = 1.2;
+        for (let k = 0; k < 8; k++) {
+          const ang = (k * Math.PI) / 4;
+          const x0 = c.cx + Math.cos(ang) * (pedR + 3);
+          const y0 = c.cy + Math.sin(ang) * (pedR + 3);
+          const x1 = c.cx + Math.cos(ang) * Math.min(c.rad - 2, linInInR - 2);
+          const y1 = c.cy + Math.sin(ang) * Math.min(c.rad - 2, linInInR - 2);
+          ctx.beginPath();
+          ctx.moveTo(x0, y0);
+          ctx.lineTo(x1, y1);
+          ctx.stroke();
+        }
+
+        // Ceramic Heater Pedestal collar ring outside 300 mm wafer (waferR -> pedR)
+        ctx.beginPath();
+        ctx.arc(c.cx, c.cy, pedR, 0, Math.PI * 2);
+        ctx.arc(c.cx, c.cy, waferR, 0, Math.PI * 2, true);
+        ctx.fillStyle = 'rgba(180, 83, 9, 0.25)';
+        ctx.fill('evenodd');
+        ctx.strokeStyle = 'rgba(251, 146, 60, 0.85)';
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.arc(c.cx, c.cy, pedR, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Faint overhead Matte Showerhead hole-array projection (r <= shR)
+        ctx.fillStyle = 'rgba(224, 242, 254, 0.28)';
+        const holeRings = [0, 0.20, 0.40, 0.60, 0.78, 0.94];
+        const holeCounts = [1, 6, 12, 18, 24, 30];
+        for (let rk = 0; rk < holeRings.length; rk++) {
+          const rr = holeRings[rk] * shR;
+          const cnt = holeCounts[rk];
+          for (let hk = 0; hk < cnt; hk++) {
+            const a = (hk / cnt) * Math.PI * 2 + rk * 0.22;
+            const hx = c.cx + Math.cos(a) * rr;
+            const hy = c.cy + Math.sin(a) * rr;
+            ctx.beginPath();
+            ctx.arc(hx, hy, 1.15, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+        ctx.strokeStyle = 'rgba(125, 211, 252, 0.55)';
+        ctx.setLineDash([3, 3]);
+        ctx.lineWidth = 1.0;
+        ctx.beginPath();
+        ctx.arc(c.cx, c.cy, shR, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Dual-Zone Resistive Heater Inner/Outer Boundary Circle (r = 95 mm dashed circle)
+        ctx.strokeStyle = 'rgba(253, 224, 71, 0.82)';
+        ctx.setLineDash([5, 3]);
+        ctx.lineWidth = 1.35;
+        ctx.beginPath();
+        ctx.arc(c.cx, c.cy, inZoneR, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Stationary 300 mm Silicon Wafer Perimeter (elevated amber glow when Lift Pins raised; 0 RPM — NO rotation!)
+        if (topPinsRaisedP) {
+          ctx.strokeStyle = 'rgba(251, 191, 36, 0.45)';
+          ctx.lineWidth = 4.5;
+          ctx.beginPath();
+          ctx.arc(c.cx, c.cy, waferR + 1.0, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        ctx.strokeStyle = topPinsRaisedP ? '#fde047' : 'rgba(253, 230, 138, 0.92)';
+        ctx.lineWidth = topPinsRaisedP ? 2.2 : 1.8;
+        ctx.beginPath();
+        ctx.arc(c.cx, c.cy, waferR, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Static orientation notch at 6 o'clock (0 RPM, never rotates!)
+        ctx.fillStyle = '#fde68a';
+        ctx.beginPath();
+        ctx.arc(c.cx, c.cy + waferR - 4, 3.3, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+
+        // 3×120° Lift Pins (LP1 / LP2 / LP3 at r = 95 mm, matching Radiance/Vulcan hollow sleeve vs golden raised style!)
+        if (topLpP && topLpP.supported && Array.isArray(topLpP.pins) && topLpP.pins.length > 0) {
+          const sleeveOutR = Math.max(6.2, Math.min(8.4, c.rad * 0.052));
+          const sleeveInR = sleeveOutR * 0.55;
+          const tickLen = 1.9;
+          ctx.font = '700 8.2px "SF Mono", "JetBrains Mono", monospace';
+          ctx.textBaseline = 'middle';
+          ctx.lineJoin = 'round';
+
+          for (const pin of topLpP.pins) {
+            if (!pin || !Number.isFinite(pin.x) || !Number.isFinite(pin.y)) continue;
+            if (topPinsRaisedP) {
+              const haloR = sleeveOutR * 2.05;
+              const halo = ctx.createRadialGradient(pin.x, pin.y, sleeveInR * 0.4, pin.x, pin.y, haloR);
+              halo.addColorStop(0, 'rgba(253, 224, 71, 0.72)');
+              halo.addColorStop(0.50, 'rgba(245, 158, 11, 0.30)');
+              halo.addColorStop(1, 'rgba(245, 158, 11, 0)');
+              ctx.fillStyle = halo;
+              ctx.beginPath();
+              ctx.arc(pin.x, pin.y, haloR, 0, Math.PI * 2);
+              ctx.fill();
+
+              ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+              ctx.beginPath();
+              ctx.arc(pin.x, pin.y, sleeveOutR + 1.2, 0, Math.PI * 2);
+              ctx.fill();
+
+              ctx.beginPath();
+              ctx.arc(pin.x, pin.y, sleeveOutR, 0, Math.PI * 2);
+              ctx.arc(pin.x, pin.y, sleeveInR + 0.9, 0, Math.PI * 2, true);
+              ctx.fillStyle = '#f59e0b';
+              ctx.fill('evenodd');
+              ctx.strokeStyle = '#fef08a';
+              ctx.lineWidth = 1.15;
+              ctx.beginPath();
+              ctx.arc(pin.x, pin.y, sleeveOutR, 0, Math.PI * 2);
+              ctx.stroke();
+
+              ctx.fillStyle = '#fef08a';
+              ctx.beginPath();
+              ctx.arc(pin.x, pin.y, sleeveInR * 0.92, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.strokeStyle = '#b45309';
+              ctx.lineWidth = 1.05;
+              ctx.stroke();
+            } else {
+              ctx.strokeStyle = 'rgba(15, 23, 42, 0.82)';
+              ctx.lineWidth = 2.6;
+              ctx.beginPath();
+              ctx.arc(pin.x, pin.y, sleeveOutR, 0, Math.PI * 2);
+              ctx.stroke();
+
+              ctx.fillStyle = 'rgba(15, 23, 42, 0.62)';
+              ctx.beginPath();
+              ctx.arc(pin.x, pin.y, sleeveInR, 0, Math.PI * 2);
+              ctx.fill();
+
+              ctx.beginPath();
+              ctx.arc(pin.x, pin.y, sleeveOutR, 0, Math.PI * 2);
+              ctx.arc(pin.x, pin.y, sleeveInR, 0, Math.PI * 2, true);
+              ctx.fillStyle = 'rgba(226, 232, 240, 0.90)';
+              ctx.fill('evenodd');
+
+              ctx.strokeStyle = '#f8fafc';
+              ctx.lineWidth = 1.25;
+              ctx.beginPath();
+              ctx.arc(pin.x, pin.y, sleeveOutR, 0, Math.PI * 2);
+              ctx.stroke();
+
+              ctx.strokeStyle = '#334155';
+              ctx.lineWidth = 1.1;
+              ctx.beginPath();
+              ctx.arc(pin.x, pin.y, sleeveInR, 0, Math.PI * 2);
+              ctx.stroke();
+
+              ctx.strokeStyle = 'rgba(226, 232, 240, 0.78)';
+              ctx.lineWidth = 0.95;
+              ctx.beginPath();
+              ctx.moveTo(pin.x - sleeveOutR - tickLen, pin.y); ctx.lineTo(pin.x - sleeveOutR + 0.3, pin.y);
+              ctx.moveTo(pin.x + sleeveOutR - 0.3, pin.y); ctx.lineTo(pin.x + sleeveOutR + tickLen, pin.y);
+              ctx.moveTo(pin.x, pin.y - sleeveOutR - tickLen); ctx.lineTo(pin.x, pin.y - sleeveOutR + 0.3);
+              ctx.moveTo(pin.x, pin.y + sleeveOutR - 0.3); ctx.lineTo(pin.x, pin.y + sleeveOutR + tickLen);
+              ctx.stroke();
+            }
+
+            if (c.rad >= 65) {
+              const normDeg = ((Number(pin.deg) % 360) + 360) % 360;
+              const lblTxt = topPinsRaisedP ? `LP${pin.index + 1}▲` : `LP${pin.index + 1}`;
+              let lx, ly;
+              if (normDeg >= 45 && normDeg <= 135) {
+                ctx.textAlign = 'left';
+                lx = pin.x + sleeveOutR + 4.5;
+                ly = pin.y - 1;
+              } else if (normDeg > 135 && normDeg < 270) {
+                ctx.textAlign = 'right';
+                lx = pin.x - sleeveOutR - 4.5;
+                ly = pin.y + 2;
+              } else {
+                ctx.textAlign = 'left';
+                lx = pin.x + sleeveOutR + 4.5;
+                ly = pin.y - 5;
+              }
+              ctx.strokeStyle = 'rgba(15, 23, 42, 0.86)';
+              ctx.lineWidth = 2.6;
+              ctx.strokeText(lblTxt, lx, ly);
+              ctx.fillStyle = topPinsRaisedP ? '#fef08a' : '#f1f5f9';
+              ctx.fillText(lblTxt, lx, ly);
+            }
+          }
+        }
+
+        ctx.restore();
+        return;
+      }
 
       if (isLaserDsaTop) {
         // =========================================================================
@@ -1976,6 +2290,103 @@
       ctx.fillStyle = '#111827';
       const titleX = Math.max(ib.x + ib.w + 70, Math.min(cw - 68, c.cx));
       ctx.fillText('Fig. 1(b)  Top View', titleX, 14);
+
+      // Active Producer Pyra Top-Down Annotations
+      const isPyraAnn = chCfg.chamberArch === 'pyra_anneal';
+      if (isPyraAnn) {
+        const py = s.pyraThermalModel ? s.pyraThermalModel.getState() : null;
+        if (py) {
+          const pyTxt = `內 ${Math.round(py.innerPowerPct)}% / 外 ${Math.round(py.outerPowerPct)}% · ΔT ${py.radialDeltaTC.toFixed(1)}°C`;
+          ctx.font = '700 8.3px "SF Mono", "JetBrains Mono", monospace';
+          const pwPill = ctx.measureText(pyTxt).width + 10;
+          ctx.fillStyle = '#fff7ed';
+          ctx.strokeStyle = '#ea580c';
+          ctx.lineWidth = 1;
+          this.roundRect(ctx, cw - pwPill - 6, 5, pwPill, 17, 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#c2410c';
+          ctx.textAlign = 'right';
+          ctx.fillText(pyTxt, cw - 11, 14);
+        }
+
+        // Active Lift Pins raised banner
+        const topLpPy = this.getTopLiftPinSpec();
+        if (topLpPy && topLpPy.raised) {
+          const badgeTxt = cw < 380
+            ? '▲ Transfer / Pins Up · Chuck Vac OFF'
+            : '▲ Lift Pins 頂起 · Transfer / Pins Up · Chuck Vac OFF';
+          ctx.save();
+          ctx.font = '700 8.4px "Helvetica Neue", "Inter", "PingFang TC", sans-serif';
+          const bw = ctx.measureText(badgeTxt).width + 12;
+          const bh = 16;
+          const bx = Math.max(6, Math.min(cw - bw - 6, c.cx - bw * 0.5));
+          const by = 23;
+          ctx.fillStyle = 'rgba(255, 251, 235, 0.96)';
+          ctx.strokeStyle = '#d97706';
+          ctx.lineWidth = 1.2;
+          this.roundRect(ctx, bx, by, bw, bh, 2.5);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#b45309';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(badgeTxt, bx + bw * 0.5, by + bh * 0.5 + 0.5);
+          ctx.restore();
+        }
+
+        // Left 9 o'clock Closed Slit Valve label
+        const leftSvHalfH = this.pyraTopSvHalfH || (c.rad * 0.44);
+        const leftLblX = Math.max(42, Math.min(c.cx - c.rad - 20, (this.pyraTopLeftEdgeX || (c.cx - c.rad - 30)) + 10));
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#b91c1c';
+        ctx.font = '700 8.6px "Helvetica Neue", "Inter", sans-serif';
+        ctx.fillText('Slit Valve', leftLblX, c.cy - leftSvHalfH - 18);
+        ctx.fillStyle = '#475569';
+        ctx.font = '600 8.0px "Helvetica Neue", "Inter", sans-serif';
+        ctx.fillText('傳片口 (關)', leftLblX, c.cy - leftSvHalfH - 7);
+
+        // Right Perimeter Exhaust -> Pump + PCV label
+        const rightExhHalfH = this.pyraTopExhHalfH || (c.rad * 0.24);
+        const rightLblX = Math.min(cw - 44, Math.max(c.cx + c.rad + 28, (this.pyraTopRightEdgeX || (c.cx + c.rad + 36)) - 12));
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#5b21b6';
+        ctx.font = '700 8.5px "Helvetica Neue", "Inter", sans-serif';
+        ctx.fillText('Perimeter Exh', rightLblX, c.cy - rightExhHalfH - 22);
+        ctx.fillStyle = '#334155';
+        ctx.font = '600 7.9px "SF Mono", "JetBrains Mono", monospace';
+        ctx.fillText('→ Pump + PCV', rightLblX, c.cy - rightExhHalfH - 11);
+        ctx.fillStyle = '#111827';
+        ctx.fillText(`${Math.round(s.getEffectivePressureTorr())} Torr`, rightLblX, c.cy + rightExhHalfH + 12);
+        ctx.fillStyle = '#1d4ed8';
+        ctx.fillText(`${s.params.carrierFlowSlm.toFixed(1)} SLM`, rightLblX, c.cy + rightExhHalfH + 23);
+
+        // Subtle on-circle architecture labels
+        const inZoneR = c.rad * ((s.RinnerZone || 0.095) / s.R);
+        ctx.font = '700 7.4px "SF Mono", "JetBrains Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#e0f2fe';
+        ctx.fillText('SHOWERHEAD INLET', c.cx, c.cy - inZoneR * 0.36);
+        ctx.fillStyle = '#fef08a';
+        ctx.fillText('r=95mm 內/外區', c.cx, c.cy + inZoneR * 0.42);
+
+        const outerMidR = c.rad * (0.5 * ((s.Rpedestal || 0.155) + s.R) / s.R);
+        ctx.fillStyle = '#fed7aa';
+        ctx.fillText('PERIMETER EXH / LINERS', c.cx, c.cy - outerMidR);
+
+        // Bottom caption
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#4b5563';
+        ctx.font = '500 8.5px "Helvetica Neue", "Inter", sans-serif';
+        const botY = Math.min(ch - 8, c.cy + c.rad + 18);
+        ctx.fillText(
+          `Showerhead 孔陣列 (Ø316mm) · 雙區加熱盤 (r=95mm) · 雙層 Liner 外圍排氣 · LP1–LP3 · 0 RPM`,
+          c.cx,
+          botY
+        );
+        ctx.restore();
+        return;
+      }
 
       // Active Astra DSA Top-Down Annotations (Right 3 o'clock Gas Inlet -> Left 9 o'clock Door-side Exhaust)
       const isLaserDsaAnn = chCfg.chamberArch === 'laser_dsa';

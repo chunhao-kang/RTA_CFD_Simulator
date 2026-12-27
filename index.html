@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>300mm RTA / RTP / DSA / Pyra / Helios / FLA / Veeco LSA101® — 2D Coupled CFD Solver (v73)</title>
-  <link rel="stylesheet" href="styles.css?v=73" />
+  <title>300mm RTA / RTP / DSA / Pyra / Helios / FLA / Veeco LSA101® — 2D Coupled CFD Solver (v74)</title>
+  <link rel="stylesheet" href="styles.css?v=74" />
 </head>
 <body>
   <div class="app-shell">
@@ -513,7 +513,7 @@
           </div>
 
           <div id="heliosAtmInfo" class="mwbc-info-line mono">ATM 760 Torr · O₂ &lt; 1 ppm · HotShield™ 非接觸保護環 · 90 RPM</div>
-          <p id="heliosAssumptionsNote" class="hint-text helios-assumptions-note">假設／未揭露：上視上下燈管採正交 90° 假設；進排氣依 STEAG/AST 路線建模（實機排氣位置未揭露）；頂針機構與 Pyrometer 波段／數量未公開，不套用 AMAT 三頂針升降。</p>
+          <p id="heliosAssumptionsNote" class="hint-text helios-assumptions-note">假設／未揭露：Liner Plate、TGF Tube 與 Wafer Tray / Cage / Ball 細部尺寸為依實機回饋繪製之工程示意（公開未揭露）；上視上下燈管採正交 90° 假設；進排氣依 STEAG/AST 路線建模（實機排氣位置未揭露）；頂針機構與 Pyrometer 波段／數量未公開，不套用 AMAT 三頂針升降。</p>
         </section>
 
         <!-- 6 (SCREEN LA-3000-F Mode). Xenon Flash Lamp Annealer Two-Stage Controls -->
@@ -964,7 +964,7 @@
           <div class="helios-kpi-card" title="晶圓旋轉與尖頭石英針支撐（公開資料未揭露頂針機構，不套用 AMAT 三頂針升降）">
             <div class="kpi-label">旋轉 · 薄型石英腔</div>
             <div id="heliosKpiRpm" class="kpi-value mono">90 RPM</div>
-            <div id="heliosKpiSupport" class="kpi-sub mono">尖頭石英針 · 200–1300°C</div>
+            <div id="heliosKpiSupport" class="kpi-sub mono">Tray+Cage+Ball · 短石英針</div>
           </div>
         </section>
 
@@ -1208,19 +1208,19 @@
   </div>
 
   <!-- Scripts loaded in clean dependency order (works over both HTTP and direct file://) -->
-  <script src="js/constants.js?v=73"></script>
-  <script src="js/colormaps.js?v=73"></script>
-  <script src="js/thermalModel.js?v=73"></script>
-  <script src="js/dsaThermalModel.js?v=73"></script>
-  <script src="js/pyraThermalModel.js?v=73"></script>
-  <script src="js/heliosThermalModel.js?v=73"></script>
-  <script src="js/flaThermalModel.js?v=73"></script>
-  <script src="js/lsaThermalModel.js?v=73"></script>
-  <script src="js/solver.js?v=73"></script>
-  <script src="js/topSolver.js?v=73"></script>
-  <script src="js/renderer.js?v=73"></script>
-  <script src="js/topRenderer.js?v=73"></script>
-  <script src="js/charts.js?v=73"></script>
-  <script src="js/app.js?v=73"></script>
+  <script src="js/constants.js?v=74"></script>
+  <script src="js/colormaps.js?v=74"></script>
+  <script src="js/thermalModel.js?v=74"></script>
+  <script src="js/dsaThermalModel.js?v=74"></script>
+  <script src="js/pyraThermalModel.js?v=74"></script>
+  <script src="js/heliosThermalModel.js?v=74"></script>
+  <script src="js/flaThermalModel.js?v=74"></script>
+  <script src="js/lsaThermalModel.js?v=74"></script>
+  <script src="js/solver.js?v=74"></script>
+  <script src="js/topSolver.js?v=74"></script>
+  <script src="js/renderer.js?v=74"></script>
+  <script src="js/topRenderer.js?v=74"></script>
+  <script src="js/charts.js?v=74"></script>
+  <script src="js/app.js?v=74"></script>
 </body>
 </html>

@@ -444,7 +444,7 @@
       pressureTag: '常壓',
       image: 'assets/tools/mattson_helios.jpg',
       shortSpecs: ['300 mm', '雙面線性燈', '常壓 ATM', 'HotShield™', 'DTEC', 'Ripple™'],
-      summary: '雙面線性鹵素燈 RTP、薄型石英反應腔、常壓 ATM（O₂ < 1 ppm）、200–1300°C（5–250 °C/s）、晶圓旋轉、HotShield™、DTEC 上下燈功率比與 Ripple™ Pyrometer 主動放射率補償／MBC。',
+      summary: '雙面線性鹵素燈 RTP、薄型石英反應腔、上方 Liner Plate 石英上內襯板與 TGF Tube 石英進氣管、下方旋轉 Wafer Tray + Cage + Ball 與短尖頭石英針、HotShield™、DTEC 與 Ripple™/MBC。',
       chamberArch: 'mattson_helios',
       isAtmospheric: true,
       pressureRangeTorr: [740, 780],
@@ -471,10 +471,22 @@
       quartzWallThickMm: 3.0,        // 工程可調參數：上／下薄型透明石英壁厚度
       upperGapMm: 16.0,              // 工程可調參數：薄型石英腔內晶圓上方水平流道高度
       waferThickMm: 2.5,             // 2D CFD 網格視覺厚度表示（熱模型採用標準 0.775 mm）
-      lowerGapMm: 16.0,              // 工程可調參數：薄型石英腔內晶圓下方水平流道高度
+      lowerGapMm: 16.0,              // 工程可調參數：薄型石英腔內晶圓下方水平流道高度（容納短石英針＋Wafer Tray＋Cage＋Ball 與下腔流道）
       hotShieldGapMm: 2.5,           // 工程可調參數：非接觸式 HotShield™ 邊緣保護環與晶圓外緣微間隙
       hotShieldWidthMm: 22.0,        // 工程可調參數：HotShield™ 邊緣保護環徑向寬度
-      sharpPinPcrMm: 105.0,          // 工程可調參數：尖頭石英針（Sharp Quartz Pins）支撐半徑
+      sharpPinPcrMm: 105.0,          // 工程可調參數：固定於旋轉 Wafer Tray 上之短尖頭石英針（Sharp Quartz Pins）支撐半徑
+      heliosTgfTubeXStartMm: -110.0, // 工程示意參數（公開未揭露）：上方 TGF 石英進氣管左端（晶圓上方區域，相對晶圓中心）
+      heliosTgfTubeXEndMm: 215.0,    // 工程示意參數（公開未揭露）：上方 TGF 石英進氣管右端（自右側進氣端引入）
+      heliosTgfTubeDiaMm: 2.6,       // 工程示意參數（公開未揭露）：TGF 石英圓管外徑
+      heliosTgfTubeTopGapMm: 1.6,    // 工程示意參數（公開未揭露）：TGF 石英管頂面距 Upper Quartz Wall 內壁間隙
+      heliosTgfHoleCount: 8,         // 工程示意參數（公開未揭露）：TGF 石英管下緣向下噴氣微孔數
+      heliosTgfHoleXMinMm: -98.0,    // 工程示意參數（公開未揭露）：TGF 最左側微孔位置（相對晶圓中心）
+      heliosTgfHoleXMaxMm: 140.0,    // 工程示意參數（公開未揭露）：TGF 最右側微孔位置（相對晶圓中心）
+      heliosTrayRadiusMm: 162.0,     // 工程示意參數（公開未揭露）：旋轉石英托盤（Wafer Tray）外半徑（涵蓋短針與滾珠，略超晶圓但小於 HotShield 外緣）
+      heliosTrayThickMm: 2.4,        // 工程示意參數（公開未揭露）：薄型石英旋轉托盤厚度
+      heliosBallPcrMm: 132.0,        // 工程示意參數（公開未揭露）：軸承滾珠（Bearing Balls）與滾珠保持架（Ball Cage）分佈半徑（Pitch Radius）
+      heliosCageHalfWidthMm: 8.0,    // 工程示意參數（公開未揭露）：滾珠保持架環帶半寬
+      heliosBallCount: 14,           // 工程示意參數（公開未揭露）：沿 pitch circle 均佈滾珠數量
       inletSlitHeightMm: 24,
       inletArcDeg: 28,
       exhaustMode: 'door_side',
@@ -485,7 +497,7 @@
       valveCmaxLps: 4.2,
       mwbcCoverThickMm: 0,
       hasLiftPins: false,            // 公開資料未揭露 Helios XP 頂針數量與取放機構，故不套用 AMAT 三頂針升降
-      description: '300mm Mattson Helios® XP 雙面線性鹵素燈常壓 RTP（ATM 740–780 Torr、預設 760 Torr、O₂ < 1 ppm、200–1300°C、升溫 5–250 °C/s）：採薄型石英反應腔（上／下石英壁），上下外側配置雙面線性鹵素燈與冷卻反射罩，晶圓由尖頭石英針（Sharp Quartz Pins）支撐並旋轉（預設 90 rpm，可調），外圍配置非接觸式 HotShield™ 邊緣保護環；以 DTEC 上／下燈功率比（預設 50% / 50%，範圍 30%–70%）與 Ripple™ Pyrometer（Wafer Pyro + Lamp Pyro）主動放射率補償／MBC 控溫。註：公開資料未揭露 Helios XP 頂針數量與取放機構（故不套用 AMAT 三頂針升降），亦未揭露上下燈管排列方向（上視圖假設正交 90°）與實機排氣位置（氣流依 STEAG/AST US5965047A 技術路線建置右進左排，涵蓋晶圓上下雙面流道與微量上方 TGF 分量）。'
+      description: '300mm Mattson Helios® XP 雙面線性鹵素燈常壓 RTP（ATM 740–780 Torr、預設 760 Torr、O₂ < 1 ppm、200–1300°C、升溫 5–250 °C/s）：採薄型石英反應腔（上／下石英壁），上下外側配置雙面線性鹵素燈與冷卻反射罩；Upper Quartz Wall 下方配置薄型石英上內襯板（Upper Liner Plate），其下配置水平透明石英 TGF Tube（Top Gas Flow，約 18% 總流量經管底多孔向下注入晶圓上方）；下方採完整旋轉承載總成——由下而上依序為 Lower Quartz Wall 軌道上之滾珠保持架與軸承滾珠（Ball Cage + Bearing Balls）→ 隨晶圓同步旋轉之透明石英托盤（Wafer Tray，預設 90 rpm）→ 固定於托盤上之短尖頭石英針（Sharp Quartz Pins）→ 300 mm 晶圓與外圍非接觸式 HotShield™ 邊緣保護環；並以 DTEC 上／下燈功率比（預設 50% / 50%，範圍 30%–70%）與 Ripple™ Pyrometer（Wafer Pyro + Lamp Pyro，光路透射下石英壁與透明石英托盤至晶圓背面）主動放射率補償／MBC 控溫。註：Liner Plate、TGF Tube 與 Wafer Tray / Cage / Ball 的細部尺寸為依實機回饋繪製之工程示意（公開資料未揭露尺寸）；公開資料亦未揭露頂針取放機構（不套用 AMAT 三頂針）、上下燈管方向（上視假設正交 90°）與實機排氣位置（氣流依 STEAG/AST US5965047A 路線建置右進左排，82% 右側主進氣＋18% TGF Tube 注入）。'
     },
     screen_la3000_300: {
       id: 'screen_la3000_300',
@@ -902,6 +914,28 @@
       const hotShieldOutRadMm = Math.min(chamberRadMm - 16.0, hotShieldInRadMm + hotShieldWidthMm);
       const sharpPinPcrMm = ch.sharpPinPcrMm !== undefined ? ch.sharpPinPcrMm : 105.0;
 
+      // TGF Tube (Top Gas Flow Quartz Tube) & Lower Rotating Stack (Wafer Tray + Cage + Ball)
+      // 工程示意參數（依實機回饋繪製，公開資料未揭露尺寸），剖面與上視共用同一組參數
+      const heliosTgfTubeXStartMm = ch.heliosTgfTubeXStartMm !== undefined ? ch.heliosTgfTubeXStartMm : -110.0;
+      const heliosTgfTubeXEndMm = ch.heliosTgfTubeXEndMm !== undefined ? ch.heliosTgfTubeXEndMm : chamberRadMm;
+      const heliosTgfTubeDiaMm = ch.heliosTgfTubeDiaMm !== undefined ? ch.heliosTgfTubeDiaMm : 2.6;
+      const heliosTgfTubeTopGapMm = ch.heliosTgfTubeTopGapMm !== undefined ? ch.heliosTgfTubeTopGapMm : 1.6;
+      const heliosTgfHoleCount = Math.max(6, Math.min(10, Math.round(ch.heliosTgfHoleCount || 8)));
+      const heliosTgfHoleXMinMm = ch.heliosTgfHoleXMinMm !== undefined ? ch.heliosTgfHoleXMinMm : -98.0;
+      const heliosTgfHoleXMaxMm = ch.heliosTgfHoleXMaxMm !== undefined ? ch.heliosTgfHoleXMaxMm : 140.0;
+      const heliosTgfHoleXMm = [];
+      for (let hk = 0; hk < heliosTgfHoleCount; hk++) {
+        const frac = heliosTgfHoleCount > 1 ? (hk / (heliosTgfHoleCount - 1)) : 0.5;
+        heliosTgfHoleXMm.push(+(heliosTgfHoleXMinMm + frac * (heliosTgfHoleXMaxMm - heliosTgfHoleXMinMm)).toFixed(2));
+      }
+      const heliosTrayRadiusMm = Math.min(chamberRadMm - 24.0, ch.heliosTrayRadiusMm !== undefined ? ch.heliosTrayRadiusMm : 162.0);
+      const heliosTrayThickMm = ch.heliosTrayThickMm !== undefined ? ch.heliosTrayThickMm : 2.4;
+      const heliosBallPcrMm = Math.min(heliosTrayRadiusMm - 14.0, ch.heliosBallPcrMm !== undefined ? ch.heliosBallPcrMm : 132.0);
+      const heliosCageHalfWidthMm = ch.heliosCageHalfWidthMm !== undefined ? ch.heliosCageHalfWidthMm : 8.0;
+      const heliosCageInRadMm = Math.max(sharpPinPcrMm + 6.0, heliosBallPcrMm - heliosCageHalfWidthMm);
+      const heliosCageOutRadMm = Math.min(heliosTrayRadiusMm - 4.0, heliosBallPcrMm + heliosCageHalfWidthMm);
+      const heliosBallCount = Math.max(12, Math.min(16, Math.round(ch.heliosBallCount || 14)));
+
       return {
         isMattsonHelios: true,
         isPyraAnneal: false,
@@ -936,7 +970,7 @@
         outerBaffleThickMm: 0,
         outerBaffleTopMm: 0,
         outerBaffleBotMm: 0,
-        // Mattson Helios® XP specific dimensions (mm, 工程可調參數)
+        // Mattson Helios® XP specific dimensions (mm, 工程可調／示意參數)
         upperLampBoxMm,
         lowerLampBoxMm,
         quartzWallThickMm,
@@ -951,6 +985,21 @@
         hotShieldInRadMm,
         hotShieldOutRadMm,
         sharpPinPcrMm,
+        heliosTgfTubeXStartMm,
+        heliosTgfTubeXEndMm,
+        heliosTgfTubeDiaMm,
+        heliosTgfTubeTopGapMm,
+        heliosTgfHoleCount,
+        heliosTgfHoleXMinMm,
+        heliosTgfHoleXMaxMm,
+        heliosTgfHoleXMm,
+        heliosTrayRadiusMm,
+        heliosTrayThickMm,
+        heliosBallPcrMm,
+        heliosCageHalfWidthMm,
+        heliosCageInRadMm,
+        heliosCageOutRadMm,
+        heliosBallCount,
         // Safe numeric placeholders for shared consumers
         uniRingWidthMm: 0,
         uniRingLedgeOverlapMm: 0,

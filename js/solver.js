@@ -49,6 +49,9 @@
   const CELL_LSA_OPTICS_HEAD = 27;    // Veeco LSA101®: Upper Fixed CO2 10.6 µm Brewster-Angle Optical Head + 10 kHz Thermal Emission Detector
   const CELL_LSA_CHUCK = 28;          // Veeco LSA101®: Heated Wafer Chuck (150–450°C) mounted on XY Scanning Stage
   const CELL_LSA_XY_STAGE = 29;       // Veeco LSA101®: XY Dual-Axis Precision Scanning Stage base (open atmospheric platform)
+  const CELL_HELIOS_TGF_TUBE = 30;    // Mattson Helios® XP: Upper Top Gas Flow (TGF) Quartz Tube (horizontal along x with downward micro-holes)
+  const CELL_HELIOS_WAFER_TRAY = 31;  // Mattson Helios® XP: Rotating Thin Quartz Wafer Tray (synchronous rotation with wafer)
+  const CELL_HELIOS_CAGE_BALL = 32;   // Mattson Helios® XP: Localized Ball Cage & Bearing Balls between Wafer Tray and Lower Quartz Wall
 
   // Face boundary flags
   const FACE_INTERIOR = 0;
@@ -62,7 +65,8 @@
 
   /**
    * 判斷格點是否屬於隨磁浮轉子同步旋轉之固體構件：
-   * 晶圓 (Wafer)、Uni Ring / Edge Ring、Support Ring、Support Cylinder、Rotor。
+   * 晶圓 (Wafer)、Uni Ring / Edge Ring、Support Ring、Support Cylinder、Rotor，
+   * 以及 Mattson Helios® XP 同步旋轉之透明石英托盤 (CELL_HELIOS_WAFER_TRAY)。
    * 其表面施加無滑移旋轉切向邊界 u_theta = omega * r；其餘靜止壁面施加 u_theta = 0。
    */
   function isRotatingSolid(ct) {
@@ -71,7 +75,8 @@
            ct === CELL_EDGE_RING ||
            ct === CELL_SUPPORT_RING ||
            ct === CELL_SUPPORT ||
-           ct === CELL_ROTOR;
+           ct === CELL_ROTOR ||
+           ct === CELL_HELIOS_WAFER_TRAY;
   }
 
   class RTPCFDSolver {
@@ -1383,17 +1388,77 @@
           }
         }
 
-        // Right-side ATM Gas Inlet (spanning upper & lower sub-channels) -> Left Door-side Exhaust (STEAG/AST route)
+        // 5. Upper Top Gas Flow (TGF) Quartz Tube extending horizontally from right inlet side over wafer
+        //    Preserves 2 fluid rows above tube & generous 15 fluid rows below tube above wafer.
+        const tgfTubeXStartMm = gMm.heliosTgfTubeXStartMm !== undefined ? gMm.heliosTgfTubeXStartMm : -110.0;
+        const tgfTubeXEndMm = gMm.heliosTgfTubeXEndMm !== undefined ? gMm.heliosTgfTubeXEndMm : gMm.chamberRadMm;
+        const tgfTubeCellsY = Math.max(2, Math.min(3, Math.round(((gMm.heliosTgfTubeDiaMm || 2.6) * 1e-3) / this.dy)));
+        const tgfTopGapCells = Math.max(2, Math.round(((gMm.heliosTgfTubeTopGapMm || 1.6) * 1e-3) / this.dy));
+        const jTgfTop = Math.max(jWaferTopH + 10, jChannelTop - tgfTopGapCells);
+        const jTgfBot = Math.max(jWaferTopH + 8, jTgfTop - tgfTubeCellsY + 1);
+        const iTgfL = Math.max(iChamL + 30, Math.min(iMidL, Math.round((this.xCenter + tgfTubeXStartMm * 1e-3) / this.dx)));
+        const iTgfR = Math.min(nx - 1, Math.max(iWaferR + 10, Math.round((this.xCenter + tgfTubeXEndMm * 1e-3) / this.dx) - 1));
+        for (let j = jTgfBot; j <= jTgfTop; j++) {
+          for (let i = iTgfL; i <= iTgfR; i++) {
+            this.cellType[this.idx(i, j)] = CELL_HELIOS_TGF_TUBE;
+          }
+        }
+
+        // 6. Lower Rotating Support Assembly: Thin Quartz Wafer Tray (synchronous rotation) + Localized Cage & Balls
+        //    Allocates lowerGapMm (j = jChannelBot..jWaferBotH-1) cleanly while keeping fluid paths open:
+        //      - Open channel above tray (between wafer & tray, spanned by short Sharp Quartz Pins)
+        //      - Open outer clearance beyond tray outer edge (r = 162..215 mm) on both left & right sides
+        //      - Open under-tray flow pass-through around localized left/right Cage + Ball solids (no sealed pocket!)
+        const trayRadCells = Math.min(halfChamCells - 24, Math.max(halfWaferCells + 6, Math.round(((gMm.heliosTrayRadiusMm || 162.0) * 1e-3) / this.dx)));
+        const iTrayL = Math.max(iChamL + 20, iMidL - trayRadCells + 1);
+        const iTrayR = Math.min(nx - 21, iMidR + trayRadCells - 1);
+        const trayCellsY = Math.max(2, Math.min(3, Math.round(((gMm.heliosTrayThickMm || 2.4) * 1e-3) / this.dy)));
+        const jTrayBot = Math.min(jWaferBotH - 9, jChannelBot + 6);
+        const jTrayTop = Math.min(jWaferBotH - 6, jTrayBot + trayCellsY - 1);
+        for (let j = jTrayBot; j <= jTrayTop; j++) {
+          for (let i = iTrayL; i <= iTrayR; i++) {
+            this.cellType[this.idx(i, j)] = CELL_HELIOS_WAFER_TRAY;
+          }
+        }
+
+        // Localized left/right Ball Cage + Bearing Balls core beneath Wafer Tray (1 fluid row clearance
+        // above & below in 2D cross-section represents circumferential 3D gas pass-through between discrete balls)
+        const ballPcrCells = Math.round(((gMm.heliosBallPcrMm || 132.0) * 1e-3) / this.dx);
+        const cageHalfCells = Math.max(4, Math.min(8, Math.round(((gMm.heliosCageHalfWidthMm || 8.0) * 0.75e-3) / this.dx)));
+        const iBallCenterL = Math.max(iTrayL + cageHalfCells + 2, iMidL - ballPcrCells);
+        const iBallCenterR = Math.min(iTrayR - cageHalfCells - 2, iMidR + ballPcrCells);
+        const iCageL0 = Math.max(iTrayL + 2, iBallCenterL - cageHalfCells);
+        const iCageL1 = Math.min(iMidL - 20, iBallCenterL + cageHalfCells);
+        const iCageR0 = Math.max(iMidR + 20, iBallCenterR - cageHalfCells);
+        const iCageR1 = Math.min(iTrayR - 2, iBallCenterR + cageHalfCells);
+        const jCageBot = jChannelBot + 1;
+        const jCageTop = Math.max(jCageBot + 1, jTrayBot - 2);
+        for (let j = jCageBot; j <= jCageTop; j++) {
+          for (let i = iCageL0; i <= iCageL1; i++) {
+            this.cellType[this.idx(i, j)] = CELL_HELIOS_CAGE_BALL;
+          }
+          for (let i = iCageR0; i <= iCageR1; i++) {
+            this.cellType[this.idx(i, j)] = CELL_HELIOS_CAGE_BALL;
+          }
+        }
+
+        // Right-side ATM Gas Inlet (spanning upper & lower sub-channels below TGF Tube) -> Left Door-side Exhaust (STEAG/AST route)
         const jInletBotH = jChannelBot + 2;
-        const jInletTopH = jChannelTop - 2;
+        const jInletTopH = Math.min(jChannelTop - 2, jTgfBot - 2);
         const jExhBotH = jChannelBot + 2;
         const jExhTopH = jChannelTop - 2;
 
-        // Subtle Upper TGF (Top Gas Flow) gentle entry ports along upper quartz ceiling toward right-center
-        const tgfPorts = [
-          [iMidR + Math.round(halfWaferCells * 0.20), iMidR + Math.round(halfWaferCells * 0.30)],
-          [iMidR + Math.round(halfWaferCells * 0.56), iMidR + Math.round(halfWaferCells * 0.66)]
-        ];
+        // Multi-hole Top Gas Flow (TGF) downward injection ports along bottom surface of TGF Tube (j = jTgfBot)
+        const tgfHoleXMm = Array.isArray(gMm.heliosTgfHoleXMm) && gMm.heliosTgfHoleXMm.length > 0
+          ? gMm.heliosTgfHoleXMm.slice()
+          : [-98, -64, -30, 4, 38, 72, 106, 140];
+        const tgfPorts = [];
+        for (let hk = 0; hk < tgfHoleXMm.length; hk++) {
+          const iH = Math.round((this.xCenter + tgfHoleXMm[hk] * 1e-3) / this.dx);
+          const i0 = Math.max(iTgfL + 1, iH - 2);
+          const i1 = Math.min(iTgfR - 1, iH + 2);
+          if (i1 >= i0) tgfPorts.push([i0, i1]);
+        }
 
         this.geom = {
           W: this.W,
@@ -1420,11 +1485,17 @@
           lowerPurgePorts: [],
           windowPurgePorts: [],
           tgfPorts,
+          tgfHoleXMm,
+          tgfTubeXStartMm,
+          tgfTubeXEndMm,
           // Helios-specific coordinates
           jLowerLampTop, jLowerQzBot, jLowerQzTop,
           jChannelBot, jChannelTop,
           jUpperQzBot, jUpperQzTop, jUpperLampBot,
           iHsOutL, iHsInL, iHsInR, iHsOutR,
+          iTgfL, iTgfR, jTgfBot, jTgfTop, jTgfFace: jTgfBot,
+          iTrayL, iTrayR, jTrayBot, jTrayTop,
+          iCageL0, iCageL1, iCageR0, iCageR1, jCageBot, jCageTop,
           // Shared geometry coordinates
           iLampL: iChamL, iLampR: nx - 1, jWindowBot: jLowerQzBot, jWindowTop: jLowerQzTop,
           iCoolL: -1, iCoolR: -1, jCoolBot: ny,
@@ -2743,10 +2814,10 @@
         return;
       }
 
-      // Mattson Helios® XP: Right-side ATM horizontal main inlet (88% splitting cleanly above & below wafer)
-      // + mild upper TGF component (12% along upper inner quartz wall) -> Left Door-side Exhaust (STEAG/AST US5965047A route)
+      // Mattson Helios® XP: Right-side ATM horizontal main inlet (82% splitting cleanly above & below wafer)
+      // + upper TGF Tube multi-hole downward injection (18% at TGF Tube bottom edge) -> Left Door-side Exhaust (STEAG/AST US5965047A route)
       if (g.isMattsonHelios) {
-        const tgfFrac = 0.12;
+        const tgfFrac = 0.18;
         const fluxRight2D = fluxTop2D * (1.0 - tgfFrac);
         const fluxTgf2D = fluxTop2D * tgfFrac;
 
@@ -2771,17 +2842,18 @@
           }
         }
 
-        // 2. Mild Top Gas Flow (TGF) gentle downward injection at inner surface of Upper Quartz Wall (j = jUpperQzBot)
-        if (g.tgfPorts && g.tgfPorts.length > 0 && Number.isFinite(g.jUpperQzBot)) {
+        // 2. Top Gas Flow (TGF) multi-hole downward injection at bottom edge of TGF Quartz Tube (j = jTgfFace)
+        const jTgfInject = Number.isFinite(g.jTgfFace) ? g.jTgfFace : g.jUpperQzBot;
+        if (g.tgfPorts && g.tgfPorts.length > 0 && Number.isFinite(jTgfInject)) {
           let wTgfSum = 0;
           const tgfFaces = [];
           for (const [i0, i1] of g.tgfPorts) {
             const span = Math.max(1, i1 - i0 + 1);
             for (let i = i0; i <= i1; i++) {
-              this.vFlag[this.vIdx(i, g.jUpperQzBot)] = FACE_SOLID;
-              if (this.cellType[this.idx(i, g.jUpperQzBot - 1)] !== CELL_FLUID) continue;
+              this.vFlag[this.vIdx(i, jTgfInject)] = FACE_SOLID;
+              if (this.cellType[this.idx(i, jTgfInject - 1)] !== CELL_FLUID) continue;
               const s = span > 1 ? (((i - i0 + 0.5) / span) * 2 - 1) : 0;
-              const wt = Math.max(0.40, 1.0 - 0.50 * s * s);
+              const wt = Math.max(0.42, 1.0 - 0.48 * s * s);
               wTgfSum += wt * this.dx;
               tgfFaces.push({ i, wt });
             }
@@ -2789,7 +2861,7 @@
           if (wTgfSum > 1e-9) {
             const vTgfDown = -fluxTgf2D / wTgfSum;
             for (const f of tgfFaces) {
-              const vid = this.vIdx(f.i, g.jUpperQzBot);
+              const vid = this.vIdx(f.i, jTgfInject);
               this.vFlag[vid] = FACE_INLET_TOP;
               this.vBC[vid] = vTgfDown * f.wt;
             }
@@ -3176,6 +3248,21 @@
           } else if (ct === CELL_HELIOS_HOTSHIELD) {
             const hSt = this.heliosThermalModel ? (this.heliosState || this.heliosThermalModel.getState()) : null;
             this.T[id] = hSt ? (hSt.hotShieldTempC + 273.15) : (Twin + 0.92 * Math.max(0, Tw - Twin));
+          } else if (ct === CELL_HELIOS_TGF_TUBE) {
+            const hSt = this.heliosThermalModel ? (this.heliosState || this.heliosThermalModel.getState()) : null;
+            this.T[id] = hSt
+              ? Math.max(300.0, (0.65 * hSt.upperQuartzTempC + 0.35 * 25.0) + 273.15)
+              : Math.max(300.0, Twin + 0.12 * Math.max(0, Tw - Twin));
+          } else if (ct === CELL_HELIOS_WAFER_TRAY) {
+            const hSt = this.heliosThermalModel ? (this.heliosState || this.heliosThermalModel.getState()) : null;
+            this.T[id] = hSt
+              ? Math.max(300.0, (0.42 * hSt.waferMeanTempC + 0.58 * hSt.lowerQuartzTempC) + 273.15)
+              : Math.max(300.0, Twin + 0.45 * Math.max(0, Tw - Twin));
+          } else if (ct === CELL_HELIOS_CAGE_BALL) {
+            const hSt = this.heliosThermalModel ? (this.heliosState || this.heliosThermalModel.getState()) : null;
+            this.T[id] = hSt
+              ? Math.max(300.0, (0.20 * hSt.waferMeanTempC + 0.80 * hSt.lowerQuartzTempC) + 273.15)
+              : Math.max(300.0, Twin + 0.24 * Math.max(0, Tw - Twin));
           } else if (ct === CELL_FLA_LAMP_CHAMBER) {
             const fSt = this.flaThermalModel ? (this.flaState || this.flaThermalModel.getState()) : null;
             const flashGlow = fSt ? (fSt.flashIntensity || 0) : 0;
@@ -3609,6 +3696,9 @@
           if (omega > 0 && isRotatingSolid(ct)) {
             const r = Math.abs((i + 0.5) * dx - xCenter);
             this.w[id] = omega * r;
+          } else if (omega > 0 && ct === CELL_HELIOS_CAGE_BALL) {
+            const r = Math.abs((i + 0.5) * dx - xCenter);
+            this.w[id] = 0.5 * omega * r;
           } else {
             this.w[id] = 0;
           }
@@ -3709,6 +3799,21 @@
           } else if (ct === CELL_HELIOS_HOTSHIELD) {
             const hSt = this.heliosThermalModel ? (this.heliosState || this.heliosThermalModel.getState()) : null;
             this.T[id] = hSt ? (hSt.hotShieldTempC + 273.15) : (Twin + 0.92 * Math.max(0, Tw - Twin));
+          } else if (ct === CELL_HELIOS_TGF_TUBE) {
+            const hSt = this.heliosThermalModel ? (this.heliosState || this.heliosThermalModel.getState()) : null;
+            this.T[id] = hSt
+              ? Math.max(300.0, (0.65 * hSt.upperQuartzTempC + 0.35 * 25.0) + 273.15)
+              : Math.max(300.0, Twin + 0.12 * Math.max(0, Tw - Twin));
+          } else if (ct === CELL_HELIOS_WAFER_TRAY) {
+            const hSt = this.heliosThermalModel ? (this.heliosState || this.heliosThermalModel.getState()) : null;
+            this.T[id] = hSt
+              ? Math.max(300.0, (0.42 * hSt.waferMeanTempC + 0.58 * hSt.lowerQuartzTempC) + 273.15)
+              : Math.max(300.0, Twin + 0.45 * Math.max(0, Tw - Twin));
+          } else if (ct === CELL_HELIOS_CAGE_BALL) {
+            const hSt = this.heliosThermalModel ? (this.heliosState || this.heliosThermalModel.getState()) : null;
+            this.T[id] = hSt
+              ? Math.max(300.0, (0.20 * hSt.waferMeanTempC + 0.80 * hSt.lowerQuartzTempC) + 273.15)
+              : Math.max(300.0, Twin + 0.24 * Math.max(0, Tw - Twin));
           } else if (ct === CELL_FLA_LAMP_CHAMBER) {
             const fSt = this.flaThermalModel ? (this.flaState || this.flaThermalModel.getState()) : null;
             const flashGlow = fSt ? (fSt.flashIntensity || 0) : 0;
@@ -5416,7 +5521,10 @@
         '下方輔助預熱鹵素燈室 (Lower Halogen Assist Heating · 200–600°C)',
         '固定式 CO₂ 10.6 µm 光學頭 + 10 kHz 發射偵測器 (Fixed CO₂ Optical Head)',
         '加熱晶圓吸盤 (Heated Wafer Chuck · 150–450°C)',
-        'XY 雙軸精密掃描平台 (XY Dual-Axis Precision Scanning Stage)'
+        'XY 雙軸精密掃描平台 (XY Dual-Axis Precision Scanning Stage)',
+        '上方 TGF 石英進氣管 (TGF Tube · Top Gas Flow)',
+        '旋轉石英晶圓托盤 (Rotating Quartz Wafer Tray)',
+        '滾珠保持架與軸承滾珠 (Ball Cage & Bearing Balls)'
       ];
       const uc = 0.5 * (this.u[this.uIdx(i, j)] + this.u[this.uIdx(i + 1, j)]);
       const vc = 0.5 * (this.v[this.vIdx(i, j)] + this.v[this.vIdx(i, j + 1)]);
@@ -5460,7 +5568,7 @@
         yFromWaferMm,
         u: ct === CELL_FLUID ? uc : 0,
         v: ct === CELL_FLUID ? vc : 0,
-        w: (ct === CELL_FLUID || isRotatingSolid(ct)) ? this.w[id] : 0,
+        w: (ct === CELL_FLUID || isRotatingSolid(ct) || ct === CELL_HELIOS_CAGE_BALL) ? this.w[id] : 0,
         speed: ct === CELL_FLUID ? this.speed[id] : 0,
         tempC: this.T[id] - 273.15,
         deltaPPa: ct === CELL_FLUID ? this.p[id] * this.gasProps.rho : 0,
@@ -5477,6 +5585,7 @@
     CELL_HEATED_CHUCK, CELL_XY_STAGE, CELL_LASER_WINDOW, CELL_DSA_SHIELD,
     CELL_SHOWERHEAD, CELL_PYRA_PEDESTAL, CELL_PYRA_STEM, CELL_PYRA_LINER,
     CELL_HELIOS_LAMP_BANK, CELL_HELIOS_QUARTZ_WALL, CELL_HELIOS_HOTSHIELD,
+    CELL_HELIOS_TGF_TUBE, CELL_HELIOS_WAFER_TRAY, CELL_HELIOS_CAGE_BALL,
     CELL_FLA_LAMP_CHAMBER, CELL_FLA_QUARTZ_WINDOW, CELL_FLA_SUSCEPTOR, CELL_FLA_ASSIST_LAMP,
     CELL_LSA_OPTICS_HEAD, CELL_LSA_CHUCK, CELL_LSA_XY_STAGE,
     FACE_INTERIOR, FACE_SOLID, FACE_INLET_TOP, FACE_OUTLET_TOP, FACE_INLET_PURGE, FACE_OUTLET_PURGE, FACE_INLET_HE_QUENCH, FACE_INLET_WINDOW_PURGE

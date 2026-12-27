@@ -93,12 +93,16 @@
           z = s.cz + rad * Math.sin(ang);
         }
       } else if (s.isMattsonHelios) {
-        // Mattson Helios® XP: Right 3 o'clock ATM horizontal inlet -> Left 9 o'clock Door-side exhaust
-        if (randomDomain || rnd < 0.18) {
+        // Mattson Helios® XP: Right 3 o'clock ATM horizontal inlet (82%) + upper TGF Tube multi-hole injection (18%) -> Left 9 o'clock Door-side exhaust
+        if (randomDomain || rnd < 0.16) {
           const ang = Math.random() * Math.PI * 2;
           const rad = Math.sqrt(Math.random()) * rMax;
           x = s.cx + rad * Math.cos(ang);
           z = s.cz + rad * Math.sin(ang);
+        } else if (rnd < 0.31 && Array.isArray(s.tgfHoleX) && s.tgfHoleX.length > 0) {
+          const hx = s.tgfHoleX[Math.floor(Math.random() * s.tgfHoleX.length)];
+          x = s.cx + hx + (Math.random() - 0.5) * s.dx * 0.8;
+          z = s.cz + (Math.random() - 0.5) * s.dx * 1.2;
         } else {
           const inHalfRad = (s.dsaInletArcDeg || 28) * (Math.PI / 180);
           const ang = (Math.random() * 2 - 1) * inHalfRad;
@@ -1535,19 +1539,28 @@
 
       if (isMattsonHeliosTop) {
         // =========================================================================
-        // MATTSON HELIOS® XP TOP-DOWN OVERLAY:
+        // MATTSON HELIOS® XP TOP-DOWN OVERLAY (100% GEOMETRICALLY ALIGNED WITH SIDE CROSS-SECTION):
         //   - Translucent Orthogonal 90° Upper & Lower Linear Halogen Lamp Banks (Assumed, Undisclosed!)
+        //   - Lower Rotating Assembly: Semi-transparent Quartz Wafer Tray + Ball Cage + Bearing Balls (14 balls, pitch R aligned with geomMm!)
         //   - Non-Contact HotShield™ Edge Guard Ring with visible clearance gap around 300 mm wafer
         //   - 300 mm Rotating Silicon Wafer (rotating orientation notch + CCW rotation arrow + rpm)
-        //   - Subtle Sharp Quartz Pins support points (NO AMAT PIN1/2/3 lift pin guide sleeves!)
+        //   - Short Sharp Quartz Pins support points rotating synchronously on Wafer Tray
+        //   - Upper Semi-Transparent TGF Tube (Top Gas Flow) horizontal along 3 o'clock–9 o'clock (x-axis) + 8 micro-hole dots
         //   - Right 3 o'clock ATM Gas Inlet arc -> Left 9 o'clock Door-side Exhaust arc
         // =========================================================================
         const hel = s.heliosThermalModel ? s.heliosThermalModel.getState() : null;
         const dtecTop = hel ? hel.dtecTopRatio : (s.params.dtecTopRatio !== undefined ? s.params.dtecTopRatio : 0.50);
         const dtecBot = 1.0 - dtecTop;
+        const pxPerM = c.rad / s.R;
         const hsInR = c.rad * ((s.RhsIn || 0.1525) / s.R);
         const hsOutR = c.rad * ((s.RhsOut || 0.1745) / s.R);
         const pinR = c.rad * ((s.RsharpPin || 0.105) / s.R);
+        const trayR = c.rad * ((s.Rtray || 0.162) / s.R);
+        const ballPcrR = c.rad * ((s.RballPcr || 0.132) / s.R);
+        const cageHalfW = c.rad * ((s.RcageHalfW || 0.008) / s.R);
+        const cageInR = Math.max(pinR + 3, ballPcrR - cageHalfW);
+        const cageOutR = Math.min(trayR - 2, ballPcrR + cageHalfW);
+        const nBalls = s.heliosBallCount || 14;
 
         ctx.save();
 
@@ -1586,6 +1599,63 @@
           ctx.stroke();
         }
         ctx.setLineDash([]);
+        ctx.restore();
+
+        // 1b. Lower Rotating Assembly beneath wafer: Semi-transparent Quartz Wafer Tray + Ball Cage + Bearing Balls
+        //     Uses exact shared geomMm radii (heliosTrayRadiusMm, heliosBallPcrMm, heliosCageHalfWidthMm) for 100% side/top alignment!
+        ctx.save();
+        // Translucent quartz Wafer Tray outer concentric circle (extends slightly past wafer, inside HotShield outer edge)
+        ctx.beginPath();
+        ctx.arc(c.cx, c.cy, trayR, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(186, 230, 253, 0.09)';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(125, 211, 252, 0.78)';
+        ctx.lineWidth = 1.25;
+        ctx.setLineDash([5, 3]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Ball Cage annular band (cageInR .. cageOutR)
+        ctx.beginPath();
+        ctx.arc(c.cx, c.cy, cageOutR, 0, Math.PI * 2);
+        ctx.arc(c.cx, c.cy, cageInR, 0, Math.PI * 2, true);
+        ctx.fillStyle = 'rgba(203, 213, 225, 0.16)';
+        ctx.fill('evenodd');
+        ctx.strokeStyle = 'rgba(226, 232, 240, 0.62)';
+        ctx.lineWidth = 0.9;
+        ctx.beginPath();
+        ctx.arc(c.cx, c.cy, cageInR, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(c.cx, c.cy, cageOutR, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Bearing Balls evenly distributed around pitch circle (orbiting smoothly at planetary cage speed 0.5 * omega)
+        const ballDotR = Math.max(2.3, Math.min(3.8, c.rad * 0.025));
+        const cagePhase = -0.5 * this.rotPhase;
+        for (let bk = 0; bk < nBalls; bk++) {
+          const bang = cagePhase + (bk * Math.PI * 2) / nBalls;
+          const bx = c.cx + Math.cos(bang) * ballPcrR;
+          const by = c.cy + Math.sin(bang) * ballPcrR;
+          const bg = ctx.createRadialGradient(
+            bx - ballDotR * 0.32,
+            by - ballDotR * 0.32,
+            ballDotR * 0.12,
+            bx,
+            by,
+            ballDotR
+          );
+          bg.addColorStop(0.0, 'rgba(255, 255, 255, 0.92)');
+          bg.addColorStop(0.45, 'rgba(186, 230, 253, 0.80)');
+          bg.addColorStop(1.0, 'rgba(3, 105, 161, 0.78)');
+          ctx.fillStyle = bg;
+          ctx.strokeStyle = 'rgba(15, 23, 42, 0.68)';
+          ctx.lineWidth = 0.75;
+          ctx.beginPath();
+          ctx.arc(bx, by, ballDotR, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
         ctx.restore();
 
         // 2. Visible Non-Contact Clearance Gap (waferR -> hsInR) + HotShield™ Edge Guard Ring (hsInR -> hsOutR)
@@ -1629,10 +1699,10 @@
         ctx.stroke();
         ctx.restore();
 
-        // 4. Delicate Sharp Quartz Pins support contact markers (small diamond points, NOT AMAT PIN1/2/3 lift sleeves!)
+        // 4. Short Sharp Quartz Pins fixed on rotating Wafer Tray (rotating synchronously with wafer)
         const sharpAnglesDeg = [30, 150, 270];
         for (const deg of sharpAnglesDeg) {
-          const rad = (deg * Math.PI) / 180;
+          const rad = (deg * Math.PI) / 180 + this.rotPhase;
           const px = c.cx + Math.cos(rad) * pinR;
           const py = c.cy - Math.sin(rad) * pinR;
           ctx.fillStyle = '#e0f2fe';
@@ -1648,7 +1718,69 @@
           ctx.stroke();
         }
 
-        // 5. CCW Rotation Direction Arrow + RPM indicator inside wafer center
+        // 4b. Upper Semi-Transparent TGF Tube (Top Gas Flow Quartz Tube) aligned along 3 o'clock–9 o'clock (x-axis)
+        //     Exact x-endpoints & 8 micro-hole dots matched to cross-section via shared geomMm physical radius!
+        const tgfXStartPx = c.cx + (s.tgfTubeXStart !== undefined ? s.tgfTubeXStart : -0.110) * pxPerM;
+        const tgfXEndPx = Math.min(c.cx + c.rad - 1.0, c.cx + (s.tgfTubeXEnd !== undefined ? s.tgfTubeXEnd : s.R) * pxPerM);
+        const tubeHalfH = Math.max(3.6, Math.min(5.6, c.rad * 0.036));
+        const tubeTipR = tubeHalfH;
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(c.cx, c.cy, c.rad - 0.8, 0, Math.PI * 2);
+        ctx.clip();
+
+        const tgfTopGrad = ctx.createLinearGradient(0, c.cy - tubeHalfH, 0, c.cy + tubeHalfH);
+        tgfTopGrad.addColorStop(0.0, 'rgba(186, 230, 253, 0.36)');
+        tgfTopGrad.addColorStop(0.35, 'rgba(240, 249, 255, 0.56)');
+        tgfTopGrad.addColorStop(0.75, 'rgba(125, 211, 252, 0.34)');
+        tgfTopGrad.addColorStop(1.0, 'rgba(56, 189, 248, 0.44)');
+
+        ctx.beginPath();
+        ctx.moveTo(tgfXEndPx, c.cy - tubeHalfH);
+        ctx.lineTo(tgfXStartPx + tubeTipR, c.cy - tubeHalfH);
+        ctx.arc(tgfXStartPx + tubeTipR, c.cy, tubeHalfH, -Math.PI * 0.5, Math.PI * 0.5, true);
+        ctx.lineTo(tgfXEndPx, c.cy + tubeHalfH);
+        ctx.closePath();
+        ctx.fillStyle = tgfTopGrad;
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(125, 211, 252, 0.92)';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+
+        // Specular highlight along top quartz tube edge
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.65)';
+        ctx.lineWidth = 0.8;
+        ctx.beginPath();
+        ctx.moveTo(tgfXStartPx + tubeTipR + 2, c.cy - tubeHalfH * 0.42);
+        ctx.lineTo(tgfXEndPx - 2, c.cy - tubeHalfH * 0.42);
+        ctx.stroke();
+
+        // 8 TGF micro-hole dots along tube axis matching cross-section hole x-positions
+        const topHoleXs = Array.isArray(s.tgfHoleX) && s.tgfHoleX.length > 0
+          ? s.tgfHoleX
+          : [-0.098, -0.064, -0.030, 0.004, 0.038, 0.072, 0.106, 0.140];
+        for (const hxM of topHoleXs) {
+          const hxPx = c.cx + hxM * pxPerM;
+          if (hxPx < tgfXStartPx + 2 || hxPx > tgfXEndPx - 2) continue;
+          ctx.fillStyle = '#0284c7';
+          ctx.beginPath();
+          ctx.arc(hxPx, c.cy, 2.0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.arc(hxPx, c.cy, 0.95, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+
+        this.heliosTopTgfStartX = tgfXStartPx;
+        this.heliosTopTgfEndX = tgfXEndPx;
+        this.heliosTopTgfHalfH = tubeHalfH;
+        this.heliosTopTrayR = trayR;
+        this.heliosTopBallPcrR = ballPcrR;
+
+        // 5. CCW Rotation Direction Arrow + RPM indicator (positioned cleanly above TGF Tube centerline!)
         if (s.params.rpm > 0.5) {
           const indR = waferR * 0.34;
           ctx.strokeStyle = 'rgba(254, 240, 138, 0.85)';
@@ -1669,9 +1801,10 @@
         ctx.strokeStyle = 'rgba(15, 23, 42, 0.85)';
         ctx.lineWidth = 2.6;
         const rpmTxt = `↺ ${Math.round(s.params.rpm)} RPM`;
-        ctx.strokeText(rpmTxt, c.cx, c.cy);
+        const rpmLblY = c.cy - tubeHalfH - 11;
+        ctx.strokeText(rpmTxt, c.cx, rpmLblY);
         ctx.fillStyle = '#fef08a';
-        ctx.fillText(rpmTxt, c.cx, c.cy);
+        ctx.fillText(rpmTxt, c.cx, rpmLblY);
 
         // 6. Right 3 o'clock ATM Gas Inlet Arc & Left 9 o'clock Door-side Exhaust Arc
         const inArcRad = (s.dsaInletArcDeg || 28) * (Math.PI / 180);
@@ -3448,17 +3581,41 @@
         ctx.fillStyle = '#ffedd5';
         ctx.fillText('HotShield™', c.cx, c.cy - hsMidR);
 
+        // On-circle TGF Tube (Top Gas Flow) label placed cleanly below horizontal tube (clear of RPM & HotShield™)
+        const topTgfHalfH = this.heliosTopTgfHalfH || 4.5;
+        const tgfAnnX = (typeof this.heliosTopTgfStartX === 'number' && typeof this.heliosTopTgfEndX === 'number')
+          ? (0.5 * (this.heliosTopTgfStartX + this.heliosTopTgfEndX))
+          : (c.cx + c.rad * 0.20);
+        const tgfAnnY = c.cy + topTgfHalfH + 10.5;
+        ctx.font = '700 7.2px "SF Mono", "JetBrains Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.strokeStyle = 'rgba(15, 23, 42, 0.88)';
+        ctx.lineWidth = 2.5;
+        ctx.strokeText('TGF Tube (Top Gas Flow)', tgfAnnX, tgfAnnY);
+        ctx.fillStyle = '#e0f2fe';
+        ctx.fillText('TGF Tube (Top Gas Flow)', tgfAnnX, tgfAnnY);
+
+        // On-circle Wafer Tray + Cage + Balls label cleanly along bottom concentric ring arc
+        const trayAnnR = c.rad * (0.5 * ((s.RballPcr || 0.132) + (s.Rtray || 0.162)) / s.R);
+        ctx.font = '700 7.2px "SF Mono", "JetBrains Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.strokeStyle = 'rgba(15, 23, 42, 0.88)';
+        ctx.lineWidth = 2.5;
+        ctx.strokeText('Wafer Tray + Cage + Balls', c.cx, c.cy + trayAnnR);
+        ctx.fillStyle = '#bae6fd';
+        ctx.fillText('Wafer Tray + Cage + Balls', c.cx, c.cy + trayAnnR);
+
         // Bottom mandatory explicit assumption legend & hardware caption strictly BELOW circle (zero overlap!)
         const botY1 = Math.min(ch - 18, c.cy + c.rad + 14);
         const botY2 = Math.min(ch - 6, botY1 + 12);
         ctx.textAlign = 'center';
         ctx.fillStyle = '#9a3412';
-        ctx.font = '700 8.1px "Helvetica Neue", "Inter", sans-serif';
-        ctx.fillText('上下燈管方向：正交（假設，公開未揭露） · 尖頭石英針支撐（無 AMAT 三頂針）', c.cx, botY1);
+        ctx.font = '700 7.9px "Helvetica Neue", "Inter", sans-serif';
+        ctx.fillText('上下燈管方向：正交（假設，公開未揭露） · 上方 Liner Plate + TGF Tube · 下方 Wafer Tray + Cage + Balls', c.cx, botY1);
         ctx.fillStyle = '#4b5563';
-        ctx.font = '500 7.9px "Helvetica Neue", "Inter", sans-serif';
+        ctx.font = '500 7.8px "Helvetica Neue", "Inter", sans-serif';
         ctx.fillText(
-          `薄型石英腔 · HotShield™ 非接觸邊緣保護環 · 右進左排 (STEAG/AST 路線建模，實機未揭露)`,
+          '薄型石英腔 · HotShield™ 非接觸保護環 · 短石英針 · 右進左排 (STEAG/AST 路線建模，實機未揭露)',
           c.cx,
           botY2
         );

@@ -245,6 +245,15 @@
       this.RhsIn = (gMm.hotShieldInRadMm || 152.5) * 1e-3;
       this.RhsOut = (gMm.hotShieldOutRadMm || 174.5) * 1e-3;
       this.RsharpPin = (gMm.sharpPinPcrMm || 105.0) * 1e-3;
+      this.Rtray = (gMm.heliosTrayRadiusMm || 162.0) * 1e-3;
+      this.RballPcr = (gMm.heliosBallPcrMm || 132.0) * 1e-3;
+      this.RcageHalfW = (gMm.heliosCageHalfWidthMm || 8.0) * 1e-3;
+      this.heliosBallCount = gMm.heliosBallCount || 14;
+      this.tgfTubeXStart = (gMm.heliosTgfTubeXStartMm !== undefined ? gMm.heliosTgfTubeXStartMm : -110.0) * 1e-3;
+      this.tgfTubeXEnd = (gMm.heliosTgfTubeXEndMm !== undefined ? gMm.heliosTgfTubeXEndMm : gMm.chamberRadMm) * 1e-3;
+      this.tgfHoleX = Array.isArray(gMm.heliosTgfHoleXMm) && gMm.heliosTgfHoleXMm.length > 0
+        ? gMm.heliosTgfHoleXMm.map((mm) => mm * 1e-3)
+        : [-0.098, -0.064, -0.030, 0.004, 0.038, 0.072, 0.106, 0.140];
       this.Rchuck = (gMm.chuckRadMm || gMm.edgeOutRadMm) * 1e-3;
       this.Rwin = (gMm.laserWindowHalfWidthMm || 72.0) * 1e-3;
       this.Rshowerhead = (gMm.showerheadRadMm || 158.0) * 1e-3;
@@ -769,7 +778,7 @@
         return;
       }
 
-      // Mattson Helios® XP: Right 3 o'clock uniform ATM Gas Inlet (88% horizontal) + mild upper TGF (12%)
+      // Mattson Helios® XP: Right 3 o'clock uniform ATM Gas Inlet (82% horizontal) + upper TGF Tube (18% multi-hole along x-axis)
       // -> Left 9 o'clock Door-side Exhaust (STEAG/AST US5965047A route) + rotating 300 mm wafer swirl
       if (this.isMattsonHelios) {
         const n = this.n;
@@ -780,7 +789,7 @@
         this.purgeSource.fill(0);
         this.inletSourceCells = [];
 
-        const tgfFrac = 0.12;
+        const tgfFrac = 0.18;
         const fluxRight2D = flux2D * (1.0 - tgfFrac);
         const fluxTgf2D = flux2D * tgfFrac;
 
@@ -800,22 +809,31 @@
           }
         }
 
-        // Mild distributed TGF component on right-central wafer area
-        const sigmaTgf = Math.max(1.6 * this.dx, 0.022);
-        const tgfCenterX = this.cx + this.Rwafer * 0.35;
+        // Distributed multi-hole TGF Tube injection along 3 o'clock–9 o'clock horizontal x-axis (z = cz)
+        // matching exact physical hole positions of the cross-section TGF Tube
+        const sigmaTgf = Math.max(1.35 * this.dx, 0.013);
+        const inv2Sig2 = 0.5 / (sigmaTgf * sigmaTgf);
+        const cut2 = 9.0 * sigmaTgf * sigmaTgf;
+        const holeXs = Array.isArray(this.tgfHoleX) && this.tgfHoleX.length > 0
+          ? this.tgfHoleX
+          : [-0.098, -0.064, -0.030, 0.004, 0.038, 0.072, 0.106, 0.140];
         let tgfRawSum = 0;
         for (let j = 1; j < n - 1; j++) {
           const z = (j + 0.5) * this.dx - this.cz;
+          if (z * z > cut2) continue;
           for (let i = 1; i < n - 1; i++) {
             const id = this.idx(i, j);
             if (this.cellType[id] !== TOP_FLUID) continue;
-            const x = (i + 0.5) * this.dx;
-            const d2 = (x - tgfCenterX) * (x - tgfCenterX) + z * z * 0.35;
-            if (d2 > 9.0 * sigmaTgf * sigmaTgf) continue;
-            const w = Math.exp(-0.5 * d2 / (sigmaTgf * sigmaTgf));
-            if (w > 1e-4) {
-              this.inletSource[id] = w;
-              tgfRawSum += w * this.dx * this.dx;
+            const xRel = (i + 0.5) * this.dx - this.cx;
+            let wSum = 0;
+            for (let hk = 0; hk < holeXs.length; hk++) {
+              const dxH = xRel - holeXs[hk];
+              const d2 = dxH * dxH + z * z;
+              if (d2 <= cut2) wSum += Math.exp(-d2 * inv2Sig2);
+            }
+            if (wSum > 1e-4) {
+              this.inletSource[id] = wSum;
+              tgfRawSum += wSum * this.dx * this.dx;
             }
           }
         }

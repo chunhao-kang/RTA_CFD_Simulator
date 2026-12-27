@@ -1049,7 +1049,7 @@
         //   - Producer® Twin Chamber® (GT3) 完整雙站並排（Site A 左站 + Site B 右站）
         //   - 水平網域維持 nx = 492 × ny = 74；重新定義 Pyra 水平比例 dx = twinTotalWidthMm / 492（約 984 mm -> 2.00 mm/cell）
         //   - 版面由左至右：
-        //       左外牆(含 Site A 左側 Slit Valve 傳片口) | Site A 製程腔 | Site A 內側抽氣道 |
+        //       左外牆(對稱無側邊傳片口；Dual Slit Valves 位於正面) | Site A 製程腔 | Site A 內側抽氣道 |
         //       中央共用排氣通道 (Center Common Exhaust Plenum, 底部 j=0 設 FACE_OUTLET_TOP) |
         //       Site B 內側抽氣道 | Site B 製程腔 | 右外牆
         //   - 兩站最外側底部不設排氣口；中央隔牆下方留有連通開口 (j = 0..jCenterPortTop)，確保兩站氣流經內側環狀抽氣道
@@ -1094,19 +1094,18 @@
         const jInnerLinerTop = Math.min(ny - 5, jShowerBot - 1);
         const jOuterLinerTop = ny - 3;
 
-        // Left Slit Valve Transfer Tunnel on Site A outer-left wall (closed during process; aligned above wafer for Lift Pins)
+        // Transfer-plane elevation reference (Producer Twin Chamber Dual Slit Valves sit on the front face,
+        // NOT on the left cross-section wall; kept for Lift Pins transfer elevation and O2 leak band).
         const upperSpanPyra = jShowerBot - 1 - jWaferTop;
         const slitCellsPyra = Math.max(8, Math.min(upperSpanPyra - 3, Math.round((ch.inletSlitHeightMm * 1e-3) / this.dy)));
         const jSvBotPyra = jWaferTop + 2;
         const jSvTopPyra = Math.min(jShowerBot - 2, jSvBotPyra + slitCellsPyra - 1);
         const iSvFlangePyra = Math.max(6, iChamLPyra - Math.round(18e-3 / this.dx));
 
-        // Left exterior domain (i < iChamLPyra): solid wall except closed Slit Valve pocket at jSvBotPyra..jSvTopPyra
+        // Left exterior domain (i < iChamLPyra): solid wall across ALL j (no left-side Slit Valve dead-zone pocket!)
         for (let j = 0; j < ny; j++) {
-          if (j < jSvBotPyra || j > jSvTopPyra) {
-            for (let i = 0; i < iChamLPyra; i++) {
-              this.cellType[this.idx(i, j)] = CELL_WALL;
-            }
+          for (let i = 0; i < iChamLPyra; i++) {
+            this.cellType[this.idx(i, j)] = CELL_WALL;
           }
         }
 
@@ -1229,7 +1228,7 @@
           };
         };
 
-        const siteA = buildTwinSite('A', 'SITE A', iChamLPyra, iDivAL - 1, true);
+        const siteA = buildTwinSite('A', 'SITE A', iChamLPyra, iDivAL - 1, false);
         const siteB = buildTwinSite('B', 'SITE B', iDivBR + 1, nx - 1, false);
 
         // 6. Center Divider Walls separating Site A & Site B upper cavities from Center Common Exhaust Plenum,
@@ -1304,7 +1303,7 @@
           iDoorTop: 0, iDoorBot: 0, iPlugEnd: 0,
           slitValveType: 'vulcan_lmotion',
           slitValveDoorFace: 'flat',
-          svDeadDepthMm: iChamLPyra * this.dx * 1000,
+          svDeadDepthMm: 0,
           jSvBot: jSvBotPyra, jSvTop: jSvTopPyra,
           jWaferBot, jWaferTop,
           jLedgeBot: jWaferBot, jUniRingBot: jWaferBot, jSupportRingBot: jPedBot, jSupportRingOuterTop: jWaferBot, jShoulderBot: jPedBot,
@@ -1372,12 +1371,24 @@
 
         this._collectOutletFaces();
 
-        // Fault 4 O2 micro-leak cells inside Site A left Slit Valve seal zone
+        // Fault 4 O2 micro-leak cells just inside Site A left outer wall at transfer-plane elevation
+        // (left exterior i < iChamLPyra is fully CELL_WALL since Dual Slit Valves sit on the front face)
         const leakCellsPyra = [];
         for (let j = jSvBotPyra; j <= jSvTopPyra; j++) {
-          for (let i = Math.max(0, iSvFlangePyra - 2); i <= Math.min(iChamLPyra, iSvFlangePyra + 4); i++) {
+          for (let i = iChamLPyra; i <= Math.min(siteA.iLinerOutL0 - 1, iChamLPyra + 2); i++) {
             const id = this.idx(i, j);
             if (this.cellType[id] === CELL_FLUID) leakCellsPyra.push(id);
+          }
+        }
+        if (leakCellsPyra.length === 0) {
+          for (let j = jSvBotPyra; j <= jSvTopPyra; j++) {
+            for (let i = iChamLPyra; i <= Math.min(siteA.iWaferL - 1, iChamLPyra + 6); i++) {
+              const id = this.idx(i, j);
+              if (this.cellType[id] === CELL_FLUID) {
+                leakCellsPyra.push(id);
+                break;
+              }
+            }
           }
         }
         this.o2LeakCells = leakCellsPyra;

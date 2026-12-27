@@ -486,7 +486,8 @@
       }
 
       // Horizontal Slit Valve Transfer-Plane alignment guide when Lift Pins are raised
-      if (lpSpec.raised && Number.isFinite(g.xChamL) && Number.isFinite(g.iWaferL)) {
+      // (Omitted on Producer Pyra because Dual Slit Valves sit on the front face, not on the left wall)
+      if (lpSpec.raised && !lpSpec.isPyraAnneal && Number.isFinite(g.xChamL) && Number.isFinite(g.iWaferL)) {
         const xChamPx = this.physToCanvas(g.xChamL, 0).cx;
         const wL = r.x + g.iWaferL * cellW;
         const transferY = 0.5 * (lpSpec.waferTopY + lpSpec.waferBotY);
@@ -2016,19 +2017,12 @@
           const shTxt = (shR - shL) >= 120 ? `${site.label} · SHOWERHEAD` : 'SHOWERHEAD';
           ctx.fillText(shTxt, 0.5 * (shL + shR), shTopY + shH * 0.48);
 
-          // 2. Dual-Layer Emissive Liners (Site A left liners include Slit Valve transfer cutout)
-          const hasSvCutout = site.id === 'A';
+          // 2. Dual-Layer Emissive Liners (continuous & symmetric on both Site A and Site B;
+          //    Dual Slit Valves sit on the front face out of the left-right cross-section plane)
+          drawLinerSegment(site.iLinerInL0, site.iLinerInL1, jLB, jILT, true);
+          drawLinerSegment(site.iLinerOutL0, site.iLinerOutL1, jLB, jOLT, false);
           drawLinerSegment(site.iLinerInR0, site.iLinerInR1, jLB, jILT, true);
           drawLinerSegment(site.iLinerOutR0, site.iLinerOutR1, jLB, jOLT, false);
-          if (hasSvCutout) {
-            drawLinerSegment(site.iLinerInL0, site.iLinerInL1, jLB, Math.max(jLB, g.jSvBot - 1), true);
-            drawLinerSegment(site.iLinerInL0, site.iLinerInL1, Math.min(jILT, g.jSvTop + 1), jILT, true);
-            drawLinerSegment(site.iLinerOutL0, site.iLinerOutL1, jLB, Math.max(jLB, g.jSvBot - 1), false);
-            drawLinerSegment(site.iLinerOutL0, site.iLinerOutL1, Math.min(jOLT, g.jSvTop + 1), jOLT, false);
-          } else {
-            drawLinerSegment(site.iLinerInL0, site.iLinerInL1, jLB, jILT, true);
-            drawLinerSegment(site.iLinerOutL0, site.iLinerOutL1, jLB, jOLT, false);
-          }
 
           // 3. Central Ceramic Pedestal Support Stem
           const stemL = r.x + site.iStemL * cellW;
@@ -4313,9 +4307,9 @@
           ctx.save();
           ctx.font = '700 8.1px "Helvetica Neue", "Inter", "PingFang TC", sans-serif';
           const availTopGap = pillX - 130;
-          const fullBadgeTxt = '▲ Twin Site Lift Pins 頂起 · Chuck Vac OFF';
-          const shortBadgeTxt = '▲ Twin Pins Up · Vac OFF';
-          const tinyBadgeTxt = '▲ Pins Up';
+          const fullBadgeTxt = '▲ 雙站頂起 · 對齊正面 Dual Slit Valves';
+          const shortBadgeTxt = '▲ 雙站頂起 · 正面 Dual SV';
+          const tinyBadgeTxt = '▲ 雙站頂起';
           let badgeTxt = fullBadgeTxt;
           let bw = ctx.measureText(badgeTxt).width + 12;
           if (availTopGap < bw + 8) {
@@ -4342,21 +4336,7 @@
           ctx.restore();
         }
 
-        // Left Slit Valve (Site A outer-left) callout
-        const svTopY = this.physToCanvas(0, (g.jSvTop + 1) * s.dy).cy;
-        const svBotY = this.physToCanvas(0, g.jSvBot * s.dy).cy;
-        const svMidY = 0.5 * (svTopY + svBotY);
-        const svLeftEdge = (typeof this.svLeftMostX === 'number') ? this.svLeftMostX : (r.x - 16);
-        const svLabelX = Math.max(54, svLeftEdge - 5);
-        ctx.textAlign = 'right';
-        ctx.fillStyle = '#b91c1c';
-        ctx.font = '700 8.5px "Helvetica Neue", "Inter", sans-serif';
-        ctx.fillText('Slit Valve (關)', svLabelX, svMidY - 6);
-        ctx.fillStyle = '#475569';
-        ctx.font = '600 7.8px "Helvetica Neue", "Inter", sans-serif';
-        ctx.fillText('Site A 傳片口', svLabelX, svMidY + 6);
-
-        // Compact Left Hardware Legend
+        // Compact Left Hardware Legend (Dual Slit Valves sit on front face; left outer wall is clean & symmetric)
         const pyraLegItems = [
           { label: 'Inner Coil (0–95)', fill: '#fb923c', stroke: '#7c2d12' },
           { label: 'Outer Coil (95–155)', fill: '#facc15', stroke: '#854d0e' },
@@ -4368,7 +4348,7 @@
         const legH = pyraLegItems.length * rowH + padV * 2;
         const legW = Math.min(96, Math.max(76, xChamPx - 8));
         const legX = Math.max(4, xChamPx - legW - 5);
-        const legY = Math.max(svBotY + 14, Math.min(r.y + r.h - legH + 4, r.y + r.h * 0.56));
+        const legY = Math.max(r.y + 4, Math.min(r.y + r.h - legH + 4, r.y + r.h * 0.50 - legH * 0.5));
 
         ctx.fillStyle = 'rgba(255, 255, 255, 0.94)';
         ctx.strokeStyle = '#cbd5e1';
@@ -4485,11 +4465,10 @@
         ctx.fillStyle = '#334155';
         ctx.font = '600 8.5px "Helvetica Neue", "Inter", sans-serif';
         const botY = Math.min((chH || 450) - 7, exhLineY + 13);
-        ctx.fillText(
-          `Producer® Twin Chamber® (Twin Site: Site A + Site B)`,
-          chamMidX,
-          botY
-        );
+        const botPyraTxt = (cw || 500) < 460
+          ? 'Producer® Twin Chamber® · 雙傳片口位於正面'
+          : 'Producer® Twin Chamber® (Site A + Site B) · 雙傳片口位於正面';
+        ctx.fillText(botPyraTxt, chamMidX, botY);
         ctx.restore();
         return;
       }
@@ -5106,28 +5085,10 @@
         return;
       }
 
-      // Producer Pyra: Closed Left L-Motion Slit Valve Gate (NO Gas Insert ceiling cartridge — gas enters via Top Showerhead!)
+      // Producer Pyra: Dual Slit Valves sit on the front face (out of cross-section plane);
+      // left outer wall is clean & symmetric with right outer wall (no protruding gate or O-rings).
       if (g.isPyraAnneal) {
-        const xFlangePxP = this.physToCanvas(g.iSvFlange * s.dx, 0).cx;
-        const svTopYP = this.physToCanvas(0, (g.jSvTop + 1) * s.dy).cy;
-        const svBotYP = this.physToCanvas(0, g.jSvBot * s.dy).cy;
-        const svHP = Math.max(12, svBotYP - svTopYP);
-        const svbLeftP = r.x - 16;
-        this.svLeftMostX = svbLeftP;
-
-        this.drawHatchedRect(ctx, xFlangePxP, svTopYP - 10, xChamPx - xFlangePxP, 10, '#e2e8f0', '#94a3b8', '#334155', 5);
-        this.drawHatchedRect(ctx, xFlangePxP, svBotYP, xChamPx - xFlangePxP, 10, '#e2e8f0', '#94a3b8', '#334155', 5);
-        this.drawHatchedRect(ctx, svbLeftP, svTopYP - 10, xFlangePxP - svbLeftP, 10, '#dde5ef', '#94a3b8', '#1e293b', 5);
-        this.drawHatchedRect(ctx, svbLeftP, svBotYP, xFlangePxP - svbLeftP, 10, '#dde5ef', '#94a3b8', '#1e293b', 5);
-
-        const gateWP = 8;
-        const gateXP = r.x - gateWP;
-        this.drawHatchedRect(ctx, gateXP, svTopYP - 4, gateWP, svHP + 8, '#cbd5e1', '#64748b', '#1e293b', 4.5);
-        ctx.fillStyle = '#dc2626';
-        ctx.beginPath();
-        ctx.arc(r.x - 0.8, svTopYP - 2, 2.0, 0, Math.PI * 2);
-        ctx.arc(r.x - 0.8, svBotYP + 2, 2.0, 0, Math.PI * 2);
-        ctx.fill();
+        this.svLeftMostX = xChamPx;
         return;
       }
 

@@ -19,7 +19,7 @@
   const Charts = window.RTPCharts;
 
   // Chamber-aware pressure slider mappings:
-  //   - Vulcan (Atmospheric chamber) & Producer Pyra (500–760 Torr): linear (1 Torr precision)
+  //   - Vulcan (Atmospheric chamber) & Producer Pyra (18–760 Torr): linear (1 Torr precision)
   //   - Radiance (Vacuum/Full-range chamber): logarithmic 1..900 Torr
   function pressureToSlider(p, ch) {
     const isLinear = !!(ch && (ch.isAtmospheric || ch.chamberArch === 'pyra_anneal'));
@@ -918,7 +918,7 @@
       el.pressureSectionTitle.textContent = isHelios
         ? '3. 腔體壓力 · ATM 常壓 (740–780T · O₂<1ppm)'
         : (isPyra
-          ? '3. 腔體壓力 · Pyra 常壓／微減壓 (500–760T)'
+          ? '3. 腔體壓力 · PYRA 減壓 / 常壓 (18–760T)'
           : (ch.isAtmospheric
             ? '3. 腔體壓力 · ATM Pressure (~760T)'
             : '3. 腔體壓力 · Pressure (PCV 84)'));
@@ -935,7 +935,7 @@
     const chipSpecs = isHelios
       ? [[740, '740'], [750, '750'], [760, '760 atm'], [770, '770'], [780, '780']]
       : (isPyra
-        ? [[500, '500'], [530, '530'], [600, '600'], [680, '680'], [760, '760 atm']]
+        ? [[18, '18'], [100, '100'], [300, '300'], [530, '530'], [760, '760 atm']]
         : (ch.isAtmospheric
           ? [[740, '740'], [750, '750'], [760, '760 atm'], [770, '770'], [775, '775']]
           : [[5, '5'], [10, '10'], [50, '50'], [100, '100'], [300, '300'], [760, '760 atm']]));

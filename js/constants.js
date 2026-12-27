@@ -380,14 +380,14 @@
       heatingTag: '電阻加熱',
       pressureTag: '微減壓',
       image: 'assets/tools/producer_pyra.jpg',
-      shortSpecs: ['300 mm', 'Twin Site', '雙區電阻加熱', '500–760 Torr'],
+      shortSpecs: ['300 mm', 'Twin Site', '雙區電阻加熱'],
       heatingMethodLabel: '雙區電阻加熱盤 (Dual-Zone Resistive · Twin Site)',
-      pressureControlLabel: '常壓 / 微減壓 (500–760 Torr · Center Common Exhaust)',
+      pressureControlLabel: '減壓 / 常壓 (18–760 Torr · Center Common Exhaust)',
       summary: 'Twin Site（Site A + Site B 並排）雙區電阻加熱盤＋雙組頂部 Matte Showerhead 均勻向下進氣（50%/50% 分流）＋兩站正中央共用排氣（Center Common Exhaust）＋Vacuum Chuck＋3×Lift Pins＋雙層 Emissive Liner。',
       chamberArch: 'pyra_anneal',
       isTwinSite: true,
-      isAtmospheric: false,          // 常壓／微減壓 500–760 Torr（接真空泵＋控壓閥 PCV）
-      minPressureTorr: 500,
+      isAtmospheric: false,          // 減壓／常壓 18–760 Torr（接真空泵＋控壓閥 PCV）
+      minPressureTorr: 18,
       maxPressureTorr: 760,
       defaultPressureTorr: 530,
       defaultPresetId: 'pyra_cu_reflow',
@@ -430,7 +430,7 @@
       liftPinDiaMm: 3.2,
       liftPinTubeDiaMm: 6.0,
       liftPinAnglesDeg: [90, 210, 330],
-      description: '300mm AMAT Producer® Pyra® Anneal (Gershwin，Producer® Twin Chamber® GT3 完整 Twin Site：Site A + Site B 並排，500–760 Torr 常壓／微減壓，參考公開產品資訊與 US20260028689A1）：兩站各自配置雙區電阻式陶瓷加熱盤（Inner Zone r = 0–95 mm / Outer Zone r = 95–155 mm）、Vacuum Chuck 真空吸附（0 RPM）、3×120° 同步 Lift Pins 與雙層 Emissive Liners；上方共用進氣總管 50%/50% 分流至雙組 Matte Showerhead（Ø316 mm）均勻垂直向下噴氣，兩站氣流經內側環狀抽氣道匯流進入兩站正中央之共用排氣通道（Center Common Exhaust Plenum）向下接控壓閥（PCV）與真空泵排出（未公開細部尺寸為文獻／工程可調參數，非實測機台尺寸）。'
+      description: '300mm AMAT Producer® Pyra® Anneal (Gershwin，Producer® Twin Chamber® GT3 完整 Twin Site：Site A + Site B 並排，18–760 Torr 減壓／常壓，參考公開產品資訊與 US20260028689A1）：兩站各自配置雙區電阻式陶瓷加熱盤（Inner Zone r = 0–95 mm / Outer Zone r = 95–155 mm）、Vacuum Chuck 真空吸附（0 RPM）、3×120° 同步 Lift Pins 與雙層 Emissive Liners；上方共用進氣總管 50%/50% 分流至雙組 Matte Showerhead（Ø316 mm）均勻垂直向下噴氣，兩站氣流經內側環狀抽氣道匯流進入兩站正中央之共用排氣通道（Center Common Exhaust Plenum）向下接控壓閥（PCV）與真空泵排出（未公開細部尺寸為文獻／工程可調參數，非實測機台尺寸）。'
     },
     mattson_helios_300: {
       id: 'mattson_helios_300',
@@ -1433,7 +1433,7 @@
       note: '參考 US20230411183A1 含氧毫秒退火（Oxygenated DSA）：250°C Heated Vacuum Chuck 預熱、+2.0 Torr 正壓差壓（762.0 Torr Abs）N₂ 混入微量 O₂（5,000 ppm）搭配 0.64 ms 掃描（峰溫 ~1110°C），同步活化摻質並以微量氧鈍化表層缺陷。'
     },
 
-    // --- PRODUCER® PYRA® ANNEAL (GERSHWIN) 300mm LOW/MID-TEMP SOAK ANNEAL PRESETS (500–760 Torr) ---
+    // --- PRODUCER® PYRA® ANNEAL (GERSHWIN) 300mm LOW/MID-TEMP SOAK ANNEAL PRESETS (18–760 Torr) ---
     pyra_cu_reflow: {
       id: 'pyra_cu_reflow',
       patentId: 'Producer® Pyra®',

@@ -538,7 +538,7 @@
       defaultPulseMode: 'single',
       defaultPulseWidthMs: 0.8,
       defaultSoakDurationMs: 4.0,
-      defaultEnergyDensityJcm2: 27.0,
+      defaultEnergyDensityJcm2: 25.15,
       description: '300mm SCREEN LA-3000-F 氙氣閃光燈毫秒退火機（Flash Lamp Annealer, FLA；參考 US7381928B2 / US8229290B2 / US9437456B2 / US20180337076A1）：採分離式兩段加熱——下方輔助預熱（200–600°C，預設繪製下方鹵素燈＋石英 Susceptor 與支撐針；註：早期 2003 報導與專利 US7381928B2 為加熱盤，實機配置待確認）與上方多支平行管狀氙氣閃光燈陣列＋鏡面反射板＋透光石英腔窗（0.5–10 ms Single / Long / Soak 脈衝將表層瞬間加熱至 >1000–1200°C 後靠矽本體快速自淬冷）。晶圓靜止（0 RPM，無旋轉、無 AMAT 三頂針）。氣流依 US8229290B2 由左側進氣緩衝區（Buffer）與多孔供氣孔導入常壓低氧 N₂ 水平掃過晶圓與石英窗之間並自右側對側排氣口排出（量產機腔壓與氣體流量未揭露，以常壓低氧 N₂ 氣氛建模）。LA-3000-F 實機測溫配置未揭露（專利參考 US20050063448A1 導光棒熱量計 / US20180337076A1 背面輻射溫度計）。圖庫採用 SCREEN LA 系列（LA-3100）官方產品主圖；LA-3000-F 原廠圖 URL 未公開。'
     }
   };
@@ -1787,8 +1787,8 @@
       pulseMode: 'single',
       pulseWidthMs: 0.8,
       soakDurationMs: 4.0,
-      energyDensityJcm2: 27.0,
-      note: 'USJ 超淺接面單脈衝閃光退火（參考 US7381928B2）：下方輔助預熱先將整片 300 mm 晶圓穩定於 450°C 平台，再由上方氙氣閃光燈陣列發射 0.8 ms Single Pulse（27.0 J/cm²），瞬間將表層加熱至 ~1150°C 活化摻質並以矽本體極速自淬冷抑制擴散；量產機腔壓與氣體流量未揭露，依 US8229290B2 以常壓低氧 N₂ 氣氛建模。'
+      energyDensityJcm2: 25.15,
+      note: 'USJ 超淺接面單脈衝閃光退火（參考 US7381928B2）：下方輔助預熱先將整片 300 mm 晶圓穩定於 450°C 平台，再由上方氙氣閃光燈陣列發射 0.8 ms Single Pulse（25.15 J/cm²），瞬間將表層加熱至 ~1150°C 活化摻質並以矽本體極速自淬冷抑制擴散；量產機腔壓與氣體流量未揭露，依 US8229290B2 以常壓低氧 N₂ 氣氛建模。'
     },
     fla_deep_longpulse: {
       id: 'fla_deep_longpulse',
@@ -2768,7 +2768,7 @@
       title: 'USJ 超淺接面單脈衝閃光退火 (SCREEN LA-3000-F)',
       category: 'Millisecond Xenon Flash Lamp USJ Activation (US7381928B2)',
       peakSpec: '450°C 預熱 → ~1150°C · 0.8 ms Single Pulse',
-      rampSpec: '27.0 J/cm² · 矽本體極速自淬冷',
+      rampSpec: '25.15 J/cm² · 矽本體極速自淬冷',
       ambientSpec: '~760 Torr ATM 低氧 N₂ (實機未揭露，常壓建模)',
       targetMetric: '0 RPM 靜止 · 表層淺熱擴散 · 正背面高溫差',
       points: [

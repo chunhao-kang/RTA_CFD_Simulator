@@ -103,7 +103,7 @@
 
 | Preset ID | 製程名稱 | 預熱 → 表層峰溫 | 閃光模式與脈衝寬度 | 能量密度 / 氣氛 | 參考來源 |
 | :--- | :--- | :---: | :---: | :--- | :--- |
-| `fla_usj_single` | USJ 超淺接面單脈衝閃光退火 | `450°C → ~1150°C` | `Single Pulse · 0.8 ms` | `27.0 J/cm²` · 常壓低氧 `N₂` | `US7381928B2`（預設配方） |
+| `fla_usj_single` | USJ 超淺接面單脈衝閃光退火 | `450°C → ~1150°C` | `Single Pulse · 0.8 ms` | `25.15 J/cm²` · 常壓低氧 `N₂` | `US7381928B2`（預設配方） |
 | `fla_deep_longpulse` | 深接面長脈衝退火（Long Pulsed） | `500°C → ~1100°C` | `Long Pulse · 5.0 ms` | `48.0 J/cm²` · 常壓低氧 `N₂` | `US9437456B2` |
 | `fla_nisi_lowpre` | 低預熱矽化物／接觸層閃光退火 | `300°C → ~1020°C` | `Single Pulse · 1.2 ms` | `35.0 J/cm²` · 常壓低氧 `N₂` | `SCREEN · FLA` |
 | `fla_ge_soakpulse` | Ge / 先進通道 Soak Pulse 退火 | `350°C → ~850°C` | `Soak Pulse · 1.4 + 4.0 ms` | `46.0 J/cm²` · 常壓低氧 `N₂` | `SCREEN 2015 JTG` |

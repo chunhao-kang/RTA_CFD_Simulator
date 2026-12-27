@@ -4797,6 +4797,11 @@
         const exhTopY = this.flaExhTopY || (r.y + r.h * 0.30);
         const exhBotY = this.flaExhBotY || (r.y + r.h * 0.56);
         const exhLblX = Math.min((cw || 500) - 6, r.x + r.w + 4);
+        // Lower pressure / throttle labels sit beside the vertical purple drop pipe.
+        // Shift them to the right of the pipe so they no longer cross the pipe stroke.
+        const pipeRightX = (typeof this.flaDropX === 'number' ? this.flaDropX : (r.x + r.w + 20))
+          + (typeof this.flaDropW === 'number' ? this.flaDropW : 18);
+        const exhMetricX = Math.min((cw || 500) - 4, pipeRightX + 5);
         ctx.textAlign = 'left';
         ctx.fillStyle = pcvStuckOn ? '#dc2626' : '#5b21b6';
         ctx.font = '700 8.3px "Helvetica Neue", "Inter", sans-serif';
@@ -4806,9 +4811,9 @@
         ctx.fillText('對側常壓排氣', exhLblX, Math.max(42, exhTopY - 4));
         ctx.font = '600 7.8px "SF Mono", "JetBrains Mono", monospace';
         ctx.fillStyle = '#047857';
-        ctx.fillText(`${Math.round(effP)}T ATM`, exhLblX, exhBotY + 10);
+        ctx.fillText(`${Math.round(effP)}T ATM`, exhMetricX, exhBotY + 10);
         ctx.fillStyle = pcvStuckOn ? '#dc2626' : '#334155';
-        ctx.fillText(pcvStuckOn ? `閥卡滯 ${pcvPct}%` : `節流閥 ${pcvPct}%`, exhLblX, exhBotY + 21);
+        ctx.fillText(pcvStuckOn ? `閥卡滯 ${pcvPct}%` : `節流閥 ${pcvPct}%`, exhMetricX, exhBotY + 21);
 
         // Bottom honest disclosure captions strictly BELOW lower assist housing (zero overlap!)
         const minBotY = (this.bottomHardwareY || (r.y + r.h + 18)) + 10;

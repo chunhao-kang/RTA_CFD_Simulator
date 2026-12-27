@@ -101,7 +101,7 @@
     preheatTempC: 450,
     pulseMode: 'single',
     pulseWidthMs: 0.8,
-    energyDensityJcm2: 27.0,
+    energyDensityJcm2: 25.15,
     envTempC: 55
   }) : null;
   const solver = new Solver(defaultPreset, { thermalModel, dsaThermalModel, pyraThermalModel, heliosThermalModel, flaThermalModel });

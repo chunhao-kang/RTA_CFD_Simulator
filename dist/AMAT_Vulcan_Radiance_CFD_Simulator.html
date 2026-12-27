@@ -2337,6 +2337,7 @@ html, body {
     border-bottom: 1px solid var(--border-soft);
   }
 }
+
 </style>
 </head>
 <body>
@@ -5863,6 +5864,7 @@ html, body {
     sampleRecipeTemp
   };
 })(typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : this));
+
 </script>
   <script>
 /**
@@ -5980,6 +5982,7 @@ html, body {
     cssGradient
   };
 })(window);
+
 </script>
   <script>
 /**
@@ -7071,6 +7074,7 @@ html, body {
     module.exports = RTPThermalModel;
   }
 })(typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : this));
+
 </script>
   <script>
 /**
@@ -7784,6 +7788,7 @@ html, body {
     module.exports = DSAThermalModel;
   }
 })(typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : this));
+
 </script>
   <script>
 /**
@@ -8462,6 +8467,7 @@ html, body {
     module.exports = PyraThermalModel;
   }
 })(typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : this));
+
 </script>
   <script>
 /**
@@ -9499,12 +9505,32 @@ html, body {
             this.cellType[this.idx(i, j)] = CELL_XY_STAGE;
           }
         }
+        // 3b. Flush Chamber Floor / Stage Deck (CELL_XY_STAGE):
+        //     Fill all remaining CELL_FLUID cells at j = 0 .. jChuckTop (= jWaferBot - 1) across
+        //     i = iChamL .. nx - 1 (left/right of Heated Vacuum Chuck and beneath chuck overhangs)
+        //     so the chamber floor is completely flush with the Chuck top surface with NO side recesses.
+        //     Active fluid exists strictly at j >= jWaferBot.
+        for (let j = 0; j <= jChuckTop; j++) {
+          for (let i = iChamL; i < nx; i++) {
+            const id = this.idx(i, j);
+            if (this.cellType[id] === CELL_FLUID) {
+              this.cellType[id] = CELL_XY_STAGE;
+            }
+          }
+        }
         // 4. Top Laser Optics Window (CELL_LASER_WINDOW)
         for (let j = jLaserWinBot; j < ny; j++) {
           for (let i = iLaserWinL; i <= iLaserWinR; i++) {
             this.cellType[this.idx(i, j)] = CELL_LASER_WINDOW;
           }
         }
+
+        // Left Door-side Exhaust Flow-Straightening Insert (porous baffle seated immediately inside i = iChamL)
+        const exhInsWidthCells = Math.max(6, Math.round(8.0e-3 / this.dx));
+        const iExhInsL = iChamL;
+        const iExhInsR = Math.min(iWaferL - 4, iChamL + exhInsWidthCells - 1);
+        const jExhInsBot = jExhBotDsa;
+        const jExhInsTop = jExhTopDsa;
 
         this.geom = {
           W: this.W,
@@ -9517,6 +9543,8 @@ html, body {
           geomMm: gMm,
           chamberArch: 'laser_dsa',
           isLaserDsa: true,
+          hasExhaustInsert: true,
+          iExhInsL, iExhInsR, jExhInsBot, jExhInsTop,
           isNestedBackside: false,
           isFourLayer: false,
           hasRotorCover: false,
@@ -11308,7 +11336,7 @@ html, body {
       const chiTurb = Math.max(chiJet, chiRot, chiBuoy);
 
       for (let j = 1; j < ny; j++) {
-        const Tref = j > g.jWaferTop ? TrefUpper : TrefLower;
+        const Tref = (g.isLaserDsa || j > g.jWaferTop) ? TrefUpper : TrefLower;
         for (let i = 0; i < nx; i++) {
           const vid = this.vIdx(i, j);
           if (this.vFlag[vid] !== FACE_INTERIOR) continue;
@@ -11486,6 +11514,70 @@ html, body {
               const vD = this.v[vid - nx];
               const vU = this.v[vid + nx];
               this.v[vid] = (this.vTmp[vid] + aUx * (vL + vR) + aUy * (vD + vU)) * invDenomUV;
+            }
+          }
+        }
+      }
+
+      // -----------------------------------------------------------------------
+      // 3b. Astra DSA Left Door-side Exhaust Flow-Straightening Insert (Porous Baffle)
+      //     Applies unconditionally-stable implicit Darcy-Forchheimer streamwise pressure drop
+      //     plus strong vertical flow-straightening damping & gentle profile equalization across
+      //     the left exit throat BEFORE pressure projection (preserving exact mass conservation).
+      // -----------------------------------------------------------------------
+      if (g.isLaserDsa && g.hasExhaustInsert) {
+        const iInsL = g.iExhInsL;
+        const iInsR = g.iExhInsR;
+        const jInsB = g.jExhInsBot;
+        const jInsT = g.jExhInsTop;
+        const Lins = Math.max(0.004, (iInsR - iInsL + 1) * dx);
+        const uRefIns = Math.max(0.05, Math.abs(this.uInletAvg || 0), Math.abs(this.uBulkRef || 0));
+
+        // 1. Streamwise porous Darcy-Forchheimer resistance (flattens u(y) via upstream pressure redistribution)
+        for (let j = jInsB; j <= jInsT; j++) {
+          for (let i = iInsL + 1; i <= Math.min(nx - 1, iInsR + 1); i++) {
+            const uid = this.uIdx(i, j);
+            if (this.uFlag[uid] !== FACE_INTERIOR) continue;
+            const uVal = this.u[uid];
+            const cu = (1.25 * uRefIns + 2.2 * Math.abs(uVal)) / Lins;
+            const backMult = uVal > 0 ? 3.0 : 1.0; // Suppress reverse eddy backflow inside porous insert
+            this.u[uid] = uVal / (1.0 + backMult * cu * dt);
+          }
+        }
+
+        // 2. Transverse (vertical v) flow-straightening damping to suppress corner eddies & align streamlines
+        const jVStart = Math.max(1, g.jWaferBot + 1);
+        for (let j = jVStart; j < ny; j++) {
+          const inPortBand = (j >= jInsB && j <= jInsT + 1);
+          const bandScale = inPortBand ? 1.0 : 0.35;
+          for (let i = iInsL; i <= iInsR; i++) {
+            const vid = this.vIdx(i, j);
+            if (this.vFlag[vid] !== FACE_INTERIOR) continue;
+            const vVal = this.v[vid];
+            const cv = bandScale * (10.5 * uRefIns + 6.0 * Math.abs(vVal)) / Lins;
+            this.v[vid] = vVal / (1.0 + cv * dt);
+          }
+        }
+
+        // 3. Gentle vertical profile equalization inside the porous insert (zero directional bias via uTmp scratch)
+        for (let j = jInsB + 1; j < jInsT; j++) {
+          for (let i = iInsL + 1; i <= iInsR; i++) {
+            const uid = this.uIdx(i, j);
+            if (this.uFlag[uid] !== FACE_INTERIOR) continue;
+            const uidD = this.uIdx(i, j - 1);
+            const uidU = this.uIdx(i, j + 1);
+            if (this.uFlag[uidD] === FACE_INTERIOR && this.uFlag[uidU] === FACE_INTERIOR) {
+              this.uTmp[uid] = 0.72 * this.u[uid] + 0.14 * this.u[uidD] + 0.14 * this.u[uidU];
+            } else {
+              this.uTmp[uid] = this.u[uid];
+            }
+          }
+        }
+        for (let j = jInsB + 1; j < jInsT; j++) {
+          for (let i = iInsL + 1; i <= iInsR; i++) {
+            const uid = this.uIdx(i, j);
+            if (this.uFlag[uid] === FACE_INTERIOR) {
+              this.u[uid] = this.uTmp[uid];
             }
           }
         }
@@ -12431,7 +12523,7 @@ html, body {
         '均勻環 (Uni Ring · 晶圓承載台階)',
         '支撐環 (Support Ring · 外延覆蓋至腔壁 3mm 間隙＋遮光肩部)',
         '加熱真空吸盤 (Heated Vacuum Chuck · 100–500°C 預熱 / 真空吸附)',
-        'X-Y 掃描平台底座 (X-Y Scanning Stage)',
+        'X-Y 掃描平台底座 / 齊平腔底 (X-Y Stage & Flush Deck)',
         '頂部雷射光學視窗 (Laser Optics Window · 微量 Window Purge)',
         '腔體壁面 (Wall)',
         '頂部 Matte Showerhead 均勻進氣盤 (Showerhead Inlet)',
@@ -12442,10 +12534,17 @@ html, body {
       const uc = 0.5 * (this.u[this.uIdx(i, j)] + this.u[this.uIdx(i + 1, j)]);
       const vc = 0.5 * (this.v[this.vIdx(i, j)] + this.v[this.vIdx(i, j + 1)]);
 
+      const inDsaExhInsert = !!(this.geom && this.geom.isLaserDsa && this.geom.hasExhaustInsert &&
+        ct === CELL_FLUID &&
+        i >= this.geom.iExhInsL && i <= this.geom.iExhInsR &&
+        j >= this.geom.jExhInsBot && j <= this.geom.jExhInsTop);
+
       return {
         i, j,
         cellType: ct,
-        regionName: inSvPocket ? svLabel : (inSvPlug ? '傳片閥凸台隔熱門 (Door Plug)' : (labels[ct] || 'Chamber')),
+        regionName: inDsaExhInsert
+          ? '排氣整流 Insert 區 (Door-side Exhaust Insert)'
+          : (inSvPocket ? svLabel : (inSvPlug ? '傳片閥凸台隔熱門 (Door Plug)' : (labels[ct] || 'Chamber'))),
         xMm,
         yFromWaferMm,
         u: ct === CELL_FLUID ? uc : 0,
@@ -12469,6 +12568,7 @@ html, body {
     FACE_INTERIOR, FACE_SOLID, FACE_INLET_TOP, FACE_OUTLET_TOP, FACE_INLET_PURGE, FACE_OUTLET_PURGE, FACE_INLET_HE_QUENCH, FACE_INLET_WINDOW_PURGE
   };
 })(typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : this));
+
 </script>
   <script>
 /**
@@ -12518,6 +12618,9 @@ html, body {
       this.cellType = new Uint8Array(this.nCells);
       this.regionType = new Uint8Array(this.nCells);
       this.baseRingSink = new Uint8Array(this.nCells);
+      this.exhaustInsertMask = new Uint8Array(this.nCells); // Astra DSA Door-side Exhaust Flow-Straightening Insert mask
+      this.hasExhaustInsert = false;
+      this.exhaustInsert = null;
       this.inletSource = new Float32Array(this.nCells); // Volumetric depth-averaged Gas Insert source (1/s)
       this.purgeSource = new Float32Array(this.nCells); // Volumetric depth-averaged Lower-Cavity Purge upwelling along 360° rotating gap (1/s)
       this.uFlag = new Uint8Array(this.nU);
@@ -12747,6 +12850,9 @@ html, body {
       this.cellType.fill(TOP_WALL);
       this.regionType.fill(REG_ANNULUS);
       this.baseRingSink.fill(0);
+      this.exhaustInsertMask.fill(0);
+      this.hasExhaustInsert = false;
+      this.exhaustInsert = null;
       this.inletSource.fill(0);
       this.purgeSource.fill(0);
 
@@ -12859,6 +12965,53 @@ html, body {
 
       this.rFluidMax = rFluidMax;
       this.rSinkInner = rFluidMax;
+
+      // Astra DSA Left 9 o'clock Door-side Exhaust Flow-Straightening Insert (arcuate porous baffle inside exit arc)
+      if (this.isLaserDsa) {
+        const insThicknessM = Math.max(2.6 * this.dx, 0.014);
+        const rInsInner = Math.max(this.Rchuck + 0.010, rFluidMax - insThicknessM);
+        const insHalfAngle = (this.exhaustArcDeg + 3) * (Math.PI / 180);
+        let iExhInsL = n - 1;
+        let iExhInsR = 0;
+        let jExhInsBot = n - 1;
+        let jExhInsTop = 0;
+        let insCount = 0;
+
+        for (let j = 0; j < n; j++) {
+          const z = (j + 0.5) * this.dx - cz;
+          for (let i = 0; i < n; i++) {
+            const id = this.idx(i, j);
+            if (this.cellType[id] !== TOP_FLUID) continue;
+            const x = (i + 0.5) * this.dx - cx;
+            if (x >= 0) continue;
+            const r = Math.hypot(x, z);
+            if (r < rInsInner || r > rFluidMax) continue;
+            const angFromNegX = Math.abs(Math.atan2(z, -x));
+            if (angFromNegX <= insHalfAngle) {
+              this.exhaustInsertMask[id] = 1;
+              if (i < iExhInsL) iExhInsL = i;
+              if (i > iExhInsR) iExhInsR = i;
+              if (j < jExhInsBot) jExhInsBot = j;
+              if (j > jExhInsTop) jExhInsTop = j;
+              insCount++;
+            }
+          }
+        }
+        if (insCount > 0) {
+          this.hasExhaustInsert = true;
+          this.exhaustInsert = {
+            rInner: rInsInner,
+            rOuter: rFluidMax,
+            halfAngleRad: insHalfAngle,
+            thicknessM: Math.max(this.dx, rFluidMax - rInsInner),
+            iExhInsL,
+            iExhInsR,
+            jExhInsBot,
+            jExhInsTop
+          };
+        }
+      }
+
       this.updateBoundaryVelocities();
     }
 
@@ -13756,6 +13909,72 @@ html, body {
         }
       }
 
+      // -----------------------------------------------------------------------
+      // 3b. Astra DSA Left 9 o'clock Door-side Exhaust Flow-Straightening Insert
+      //     Applies unconditionally-stable implicit Darcy-Forchheimer streamwise resistance,
+      //     strong cross-stream (z) straightening damping & gentle cross-stream smoothing
+      //     before pressure projection (preserving exact mass conservation).
+      // -----------------------------------------------------------------------
+      if (this.isLaserDsa && this.hasExhaustInsert && this.exhaustInsert) {
+        const ins = this.exhaustInsert;
+        const mask = this.exhaustInsertMask;
+        const Lins = Math.max(0.01, ins.thicknessM);
+        const uRefIns = Math.max(0.05, this.uBulkRef || 0.1);
+        const iMin = Math.max(1, ins.iExhInsL);
+        const iMax = Math.min(n - 1, ins.iExhInsR + 1);
+        const jMin = Math.max(1, ins.jExhInsBot);
+        const jMax = Math.min(n - 2, ins.jExhInsTop);
+
+        // 1. Streamwise (-x) Darcy-Forchheimer porous resistance + backflow suppression
+        for (let j = jMin; j <= jMax; j++) {
+          for (let i = iMin; i <= iMax; i++) {
+            const uid = this.uIdx(i, j);
+            if (this.uFlag[uid] !== TFACE_INTERIOR) continue;
+            if (!mask[this.idx(i - 1, j)] && !mask[this.idx(i, j)]) continue;
+            const uVal = this.u[uid];
+            const cu = (1.15 * uRefIns + 2.1 * Math.abs(uVal)) / Lins;
+            const backMult = uVal > 0 ? 3.0 : 1.0;
+            this.u[uid] = uVal / (1.0 + backMult * cu * dt);
+          }
+        }
+
+        // 2. Cross-stream (z) straightening damping to align exit streamlines & suppress corner eddies
+        for (let j = jMin; j <= Math.min(n - 1, jMax + 1); j++) {
+          for (let i = Math.max(0, ins.iExhInsL); i <= Math.min(n - 1, ins.iExhInsR); i++) {
+            const vid = this.vIdx(i, j);
+            if (this.vFlag[vid] !== TFACE_INTERIOR) continue;
+            if (!mask[this.idx(i, j - 1)] && !mask[this.idx(i, j)]) continue;
+            const vVal = this.v[vid];
+            const cv = (9.5 * uRefIns + 5.5 * Math.abs(vVal)) / Lins;
+            this.v[vid] = vVal / (1.0 + cv * dt);
+          }
+        }
+
+        // 3. Gentle cross-stream (z) velocity profile equalization across exhaust width (via uTmp scratch)
+        for (let j = jMin + 1; j < jMax; j++) {
+          for (let i = iMin; i <= iMax; i++) {
+            const uid = this.uIdx(i, j);
+            if (this.uFlag[uid] !== TFACE_INTERIOR) continue;
+            if (!mask[this.idx(i - 1, j)] && !mask[this.idx(i, j)]) continue;
+            const uidD = this.uIdx(i, j - 1);
+            const uidU = this.uIdx(i, j + 1);
+            if (this.uFlag[uidD] === TFACE_INTERIOR && this.uFlag[uidU] === TFACE_INTERIOR) {
+              this.uTmp[uid] = 0.72 * this.u[uid] + 0.14 * this.u[uidD] + 0.14 * this.u[uidU];
+            } else {
+              this.uTmp[uid] = this.u[uid];
+            }
+          }
+        }
+        for (let j = jMin + 1; j < jMax; j++) {
+          for (let i = iMin; i <= iMax; i++) {
+            const uid = this.uIdx(i, j);
+            if (this.uFlag[uid] === TFACE_INTERIOR && (mask[this.idx(i - 1, j)] || mask[this.idx(i, j)])) {
+              this.u[uid] = this.uTmp[uid];
+            }
+          }
+        }
+      }
+
       // Extrapolate outlet face velocities smoothly before projection (supports both Right +x and Left -x outlets)
       for (const f of this.outletFaces) {
         if (f.dir < 0) this.u[f.uid] = Math.min(0, this.u[f.uid + 1]);
@@ -14183,7 +14402,9 @@ html, body {
             : 'Vulcan L-Motion 獨立閥箱死區 (SVB)';
         } else {
           regionName = isLaserDsa
-            ? '腔體外環流道 (DSA Outer Chamber Flow · 右進左排)'
+            ? ((this.exhaustInsertMask && this.exhaustInsertMask[id])
+              ? '排氣整流 Insert 區 (Door-side Exhaust Insert)'
+              : '腔體外環流道 (DSA Outer Chamber Flow · 右進左排)')
             : (isNested
               ? 'Support Ring—腔壁 3mm 旋轉間隙 (Wall Gap)'
               : '邊緣環—遮板窄間隙 (Annular Gap)');
@@ -14215,6 +14436,7 @@ html, body {
     TFACE_INTERIOR, TFACE_SOLID, TFACE_INLET, TFACE_OUTLET
   };
 })(typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : this));
+
 </script>
   <script>
 /**
@@ -15957,6 +16179,64 @@ html, body {
         ctx.fillStyle = '#7c3aed';
         ctx.fillRect(xChamPx - 0.6, exhTopPx, 2.8, Math.max(8, exhBotPx - exhTopPx));
 
+        // 1b. Left Door-side Exhaust Flow-Straightening Insert (porous baffle / louver grate inside left exit throat)
+        if (g.hasExhaustInsert && Number.isFinite(g.iExhInsL) && Number.isFinite(g.iExhInsR)) {
+          const insL = r.x + g.iExhInsL * cellW;
+          const insR = r.x + (g.iExhInsR + 1) * cellW;
+          const insW = Math.max(6.5, insR - insL);
+          const insTopY = r.y + (s.ny - 1 - g.jExhInsTop) * cellH;
+          const insBotY = r.y + (s.ny - g.jExhInsBot) * cellH;
+          const insH = Math.max(10, insBotY - insTopY);
+
+          ctx.save();
+          // Semi-translucent perforated baffle plate housing
+          const insGrad = ctx.createLinearGradient(insL, insTopY, insL + insW, insTopY);
+          insGrad.addColorStop(0, 'rgba(221, 214, 254, 0.84)');
+          insGrad.addColorStop(0.55, 'rgba(241, 245, 249, 0.72)');
+          insGrad.addColorStop(1, 'rgba(203, 213, 225, 0.80)');
+          ctx.fillStyle = insGrad;
+          ctx.fillRect(insL, insTopY, insW, insH);
+
+          // Horizontal flow-straightening vane channels + pore slits guiding leftward laminar outflow
+          const nSlots = Math.max(4, Math.min(7, Math.round(insH / 5.5)));
+          for (let sk = 1; sk < nSlots; sk++) {
+            const sy = insTopY + (sk / nSlots) * insH;
+            ctx.strokeStyle = 'rgba(76, 29, 149, 0.72)';
+            ctx.lineWidth = 1.05;
+            ctx.beginPath();
+            ctx.moveTo(insL + 0.8, sy);
+            ctx.lineTo(insL + insW - 0.8, sy);
+            ctx.stroke();
+
+            // Crisp micro-orifice pore dot along upstream face of insert
+            ctx.fillStyle = '#4c1d95';
+            ctx.beginPath();
+            ctx.arc(insL + insW * 0.68, sy - (insH / nSlots) * 0.5, 1.05, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          // Last slot pore dot
+          ctx.fillStyle = '#4c1d95';
+          ctx.beginPath();
+          ctx.arc(insL + insW * 0.68, insBotY - (insH / nSlots) * 0.5, 1.05, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Outer frame + compact top/bottom mounting flange tabs
+          ctx.strokeStyle = '#5b21b6';
+          ctx.lineWidth = 1.2;
+          ctx.strokeRect(insL, insTopY, insW, insH);
+          ctx.fillStyle = '#6d28d9';
+          ctx.fillRect(insL - 0.5, insTopY - 2.0, insW + 1.5, 2.2);
+          ctx.fillRect(insL - 0.5, insBotY - 0.2, insW + 1.5, 2.2);
+          ctx.restore();
+
+          this.dsaExhInsL = insL;
+          this.dsaExhInsR = insL + insW;
+          this.dsaExhInsTopY = insTopY;
+          this.dsaExhInsBotY = insBotY;
+        } else {
+          this.dsaExhInsL = null;
+        }
+
         // 2. Focused Diode Laser Beam Cone (Laser Optics Window -> moving wafer focal point scanXMm)
         const focalPhysX = g.xCenter + scanXMm * 1e-3;
         const focalPx = Math.max(wL + 2, Math.min(wR - 2, this.physToCanvas(focalPhysX, 0).cx));
@@ -16017,16 +16297,55 @@ html, body {
         }
         ctx.restore();
 
-        // 4. Precision X-Y Scanning Stage Base (CELL_XY_STAGE)
+        // 3b. Flush Chamber Floor / Stage Deck (solid metal base flush with Vacuum Chuck top / wBotY; NO side recesses!)
         const stL = r.x + g.iStageL * cellW;
         const stR = r.x + (g.iStageR + 1) * cellW;
         const stTopY = r.y + (s.ny - g.jChuckBot) * cellH;
         const stBotY = r.y + r.h;
         const stHDraw = Math.max(8, stBotY - stTopY);
+        const deckTopY = wBotY;
+        const deckW = (r.x + r.w) - xChamPx;
+        const deckH = Math.max(12, stBotY - deckTopY);
+
+        const deckGrad = ctx.createLinearGradient(xChamPx, deckTopY, xChamPx, stBotY);
+        deckGrad.addColorStop(0, '#cbd5e1');
+        deckGrad.addColorStop(0.42, '#94a3b8');
+        deckGrad.addColorStop(1, '#64748b');
+        ctx.fillStyle = deckGrad;
+        ctx.fillRect(xChamPx, deckTopY, deckW, deckH);
+
+        // Subtle metallic cross-section hatch lines across flush chamber floor wings
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(xChamPx, deckTopY, deckW, deckH);
+        ctx.clip();
+        ctx.strokeStyle = 'rgba(30, 41, 59, 0.14)';
+        ctx.lineWidth = 0.8;
+        const deckHatchStep = 7;
+        for (let d = -deckH; d < deckW + deckH; d += deckHatchStep) {
+          ctx.beginPath();
+          ctx.moveTo(xChamPx + d, stBotY);
+          ctx.lineTo(xChamPx + d + deckH, deckTopY);
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        // Crisp machined top-surface highlight & outer frame for flush chamber deck
+        ctx.strokeStyle = 'rgba(241, 245, 249, 0.78)';
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.moveTo(xChamPx + 0.5, deckTopY + 0.8);
+        ctx.lineTo(r.x + r.w - 0.5, deckTopY + 0.8);
+        ctx.stroke();
+        ctx.strokeStyle = '#334155';
+        ctx.lineWidth = 1.15;
+        ctx.strokeRect(xChamPx, deckTopY, deckW, deckH);
+
+        // 4. Precision X-Y Scanning Stage Base (CELL_XY_STAGE)
         const stGrad = ctx.createLinearGradient(stL, stTopY, stL, stBotY);
-        stGrad.addColorStop(0, '#cbd5e1');
-        stGrad.addColorStop(0.5, '#94a3b8');
-        stGrad.addColorStop(1, '#64748b');
+        stGrad.addColorStop(0, '#dbe3ee');
+        stGrad.addColorStop(0.5, '#aebcc9');
+        stGrad.addColorStop(1, '#7b8a9e');
         ctx.fillStyle = stGrad;
         ctx.fillRect(stL, stTopY, stR - stL, stHDraw);
         ctx.strokeStyle = '#1e293b';
@@ -17907,11 +18226,41 @@ html, body {
         ctx.fillStyle = '#111827';
         ctx.fillText(`${s.params.carrierFlowSlm.toFixed(1)} SLM ${s.params.gasId}`, inLabelX, inBotY + 11);
 
+        // Exhaust Flow-Straightening Insert callout cleanly inside upper-left chamber (zero overlap with Door-side Exhaust or Window Purge)
+        if (g.hasExhaustInsert && Number.isFinite(this.dsaExhInsR) && Number.isFinite(this.dsaExhInsTopY)) {
+          ctx.save();
+          const insTxt = 'Exhaust Insert';
+          ctx.font = '700 7.7px "SF Mono", "JetBrains Mono", monospace';
+          const itw = ctx.measureText(insTxt).width + 8;
+          const ibx = Math.min(r.x + r.w - itw - 8, this.dsaExhInsR + 7);
+          const iby = Math.max(r.y + 4, this.dsaExhInsTopY - 17);
+          const insMidX = 0.5 * (this.dsaExhInsL + this.dsaExhInsR);
+
+          ctx.strokeStyle = '#5b21b6';
+          ctx.lineWidth = 0.95;
+          ctx.beginPath();
+          ctx.moveTo(ibx, iby + 6.5);
+          ctx.lineTo(insMidX + 2, this.dsaExhInsTopY + 1.5);
+          ctx.stroke();
+
+          ctx.fillStyle = 'rgba(245, 243, 255, 0.95)';
+          ctx.strokeStyle = '#6d28d9';
+          ctx.lineWidth = 0.95;
+          this.roundRect(ctx, ibx, iby, itw, 13, 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#4c1d95';
+          ctx.textAlign = 'center';
+          ctx.fillText(insTxt, ibx + itw * 0.5, iby + 6.8);
+          ctx.restore();
+        }
+
         // Compact hardware legend tucked cleanly at lower-right (below right Gas Inlet manifold, zero overlap!)
         const dsaLegItems = [
           { label: '300mm 晶圓 (焦點)', fill: '#ef4444', stroke: '#7f1d1d' },
           { label: 'Heated Vac Chuck', fill: '#b45309', stroke: '#451a03' },
-          { label: 'X-Y Scanning Stage', fill: '#94a3b8', stroke: '#1e293b' }
+          { label: 'X-Y Stage / 腔底', fill: '#94a3b8', stroke: '#1e293b' },
+          { label: 'Exhaust Insert', fill: '#ddd6fe', stroke: '#5b21b6' }
         ];
         const rowH = 10.6;
         const padV = 4;
@@ -17942,16 +18291,16 @@ html, body {
           ctx.fillText(item.label, legX + 12.0, iy + 0.3);
         }
 
-        // Chuck Vacuum Status Badge right beside Heated Vacuum Chuck inside lower-right cavity
+        // Chuck Vacuum Status Badge right beside Heated Vacuum Chuck over flush metallic deck
         const chuckBadgeY = this.dsaChuckMidY || (r.y + r.h * 0.72);
         ctx.save();
         ctx.font = '700 7.9px "SF Mono", "JetBrains Mono", monospace';
         const vtw = ctx.measureText(vacTxt).width + 8;
         const vbx = Math.min(r.x + r.w - vtw - 4, Math.max(xChamPx + 4, (this.dsaChuckR || (chamMidX + 70)) - vtw + 14));
         const vby = Math.min(r.y + r.h - 15, chuckBadgeY + 12);
-        ctx.fillStyle = vacClamped ? 'rgba(236, 253, 245, 0.94)' : 'rgba(255, 251, 235, 0.94)';
+        ctx.fillStyle = vacClamped ? 'rgba(236, 253, 245, 0.97)' : 'rgba(255, 251, 235, 0.97)';
         ctx.strokeStyle = vacClamped ? '#059669' : '#d97706';
-        ctx.lineWidth = 0.95;
+        ctx.lineWidth = 1.05;
         this.roundRect(ctx, vbx, vby, vtw, 13.5, 2);
         ctx.fill();
         ctx.stroke();
@@ -17967,7 +18316,7 @@ html, body {
         const minBotY = (this.bottomHardwareY || (r.y + r.h + 24)) + 12;
         const botY = Math.min((chH || 450) - 8, minBotY);
         ctx.fillText(
-          `Astra™ DSA · 右側進氣 (門對面) → 左側 Door-side Exhaust · 頂部微量 Window Purge · Heated Vacuum Chuck (${preC}°C · x=${scanX >= 0 ? '+' : ''}${Math.round(scanX)}mm)`,
+          `Astra™ DSA · 右側進氣 → 左側 Exhaust Insert 整流排氣 · 齊平腔底 · Heated Vacuum Chuck (${preC}°C · x=${scanX >= 0 ? '+' : ''}${Math.round(scanX)}mm)`,
           chamMidX,
           botY
         );
@@ -18751,6 +19100,7 @@ html, body {
 
   global.ChamberRenderer = ChamberRenderer;
 })(typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : this));
+
 </script>
   <script>
 /**
@@ -19956,8 +20306,62 @@ html, body {
           ctx.stroke();
         }
 
-        // Left 9 o'clock Door-side Exhaust Arc (Door side)
+        // Left 9 o'clock Door-side Exhaust Flow-Straightening Insert (arcuate porous baffle inside exit arc)
         const exArcRad = (s.exhaustArcDeg || 20) * (Math.PI / 180);
+        if (s.hasExhaustInsert && s.exhaustInsert) {
+          const insHalfRad = s.exhaustInsert.halfAngleRad || (exArcRad + 0.05);
+          const physRInPx = c.rad * (s.exhaustInsert.rInner / s.R);
+          const rInsOutPx = c.rad - 0.6;
+          const rInsInPx = Math.max(chuckR + 3, Math.min(rInsOutPx - 6.5, physRInPx));
+          const aStart = Math.PI - insHalfRad;
+          const aEnd = Math.PI + insHalfRad;
+
+          // Annular sector body of porous Exhaust Insert
+          ctx.beginPath();
+          ctx.arc(c.cx, c.cy, rInsOutPx, aStart, aEnd, false);
+          ctx.arc(c.cx, c.cy, rInsInPx, aEnd, aStart, true);
+          ctx.closePath();
+          ctx.fillStyle = 'rgba(237, 233, 254, 0.78)';
+          ctx.fill();
+
+          // Horizontal flow-straightening vane channels + pore dots clipped cleanly inside the arcuate insert
+          ctx.save();
+          ctx.clip();
+          const nVanes = 7;
+          const rMidPx = 0.5 * (rInsInPx + rInsOutPx);
+          for (let vk = 0; vk < nVanes; vk++) {
+            const frac = (vk + 0.5) / nVanes;
+            const ang = aStart + frac * (aEnd - aStart);
+            const yV = c.cy + Math.sin(ang) * rMidPx;
+            const dyV = yV - c.cy;
+            const xOut = c.cx - Math.sqrt(Math.max(0, rInsOutPx * rInsOutPx - dyV * dyV));
+            const xIn = c.cx - Math.sqrt(Math.max(0, rInsInPx * rInsInPx - dyV * dyV));
+            if (xIn > xOut + 2.0) {
+              ctx.strokeStyle = 'rgba(76, 29, 149, 0.72)';
+              ctx.lineWidth = 1.0;
+              ctx.beginPath();
+              ctx.moveTo(xOut + 0.6, yV);
+              ctx.lineTo(xIn - 0.6, yV);
+              ctx.stroke();
+            }
+            ctx.fillStyle = '#4c1d95';
+            ctx.beginPath();
+            ctx.arc(c.cx + Math.cos(ang) * rMidPx, c.cy + Math.sin(ang) * rMidPx, 1.05, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+
+          ctx.strokeStyle = '#5b21b6';
+          ctx.lineWidth = 1.25;
+          ctx.stroke();
+
+          this.dsaTopExhInsRIn = rInsInPx;
+          this.dsaTopExhInsHalfRad = insHalfRad;
+        } else {
+          this.dsaTopExhInsRIn = null;
+        }
+
+        // Left 9 o'clock Door-side Exhaust Arc (Door side)
         ctx.strokeStyle = '#a78bfa';
         ctx.lineWidth = 4.0;
         ctx.beginPath();
@@ -21210,6 +21614,41 @@ html, body {
         ctx.fillStyle = '#fef3c7';
         ctx.fillText('VACUUM CHUCK (0 RPM)', c.cx, c.cy - chuckMidR);
 
+        // Compact Exhaust Insert callout cleanly placed in lower-left interior quadrant (zero overlap with Door-side Exh / +2.0T Gauge)
+        if (s.hasExhaustInsert && Number.isFinite(this.dsaTopExhInsRIn)) {
+          ctx.save();
+          const insTxt = 'Exhaust Insert';
+          ctx.font = '700 7.5px "SF Mono", "JetBrains Mono", monospace';
+          const itw = ctx.measureText(insTxt).width + 8;
+          const insHalfRad = this.dsaTopExhInsHalfRad || 0.4;
+          const rAnchor = 0.5 * (this.dsaTopExhInsRIn + c.rad);
+          const ancAng = Math.PI - insHalfRad * 0.72; // lower-left edge of left 9 o'clock insert (canvas +y is down -> sin > 0)
+          const ancX = c.cx + Math.cos(ancAng) * rAnchor;
+          const ancY = c.cy + Math.sin(ancAng) * rAnchor;
+
+          const pillCx = Math.min(c.cx - itw * 0.5 - 8, Math.max(c.cx - c.rad * 0.80 + itw * 0.5, c.cx - c.rad * 0.46));
+          const pillY = c.cy + Math.min(c.rad * 0.64, Math.max(leftExhHalfH + 14, c.rad * 0.48));
+          const pillX = pillCx - itw * 0.5;
+
+          ctx.strokeStyle = '#5b21b6';
+          ctx.lineWidth = 0.95;
+          ctx.beginPath();
+          ctx.moveTo(pillX + 6, pillY - 6.5);
+          ctx.lineTo(ancX + 1.5, ancY + 1.5);
+          ctx.stroke();
+
+          ctx.fillStyle = 'rgba(245, 243, 255, 0.95)';
+          ctx.strokeStyle = '#6d28d9';
+          ctx.lineWidth = 0.95;
+          this.roundRect(ctx, pillX, pillY - 6.5, itw, 13, 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#4c1d95';
+          ctx.textAlign = 'center';
+          ctx.fillText(insTxt, pillCx, pillY + 0.3);
+          ctx.restore();
+        }
+
         // Bottom caption strictly below circular chamber
         ctx.textAlign = 'center';
         ctx.fillStyle = '#4b5563';
@@ -21217,7 +21656,7 @@ html, body {
         const dsaSt = s.dsaThermalModel ? s.dsaThermalModel.getState() : null;
         const botY = Math.min(ch - 8, c.cy + c.rad + 18);
         ctx.fillText(
-          `右側 Gas Inlet (門對面 3時) → 左側 Door-side Exhaust (傳片門側 9時) · 頂部微量 Window Purge · 光束寬 ${dsaSt ? Math.round(dsaSt.beamWidthUm) : 75}µm`,
+          `右側 Gas Inlet (門對面 3時) → 左側 Exhaust Insert 整流排氣 (9時) · 微量 Window Purge · 光束寬 ${dsaSt ? Math.round(dsaSt.beamWidthUm) : 75}µm`,
           c.cx,
           botY
         );
@@ -21468,6 +21907,7 @@ html, body {
 
   global.TopDownRenderer = TopDownRenderer;
 })(window);
+
 </script>
   <script>
 /**
@@ -22724,6 +23164,7 @@ html, body {
     DSADepthChartRenderer
   };
 })(typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : this));
+
 </script>
   <script>
 /**
@@ -25840,6 +26281,7 @@ html, body {
     stopRecipePlayback
   };
 })();
+
 </script>
 </body>
 </html>

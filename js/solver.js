@@ -1033,12 +1033,32 @@
             this.cellType[this.idx(i, j)] = CELL_XY_STAGE;
           }
         }
+        // 3b. Flush Chamber Floor / Stage Deck (CELL_XY_STAGE):
+        //     Fill all remaining CELL_FLUID cells at j = 0 .. jChuckTop (= jWaferBot - 1) across
+        //     i = iChamL .. nx - 1 (left/right of Heated Vacuum Chuck and beneath chuck overhangs)
+        //     so the chamber floor is completely flush with the Chuck top surface with NO side recesses.
+        //     Active fluid exists strictly at j >= jWaferBot.
+        for (let j = 0; j <= jChuckTop; j++) {
+          for (let i = iChamL; i < nx; i++) {
+            const id = this.idx(i, j);
+            if (this.cellType[id] === CELL_FLUID) {
+              this.cellType[id] = CELL_XY_STAGE;
+            }
+          }
+        }
         // 4. Top Laser Optics Window (CELL_LASER_WINDOW)
         for (let j = jLaserWinBot; j < ny; j++) {
           for (let i = iLaserWinL; i <= iLaserWinR; i++) {
             this.cellType[this.idx(i, j)] = CELL_LASER_WINDOW;
           }
         }
+
+        // Left Door-side Exhaust Flow-Straightening Insert (porous baffle seated immediately inside i = iChamL)
+        const exhInsWidthCells = Math.max(6, Math.round(8.0e-3 / this.dx));
+        const iExhInsL = iChamL;
+        const iExhInsR = Math.min(iWaferL - 4, iChamL + exhInsWidthCells - 1);
+        const jExhInsBot = jExhBotDsa;
+        const jExhInsTop = jExhTopDsa;
 
         this.geom = {
           W: this.W,
@@ -1051,6 +1071,8 @@
           geomMm: gMm,
           chamberArch: 'laser_dsa',
           isLaserDsa: true,
+          hasExhaustInsert: true,
+          iExhInsL, iExhInsR, jExhInsBot, jExhInsTop,
           isNestedBackside: false,
           isFourLayer: false,
           hasRotorCover: false,
@@ -2842,7 +2864,7 @@
       const chiTurb = Math.max(chiJet, chiRot, chiBuoy);
 
       for (let j = 1; j < ny; j++) {
-        const Tref = j > g.jWaferTop ? TrefUpper : TrefLower;
+        const Tref = (g.isLaserDsa || j > g.jWaferTop) ? TrefUpper : TrefLower;
         for (let i = 0; i < nx; i++) {
           const vid = this.vIdx(i, j);
           if (this.vFlag[vid] !== FACE_INTERIOR) continue;
@@ -3020,6 +3042,70 @@
               const vD = this.v[vid - nx];
               const vU = this.v[vid + nx];
               this.v[vid] = (this.vTmp[vid] + aUx * (vL + vR) + aUy * (vD + vU)) * invDenomUV;
+            }
+          }
+        }
+      }
+
+      // -----------------------------------------------------------------------
+      // 3b. Astra DSA Left Door-side Exhaust Flow-Straightening Insert (Porous Baffle)
+      //     Applies unconditionally-stable implicit Darcy-Forchheimer streamwise pressure drop
+      //     plus strong vertical flow-straightening damping & gentle profile equalization across
+      //     the left exit throat BEFORE pressure projection (preserving exact mass conservation).
+      // -----------------------------------------------------------------------
+      if (g.isLaserDsa && g.hasExhaustInsert) {
+        const iInsL = g.iExhInsL;
+        const iInsR = g.iExhInsR;
+        const jInsB = g.jExhInsBot;
+        const jInsT = g.jExhInsTop;
+        const Lins = Math.max(0.004, (iInsR - iInsL + 1) * dx);
+        const uRefIns = Math.max(0.05, Math.abs(this.uInletAvg || 0), Math.abs(this.uBulkRef || 0));
+
+        // 1. Streamwise porous Darcy-Forchheimer resistance (flattens u(y) via upstream pressure redistribution)
+        for (let j = jInsB; j <= jInsT; j++) {
+          for (let i = iInsL + 1; i <= Math.min(nx - 1, iInsR + 1); i++) {
+            const uid = this.uIdx(i, j);
+            if (this.uFlag[uid] !== FACE_INTERIOR) continue;
+            const uVal = this.u[uid];
+            const cu = (1.25 * uRefIns + 2.2 * Math.abs(uVal)) / Lins;
+            const backMult = uVal > 0 ? 3.0 : 1.0; // Suppress reverse eddy backflow inside porous insert
+            this.u[uid] = uVal / (1.0 + backMult * cu * dt);
+          }
+        }
+
+        // 2. Transverse (vertical v) flow-straightening damping to suppress corner eddies & align streamlines
+        const jVStart = Math.max(1, g.jWaferBot + 1);
+        for (let j = jVStart; j < ny; j++) {
+          const inPortBand = (j >= jInsB && j <= jInsT + 1);
+          const bandScale = inPortBand ? 1.0 : 0.35;
+          for (let i = iInsL; i <= iInsR; i++) {
+            const vid = this.vIdx(i, j);
+            if (this.vFlag[vid] !== FACE_INTERIOR) continue;
+            const vVal = this.v[vid];
+            const cv = bandScale * (10.5 * uRefIns + 6.0 * Math.abs(vVal)) / Lins;
+            this.v[vid] = vVal / (1.0 + cv * dt);
+          }
+        }
+
+        // 3. Gentle vertical profile equalization inside the porous insert (zero directional bias via uTmp scratch)
+        for (let j = jInsB + 1; j < jInsT; j++) {
+          for (let i = iInsL + 1; i <= iInsR; i++) {
+            const uid = this.uIdx(i, j);
+            if (this.uFlag[uid] !== FACE_INTERIOR) continue;
+            const uidD = this.uIdx(i, j - 1);
+            const uidU = this.uIdx(i, j + 1);
+            if (this.uFlag[uidD] === FACE_INTERIOR && this.uFlag[uidU] === FACE_INTERIOR) {
+              this.uTmp[uid] = 0.72 * this.u[uid] + 0.14 * this.u[uidD] + 0.14 * this.u[uidU];
+            } else {
+              this.uTmp[uid] = this.u[uid];
+            }
+          }
+        }
+        for (let j = jInsB + 1; j < jInsT; j++) {
+          for (let i = iInsL + 1; i <= iInsR; i++) {
+            const uid = this.uIdx(i, j);
+            if (this.uFlag[uid] === FACE_INTERIOR) {
+              this.u[uid] = this.uTmp[uid];
             }
           }
         }
@@ -3965,7 +4051,7 @@
         '均勻環 (Uni Ring · 晶圓承載台階)',
         '支撐環 (Support Ring · 外延覆蓋至腔壁 3mm 間隙＋遮光肩部)',
         '加熱真空吸盤 (Heated Vacuum Chuck · 100–500°C 預熱 / 真空吸附)',
-        'X-Y 掃描平台底座 (X-Y Scanning Stage)',
+        'X-Y 掃描平台底座 / 齊平腔底 (X-Y Stage & Flush Deck)',
         '頂部雷射光學視窗 (Laser Optics Window · 微量 Window Purge)',
         '腔體壁面 (Wall)',
         '頂部 Matte Showerhead 均勻進氣盤 (Showerhead Inlet)',
@@ -3976,10 +4062,17 @@
       const uc = 0.5 * (this.u[this.uIdx(i, j)] + this.u[this.uIdx(i + 1, j)]);
       const vc = 0.5 * (this.v[this.vIdx(i, j)] + this.v[this.vIdx(i, j + 1)]);
 
+      const inDsaExhInsert = !!(this.geom && this.geom.isLaserDsa && this.geom.hasExhaustInsert &&
+        ct === CELL_FLUID &&
+        i >= this.geom.iExhInsL && i <= this.geom.iExhInsR &&
+        j >= this.geom.jExhInsBot && j <= this.geom.jExhInsTop);
+
       return {
         i, j,
         cellType: ct,
-        regionName: inSvPocket ? svLabel : (inSvPlug ? '傳片閥凸台隔熱門 (Door Plug)' : (labels[ct] || 'Chamber')),
+        regionName: inDsaExhInsert
+          ? '排氣整流 Insert 區 (Door-side Exhaust Insert)'
+          : (inSvPocket ? svLabel : (inSvPlug ? '傳片閥凸台隔熱門 (Door Plug)' : (labels[ct] || 'Chamber'))),
         xMm,
         yFromWaferMm,
         u: ct === CELL_FLUID ? uc : 0,

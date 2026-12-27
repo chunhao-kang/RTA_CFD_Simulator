@@ -1738,6 +1738,64 @@
         ctx.fillStyle = '#7c3aed';
         ctx.fillRect(xChamPx - 0.6, exhTopPx, 2.8, Math.max(8, exhBotPx - exhTopPx));
 
+        // 1b. Left Door-side Exhaust Flow-Straightening Insert (porous baffle / louver grate inside left exit throat)
+        if (g.hasExhaustInsert && Number.isFinite(g.iExhInsL) && Number.isFinite(g.iExhInsR)) {
+          const insL = r.x + g.iExhInsL * cellW;
+          const insR = r.x + (g.iExhInsR + 1) * cellW;
+          const insW = Math.max(6.5, insR - insL);
+          const insTopY = r.y + (s.ny - 1 - g.jExhInsTop) * cellH;
+          const insBotY = r.y + (s.ny - g.jExhInsBot) * cellH;
+          const insH = Math.max(10, insBotY - insTopY);
+
+          ctx.save();
+          // Semi-translucent perforated baffle plate housing
+          const insGrad = ctx.createLinearGradient(insL, insTopY, insL + insW, insTopY);
+          insGrad.addColorStop(0, 'rgba(221, 214, 254, 0.84)');
+          insGrad.addColorStop(0.55, 'rgba(241, 245, 249, 0.72)');
+          insGrad.addColorStop(1, 'rgba(203, 213, 225, 0.80)');
+          ctx.fillStyle = insGrad;
+          ctx.fillRect(insL, insTopY, insW, insH);
+
+          // Horizontal flow-straightening vane channels + pore slits guiding leftward laminar outflow
+          const nSlots = Math.max(4, Math.min(7, Math.round(insH / 5.5)));
+          for (let sk = 1; sk < nSlots; sk++) {
+            const sy = insTopY + (sk / nSlots) * insH;
+            ctx.strokeStyle = 'rgba(76, 29, 149, 0.72)';
+            ctx.lineWidth = 1.05;
+            ctx.beginPath();
+            ctx.moveTo(insL + 0.8, sy);
+            ctx.lineTo(insL + insW - 0.8, sy);
+            ctx.stroke();
+
+            // Crisp micro-orifice pore dot along upstream face of insert
+            ctx.fillStyle = '#4c1d95';
+            ctx.beginPath();
+            ctx.arc(insL + insW * 0.68, sy - (insH / nSlots) * 0.5, 1.05, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          // Last slot pore dot
+          ctx.fillStyle = '#4c1d95';
+          ctx.beginPath();
+          ctx.arc(insL + insW * 0.68, insBotY - (insH / nSlots) * 0.5, 1.05, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Outer frame + compact top/bottom mounting flange tabs
+          ctx.strokeStyle = '#5b21b6';
+          ctx.lineWidth = 1.2;
+          ctx.strokeRect(insL, insTopY, insW, insH);
+          ctx.fillStyle = '#6d28d9';
+          ctx.fillRect(insL - 0.5, insTopY - 2.0, insW + 1.5, 2.2);
+          ctx.fillRect(insL - 0.5, insBotY - 0.2, insW + 1.5, 2.2);
+          ctx.restore();
+
+          this.dsaExhInsL = insL;
+          this.dsaExhInsR = insL + insW;
+          this.dsaExhInsTopY = insTopY;
+          this.dsaExhInsBotY = insBotY;
+        } else {
+          this.dsaExhInsL = null;
+        }
+
         // 2. Focused Diode Laser Beam Cone (Laser Optics Window -> moving wafer focal point scanXMm)
         const focalPhysX = g.xCenter + scanXMm * 1e-3;
         const focalPx = Math.max(wL + 2, Math.min(wR - 2, this.physToCanvas(focalPhysX, 0).cx));
@@ -1798,16 +1856,55 @@
         }
         ctx.restore();
 
-        // 4. Precision X-Y Scanning Stage Base (CELL_XY_STAGE)
+        // 3b. Flush Chamber Floor / Stage Deck (solid metal base flush with Vacuum Chuck top / wBotY; NO side recesses!)
         const stL = r.x + g.iStageL * cellW;
         const stR = r.x + (g.iStageR + 1) * cellW;
         const stTopY = r.y + (s.ny - g.jChuckBot) * cellH;
         const stBotY = r.y + r.h;
         const stHDraw = Math.max(8, stBotY - stTopY);
+        const deckTopY = wBotY;
+        const deckW = (r.x + r.w) - xChamPx;
+        const deckH = Math.max(12, stBotY - deckTopY);
+
+        const deckGrad = ctx.createLinearGradient(xChamPx, deckTopY, xChamPx, stBotY);
+        deckGrad.addColorStop(0, '#cbd5e1');
+        deckGrad.addColorStop(0.42, '#94a3b8');
+        deckGrad.addColorStop(1, '#64748b');
+        ctx.fillStyle = deckGrad;
+        ctx.fillRect(xChamPx, deckTopY, deckW, deckH);
+
+        // Subtle metallic cross-section hatch lines across flush chamber floor wings
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(xChamPx, deckTopY, deckW, deckH);
+        ctx.clip();
+        ctx.strokeStyle = 'rgba(30, 41, 59, 0.14)';
+        ctx.lineWidth = 0.8;
+        const deckHatchStep = 7;
+        for (let d = -deckH; d < deckW + deckH; d += deckHatchStep) {
+          ctx.beginPath();
+          ctx.moveTo(xChamPx + d, stBotY);
+          ctx.lineTo(xChamPx + d + deckH, deckTopY);
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        // Crisp machined top-surface highlight & outer frame for flush chamber deck
+        ctx.strokeStyle = 'rgba(241, 245, 249, 0.78)';
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.moveTo(xChamPx + 0.5, deckTopY + 0.8);
+        ctx.lineTo(r.x + r.w - 0.5, deckTopY + 0.8);
+        ctx.stroke();
+        ctx.strokeStyle = '#334155';
+        ctx.lineWidth = 1.15;
+        ctx.strokeRect(xChamPx, deckTopY, deckW, deckH);
+
+        // 4. Precision X-Y Scanning Stage Base (CELL_XY_STAGE)
         const stGrad = ctx.createLinearGradient(stL, stTopY, stL, stBotY);
-        stGrad.addColorStop(0, '#cbd5e1');
-        stGrad.addColorStop(0.5, '#94a3b8');
-        stGrad.addColorStop(1, '#64748b');
+        stGrad.addColorStop(0, '#dbe3ee');
+        stGrad.addColorStop(0.5, '#aebcc9');
+        stGrad.addColorStop(1, '#7b8a9e');
         ctx.fillStyle = stGrad;
         ctx.fillRect(stL, stTopY, stR - stL, stHDraw);
         ctx.strokeStyle = '#1e293b';
@@ -3688,11 +3785,41 @@
         ctx.fillStyle = '#111827';
         ctx.fillText(`${s.params.carrierFlowSlm.toFixed(1)} SLM ${s.params.gasId}`, inLabelX, inBotY + 11);
 
+        // Exhaust Flow-Straightening Insert callout cleanly inside upper-left chamber (zero overlap with Door-side Exhaust or Window Purge)
+        if (g.hasExhaustInsert && Number.isFinite(this.dsaExhInsR) && Number.isFinite(this.dsaExhInsTopY)) {
+          ctx.save();
+          const insTxt = 'Exhaust Insert';
+          ctx.font = '700 7.7px "SF Mono", "JetBrains Mono", monospace';
+          const itw = ctx.measureText(insTxt).width + 8;
+          const ibx = Math.min(r.x + r.w - itw - 8, this.dsaExhInsR + 7);
+          const iby = Math.max(r.y + 4, this.dsaExhInsTopY - 17);
+          const insMidX = 0.5 * (this.dsaExhInsL + this.dsaExhInsR);
+
+          ctx.strokeStyle = '#5b21b6';
+          ctx.lineWidth = 0.95;
+          ctx.beginPath();
+          ctx.moveTo(ibx, iby + 6.5);
+          ctx.lineTo(insMidX + 2, this.dsaExhInsTopY + 1.5);
+          ctx.stroke();
+
+          ctx.fillStyle = 'rgba(245, 243, 255, 0.95)';
+          ctx.strokeStyle = '#6d28d9';
+          ctx.lineWidth = 0.95;
+          this.roundRect(ctx, ibx, iby, itw, 13, 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#4c1d95';
+          ctx.textAlign = 'center';
+          ctx.fillText(insTxt, ibx + itw * 0.5, iby + 6.8);
+          ctx.restore();
+        }
+
         // Compact hardware legend tucked cleanly at lower-right (below right Gas Inlet manifold, zero overlap!)
         const dsaLegItems = [
           { label: '300mm 晶圓 (焦點)', fill: '#ef4444', stroke: '#7f1d1d' },
           { label: 'Heated Vac Chuck', fill: '#b45309', stroke: '#451a03' },
-          { label: 'X-Y Scanning Stage', fill: '#94a3b8', stroke: '#1e293b' }
+          { label: 'X-Y Stage / 腔底', fill: '#94a3b8', stroke: '#1e293b' },
+          { label: 'Exhaust Insert', fill: '#ddd6fe', stroke: '#5b21b6' }
         ];
         const rowH = 10.6;
         const padV = 4;
@@ -3723,16 +3850,16 @@
           ctx.fillText(item.label, legX + 12.0, iy + 0.3);
         }
 
-        // Chuck Vacuum Status Badge right beside Heated Vacuum Chuck inside lower-right cavity
+        // Chuck Vacuum Status Badge right beside Heated Vacuum Chuck over flush metallic deck
         const chuckBadgeY = this.dsaChuckMidY || (r.y + r.h * 0.72);
         ctx.save();
         ctx.font = '700 7.9px "SF Mono", "JetBrains Mono", monospace';
         const vtw = ctx.measureText(vacTxt).width + 8;
         const vbx = Math.min(r.x + r.w - vtw - 4, Math.max(xChamPx + 4, (this.dsaChuckR || (chamMidX + 70)) - vtw + 14));
         const vby = Math.min(r.y + r.h - 15, chuckBadgeY + 12);
-        ctx.fillStyle = vacClamped ? 'rgba(236, 253, 245, 0.94)' : 'rgba(255, 251, 235, 0.94)';
+        ctx.fillStyle = vacClamped ? 'rgba(236, 253, 245, 0.97)' : 'rgba(255, 251, 235, 0.97)';
         ctx.strokeStyle = vacClamped ? '#059669' : '#d97706';
-        ctx.lineWidth = 0.95;
+        ctx.lineWidth = 1.05;
         this.roundRect(ctx, vbx, vby, vtw, 13.5, 2);
         ctx.fill();
         ctx.stroke();
@@ -3748,7 +3875,7 @@
         const minBotY = (this.bottomHardwareY || (r.y + r.h + 24)) + 12;
         const botY = Math.min((chH || 450) - 8, minBotY);
         ctx.fillText(
-          `Astra™ DSA · 右側進氣 (門對面) → 左側 Door-side Exhaust · 頂部微量 Window Purge · Heated Vacuum Chuck (${preC}°C · x=${scanX >= 0 ? '+' : ''}${Math.round(scanX)}mm)`,
+          `Astra™ DSA · 右側進氣 → 左側 Exhaust Insert 整流排氣 · 齊平腔底 · Heated Vacuum Chuck (${preC}°C · x=${scanX >= 0 ? '+' : ''}${Math.round(scanX)}mm)`,
           chamMidX,
           botY
         );

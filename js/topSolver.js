@@ -45,6 +45,9 @@
       this.cellType = new Uint8Array(this.nCells);
       this.regionType = new Uint8Array(this.nCells);
       this.baseRingSink = new Uint8Array(this.nCells);
+      this.exhaustInsertMask = new Uint8Array(this.nCells); // Astra DSA Door-side Exhaust Flow-Straightening Insert mask
+      this.hasExhaustInsert = false;
+      this.exhaustInsert = null;
       this.inletSource = new Float32Array(this.nCells); // Volumetric depth-averaged Gas Insert source (1/s)
       this.purgeSource = new Float32Array(this.nCells); // Volumetric depth-averaged Lower-Cavity Purge upwelling along 360° rotating gap (1/s)
       this.uFlag = new Uint8Array(this.nU);
@@ -274,6 +277,9 @@
       this.cellType.fill(TOP_WALL);
       this.regionType.fill(REG_ANNULUS);
       this.baseRingSink.fill(0);
+      this.exhaustInsertMask.fill(0);
+      this.hasExhaustInsert = false;
+      this.exhaustInsert = null;
       this.inletSource.fill(0);
       this.purgeSource.fill(0);
 
@@ -386,6 +392,53 @@
 
       this.rFluidMax = rFluidMax;
       this.rSinkInner = rFluidMax;
+
+      // Astra DSA Left 9 o'clock Door-side Exhaust Flow-Straightening Insert (arcuate porous baffle inside exit arc)
+      if (this.isLaserDsa) {
+        const insThicknessM = Math.max(2.6 * this.dx, 0.014);
+        const rInsInner = Math.max(this.Rchuck + 0.010, rFluidMax - insThicknessM);
+        const insHalfAngle = (this.exhaustArcDeg + 3) * (Math.PI / 180);
+        let iExhInsL = n - 1;
+        let iExhInsR = 0;
+        let jExhInsBot = n - 1;
+        let jExhInsTop = 0;
+        let insCount = 0;
+
+        for (let j = 0; j < n; j++) {
+          const z = (j + 0.5) * this.dx - cz;
+          for (let i = 0; i < n; i++) {
+            const id = this.idx(i, j);
+            if (this.cellType[id] !== TOP_FLUID) continue;
+            const x = (i + 0.5) * this.dx - cx;
+            if (x >= 0) continue;
+            const r = Math.hypot(x, z);
+            if (r < rInsInner || r > rFluidMax) continue;
+            const angFromNegX = Math.abs(Math.atan2(z, -x));
+            if (angFromNegX <= insHalfAngle) {
+              this.exhaustInsertMask[id] = 1;
+              if (i < iExhInsL) iExhInsL = i;
+              if (i > iExhInsR) iExhInsR = i;
+              if (j < jExhInsBot) jExhInsBot = j;
+              if (j > jExhInsTop) jExhInsTop = j;
+              insCount++;
+            }
+          }
+        }
+        if (insCount > 0) {
+          this.hasExhaustInsert = true;
+          this.exhaustInsert = {
+            rInner: rInsInner,
+            rOuter: rFluidMax,
+            halfAngleRad: insHalfAngle,
+            thicknessM: Math.max(this.dx, rFluidMax - rInsInner),
+            iExhInsL,
+            iExhInsR,
+            jExhInsBot,
+            jExhInsTop
+          };
+        }
+      }
+
       this.updateBoundaryVelocities();
     }
 
@@ -1283,6 +1336,72 @@
         }
       }
 
+      // -----------------------------------------------------------------------
+      // 3b. Astra DSA Left 9 o'clock Door-side Exhaust Flow-Straightening Insert
+      //     Applies unconditionally-stable implicit Darcy-Forchheimer streamwise resistance,
+      //     strong cross-stream (z) straightening damping & gentle cross-stream smoothing
+      //     before pressure projection (preserving exact mass conservation).
+      // -----------------------------------------------------------------------
+      if (this.isLaserDsa && this.hasExhaustInsert && this.exhaustInsert) {
+        const ins = this.exhaustInsert;
+        const mask = this.exhaustInsertMask;
+        const Lins = Math.max(0.01, ins.thicknessM);
+        const uRefIns = Math.max(0.05, this.uBulkRef || 0.1);
+        const iMin = Math.max(1, ins.iExhInsL);
+        const iMax = Math.min(n - 1, ins.iExhInsR + 1);
+        const jMin = Math.max(1, ins.jExhInsBot);
+        const jMax = Math.min(n - 2, ins.jExhInsTop);
+
+        // 1. Streamwise (-x) Darcy-Forchheimer porous resistance + backflow suppression
+        for (let j = jMin; j <= jMax; j++) {
+          for (let i = iMin; i <= iMax; i++) {
+            const uid = this.uIdx(i, j);
+            if (this.uFlag[uid] !== TFACE_INTERIOR) continue;
+            if (!mask[this.idx(i - 1, j)] && !mask[this.idx(i, j)]) continue;
+            const uVal = this.u[uid];
+            const cu = (1.15 * uRefIns + 2.1 * Math.abs(uVal)) / Lins;
+            const backMult = uVal > 0 ? 3.0 : 1.0;
+            this.u[uid] = uVal / (1.0 + backMult * cu * dt);
+          }
+        }
+
+        // 2. Cross-stream (z) straightening damping to align exit streamlines & suppress corner eddies
+        for (let j = jMin; j <= Math.min(n - 1, jMax + 1); j++) {
+          for (let i = Math.max(0, ins.iExhInsL); i <= Math.min(n - 1, ins.iExhInsR); i++) {
+            const vid = this.vIdx(i, j);
+            if (this.vFlag[vid] !== TFACE_INTERIOR) continue;
+            if (!mask[this.idx(i, j - 1)] && !mask[this.idx(i, j)]) continue;
+            const vVal = this.v[vid];
+            const cv = (9.5 * uRefIns + 5.5 * Math.abs(vVal)) / Lins;
+            this.v[vid] = vVal / (1.0 + cv * dt);
+          }
+        }
+
+        // 3. Gentle cross-stream (z) velocity profile equalization across exhaust width (via uTmp scratch)
+        for (let j = jMin + 1; j < jMax; j++) {
+          for (let i = iMin; i <= iMax; i++) {
+            const uid = this.uIdx(i, j);
+            if (this.uFlag[uid] !== TFACE_INTERIOR) continue;
+            if (!mask[this.idx(i - 1, j)] && !mask[this.idx(i, j)]) continue;
+            const uidD = this.uIdx(i, j - 1);
+            const uidU = this.uIdx(i, j + 1);
+            if (this.uFlag[uidD] === TFACE_INTERIOR && this.uFlag[uidU] === TFACE_INTERIOR) {
+              this.uTmp[uid] = 0.72 * this.u[uid] + 0.14 * this.u[uidD] + 0.14 * this.u[uidU];
+            } else {
+              this.uTmp[uid] = this.u[uid];
+            }
+          }
+        }
+        for (let j = jMin + 1; j < jMax; j++) {
+          for (let i = iMin; i <= iMax; i++) {
+            const uid = this.uIdx(i, j);
+            if (this.uFlag[uid] === TFACE_INTERIOR && (mask[this.idx(i - 1, j)] || mask[this.idx(i, j)])) {
+              this.u[uid] = this.uTmp[uid];
+            }
+          }
+        }
+      }
+
       // Extrapolate outlet face velocities smoothly before projection (supports both Right +x and Left -x outlets)
       for (const f of this.outletFaces) {
         if (f.dir < 0) this.u[f.uid] = Math.min(0, this.u[f.uid + 1]);
@@ -1710,7 +1829,9 @@
             : 'Vulcan L-Motion 獨立閥箱死區 (SVB)';
         } else {
           regionName = isLaserDsa
-            ? '腔體外環流道 (DSA Outer Chamber Flow · 右進左排)'
+            ? ((this.exhaustInsertMask && this.exhaustInsertMask[id])
+              ? '排氣整流 Insert 區 (Door-side Exhaust Insert)'
+              : '腔體外環流道 (DSA Outer Chamber Flow · 右進左排)')
             : (isNested
               ? 'Support Ring—腔壁 3mm 旋轉間隙 (Wall Gap)'
               : '邊緣環—遮板窄間隙 (Annular Gap)');

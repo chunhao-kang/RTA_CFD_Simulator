@@ -1201,8 +1201,62 @@
           ctx.stroke();
         }
 
-        // Left 9 o'clock Door-side Exhaust Arc (Door side)
+        // Left 9 o'clock Door-side Exhaust Flow-Straightening Insert (arcuate porous baffle inside exit arc)
         const exArcRad = (s.exhaustArcDeg || 20) * (Math.PI / 180);
+        if (s.hasExhaustInsert && s.exhaustInsert) {
+          const insHalfRad = s.exhaustInsert.halfAngleRad || (exArcRad + 0.05);
+          const physRInPx = c.rad * (s.exhaustInsert.rInner / s.R);
+          const rInsOutPx = c.rad - 0.6;
+          const rInsInPx = Math.max(chuckR + 3, Math.min(rInsOutPx - 6.5, physRInPx));
+          const aStart = Math.PI - insHalfRad;
+          const aEnd = Math.PI + insHalfRad;
+
+          // Annular sector body of porous Exhaust Insert
+          ctx.beginPath();
+          ctx.arc(c.cx, c.cy, rInsOutPx, aStart, aEnd, false);
+          ctx.arc(c.cx, c.cy, rInsInPx, aEnd, aStart, true);
+          ctx.closePath();
+          ctx.fillStyle = 'rgba(237, 233, 254, 0.78)';
+          ctx.fill();
+
+          // Horizontal flow-straightening vane channels + pore dots clipped cleanly inside the arcuate insert
+          ctx.save();
+          ctx.clip();
+          const nVanes = 7;
+          const rMidPx = 0.5 * (rInsInPx + rInsOutPx);
+          for (let vk = 0; vk < nVanes; vk++) {
+            const frac = (vk + 0.5) / nVanes;
+            const ang = aStart + frac * (aEnd - aStart);
+            const yV = c.cy + Math.sin(ang) * rMidPx;
+            const dyV = yV - c.cy;
+            const xOut = c.cx - Math.sqrt(Math.max(0, rInsOutPx * rInsOutPx - dyV * dyV));
+            const xIn = c.cx - Math.sqrt(Math.max(0, rInsInPx * rInsInPx - dyV * dyV));
+            if (xIn > xOut + 2.0) {
+              ctx.strokeStyle = 'rgba(76, 29, 149, 0.72)';
+              ctx.lineWidth = 1.0;
+              ctx.beginPath();
+              ctx.moveTo(xOut + 0.6, yV);
+              ctx.lineTo(xIn - 0.6, yV);
+              ctx.stroke();
+            }
+            ctx.fillStyle = '#4c1d95';
+            ctx.beginPath();
+            ctx.arc(c.cx + Math.cos(ang) * rMidPx, c.cy + Math.sin(ang) * rMidPx, 1.05, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+
+          ctx.strokeStyle = '#5b21b6';
+          ctx.lineWidth = 1.25;
+          ctx.stroke();
+
+          this.dsaTopExhInsRIn = rInsInPx;
+          this.dsaTopExhInsHalfRad = insHalfRad;
+        } else {
+          this.dsaTopExhInsRIn = null;
+        }
+
+        // Left 9 o'clock Door-side Exhaust Arc (Door side)
         ctx.strokeStyle = '#a78bfa';
         ctx.lineWidth = 4.0;
         ctx.beginPath();
@@ -2455,6 +2509,41 @@
         ctx.fillStyle = '#fef3c7';
         ctx.fillText('VACUUM CHUCK (0 RPM)', c.cx, c.cy - chuckMidR);
 
+        // Compact Exhaust Insert callout cleanly placed in lower-left interior quadrant (zero overlap with Door-side Exh / +2.0T Gauge)
+        if (s.hasExhaustInsert && Number.isFinite(this.dsaTopExhInsRIn)) {
+          ctx.save();
+          const insTxt = 'Exhaust Insert';
+          ctx.font = '700 7.5px "SF Mono", "JetBrains Mono", monospace';
+          const itw = ctx.measureText(insTxt).width + 8;
+          const insHalfRad = this.dsaTopExhInsHalfRad || 0.4;
+          const rAnchor = 0.5 * (this.dsaTopExhInsRIn + c.rad);
+          const ancAng = Math.PI - insHalfRad * 0.72; // lower-left edge of left 9 o'clock insert (canvas +y is down -> sin > 0)
+          const ancX = c.cx + Math.cos(ancAng) * rAnchor;
+          const ancY = c.cy + Math.sin(ancAng) * rAnchor;
+
+          const pillCx = Math.min(c.cx - itw * 0.5 - 8, Math.max(c.cx - c.rad * 0.80 + itw * 0.5, c.cx - c.rad * 0.46));
+          const pillY = c.cy + Math.min(c.rad * 0.64, Math.max(leftExhHalfH + 14, c.rad * 0.48));
+          const pillX = pillCx - itw * 0.5;
+
+          ctx.strokeStyle = '#5b21b6';
+          ctx.lineWidth = 0.95;
+          ctx.beginPath();
+          ctx.moveTo(pillX + 6, pillY - 6.5);
+          ctx.lineTo(ancX + 1.5, ancY + 1.5);
+          ctx.stroke();
+
+          ctx.fillStyle = 'rgba(245, 243, 255, 0.95)';
+          ctx.strokeStyle = '#6d28d9';
+          ctx.lineWidth = 0.95;
+          this.roundRect(ctx, pillX, pillY - 6.5, itw, 13, 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#4c1d95';
+          ctx.textAlign = 'center';
+          ctx.fillText(insTxt, pillCx, pillY + 0.3);
+          ctx.restore();
+        }
+
         // Bottom caption strictly below circular chamber
         ctx.textAlign = 'center';
         ctx.fillStyle = '#4b5563';
@@ -2462,7 +2551,7 @@
         const dsaSt = s.dsaThermalModel ? s.dsaThermalModel.getState() : null;
         const botY = Math.min(ch - 8, c.cy + c.rad + 18);
         ctx.fillText(
-          `右側 Gas Inlet (門對面 3時) → 左側 Door-side Exhaust (傳片門側 9時) · 頂部微量 Window Purge · 光束寬 ${dsaSt ? Math.round(dsaSt.beamWidthUm) : 75}µm`,
+          `右側 Gas Inlet (門對面 3時) → 左側 Exhaust Insert 整流排氣 (9時) · 微量 Window Purge · 光束寬 ${dsaSt ? Math.round(dsaSt.beamWidthUm) : 75}µm`,
           c.cx,
           botY
         );

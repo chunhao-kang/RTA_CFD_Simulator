@@ -431,6 +431,61 @@
       liftPinTubeDiaMm: 6.0,
       liftPinAnglesDeg: [90, 210, 330],
       description: '300mm AMAT Producer® Pyra® Anneal (Gershwin，Producer® Twin Chamber® GT3 完整 Twin Site：Site A + Site B 並排，500–760 Torr 常壓／微減壓，參考公開產品資訊與 US20260028689A1）：兩站各自配置雙區電阻式陶瓷加熱盤（Inner Zone r = 0–95 mm / Outer Zone r = 95–155 mm）、Vacuum Chuck 真空吸附（0 RPM）、3×120° 同步 Lift Pins 與雙層 Emissive Liners；上方共用進氣總管 50%/50% 分流至雙組 Matte Showerhead（Ø316 mm）均勻垂直向下噴氣，兩站氣流經內側環狀抽氣道匯流進入兩站正中央之共用排氣通道（Center Common Exhaust Plenum）向下接控壓閥（PCV）與真空泵排出（未公開細部尺寸為文獻／工程可調參數，非實測機台尺寸）。'
+    },
+    mattson_helios_300: {
+      id: 'mattson_helios_300',
+      name: 'Mattson Helios® XP',
+      galleryTitle: 'Mattson Helios® XP',
+      shortName: 'Mattson Helios® XP',
+      platform: 'Helios® XP',
+      vendor: 'Mattson',
+      category: 'RTP',
+      heatingTag: '雙面線性燈',
+      pressureTag: '常壓',
+      image: 'assets/tools/mattson_helios.jpg',
+      shortSpecs: ['300 mm', '雙面線性燈', '常壓 ATM', 'HotShield™', 'DTEC', 'Ripple™'],
+      summary: '雙面線性鹵素燈 RTP、薄型石英反應腔、常壓 ATM（O₂ < 1 ppm）、200–1300°C（5–250 °C/s）、晶圓旋轉、HotShield™、DTEC 上下燈功率比與 Ripple™ Pyrometer 主動放射率補償／MBC。',
+      chamberArch: 'mattson_helios',
+      isAtmospheric: true,
+      pressureRangeTorr: [740, 780],
+      minPressureTorr: 740,
+      maxPressureTorr: 780,
+      defaultPressureTorr: 760,
+      o2SpecPpm: 1.0,
+      minTempC: 200,
+      maxTempC: 1300,
+      rampRateRangeCS: [5, 250],
+      defaultPresetId: 'helios_usj_spike',
+      heatingSide: 'double_sided_linear', // Double-sided Upper + Lower Linear Halogen Lamp Banks (NOT single-sided honeycomb!)
+      rotationSupported: true,
+      defaultRpm: 90,
+      maxRpm: 180,
+      defaultDtecTopRatio: 0.50,
+      dtecTopRatioRange: [0.30, 0.70],
+      defaultLowerPurgeSlm: 0,
+      waferDiaMm: 300,
+      chamberDiaMm: 430,             // 工程可調參數：薄型石英反應腔水平有效寬度（非實測機台尺寸）
+      reflectorDiaMm: 380,           // 工程可調參數：上下冷卻反射罩與雙面線性鹵素燈陣列跨度
+      upperLampBoxMm: 10.0,          // 工程可調參數：上方線性鹵素燈與冷卻反射罩區高度（非流體區）
+      lowerLampBoxMm: 10.0,          // 工程可調參數：下方線性鹵素燈與冷卻反射罩區高度（非流體區）
+      quartzWallThickMm: 3.0,        // 工程可調參數：上／下薄型透明石英壁厚度
+      upperGapMm: 16.0,              // 工程可調參數：薄型石英腔內晶圓上方水平流道高度
+      waferThickMm: 2.5,             // 2D CFD 網格視覺厚度表示（熱模型採用標準 0.775 mm）
+      lowerGapMm: 16.0,              // 工程可調參數：薄型石英腔內晶圓下方水平流道高度
+      hotShieldGapMm: 2.5,           // 工程可調參數：非接觸式 HotShield™ 邊緣保護環與晶圓外緣微間隙
+      hotShieldWidthMm: 22.0,        // 工程可調參數：HotShield™ 邊緣保護環徑向寬度
+      sharpPinPcrMm: 105.0,          // 工程可調參數：尖頭石英針（Sharp Quartz Pins）支撐半徑
+      inletSlitHeightMm: 24,
+      inletArcDeg: 28,
+      exhaustMode: 'door_side',
+      exhaustArcDeg: 24,
+      slitValveType: 'vulcan_lmotion',
+      pyrometerCount: 0,             // 不虛構感測器數量或波長（採用 Ripple™ Wafer Pyro + Lamp Pyro 抽象回授）
+      pumpSpeedLps: 2.8,
+      valveCmaxLps: 4.2,
+      mwbcCoverThickMm: 0,
+      hasLiftPins: false,            // 公開資料未揭露 Helios XP 頂針數量與取放機構，故不套用 AMAT 三頂針升降
+      description: '300mm Mattson Helios® XP 雙面線性鹵素燈常壓 RTP（ATM 740–780 Torr、預設 760 Torr、O₂ < 1 ppm、200–1300°C、升溫 5–250 °C/s）：採薄型石英反應腔（上／下石英壁），上下外側配置雙面線性鹵素燈與冷卻反射罩，晶圓由尖頭石英針（Sharp Quartz Pins）支撐並旋轉（預設 90 rpm，可調），外圍配置非接觸式 HotShield™ 邊緣保護環；以 DTEC 上／下燈功率比（預設 50% / 50%，範圍 30%–70%）與 Ripple™ Pyrometer（Wafer Pyro + Lamp Pyro）主動放射率補償／MBC 控溫。註：公開資料未揭露 Helios XP 頂針數量與取放機構（故不套用 AMAT 三頂針升降），亦未揭露上下燈管排列方向（上視圖假設正交 90°）與實機排氣位置（氣流依 STEAG/AST US5965047A 技術路線建置右進左排，涵蓋晶圓上下雙面流道與微量上方 TGF 分量）。'
     }
   };
 
@@ -483,12 +538,128 @@
    */
   function computeChamberGeometryMm(chamber) {
     const ch = typeof chamber === 'string' ? getChamber(chamber) : (chamber || CHAMBERS.vulcan_300);
+    const isMattsonHelios = ch.chamberArch === 'mattson_helios';
     const isPyraAnneal = ch.chamberArch === 'pyra_anneal';
     const isLaserDsa = ch.chamberArch === 'laser_dsa';
     const isNested = ch.chamberArch === 'nested_backside';
     const isFourLayer = isNested;
     const chamberRadMm = ch.chamberDiaMm * 0.5;
     const waferRadMm = ch.waferDiaMm * 0.5;
+
+    if (isMattsonHelios) {
+      // Mattson Helios® XP (Double-Sided Linear Halogen Lamp Thin-Quartz ATM RTP):
+      //   - Upper & Lower Linear Halogen Lamp Banks + Cooled Reflectors (non-fluid outer zones)
+      //   - Thin Quartz Chamber Walls (Upper Quartz Wall + Lower Quartz Wall) enclosing horizontal process channel
+      //   - Rotating 300 mm Wafer supported on Sharp Quartz Pins + non-contact HotShield™ edge guard ring with micro-gap
+      //   - Right-side ATM Gas Inlet -> flows over & under wafer -> Left Door-side Exhaust (STEAG/AST US5965047A route)
+      //   - NO AMAT Edge Ring / Uni Ring / Rotor Cover / 3-Lift-Pin Assembly
+      const upperLampBoxMm = ch.upperLampBoxMm !== undefined ? ch.upperLampBoxMm : 10.0;
+      const lowerLampBoxMm = ch.lowerLampBoxMm !== undefined ? ch.lowerLampBoxMm : 10.0;
+      const quartzWallThickMm = ch.quartzWallThickMm !== undefined ? ch.quartzWallThickMm : 3.0;
+      const upperGapMm = ch.upperGapMm !== undefined ? ch.upperGapMm : 16.0;
+      const waferThickMm = ch.waferThickMm !== undefined ? ch.waferThickMm : 2.5;
+      const lowerGapMm = ch.lowerGapMm !== undefined ? ch.lowerGapMm : 16.0;
+
+      const lowerQzBotMm = lowerLampBoxMm;
+      const lowerQzTopMm = lowerQzBotMm + quartzWallThickMm;
+      const waferBotMm = lowerQzTopMm + lowerGapMm;
+      const waferTopMm = waferBotMm + waferThickMm;
+      const upperQzBotMm = waferTopMm + upperGapMm;
+      const upperQzTopMm = upperQzBotMm + quartzWallThickMm;
+      const totalHeightMm = upperQzTopMm + upperLampBoxMm;
+
+      const hotShieldGapMm = ch.hotShieldGapMm !== undefined ? ch.hotShieldGapMm : 2.5;
+      const hotShieldWidthMm = ch.hotShieldWidthMm !== undefined ? ch.hotShieldWidthMm : 22.0;
+      const hotShieldInRadMm = waferRadMm + hotShieldGapMm;
+      const hotShieldOutRadMm = Math.min(chamberRadMm - 16.0, hotShieldInRadMm + hotShieldWidthMm);
+      const sharpPinPcrMm = ch.sharpPinPcrMm !== undefined ? ch.sharpPinPcrMm : 105.0;
+
+      return {
+        isMattsonHelios: true,
+        isPyraAnneal: false,
+        isTwinSite: false,
+        isLaserDsa: false,
+        isNested: false,
+        isFourLayer: false,
+        hasOuterBaffle: false,
+        chamberRadMm,
+        waferRadMm,
+        ledgeOverlapMm: 0,
+        ledgeInRadMm: waferRadMm,
+        edgeOutRadMm: hotShieldOutRadMm,
+        shoulderThickMm: 0,
+        shoulderInRadMm: hotShieldOutRadMm,
+        shoulderOutRadMm: hotShieldOutRadMm,
+        supportCylOutRadMm: 0,
+        supportCylWallMm: 0,
+        supportCylInRadMm: 0,
+        outerGapMm: chamberRadMm - hotShieldOutRadMm,
+        outerBaffleInRadMm: chamberRadMm,
+        outerBaffleOutRadMm: chamberRadMm,
+        nestedLampheadRadMm: 0,
+        reflectorRadMm: (ch.reflectorDiaMm || 380) * 0.5,
+        totalHeightMm,
+        waferBotMm,
+        waferTopMm,
+        ledgeThickMm: 0,
+        ledgeBotMm: waferBotMm,
+        shoulderDropMm: 0,
+        shoulderBotMm: waferBotMm,
+        outerBaffleThickMm: 0,
+        outerBaffleTopMm: 0,
+        outerBaffleBotMm: 0,
+        // Mattson Helios® XP specific dimensions (mm, 工程可調參數)
+        upperLampBoxMm,
+        lowerLampBoxMm,
+        quartzWallThickMm,
+        upperGapMm,
+        lowerGapMm,
+        lowerQzBotMm,
+        lowerQzTopMm,
+        upperQzBotMm,
+        upperQzTopMm,
+        hotShieldGapMm,
+        hotShieldWidthMm,
+        hotShieldInRadMm,
+        hotShieldOutRadMm,
+        sharpPinPcrMm,
+        // Safe numeric placeholders for shared consumers
+        uniRingWidthMm: 0,
+        uniRingLedgeOverlapMm: 0,
+        uniRingLedgeInRadMm: waferRadMm,
+        uniRingOutRadMm: hotShieldOutRadMm,
+        uniRingLedgeThickMm: 0,
+        uniRingBotMm: waferBotMm,
+        uniRingTopMm: waferTopMm,
+        supportRingInRadMm: waferRadMm,
+        supportRingOutRadMm: hotShieldOutRadMm,
+        supportRingWallGapMm: chamberRadMm - hotShieldOutRadMm,
+        supportRingThickMm: 0,
+        supportRingTopMm: waferBotMm,
+        supportRingBotMm: waferBotMm,
+        supportRingOuterTopDropMm: 0,
+        supportRingOuterTopMm: waferBotMm,
+        supportRingShoulderDropMm: 0,
+        supportRingShoulderThickMm: 0,
+        supportRingShoulderInRadMm: hotShieldOutRadMm,
+        supportRingShoulderOutRadMm: hotShieldOutRadMm,
+        supportRingShoulderBotMm: waferBotMm,
+        supportCylBotMm: 0,
+        supportCylTopMm: 0,
+        rotorInRadMm: 0,
+        rotorOutRadMm: 0,
+        rotorWidthMm: 0,
+        rotorWallGapMm: chamberRadMm,
+        rotorBotMm: 0,
+        rotorTopMm: 0,
+        hasLiftPins: false,
+        liftPinCount: 0,
+        liftPinPcrMm: 0,
+        liftPinDiaMm: 0,
+        liftPinTubeDiaMm: 0,
+        liftPinAnglesDeg: []
+      };
+    }
 
     if (isPyraAnneal) {
       // AMAT Producer® Pyra® Anneal (Gershwin) — Producer® Twin Chamber® (Twin Site: Site A + Site B + Center Common Exhaust)
@@ -1346,6 +1517,88 @@
       rpm: 0,
       soakTimeSec: 120,
       note: 'Low-k 介電層除氣穩定化（300°C、500 Torr 微減壓、He/N₂ 混合氣、恆溫 120 s，主載氣模擬採 He 高導熱物性）：利用 Twin Site 50%/50% Showerhead 均勻掃氣與兩站正中央共用排氣通道（Center Common Exhaust）微減壓抽出，迅速移除多孔 Low-k 層殘留水氣與揮發性副產物。'
+    },
+
+    // --- MATTSON HELIOS® XP 300mm DOUBLE-SIDED LINEAR HALOGEN LAMP ATM RTP PRESETS (760 Torr, O2 < 1 ppm) ---
+    helios_usj_spike: {
+      id: 'helios_usj_spike',
+      patentId: 'Mattson Helios® XP',
+      year: 2024,
+      patentTitle: 'Double-Sided Linear Halogen Lamp USJ Spike Anneal (DTEC 50/50 · HotShield™ · Ripple™)',
+      patentUrl: 'https://www.mattson.com/',
+      tag: 'USJ · Spike',
+      name: 'USJ 雙面尖峰退火 (1050°C · 760T)',
+      chamberId: 'mattson_helios_300',
+      gasId: 'N2',
+      pressureTorr: 760,
+      carrierFlowSlm: 18,
+      lowerPurgeSlm: 0,
+      o2SetPpm: 0.5,
+      waferTempC: 1050,
+      windowTempC: 60,
+      rpm: 90,
+      dtecTopRatio: 0.50,
+      note: 'Mattson Helios® XP 雙面尖峰退火（1050°C、760 Torr ATM、N₂、O₂ < 1 ppm、90 rpm、DTEC 上/下燈 50%/50%）：上下兩組線性鹵素燈同步快速升溫（最高 250 °C/s），搭配非接觸式 HotShield™ 邊緣保護環抑制邊緣輻射熱損，並以 Ripple™ Pyrometer 主動放射率補償與 MBC 達成高重複性 USJ 活化。'
+    },
+    helios_nisi_lowt: {
+      id: 'helios_nisi_lowt',
+      patentId: 'Mattson Helios® XP',
+      year: 2024,
+      patentTitle: 'Ultra-Low-Temperature NiSi Silicide RTP Anneal (280°C · 760 Torr ATM · Ripple™)',
+      patentUrl: 'https://www.mattson.com/',
+      tag: 'NiSi · 280°C',
+      name: '超低溫 NiSi 矽化物退火 (280°C · 760T)',
+      chamberId: 'mattson_helios_300',
+      gasId: 'N2',
+      pressureTorr: 760,
+      carrierFlowSlm: 15,
+      lowerPurgeSlm: 0,
+      o2SetPpm: 0.5,
+      waferTempC: 280,
+      windowTempC: 45,
+      rpm: 60,
+      dtecTopRatio: 0.50,
+      note: 'Mattson Helios® XP 超低溫 NiSi 矽化物退火（280°C、760 Torr ATM、N₂、O₂ < 1 ppm、60 rpm、DTEC 50%/50%）：於 200–400°C 超低溫段透過 Ripple™ Pyrometer（Wafer Pyro + Lamp Pyro）主動放射率補償與 MBC 精準穩控相變溫度，同時以薄型石英腔常壓超低氧環境防止 Ni 表面氧化。'
+    },
+    helios_hkmg_soak: {
+      id: 'helios_hkmg_soak',
+      patentId: 'Mattson Helios® XP',
+      year: 2024,
+      patentTitle: 'HKMG High-k Dielectric Soak Anneal (950°C · 760 Torr ATM · DTEC 50/50)',
+      patentUrl: 'https://www.mattson.com/',
+      tag: 'HKMG · 950°C',
+      name: 'HKMG 高介電層均熱退火 (950°C · 760T)',
+      chamberId: 'mattson_helios_300',
+      gasId: 'N2',
+      pressureTorr: 760,
+      carrierFlowSlm: 16,
+      lowerPurgeSlm: 0,
+      o2SetPpm: 0.5,
+      waferTempC: 950,
+      windowTempC: 55,
+      rpm: 90,
+      dtecTopRatio: 0.50,
+      note: 'Mattson Helios® XP HKMG 高介電層均熱退火（950°C、760 Torr ATM、N₂、O₂ < 1 ppm、90 rpm、DTEC 50%/50%）：雙面平衡輻射加熱結合 HotShield™ 非接觸式邊緣保護與晶圓旋轉勻場，在穩定均熱視窗內優化高介電層薄膜緻密化並抑制圖案負載效應。'
+    },
+    helios_uht_wafer: {
+      id: 'helios_uht_wafer',
+      patentId: 'Mattson Helios® XP',
+      year: 2024,
+      patentTitle: 'Ultra-High-Temperature Substrate Anneal (1250°C · 760 Torr ATM · HotShield™)',
+      patentUrl: 'https://www.mattson.com/',
+      tag: 'UHT · 1250°C',
+      name: '超高溫晶圓基材退火 (1250°C · 760T)',
+      chamberId: 'mattson_helios_300',
+      gasId: 'N2',
+      pressureTorr: 760,
+      carrierFlowSlm: 22,
+      lowerPurgeSlm: 0,
+      o2SetPpm: 0.5,
+      waferTempC: 1250,
+      windowTempC: 65,
+      rpm: 120,
+      dtecTopRatio: 0.50,
+      note: 'Mattson Helios® XP 超高溫晶圓基材退火（1250°C、760 Torr ATM、N₂、O₂ < 1 ppm、120 rpm、DTEC 50%/50%）：於 1250°C 超高溫下以雙面線性鹵素燈均勻供熱降低晶圓正背面熱應力梯度，搭配 HotShield™ 邊緣輻射補償與 120 rpm 旋轉抑制高溫滑移線風險。'
     }
   };
 
@@ -2164,6 +2417,90 @@
       coolStart: 146,
       objective: '於 300°C、500 Torr 微減壓與 He/N₂ 混合氛圍下執行 120 s 除氣退火，徹底排除多孔 Low-k 介電層內殘留水氣與製程副產物並穩定 k 值與機械強度。',
       flowRationale: '500 Torr 微減壓與高導熱低密度 He/N₂ 透過雙站 Matte Showerhead 垂直向下均勻掃氣並由兩站正中央共用排氣通道（Center Common Exhaust）抽出，加速除氣置換並保持優異徑向溫控均勻度。'
+    },
+    helios_usj_spike: {
+      title: 'USJ 雙面尖峰退火 (Mattson Helios® XP)',
+      category: 'Double-Sided Linear Halogen Lamp USJ Spike RTP',
+      peakSpec: '1050 °C · Spike 1.5 s',
+      rampSpec: '+220 / −85 °C/s (Double-Sided)',
+      ambientSpec: '760 Torr ATM · N₂ 18 SLM · O₂ < 1 ppm',
+      targetMetric: 'DTEC 50/50 · HotShield™ · 90 RPM',
+      points: [
+        [0, 220, 'ATM Purge'],
+        [3.0, 220, 'O₂ < 1 ppm'],
+        [5.5, 620, 'Preheat'],
+        [8.5, 620, 'MBC Stabilize'],
+        [10.5, 1050, 'Double-Sided Ramp'],
+        [12.0, 1050, '1050°C Spike'],
+        [19.0, 450, 'Cool-Down'],
+        [22.0, 250, 'Unload']
+      ],
+      soakWindow: [10.5, 12.0],
+      coolStart: 12.0,
+      objective: '於 Mattson Helios® XP 常壓薄型石英腔執行 1050°C 雙面尖峰退火，藉由上下線性鹵素燈（DTEC 50/50）與 Ripple™ 主動放射率補償／MBC 快速活化超淺接面摻質並抑制熱擴散。',
+      flowRationale: '主製程氣流依 STEAG/AST (US5965047A) 路線由右側水平進入薄型石英腔，同步流經旋轉晶圓（90 rpm）與非接觸式 HotShield™ 上下方流道後往左側門側排氣排出，穩定維持 O₂ < 1 ppm。'
+    },
+    helios_nisi_lowt: {
+      title: '超低溫 NiSi 矽化物退火 (Mattson Helios® XP)',
+      category: 'Ultra-Low-Temperature Metal Silicide RTP (200–400°C)',
+      peakSpec: '280 °C · Soak 20 s',
+      rampSpec: '+35 / −25 °C/s (MBC Controlled)',
+      ambientSpec: '760 Torr ATM · N₂ 15 SLM · O₂ < 1 ppm',
+      targetMetric: 'Ripple™ Active ε Comp. · 60 RPM',
+      points: [
+        [0, 120, 'ATM Purge'],
+        [4.0, 120, 'O₂ < 1 ppm'],
+        [8.5, 280, 'Gentle Ramp'],
+        [28.5, 280, '280°C NiSi Soak'],
+        [35.0, 150, 'Cool-Down'],
+        [38.0, 120, 'Unload']
+      ],
+      soakWindow: [8.5, 28.5],
+      coolStart: 28.5,
+      objective: '針對先進 NiSi 矽化物於 280°C 超低溫段進行穩定相變退火，利用 Ripple™ Pyrometer（Wafer + Lamp Pyro）主動放射率補償克服低溫段熱輻射微弱之測溫挑戰。',
+      flowRationale: '薄型石英腔低容積設計配合 15 SLM 常壓 N₂ 水平雙面流場，快速置換至 O₂ < 1 ppm 並避免低溫 Ni 層氧化；60 rpm 旋轉進一步消除邊界層方位角偏差。'
+    },
+    helios_hkmg_soak: {
+      title: 'HKMG 高介電層均熱退火 (Mattson Helios® XP)',
+      category: 'High-k Metal Gate Dielectric Densification Soak RTP',
+      peakSpec: '950 °C · Soak 15 s',
+      rampSpec: '+120 / −65 °C/s (DTEC 50/50)',
+      ambientSpec: '760 Torr ATM · N₂ 16 SLM · O₂ < 1 ppm',
+      targetMetric: 'HotShield™ 邊緣補償 · 90 RPM',
+      points: [
+        [0, 220, 'ATM Purge'],
+        [3.5, 220, 'O₂ < 1 ppm'],
+        [6.5, 550, 'Preheat'],
+        [9.8, 950, 'Ramp-Up'],
+        [24.8, 950, '950°C HKMG Soak'],
+        [33.0, 420, 'Cool-Down'],
+        [36.0, 240, 'Unload']
+      ],
+      soakWindow: [9.8, 24.8],
+      coolStart: 24.8,
+      objective: '於 950°C、15 s 均熱視窗下緻密化 HKMG 高介電薄膜並降低介面缺陷密度，以雙面線性燈均勻輻射與 HotShield™ 維持跨 300 mm 晶圓之超低徑向溫差。',
+      flowRationale: '薄型石英腔壓縮垂直流道高度（降低 Ra ∝ H³ 浮力捲曲），使常壓 950°C 下仍維持平順的右進左排層流場並結合 90 rpm 旋轉均勻沖刷晶圓上下表面。'
+    },
+    helios_uht_wafer: {
+      title: '超高溫晶圓基材退火 (Mattson Helios® XP)',
+      category: 'Ultra-High-Temperature Wafer / Substrate RTP (1250°C)',
+      peakSpec: '1250 °C · Soak 10 s',
+      rampSpec: '+180 / −95 °C/s (Double-Sided)',
+      ambientSpec: '760 Torr ATM · N₂ 22 SLM · O₂ < 1 ppm',
+      targetMetric: 'DTEC 50/50 · HotShield™ · 120 RPM',
+      points: [
+        [0, 250, 'ATM Purge'],
+        [3.0, 250, 'O₂ < 1 ppm'],
+        [6.0, 700, 'Preheat'],
+        [9.2, 1250, 'UHT Ramp-Up'],
+        [19.2, 1250, '1250°C UHT Soak'],
+        [28.5, 480, 'Cool-Down'],
+        [31.5, 280, 'Unload']
+      ],
+      soakWindow: [9.2, 19.2],
+      coolStart: 19.2,
+      objective: '在 1250°C 超高溫區間執行基材修復與高溫均熱退火，藉由上下雙面等比輻射（DTEC 50/50）與非接觸式 HotShield™ 減少軸向與徑向熱應力，降低高溫滑移風險。',
+      flowRationale: '22 SLM 常壓 N₂ 由右側進入薄型石英腔上下流道並往左側排出，配合 120 rpm 較高轉速強化周向勻場，有效平抑 1250°C 超高溫常壓浮力效應。'
     }
   };
 

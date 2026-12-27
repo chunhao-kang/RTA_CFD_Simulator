@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AMAT Vantage® Vulcan® / Radiance® RTP, Astra™ DSA &amp; Producer® Pyra® — 2D Coupled CFD Solver</title>
-  <link rel="stylesheet" href="styles.css?v=67" />
+  <title>AMAT Vantage® Vulcan® / Radiance® RTP, Astra™ DSA, Producer® Pyra® &amp; Mattson Helios® XP — 2D Coupled CFD Solver</title>
+  <link rel="stylesheet" href="styles.css?v=68" />
 </head>
 <body>
   <div class="app-shell">
@@ -23,8 +23,8 @@
           </svg>
         </div>
         <div>
-          <h1>AMAT Vantage® Vulcan® / Radiance® RTP, Astra™ DSA &amp; Producer® Pyra® — 2D Coupled CFD Workbench</h1>
-          <p class="subtitle">MAC Staggered Navier–Stokes · Boussinesq Buoyancy · Multi-Zone RTP PID · Millisecond Laser DSA · Dual-Zone Resistive Pyra · Species Transport</p>
+          <h1>RTP / DSA / Anneal — 2D Coupled CFD Workbench (AMAT &amp; Mattson Helios® XP)</h1>
+          <p class="subtitle">MAC Staggered Navier–Stokes · Boussinesq Buoyancy · Multi-Zone RTP PID · Double-Sided Linear Lamp DTEC/Ripple™ · Millisecond Laser DSA · Dual-Zone Pyra</p>
         </div>
       </div>
 
@@ -412,7 +412,7 @@
 
           <div id="rpmGroup" class="control-group">
             <div class="control-row">
-              <label for="rpmSlider">磁浮晶圓轉速 Rotation</label>
+              <label id="rpmLabel" for="rpmSlider">磁浮晶圓轉速 Rotation</label>
               <div class="num-input-wrap">
                 <input id="rpmInput" type="number" min="0" max="240" step="10" value="240" />
                 <span class="unit">RPM</span>
@@ -477,6 +477,43 @@
           </div>
 
           <div id="thermalCavityInfo" class="mwbc-info-line mono">有效腔體 ε_cav 0.90 · 測溫偏移 0.0°C · 背照加熱</div>
+        </section>
+
+        <!-- 6 (Mattson Helios® XP Mode). Double-Sided Linear Halogen Lamp DTEC & Ripple™ Controls -->
+        <section id="heliosControlSection" class="panel-section helios-section hidden">
+          <div class="section-title">
+            <span>6. 雙面燈與測溫 · DTEC &amp; Ripple™</span>
+            <span class="tag tag-helios">雙面線性燈</span>
+          </div>
+
+          <div class="control-group">
+            <div class="control-row">
+              <label for="heliosDtecSlider" title="DTEC 上／下線性鹵素燈功率比（預設 50% 上燈 / 50% 下燈，範圍 30%–70%，不虛構實體分區硬體）">DTEC 上／下燈功率比</label>
+              <span id="heliosDtecVal" class="mono val-accent">上 50% / 下 50%</span>
+            </div>
+            <input id="heliosDtecSlider" type="range" min="30" max="70" step="1" value="50" class="slider slider-warm" />
+            <div class="quick-chips" id="heliosDtecChips">
+              <button type="button" class="chip" data-val="30">30/70</button>
+              <button type="button" class="chip" data-val="40">40/60</button>
+              <button type="button" class="chip active" data-val="50">50/50</button>
+              <button type="button" class="chip" data-val="60">60/40</button>
+              <button type="button" class="chip" data-val="70">70/30</button>
+            </div>
+          </div>
+
+          <div class="control-group">
+            <div class="control-row">
+              <label title="Ripple™ Pyrometer（Wafer Pyro + Lamp Pyro）主動放射率補償與 MBC 模型預測控溫">Ripple™ 主動放射率補償</label>
+              <div class="quick-chips" id="heliosRippleToggle">
+                <button type="button" class="chip active" data-val="on">啟用 Active ε</button>
+                <button type="button" class="chip" data-val="off">固定 ε</button>
+              </div>
+            </div>
+            <div id="heliosRippleInfo" class="mwbc-info-line mono">Wafer+Lamp Pyro · Active ε_eff 0.68 · MBC 閉迴路</div>
+          </div>
+
+          <div id="heliosAtmInfo" class="mwbc-info-line mono">ATM 760 Torr · O₂ &lt; 1 ppm · HotShield™ 非接觸保護環 · 90 RPM</div>
+          <p id="heliosAssumptionsNote" class="hint-text helios-assumptions-note">假設／未揭露：上視上下燈管採正交 90° 假設；進排氣依 STEAG/AST 路線建模（實機排氣位置未揭露）；頂針機構與 Pyrometer 波段／數量未公開，不套用 AMAT 三頂針升降。</p>
         </section>
 
         <!-- 7. Dynamic Process Experiments -->
@@ -744,6 +781,38 @@
           </div>
         </section>
 
+        <!-- Mattson Helios® XP Double-Sided Linear Halogen Lamp Telemetry Strip (Shown ONLY for mattson_helios_300) -->
+        <section id="heliosKpiStrip" class="helios-kpi-strip hidden" aria-label="Mattson Helios XP Double-Sided Linear Lamp & Ripple Telemetry">
+          <div class="helios-kpi-card" title="雙面線性鹵素燈總電功率與 DTEC 上／下燈功率比">
+            <div class="kpi-label">雙面總功率 · DTEC</div>
+            <div id="heliosKpiPower" class="kpi-value mono">32.4 kW</div>
+            <div id="heliosKpiDtec" class="kpi-sub mono">上 50% (16.2) / 下 50%</div>
+          </div>
+          <div class="helios-kpi-card" title="Ripple™ Pyrometer（Wafer Pyro + Lamp Pyro）主動放射率補償溫度與 MBC 狀態">
+            <div class="kpi-label">Ripple™ 補償溫度 · MBC</div>
+            <div id="heliosKpiRippleTemp" class="kpi-value mono">1050.0 °C</div>
+            <div id="heliosKpiRippleSub" class="kpi-sub mono">Active ε_eff 0.68 · MBC 鎖定</div>
+          </div>
+          <div class="helios-kpi-card" title="跨 300 mm 晶圓徑向溫差 ΔT 與非接觸式 HotShield™ 邊緣保護環溫度">
+            <div class="kpi-label">徑向 ΔT · HotShield™</div>
+            <div class="dsa-shock-row">
+              <span id="heliosKpiDeltaT" class="kpi-value mono">1.8 °C</span>
+              <span id="heliosKpiUnifBadge" class="slip-badge slip-low">均勻</span>
+            </div>
+            <div id="heliosKpiHotShield" class="kpi-sub mono">HotShield™ 1041°C · 邊緣補償</div>
+          </div>
+          <div class="helios-kpi-card" title="常壓薄型石英反應腔（740–780 Torr ATM，O₂ < 1 ppm 規格）">
+            <div class="kpi-label">常壓 ATM · O₂ 濃度</div>
+            <div id="heliosKpiAtm" class="kpi-value mono good">760 Torr ATM</div>
+            <div id="heliosKpiO2" class="kpi-sub mono">O₂ 0.5 ppm (&lt; 1 ppm 規格)</div>
+          </div>
+          <div class="helios-kpi-card" title="晶圓旋轉與尖頭石英針支撐（公開資料未揭露頂針機構，不套用 AMAT 三頂針升降）">
+            <div class="kpi-label">旋轉 · 薄型石英腔</div>
+            <div id="heliosKpiRpm" class="kpi-value mono">90 RPM</div>
+            <div id="heliosKpiSupport" class="kpi-sub mono">尖頭石英針 · 200–1300°C</div>
+          </div>
+        </section>
+
         <!-- Viewport Toolbar -->
         <div class="viewport-toolbar">
           <div class="toolbar-left">
@@ -904,7 +973,7 @@
       <div class="tg-header">
         <div class="tg-title-wrap">
           <h2 id="toolGalleryTitle" class="tg-title">機台圖庫 · RTP / DSA / Anneal Chamber Gallery</h2>
-          <span id="toolGalleryCount" class="tg-count mono">4 / 4 台機台</span>
+          <span id="toolGalleryCount" class="tg-count mono">5 / 5 台機台</span>
         </div>
         <button type="button" id="btnCloseToolGallery" class="tg-close-btn" aria-label="關閉機台圖庫" title="關閉 (Esc)">✕</button>
       </div>
@@ -924,16 +993,17 @@
   </div>
 
   <!-- Scripts loaded in clean dependency order (works over both HTTP and direct file://) -->
-  <script src="js/constants.js?v=67"></script>
-  <script src="js/colormaps.js?v=67"></script>
-  <script src="js/thermalModel.js?v=67"></script>
-  <script src="js/dsaThermalModel.js?v=67"></script>
-  <script src="js/pyraThermalModel.js?v=67"></script>
-  <script src="js/solver.js?v=67"></script>
-  <script src="js/topSolver.js?v=67"></script>
-  <script src="js/renderer.js?v=67"></script>
-  <script src="js/topRenderer.js?v=67"></script>
-  <script src="js/charts.js?v=67"></script>
-  <script src="js/app.js?v=67"></script>
+  <script src="js/constants.js?v=68"></script>
+  <script src="js/colormaps.js?v=68"></script>
+  <script src="js/thermalModel.js?v=68"></script>
+  <script src="js/dsaThermalModel.js?v=68"></script>
+  <script src="js/pyraThermalModel.js?v=68"></script>
+  <script src="js/heliosThermalModel.js?v=68"></script>
+  <script src="js/solver.js?v=68"></script>
+  <script src="js/topSolver.js?v=68"></script>
+  <script src="js/renderer.js?v=68"></script>
+  <script src="js/topRenderer.js?v=68"></script>
+  <script src="js/charts.js?v=68"></script>
+  <script src="js/app.js?v=68"></script>
 </body>
 </html>

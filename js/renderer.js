@@ -69,11 +69,26 @@
       if (randomDomain) {
         for (let tries = 0; tries < 25; tries++) {
           x = Math.random() * s.W;
-          // Spawn tracer particles in active upper process & exhaust volume (bottom reflective cavity is sealed)
-          y = (g.jWaferTop + 1 + Math.random() * (s.ny - g.jWaferTop - 1)) * s.dy;
+          // Spawn tracer particles in active fluid volume (on Helios both upper & lower thin quartz channels are active!)
+          if (g.isMattsonHelios && Number.isFinite(g.jChannelBot) && Number.isFinite(g.jChannelTop)) {
+            x = g.xChamL + Math.random() * g.Wchamber;
+            y = (g.jChannelBot + Math.random() * Math.max(1, g.jChannelTop - g.jChannelBot + 1)) * s.dy;
+          } else {
+            y = (g.jWaferTop + 1 + Math.random() * (s.ny - g.jWaferTop - 1)) * s.dy;
+          }
           const ci = Math.min(s.nx - 1, Math.floor(x / s.dx));
           const cj = Math.min(s.ny - 1, Math.floor(y / s.dy));
           if (s.cellType[s.idx(ci, cj)] === F.CELL_FLUID) break;
+        }
+      } else if (g.isMattsonHelios) {
+        // Mattson Helios® XP: Right-side ATM horizontal gas inlet (upper + lower channels) + mild upper TGF
+        if (Math.random() < 0.14 && g.tgfPorts && g.tgfPorts.length > 0 && Number.isFinite(g.jUpperQzBot)) {
+          const span = g.tgfPorts[Math.floor(Math.random() * g.tgfPorts.length)];
+          x = (span[0] + Math.random() * (span[1] - span[0] + 1)) * s.dx;
+          y = (g.jUpperQzBot - 0.35 - Math.random() * 0.45) * s.dy;
+        } else {
+          x = s.W - (0.35 + Math.random() * 0.65) * s.dx;
+          y = (g.jInletBot + Math.random() * Math.max(1, g.jInletTop - g.jInletBot + 1)) * s.dy;
         }
       } else if (g.isPyraAnneal) {
         // Producer Pyra Twin Site: spawn 50%/50% uniformly across Site A & Site B Top Matte Showerheads (v < 0)
@@ -511,7 +526,11 @@
         maxVal = Math.max(0.08, m.maxSpeed * 0.92);
       } else if (mode === 'temperature') {
         minVal = Math.max(20, s.params.windowTempC - 10);
-        if (s.geom && s.geom.isPyraAnneal) {
+        if (s.geom && s.geom.isMattsonHelios) {
+          const hel = (m && m.helios) || (s.heliosThermalModel ? s.heliosThermalModel.getState() : null);
+          const helMax = hel && Number.isFinite(hel.waferMaxTempC) ? hel.waferMaxTempC : s.params.waferTempC;
+          maxVal = Math.max(minVal + 50, s.params.waferTempC, helMax);
+        } else if (s.geom && s.geom.isPyraAnneal) {
           const py = (m && m.pyra) || (s.pyraThermalModel ? s.pyraThermalModel.getState() : null);
           const pyMax = py && Number.isFinite(py.waferMaxTempC) ? Math.max(py.waferMaxTempC, py.pedestalOuterTempC || 0) : s.params.waferTempC;
           maxVal = Math.max(minVal + 50, s.params.waferTempC, pyMax);
@@ -832,7 +851,90 @@
 
       let dropEndY;
 
-      if (g.isPyraAnneal) {
+      if (g.isMattsonHelios) {
+        // =========================================================================
+        // MATTSON HELIOS® XP DOUBLE-SIDED LINEAR HALOGEN LAMP EXTERNAL HARDWARE:
+        //   TOP & BOTTOM: Water-Cooled Outer Reflector Shells backing Upper & Lower Linear Halogen Lamp Banks
+        //   RIGHT (3 o'clock): ATM Main Process Gas Inlet Manifold (N₂/O₂, O₂ < 1 ppm)
+        //   LEFT  (9 o'clock): Door-side Exhaust Manifold & ATM Throttle Damper (drawn in drawSlitValveAssembly)
+        // =========================================================================
+        const shellH = 10;
+        const topShellY = r.y - shellH;
+        const botShellY = r.y + r.h;
+        this.upperLidTopY = topShellY;
+
+        // Upper & Lower Water-Cooled Reflector Housing Shells
+        this.drawHatchedRect(ctx, xChamPx - 6, topShellY, chamW + 12, shellH, '#e5e9f0', '#94a3b8', '#334155', 6);
+        this.drawHatchedRect(ctx, xChamPx - 6, botShellY, chamW + 12, shellH, '#e5e9f0', '#94a3b8', '#334155', 6);
+
+        // Cooling water channels in upper & lower reflector housings
+        for (let k = 0; k < 6; k++) {
+          const wx = xChamPx + 22 + k * ((chamW - 44) / 5);
+          ctx.fillStyle = '#eff6ff';
+          ctx.strokeStyle = '#1d4ed8';
+          ctx.lineWidth = 0.95;
+          ctx.beginPath();
+          ctx.arc(wx, topShellY + shellH * 0.5, 2.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(wx, botShellY + shellH * 0.5, 2.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+
+        // Main outer chamber frame enclosing Upper Lamps + Thin Quartz Chamber + Lower Lamps
+        ctx.strokeStyle = '#1e293b';
+        ctx.lineWidth = 2.2;
+        ctx.strokeRect(xChamPx - 1.1, r.y - 1.1, chamW + 2.2, r.h + 2.2);
+
+        // Ripple™ Pyrometer optical sensor housing (Wafer Pyro + Lamp Pyro) on lower-right base
+        const pyroX = this.physToCanvas(g.xCenter + (ch.waferDiaMm * 0.5e-3) * 0.42, 0).cx;
+        const pyroY = botShellY + shellH;
+        ctx.fillStyle = '#eff6ff';
+        ctx.strokeStyle = '#1d4ed8';
+        ctx.lineWidth = 1.15;
+        this.roundRect(ctx, pyroX - 18, pyroY, 36, 13, 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#1e40af';
+        ctx.font = '700 7.2px "SF Mono", "JetBrains Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('RIPPLE™', pyroX, pyroY + 6.8);
+        this.heliosPyroX = pyroX;
+        this.heliosPyroY = pyroY;
+
+        // Right-side ATM Gas Inlet Manifold (3 o'clock, opposite Door, spanning thin quartz channel)
+        const availRH = this.padR || 88;
+        const inTopY = this.physToCanvas(s.W, (g.jInletTop + 1) * s.dy).cy;
+        const inBotY = this.physToCanvas(s.W, g.jInletBot * s.dy).cy;
+        const inMidY = 0.5 * (inTopY + inBotY);
+        const inH = Math.max(16, inBotY - inTopY);
+        const plenumW = Math.max(22, Math.min(32, availRH * 0.34));
+
+        ctx.fillStyle = '#eff6ff';
+        ctx.strokeStyle = '#1d4ed8';
+        ctx.lineWidth = 1.4;
+        ctx.fillRect(r.x + r.w, inTopY, plenumW, inH);
+        ctx.strokeRect(r.x + r.w, inTopY, plenumW, inH);
+
+        ctx.fillStyle = '#dbeafe';
+        ctx.fillRect(r.x + r.w + plenumW, inMidY - 6, 10, 12);
+        ctx.strokeRect(r.x + r.w + plenumW, inMidY - 6, 10, 12);
+        // Upper & lower sub-channel entry arrows showing split flow over and under wafer
+        this.drawFlowArrow(ctx, r.x + r.w + plenumW + 7, inMidY - inH * 0.24, r.x + r.w + 3, inMidY - inH * 0.24, '#1d4ed8', 1.45);
+        this.drawFlowArrow(ctx, r.x + r.w + plenumW + 7, inMidY + inH * 0.24, r.x + r.w + 3, inMidY + inH * 0.24, '#1d4ed8', 1.45);
+
+        this.heliosInletTopY = inTopY;
+        this.heliosInletBotY = inBotY;
+        this.heliosInletMidY = inMidY;
+        this.heliosInletPlenumW = plenumW;
+
+        dropEndY = botShellY + shellH + 14;
+        this.heliosDropEndY = dropEndY;
+        this.bottomHardwareY = botShellY + shellH + 16;
+      } else if (g.isPyraAnneal) {
         // =========================================================================
         // AMAT PRODUCER® PYRA® ANNEAL (GERSHWIN) TWIN SITE EXTERNAL HARDWARE (chamberArch === 'pyra_anneal'):
         //   TOP:    Common Gas Delivery Manifold splitting 50%/50% into Left (Site A) & Right (Site B) Matte Showerhead Plenums
@@ -1314,12 +1416,12 @@
         this.bottomHardwareY = reflY + reflH + baseH + 26;
       }
 
-      // --- E. Right Maglev Stator Coil (Skipped on Astra DSA & Producer Pyra which have 0 RPM!) ---
-      const stTopY = (g.isLaserDsa || g.isPyraAnneal) ? r.y : this.physToCanvas(0, (g.jRotorTop + 1) * s.dy).cy;
-      const stBotY = (g.isLaserDsa || g.isPyraAnneal) ? (r.y + r.h) : this.physToCanvas(0, g.jRotorBot * s.dy).cy;
+      // --- E. Right Maglev Stator Coil (Skipped on Astra DSA, Producer Pyra & Mattson Helios® XP!) ---
+      const stTopY = (g.isLaserDsa || g.isPyraAnneal || g.isMattsonHelios) ? r.y : this.physToCanvas(0, (g.jRotorTop + 1) * s.dy).cy;
+      const stBotY = (g.isLaserDsa || g.isPyraAnneal || g.isMattsonHelios) ? (r.y + r.h) : this.physToCanvas(0, g.jRotorBot * s.dy).cy;
       const stH = Math.max(14, stBotY - stTopY);
-      if (g.isLaserDsa || g.isPyraAnneal) {
-        // No Maglev Stator Coils on Astra DSA or Producer Pyra
+      if (g.isLaserDsa || g.isPyraAnneal || g.isMattsonHelios) {
+        // No AMAT Maglev Stator Coils on Astra DSA, Producer Pyra, or Mattson Helios® XP
       } else if (g.isNestedBackside) {
         // Twin stacked Drive (168) + Suspension (170) Stator Coils on right outer wall (US8939760B2 Fig. 1A)
         const halfH = Math.max(6, (stH - 2) * 0.5);
@@ -1339,13 +1441,13 @@
       const dropOffset = Math.max(22, Math.min(34, availR * 0.34));
       const dropX = r.x + r.w + dropOffset;
       const dropW = Math.max(18, Math.min(23, availR * 0.24));
-      if (!g.isPyraAnneal) {
+      if (!g.isPyraAnneal && !g.isMattsonHelios) {
         this.exhaustDropCenterX = dropX + dropW * 0.5;
         this.exhaustDropEndY = dropEndY;
       }
 
-      if (g.isPyraAnneal) {
-        // Producer Pyra bottom perimeter exhaust & PCV drop-leg already drawn above
+      if (g.isPyraAnneal || g.isMattsonHelios) {
+        // Producer Pyra & Mattson Helios® XP exhaust / inlet manifolds already drawn in dedicated branches above
       } else if (g.isLaserDsa) {
         // Astra DSA Right-side Main Process Gas Inlet Manifold (3 o'clock, opposite Door)
         // Note: Left Door-side Exhaust + Differential Pressure Throttle Valve is rendered in drawSlitValveAssembly()
@@ -1462,6 +1564,282 @@
 
       const isNested = !!g.isNestedBackside;
       const isBottomHeat = s.getChamber().heatingSide === 'bottom';
+
+      if (g.isMattsonHelios) {
+        // =========================================================================
+        // MATTSON HELIOS® XP INTERNAL HARDWARE CAD:
+        //   1. Upper & Lower Linear Halogen Lamp Banks + Cooled Reflectors (brightness driven by DTEC & T)
+        //   2. Upper & Lower Thin Transparent Quartz Chamber Walls enclosing thin horizontal fluid channel
+        //   3. Non-Contact HotShield™ Edge Guard Ring (left & right of wafer with visible micro-gap)
+        //   4. Sharp Quartz Pins (delicate tapered quartz needles supporting rotating wafer — NOT AMAT 3 lift pins!)
+        //   5. 300 mm Rotating Silicon Wafer (thermally shaded from HeliosThermalModel + animated rotation shimmer)
+        //   6. Ripple™ Pyrometer dual optical sightlines (Wafer Pyro + Lamp Pyro — no fabricated wavelength/count!)
+        // =========================================================================
+        const hel = (s.metrics && s.metrics.helios) || (s.heliosThermalModel ? s.heliosThermalModel.getState() : null);
+        const dtecTop = hel ? hel.dtecTopRatio : (s.params.dtecTopRatio !== undefined ? s.params.dtecTopRatio : 0.50);
+        const dtecBot = 1.0 - dtecTop;
+        const pwrNorm = hel ? Math.max(0.05, Math.min(1.0, hel.totalPowerPct / 85.0)) : Math.max(0.08, tempNorm);
+        const topGlow = Math.max(0.06, Math.min(1.0, pwrNorm * (0.45 + 1.10 * dtecTop)));
+        const botGlow = Math.max(0.06, Math.min(1.0, pwrNorm * (0.45 + 1.10 * dtecBot)));
+
+        const lampRgb = (glow) => [
+          Math.round(150 + 105 * Math.pow(glow, 0.55)),
+          Math.round(62 + 165 * Math.pow(glow, 1.10)),
+          Math.round(24 + 86 * Math.pow(glow, 1.85))
+        ];
+
+        const chamL = xChamPx;
+        const chamR = r.x + r.w;
+        const chamW = chamR - chamL;
+
+        // 1. Upper & Lower Linear Halogen Lamp Banks + Cooled Reflector Cavities
+        const uLampTopY = r.y;
+        const uLampBotY = r.y + (s.ny - g.jUpperLampBot) * cellH;
+        const uLampH = Math.max(10, uLampBotY - uLampTopY);
+
+        const lLampTopY = r.y + (s.ny - 1 - g.jLowerLampTop) * cellH;
+        const lLampBotY = r.y + r.h;
+        const lLampH = Math.max(10, lLampBotY - lLampTopY);
+
+        const drawLinearLampBank = (yTop, bankH, glow, isUpper) => {
+          const [gR, gG, gB] = lampRgb(glow);
+          // Gold-plated cooled reflector backing
+          const refGrad = ctx.createLinearGradient(chamL, yTop, chamL, yTop + bankH);
+          if (isUpper) {
+            refGrad.addColorStop(0, '#cbd5e1');
+            refGrad.addColorStop(0.55, '#fef3c7');
+            refGrad.addColorStop(1, '#e2e8f0');
+          } else {
+            refGrad.addColorStop(0, '#e2e8f0');
+            refGrad.addColorStop(0.45, '#fef3c7');
+            refGrad.addColorStop(1, '#cbd5e1');
+          }
+          ctx.fillStyle = refGrad;
+          ctx.fillRect(chamL, yTop, chamW, bankH);
+          ctx.strokeStyle = '#475569';
+          ctx.lineWidth = 1.0;
+          ctx.strokeRect(chamL, yTop, chamW, bankH);
+
+          // Linear tubular halogen lamp array cross-sections (horizontal row of linear quartz-halogen tubes)
+          const nTubes = 16;
+          const padX = 10;
+          const spanW = Math.max(40, chamW - padX * 2);
+          const stepX = spanW / nTubes;
+          const tubeCy = yTop + bankH * (isUpper ? 0.58 : 0.42);
+          const tubeRad = Math.max(2.6, Math.min(4.8, Math.min(stepX * 0.28, bankH * 0.28)));
+
+          // Radiative glow wash directed toward thin quartz chamber
+          const gY0 = isUpper ? (yTop + bankH * 0.45) : (yTop + bankH * 0.55);
+          const gY1 = isUpper ? (yTop + bankH + 14) : (yTop - 14);
+          const wash = ctx.createLinearGradient(chamL, gY0, chamL, gY1);
+          wash.addColorStop(0, `rgba(${gR},${gG},${gB},${0.18 + 0.34 * glow})`);
+          wash.addColorStop(1, `rgba(${gR},${gG},${gB},0)`);
+          ctx.fillStyle = wash;
+          ctx.fillRect(chamL + 6, Math.min(gY0, gY1), chamW - 12, Math.abs(gY1 - gY0));
+
+          for (let k = 0; k < nTubes; k++) {
+            const tx = chamL + padX + (k + 0.5) * stepX;
+            // Subtle parabolic cooled reflector facet behind each linear halogen tube
+            ctx.strokeStyle = 'rgba(180, 83, 9, 0.45)';
+            ctx.lineWidth = 0.85;
+            ctx.beginPath();
+            if (isUpper) {
+              ctx.arc(tx, tubeCy, tubeRad + 2.2, Math.PI * 1.12, Math.PI * 1.88, false);
+            } else {
+              ctx.arc(tx, tubeCy, tubeRad + 2.2, Math.PI * 0.12, Math.PI * 0.88, false);
+            }
+            ctx.stroke();
+
+            // Quartz halogen tube envelope + glowing tungsten filament core
+            ctx.fillStyle = `rgba(${gR},${gG},${gB},0.92)`;
+            ctx.strokeStyle = '#78350f';
+            ctx.lineWidth = 0.75;
+            ctx.beginPath();
+            ctx.arc(tx, tubeCy, tubeRad, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+
+            ctx.fillStyle = `rgba(255, 251, 235, ${0.55 + 0.45 * glow})`;
+            ctx.beginPath();
+            ctx.arc(tx, tubeCy, tubeRad * 0.46, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        };
+
+        drawLinearLampBank(uLampTopY, uLampH, topGlow, true);
+        drawLinearLampBank(lLampTopY, lLampH, botGlow, false);
+
+        // 2. Upper & Lower Thin Transparent Quartz Chamber Walls
+        const drawQuartzWall = (jBot, jTop) => {
+          const qyTop = r.y + (s.ny - 1 - jTop) * cellH;
+          const qyBot = r.y + (s.ny - jBot) * cellH;
+          const qH = Math.max(4, qyBot - qyTop);
+          const qGrad = ctx.createLinearGradient(chamL, qyTop, chamL, qyBot);
+          qGrad.addColorStop(0, '#bae6fd');
+          qGrad.addColorStop(0.5, '#f0f9ff');
+          qGrad.addColorStop(1, '#93c5fd');
+          ctx.fillStyle = qGrad;
+          ctx.fillRect(chamL, qyTop, chamW, qH);
+          ctx.strokeStyle = '#0284c7';
+          ctx.lineWidth = 1.05;
+          ctx.strokeRect(chamL, qyTop, chamW, qH);
+
+          // Crisp optical glass refraction ticks
+          ctx.save();
+          ctx.strokeStyle = 'rgba(2, 132, 199, 0.34)';
+          ctx.lineWidth = 0.75;
+          for (let gx = chamL + 12; gx < chamR - 10; gx += 26) {
+            ctx.beginPath();
+            ctx.moveTo(gx, qyBot - 1);
+            ctx.lineTo(gx + 5, qyTop + 1);
+            ctx.stroke();
+          }
+          ctx.restore();
+          return { qyTop, qyBot, qH };
+        };
+
+        const uQzRect = drawQuartzWall(g.jUpperQzBot, g.jUpperQzTop);
+        const lQzRect = drawQuartzWall(g.jLowerQzBot, g.jLowerQzTop);
+
+        // Subtle downward TGF micro-arrows at inner surface of Upper Quartz Wall
+        if (g.tgfPorts && g.tgfPorts.length > 0) {
+          for (const [i0, i1] of g.tgfPorts) {
+            const tgfX = this.physToCanvas(0.5 * (i0 + i1 + 1) * s.dx, 0).cx;
+            ctx.fillStyle = '#0284c7';
+            ctx.fillRect(tgfX - 2.2, uQzRect.qyBot - 1.5, 4.4, 2.2);
+            this.drawFlowArrow(ctx, tgfX, uQzRect.qyBot + 0.5, tgfX, uQzRect.qyBot + 9.5, '#38bdf8', 1.15);
+          }
+        }
+
+        // 3. Sharp Quartz Pins (尖頭石英針 — delicate pointed quartz needles supporting rotating wafer)
+        const wTopY = r.y + (s.ny - 1 - g.jWaferTop) * cellH;
+        const wBotY = r.y + (s.ny - g.jWaferBot) * cellH;
+        const wH = Math.max(3.5, wBotY - wTopY);
+        const wL = r.x + g.iWaferL * cellW;
+        const wR = r.x + (g.iWaferR + 1) * cellW;
+        const pinPcrM = ((g.geomMm && g.geomMm.sharpPinPcrMm) || 105.0) * 1e-3;
+        const pinXs = [
+          this.physToCanvas(g.xCenter - pinPcrM, 0).cx,
+          this.physToCanvas(g.xCenter + pinPcrM, 0).cx
+        ];
+        ctx.save();
+        for (const px of pinXs) {
+          // Slender tapered transparent quartz needle pointing up to wafer backside
+          ctx.beginPath();
+          ctx.moveTo(px, wBotY + 0.2);
+          ctx.lineTo(px + 2.4, lQzRect.qyTop);
+          ctx.lineTo(px - 2.4, lQzRect.qyTop);
+          ctx.closePath();
+          ctx.fillStyle = 'rgba(224, 242, 254, 0.90)';
+          ctx.fill();
+          ctx.strokeStyle = '#0284c7';
+          ctx.lineWidth = 0.9;
+          ctx.stroke();
+
+          // Tiny bright pinpoint contact highlight at wafer underside
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.arc(px, wBotY + 1.0, 1.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+
+        // 4. Non-Contact HotShield™ Edge Guard Ring (flanking 300 mm wafer with visible micro-clearance gap)
+        const hsL0 = r.x + g.iHsOutL * cellW;
+        const hsL1 = r.x + (g.iHsInL + 1) * cellW;
+        const hsR0 = r.x + g.iHsInR * cellW;
+        const hsR1 = r.x + (g.iHsOutR + 1) * cellW;
+        const hsGrad = ctx.createLinearGradient(0, wTopY, 0, wBotY);
+        hsGrad.addColorStop(0, '#fb923c');
+        hsGrad.addColorStop(0.5, '#ea580c');
+        hsGrad.addColorStop(1, '#9a3412');
+        ctx.fillStyle = hsGrad;
+        ctx.strokeStyle = '#431407';
+        ctx.lineWidth = 1.05;
+        ctx.fillRect(hsL0, wTopY, hsL1 - hsL0, wH);
+        ctx.strokeRect(hsL0, wTopY, hsL1 - hsL0, wH);
+        ctx.fillRect(hsR0, wTopY, hsR1 - hsR0, wH);
+        ctx.strokeRect(hsR0, wTopY, hsR1 - hsR0, wH);
+
+        // 5. 300 mm Rotating Silicon Wafer shaded by live HeliosThermalModel profile
+        const waferTempColH = (tC, meanC, spanC) => {
+          const tn = Math.max(0, Math.min(1, (tC - 200) / 1100));
+          if (tn <= 0.06) return '#64748b';
+          let cr = 148 + 105 * Math.pow(tn, 0.55);
+          let cg = 102 + 80 * Math.pow(tn, 1.15) - 28 * (1 - tn);
+          let cb = 128 - 102 * tn;
+          if (spanC > 0.5) {
+            const rel = Math.max(-1, Math.min(1, (tC - meanC) / Math.max(6, spanC * 0.55)));
+            cr += rel * 20;
+            cg += rel * 38;
+            cb -= rel * 24;
+          }
+          return `rgb(${Math.round(Math.max(40, Math.min(255, cr)))}, ${Math.round(Math.max(35, Math.min(245, cg)))}, ${Math.round(Math.max(20, Math.min(210, cb)))})`;
+        };
+
+        if (hel && s.heliosThermalModel && typeof s.heliosThermalModel.sampleWaferTempC === 'function') {
+          const wGrad = ctx.createLinearGradient(wL, wTopY, wR, wTopY);
+          const nStops = 20;
+          const waferHalfMmH = s.getChamber().waferDiaMm * 0.5;
+          for (let k = 0; k <= nStops; k++) {
+            const frac = k / nStops;
+            const rAbsMm = Math.abs(frac * 2 - 1) * waferHalfMmH;
+            const tLoc = s.heliosThermalModel.sampleWaferTempC(rAbsMm);
+            wGrad.addColorStop(frac, waferTempColH(tLoc, hel.waferMeanTempC, hel.radialDeltaTC));
+          }
+          ctx.fillStyle = wGrad;
+        } else {
+          ctx.fillStyle = waferTempColH(s.params.waferTempC, s.params.waferTempC, 0);
+        }
+        ctx.fillRect(wL, wTopY, wR - wL, wH);
+        ctx.strokeStyle = '#1e293b';
+        ctx.lineWidth = 1.2;
+        ctx.strokeRect(wL, wTopY, wR - wL, wH);
+
+        // Animated wafer rotation shimmer markers (Mattson Helios® XP wafer rotates at rpm!)
+        if (s.params.rpm > 0.5) {
+          const waferW = wR - wL;
+          const midX = 0.5 * (wL + wR);
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
+          for (let m = 0; m < 6; m++) {
+            const ang = this.rotPhase + (m * Math.PI) / 3;
+            if (Math.sin(ang) >= 0) {
+              const mx = midX + Math.cos(ang) * (waferW * 0.46);
+              ctx.fillRect(mx - 1.5, wTopY + 0.8, 3, Math.max(2, wH - 1.6));
+            }
+          }
+        }
+
+        // 6. Ripple™ Pyrometer Dual Sightlines (Wafer Pyro looking through thin quartz to wafer + Lamp Pyro looking at linear lamps)
+        const pyroX = this.heliosPyroX || this.physToCanvas(g.xCenter + 0.06, 0).cx;
+        const pyroY = this.heliosPyroY || (r.y + r.h + 10);
+        ctx.save();
+        ctx.setLineDash([3, 2.5]);
+        // Wafer Pyro sightline
+        ctx.strokeStyle = 'rgba(37, 99, 235, 0.72)';
+        ctx.lineWidth = 1.15;
+        ctx.beginPath();
+        ctx.moveTo(pyroX - 5, pyroY);
+        ctx.lineTo(pyroX - 12, wBotY + 0.5);
+        ctx.stroke();
+        // Lamp Pyro sightline
+        ctx.strokeStyle = 'rgba(234, 88, 12, 0.78)';
+        ctx.lineWidth = 1.15;
+        ctx.beginPath();
+        ctx.moveTo(pyroX + 5, pyroY);
+        ctx.lineTo(pyroX + 16, lLampTopY + lLampH * 0.45);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+
+        this.heliosWaferTopY = wTopY;
+        this.heliosWaferBotY = wBotY;
+        this.heliosUpperQzY = uQzRect.qyTop;
+        this.heliosLowerQzY = lQzRect.qyBot;
+        this.heliosHsR0 = hsR0;
+        this.heliosHsR1 = hsR1;
+        return;
+      }
 
       if (g.isPyraAnneal) {
         // =========================================================================
@@ -3758,13 +4136,15 @@
       // Compute top-right gap metadata pill FIRST so Fig. 1(a) title never overlaps it at any viewport width!
       const metaTxt = cw < 680
         ? `${ch.upperGapMm}/${ch.lowerGapMm}mm · ${vertMag}×`
-        : (g.isPyraAnneal
-          ? `上間距 ${ch.upperGapMm} mm · 加熱盤/排氣 ${ch.lowerGapMm} mm · 縱向 ${vertMag}×`
-          : (g.isLaserDsa
-            ? `光學間距 ${ch.upperGapMm} mm · 承載台 ${ch.lowerGapMm} mm · 縱向 ${vertMag}×`
-            : (isBottomHeat
-              ? `上急冷 ${ch.upperGapMm} mm · 下光腔 ${ch.lowerGapMm} mm · 縱向 ${vertMag}×`
-              : `上間距 ${ch.upperGapMm} mm · 反射腔 ${ch.lowerGapMm} mm · 縱向 ${vertMag}×`)));
+        : (g.isMattsonHelios
+          ? `薄型石英腔 上${ch.upperGapMm}/下${ch.lowerGapMm} mm · 縱向 ${vertMag}×`
+          : (g.isPyraAnneal
+            ? `上間距 ${ch.upperGapMm} mm · 加熱盤/排氣 ${ch.lowerGapMm} mm · 縱向 ${vertMag}×`
+            : (g.isLaserDsa
+              ? `光學間距 ${ch.upperGapMm} mm · 承載台 ${ch.lowerGapMm} mm · 縱向 ${vertMag}×`
+              : (isBottomHeat
+                ? `上急冷 ${ch.upperGapMm} mm · 下光腔 ${ch.lowerGapMm} mm · 縱向 ${vertMag}×`
+                : `上間距 ${ch.upperGapMm} mm · 反射腔 ${ch.lowerGapMm} mm · 縱向 ${vertMag}×`))));
       ctx.font = '500 9.2px "SF Mono", "JetBrains Mono", monospace';
       const metaW = ctx.measureText(metaTxt).width + 10;
       const pillX = (cw || (r.x + r.w + 12)) - metaW - 8;
@@ -3788,6 +4168,132 @@
       ctx.textAlign = 'right';
       ctx.fillStyle = '#334155';
       ctx.fillText(metaTxt, pillX + metaW - 5, pillY + 9.5);
+
+      // Mattson Helios® XP Dedicated Double-Sided Linear Halogen Lamp, Thin Quartz Chamber, HotShield™, DTEC & Ripple™ Callouts
+      if (g.isMattsonHelios) {
+        const hel = (s.metrics && s.metrics.helios) || (s.heliosThermalModel ? s.heliosThermalModel.getState() : null);
+        const topPct = hel ? Math.round(hel.topPowerPct) : Math.round((s.params.dtecTopRatio || 0.50) * 100);
+        const botPct = 100 - topPct;
+        const totKw = hel ? hel.totalPowerKw.toFixed(1) : '--';
+        const rippleT = hel ? Math.round(hel.rippleCompTempC) : Math.round(s.params.waferTempC);
+        const effP = Number.isFinite(s.metrics.actualPressureTorr) ? s.metrics.actualPressureTorr : s.params.pressureTorr;
+
+        // Top: Upper Linear Halogen Lamp Bank + Cooled Reflector + DTEC Top %
+        const topShellY = this.upperLidTopY || (r.y - 10);
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#9a3412';
+        ctx.font = '700 8.5px "Helvetica Neue", "Inter", sans-serif';
+        ctx.fillText(
+          `Upper Linear Halogen Lamp Bank & Cooled Reflector (DTEC 上 ${topPct}% · 總 ${totKw} kW)`,
+          chamMidX,
+          Math.max(30, topShellY - 9)
+        );
+
+        // Subtle Upper Quartz Wall & TGF callout inside upper-left corner of chamber (clear of right inlet & left exhaust)
+        const uQzY = this.heliosUpperQzY || (r.y + 18);
+        ctx.textAlign = 'left';
+        ctx.font = '700 7.4px "SF Mono", "JetBrains Mono", monospace';
+        ctx.fillStyle = '#0369a1';
+        ctx.fillText('Upper Quartz Wall (+TGF)', xChamPx + 6, Math.max(r.y + 12, uQzY - 5));
+
+        const lQzY = this.heliosLowerQzY || (r.y + r.h - 18);
+        ctx.fillText('Lower Quartz Wall · Sharp Quartz Pins', xChamPx + 6, Math.min(r.y + r.h - 10, lQzY + 6));
+
+        // LEFT (9 o'clock): Door-side Exhaust Callout (STEAG/AST US5965047A route — undisclosed real exhaust)
+        const pcvPct = (s.metrics.pcvOpenPct || 0).toFixed(0);
+        const pcvStuckOn = !!s.metrics.pcvAlarm;
+        const leftExhEdge = (typeof this.svLeftMostX === 'number') ? this.svLeftMostX : (xChamPx - 46);
+        const exhLabelX = Math.max(66, leftExhEdge - 5);
+        const exhTopY = this.heliosLeftExhTopY || (r.y + r.h * 0.28);
+        const exhBotY = this.heliosLeftExhBotY || (r.y + r.h * 0.72);
+        const exhMidY = 0.5 * (exhTopY + exhBotY);
+
+        ctx.textAlign = 'right';
+        ctx.fillStyle = pcvStuckOn ? '#dc2626' : '#5b21b6';
+        ctx.font = '700 8.4px "Helvetica Neue", "Inter", sans-serif';
+        ctx.fillText('Door-side Exh', exhLabelX, Math.max(32, exhTopY - 12));
+        ctx.font = '600 7.4px "Helvetica Neue", "Inter", sans-serif';
+        ctx.fillStyle = '#475569';
+        ctx.fillText('STEAG/AST 路線', exhLabelX, Math.max(42, exhTopY - 2));
+        ctx.fillText('(實機未揭露)', exhLabelX, Math.max(51, exhTopY + 7));
+        ctx.font = '600 8.0px "SF Mono", "JetBrains Mono", monospace';
+        ctx.fillStyle = pcvStuckOn ? '#dc2626' : '#047857';
+        ctx.fillText(`${Math.round(effP)}T ATM`, exhLabelX, exhMidY + 12);
+        ctx.fillStyle = pcvStuckOn ? '#dc2626' : '#334155';
+        ctx.fillText(pcvStuckOn ? `閥卡滯 ${pcvPct}%` : `節流閥 ${pcvPct}%`, exhLabelX, exhMidY + 23);
+
+        // RIGHT (3 o'clock): ATM Gas Inlet Callout
+        const inTopY = this.heliosInletTopY || (r.y + r.h * 0.28);
+        const inBotY = this.heliosInletBotY || (r.y + r.h * 0.72);
+        const inLabelX = Math.min((cw || 500) - 6, r.x + r.w + 4);
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#1d4ed8';
+        ctx.font = '700 8.6px "Helvetica Neue", "Inter", sans-serif';
+        ctx.fillText('ATM Gas Inlet', inLabelX, Math.max(32, inTopY - 16));
+        ctx.font = '600 7.8px "SF Mono", "JetBrains Mono", monospace';
+        ctx.fillStyle = '#111827';
+        ctx.fillText(`${s.params.carrierFlowSlm.toFixed(1)} SLM ${s.params.gasId}`, inLabelX, Math.max(43, inTopY - 5));
+        ctx.fillStyle = '#047857';
+        ctx.fillText('O₂ < 1 ppm', inLabelX, inBotY + 11);
+
+        // Compact hardware legend tucked cleanly at lower-right below right ATM Gas Inlet (zero overlap!)
+        const helLegItems = [
+          { label: '300mm 旋轉晶圓', fill: '#f59e0b', stroke: '#1e293b' },
+          { label: 'HotShield™ (非接觸)', fill: '#ea580c', stroke: '#431407' },
+          { label: '薄型石英壁 / 石英針', fill: '#bae6fd', stroke: '#0284c7' },
+          { label: '雙面線性鹵素燈', fill: '#fde047', stroke: '#78350f' }
+        ];
+        const rowH = 10.4;
+        const padV = 3.5;
+        const legH = helLegItems.length * rowH + padV * 2;
+        const availRightW = Math.max(76, (cw || 500) - (r.x + r.w) - 6);
+        const legW = Math.min(100, availRightW);
+        const legX = Math.min((cw || 500) - legW - 4, r.x + r.w + 3);
+        const legY = Math.max(inBotY + 19, r.y + r.h - legH + 8);
+
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
+        ctx.strokeStyle = '#cbd5e1';
+        ctx.lineWidth = 0.9;
+        this.roundRect(ctx, legX, legY, legW, legH, 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.textAlign = 'left';
+        ctx.font = '600 7.1px "Helvetica Neue", "Inter", sans-serif';
+        for (let k = 0; k < helLegItems.length; k++) {
+          const item = helLegItems[k];
+          const iy = legY + padV + (k + 0.5) * rowH;
+          ctx.fillStyle = item.fill;
+          ctx.strokeStyle = item.stroke;
+          ctx.lineWidth = 0.85;
+          ctx.fillRect(legX + 3.5, iy - 2.6, 5.2, 5.2);
+          ctx.strokeRect(legX + 3.5, iy - 2.6, 5.2, 5.2);
+          ctx.fillStyle = '#1e293b';
+          ctx.fillText(item.label, legX + 11.0, iy + 0.3);
+        }
+
+        // Bottom caption strictly BELOW lower reflector shell & Ripple™ housing (zero overlap!)
+        const minBotY = (this.bottomHardwareY || (r.y + r.h + 26)) + 11;
+        const botY1 = Math.min((chH || 450) - 18, minBotY);
+        const botY2 = Math.min((chH || 450) - 7, botY1 + 11);
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#9a3412';
+        ctx.font = '700 8.1px "Helvetica Neue", "Inter", sans-serif';
+        ctx.fillText(
+          `Lower Linear Halogen Lamp Bank (DTEC 下 ${botPct}%) · HotShield™ · 晶圓旋轉 ${Math.round(s.params.rpm)} RPM`,
+          chamMidX,
+          botY1
+        );
+        ctx.fillStyle = '#1e40af';
+        ctx.font = '600 8.0px "SF Mono", "JetBrains Mono", monospace';
+        ctx.fillText(
+          `Ripple™ Pyrometer (Wafer Pyro + Lamp Pyro) · Active Emissivity Comp. (${rippleT}°C) · MBC`,
+          chamMidX,
+          botY2
+        );
+        ctx.restore();
+        return;
+      }
 
       // Producer Pyra Twin Site Dedicated Hardware, Common Gas Delivery, Dual-Zone Pedestal & Center Common Exhaust Callouts
       if (g.isPyraAnneal) {
@@ -4529,6 +5035,76 @@
       const g = s.geom;
       const r = this.chamberRect;
       const xChamPx = this.physToCanvas(g.xChamL, 0).cx;
+
+      // Mattson Helios® XP: Left Door-side Exhaust Plenum (9 o'clock, STEAG/AST US5965047A route) + Closed Door + ATM Throttle Damper
+      if (g.isMattsonHelios) {
+        const eTopY = this.physToCanvas(g.xChamL, (g.jExhSideTop + 1) * s.dy).cy;
+        const eBotY = this.physToCanvas(g.xChamL, g.jExhSideBot * s.dy).cy;
+        const eMidY = 0.5 * (eTopY + eBotY);
+        const dropEndY = this.heliosDropEndY || (r.y + r.h + 22);
+        const pcvPct = s.metrics.pcvOpenPct || 35;
+        const pcvOver = !!(s.metrics.pumpOverloaded || s.metrics.pcvAlarm);
+
+        const leftDropW = 18;
+        const neckW = Math.max(13, Math.min(22, (xChamPx - r.x) * 0.36));
+        const leftDropX = Math.max(64, xChamPx - neckW - leftDropW);
+
+        ctx.fillStyle = '#f5f3ff';
+        ctx.strokeStyle = pcvOver ? '#dc2626' : '#5b21b6';
+        ctx.lineWidth = 1.35;
+        ctx.beginPath();
+        ctx.moveTo(xChamPx, eTopY);
+        ctx.lineTo(leftDropX, eTopY);
+        ctx.lineTo(leftDropX, dropEndY);
+        ctx.lineTo(leftDropX + leftDropW, dropEndY);
+        ctx.lineTo(leftDropX + leftDropW, eBotY);
+        ctx.lineTo(xChamPx, eBotY);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Sealed quartz/metal door flange on outer left side
+        const doorW = 8;
+        const doorX = leftDropX - doorW;
+        this.drawHatchedRect(ctx, doorX, eTopY - 4, doorW, (eBotY - eTopY) + 8, '#cbd5e1', '#64748b', '#1e293b', 4.5);
+        ctx.fillStyle = '#dc2626';
+        ctx.beginPath();
+        ctx.arc(leftDropX - 0.8, eTopY - 1.5, 1.8, 0, Math.PI * 2);
+        ctx.arc(leftDropX - 0.8, eBotY + 1.5, 1.8, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Leftward exit arrows (upper & lower sub-channels converging) + downward exhaust arrow
+        const vx = leftDropX + leftDropW * 0.5;
+        const vy = Math.min(dropEndY - 18, Math.max(eBotY + 14, 0.5 * (eBotY + dropEndY)));
+        this.drawFlowArrow(ctx, xChamPx - 3, eMidY - (eBotY - eTopY) * 0.22, leftDropX + leftDropW - 2, eMidY - (eBotY - eTopY) * 0.22, '#5b21b6', 1.35);
+        this.drawFlowArrow(ctx, xChamPx - 3, eMidY + (eBotY - eTopY) * 0.22, leftDropX + leftDropW - 2, eMidY + (eBotY - eTopY) * 0.22, '#5b21b6', 1.35);
+        this.drawFlowArrow(ctx, vx, eMidY + 6, vx, vy - 10, '#5b21b6', 1.35);
+
+        // Animated ATM Exhaust Throttle Damper
+        const angle = (((pcvPct / 100) * 90) * Math.PI) / 180;
+        const bladeR = leftDropW * 0.40;
+        ctx.save();
+        ctx.translate(vx, vy);
+        ctx.rotate(angle);
+        ctx.strokeStyle = pcvOver ? '#dc2626' : '#7c3aed';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(-bladeR, 0);
+        ctx.lineTo(bladeR, 0);
+        ctx.stroke();
+        ctx.fillStyle = '#1e293b';
+        ctx.beginPath();
+        ctx.arc(0, 0, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        this.svLeftMostX = doorX;
+        this.heliosLeftExhTopY = eTopY;
+        this.heliosLeftExhBotY = eBotY;
+        this.exhaustDropCenterX = vx;
+        this.exhaustDropEndY = dropEndY;
+        return;
+      }
 
       // Producer Pyra: Closed Left L-Motion Slit Valve Gate (NO Gas Insert ceiling cartridge — gas enters via Top Showerhead!)
       if (g.isPyraAnneal) {

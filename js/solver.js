@@ -39,6 +39,9 @@
   const CELL_PYRA_PEDESTAL = 17;// Producer Pyra: Dual-Zone Resistive Ceramic Heater Pedestal + Vacuum Chuck
   const CELL_PYRA_STEM = 18;    // Producer Pyra: Ceramic Pedestal Central Support Stem
   const CELL_PYRA_LINER = 19;   // Producer Pyra: Dual-Layer Quartz/Ceramic Emissive Liners
+  const CELL_HELIOS_LAMP_BANK = 20;   // Mattson Helios® XP: Upper & Lower Linear Halogen Lamp Banks + Cooled Reflector Housing (non-fluid)
+  const CELL_HELIOS_QUARTZ_WALL = 21; // Mattson Helios® XP: Upper & Lower Thin Quartz Chamber Walls
+  const CELL_HELIOS_HOTSHIELD = 22;   // Mattson Helios® XP: Non-Contact HotShield™ Edge Guard Ring
 
   // Face boundary flags
   const FACE_INTERIOR = 0;
@@ -81,8 +84,10 @@
       this.thermalModel = (options && options.thermalModel) || (params && params.thermalModel) || null;
       this.dsaThermalModel = (options && options.dsaThermalModel) || (params && params.dsaThermalModel) || null;
       this.pyraThermalModel = (options && options.pyraThermalModel) || (params && params.pyraThermalModel) || null;
+      this.heliosThermalModel = (options && options.heliosThermalModel) || (params && params.heliosThermalModel) || null;
       this.dsaState = null;
       this.pyraState = null;
+      this.heliosState = null;
       this.waferTempProfileC = null; // Optional length-7 radial wafer temperature array [°C] (P1..P7)
       this.ringTempOverrideC = null;
       this.zoneConvFluxWm2 = new Float64Array(7);
@@ -139,6 +144,7 @@
         waferTempC: 1050,
         windowTempC: 60,
         rpm: 240,
+        dtecTopRatio: initCh.defaultDtecTopRatio !== undefined ? initCh.defaultDtecTopRatio : 0.50,
         liftPinsRaised: false, // Lift Pins 狀態（false = 縮回 Process；true = 頂起 Load/Unload，僅適用 Radiance / Vulcan）
         mwbcKit: true, // AMAT MWBC Improvement Kit (US9449858B2 transparent quartz reflector cover)
         slitValveType: initCh.slitValveType || 'vulcan_lmotion', // vulcan_lmotion | centura_45deg
@@ -159,6 +165,7 @@
       if (this.params.thermalModel) delete this.params.thermalModel;
       if (this.params.dsaThermalModel) delete this.params.dsaThermalModel;
       if (this.params.pyraThermalModel) delete this.params.pyraThermalModel;
+      if (this.params.heliosThermalModel) delete this.params.heliosThermalModel;
       if (initCh.isDifferentialPressure) {
         const ambMin = initCh.minAmbientAtmTorr !== undefined ? initCh.minAmbientAtmTorr : 740.0;
         const ambMax = initCh.maxAmbientAtmTorr !== undefined ? initCh.maxAmbientAtmTorr : 780.0;
@@ -199,6 +206,17 @@
           chuckVacClamped: !this.params.liftPinsRaised
         });
         this.pyraState = this.pyraThermalModel.getState();
+      }
+      if (initCh.chamberArch === 'mattson_helios' && this.heliosThermalModel) {
+        this.heliosThermalModel.setParams({
+          targetTempC: this.params.waferTempC,
+          dtecTopRatio: this.params.dtecTopRatio,
+          reflectorTempC: this.params.windowTempC,
+          pressureTorr: this.params.pressureTorr,
+          o2Ppm: this.params.o2SetPpm,
+          rpm: this.params.rpm
+        });
+        this.heliosState = this.heliosThermalModel.getState();
       }
       this.rebuildGeometry();
       this.resetFields();
@@ -270,6 +288,62 @@
     }
 
     /**
+     * Attach or detach a HeliosThermalModel instance for Mattson Helios® XP double-sided DTEC coupling.
+     */
+    attachHeliosThermalModel(heliosModel) {
+      this.heliosThermalModel = heliosModel || null;
+      this.heliosState = this.heliosThermalModel ? this.heliosThermalModel.getState() : null;
+      if (this.geom && this.geom.isMattsonHelios) {
+        this.applyScalarBC();
+        this.computeDerivedAndMetrics();
+      }
+    }
+
+    /**
+     * Compute radial convective heat flux [W/m^2] from BOTH top and bottom wafer surfaces in
+     * Mattson Helios® XP thin-quartz dual-sided horizontal flow for closed-loop coupling into HeliosThermalModel.
+     */
+    computeHeliosRadialConvectiveFlux() {
+      const g = this.geom;
+      const props = this.gasProps;
+      const nBins = (this.heliosThermalModel && this.heliosThermalModel.N) || 15;
+      const out = new Array(nBins).fill(0.0);
+      if (!props || !g || !g.isMattsonHelios) return out;
+
+      const ch = this.getChamber();
+      const waferRadMm = ((ch && ch.waferDiaMm) || 300.0) * 0.5;
+      const drMm = waferRadMm / nBins;
+      const sumQ = new Float64Array(nBins);
+      const cntQ = new Uint32Array(nBins);
+      const jTop = Math.min(this.ny - 1, g.jWaferTop + 1);
+      const jBot = Math.max(0, g.jWaferBot - 1);
+      const invHalfDy = 1.0 / (0.5 * this.dy);
+      const kGas = props.k;
+
+      for (let i = g.iWaferL; i <= g.iWaferR; i++) {
+        const TwCol = this.getWaferTempKAtCol(i);
+        let qTot = 0.0;
+        const idTop = this.idx(i, jTop);
+        if (this.cellType[idTop] === CELL_FLUID) {
+          qTot += kGas * (TwCol - this.T[idTop]) * invHalfDy;
+        }
+        const idBot = this.idx(i, jBot);
+        if (this.cellType[idBot] === CELL_FLUID) {
+          qTot += kGas * (TwCol - this.T[idBot]) * invHalfDy;
+        }
+        const rAbsMm = Math.abs((i + 0.5) * this.dx - this.xCenter) * 1000.0;
+        const bin = Math.max(0, Math.min(nBins - 1, Math.floor(rAbsMm / Math.max(1e-6, drMm))));
+        sumQ[bin] += qTot;
+        cntQ[bin] += 1;
+      }
+
+      for (let b = 0; b < nBins; b++) {
+        out[b] = cntQ[b] > 0 ? (sumQ[b] / cntQ[b]) : 0.0;
+      }
+      return out;
+    }
+
+    /**
      * Resolve which Twin Site (A or B) owns grid column i on Producer Pyra Twin Chamber.
      */
     getPyraSiteForCol(i) {
@@ -337,6 +411,13 @@
      * falling back cleanly to uniform this.params.waferTempC for full backward compatibility).
      */
     getWaferTempKAtCol(i) {
+      if (this.geom && this.geom.isMattsonHelios) {
+        const rAbsMm = Math.abs((i + 0.5) * this.dx - this.xCenter) * 1000.0;
+        if (this.heliosThermalModel && typeof this.heliosThermalModel.sampleWaferTempC === 'function') {
+          return this.heliosThermalModel.sampleWaferTempC(rAbsMm) + 273.15;
+        }
+        return this.params.waferTempC + 273.15;
+      }
       if (this.geom && this.geom.isPyraAnneal) {
         const site = this.getPyraSiteForCol(i);
         const xRef = site ? site.xCenter : this.xCenter;
@@ -383,6 +464,13 @@
      * Evaluate active mean wafer temperature [K] (uses thermalModel mean when attached).
      */
     getEffectiveWaferMeanK() {
+      if (this.geom && this.geom.isMattsonHelios) {
+        if (this.heliosThermalModel) {
+          const st = this.heliosState || this.heliosThermalModel.getState();
+          return (Number.isFinite(st.waferMeanTempC) ? st.waferMeanTempC : this.params.waferTempC) + 273.15;
+        }
+        return this.params.waferTempC + 273.15;
+      }
       if (this.geom && this.geom.isPyraAnneal) {
         if (this.pyraThermalModel) {
           const st = this.pyraState || this.pyraThermalModel.getState();
@@ -621,6 +709,7 @@
       const ny = this.ny;
       const iChamL = this.svCellsX; // True left inner wall of circular main chamber
       const cNx = this.chamberNx;
+      const isMattsonHelios = ch.chamberArch === 'mattson_helios';
       const isPyraAnneal = ch.chamberArch === 'pyra_anneal';
       const isLaserDsa = ch.chamberArch === 'laser_dsa';
       const isNested = ch.chamberArch === 'nested_backside';
@@ -734,6 +823,225 @@
       const iSuppR = iCylOutR;
 
       this.cellType.fill(CELL_FLUID);
+
+      if (isMattsonHelios) {
+        // =========================================================================
+        // MATTSON HELIOS® XP DOUBLE-SIDED LINEAR HALOGEN LAMP THIN-QUARTZ ATM RTP
+        // (chamberArch === 'mattson_helios', modeled along STEAG/AST US5965047A route):
+        //   - Upper & Lower Linear Halogen Lamp Banks + Cooled Reflectors (non-fluid zones)
+        //   - Upper & Lower Thin Quartz Chamber Walls enclosing thin horizontal process channel
+        //   - 300 mm Rotating Wafer centered in thin quartz channel (supported on Sharp Quartz Pins)
+        //   - Non-contact HotShield™ Edge Guard Ring flanking wafer with micro-clearance gap
+        //   - Right-side ATM Gas Inlet (flows over & under wafer + mild upper TGF component) -> Left Door-side Exhaust
+        //   - NO AMAT Edge Ring / Uni Ring / Rotor Cover / 3-Lift-Pin Assembly
+        // =========================================================================
+        const lowerLampCellsY = Math.max(8, Math.round(((gMm.lowerLampBoxMm || 10.0) * 1e-3) / this.dy));
+        const upperLampCellsY = Math.max(8, Math.round(((gMm.upperLampBoxMm || 10.0) * 1e-3) / this.dy));
+        const qzWallCellsY = Math.max(3, Math.round(((gMm.quartzWallThickMm || 3.0) * 1e-3) / this.dy));
+
+        const jLowerLampTop = lowerLampCellsY - 1;
+        const jLowerQzBot = jLowerLampTop + 1;
+        const jLowerQzTop = jLowerQzBot + qzWallCellsY - 1;
+        const jChannelBot = jLowerQzTop + 1;
+
+        const jUpperLampBot = ny - upperLampCellsY;
+        const jUpperQzTop = jUpperLampBot - 1;
+        const jUpperQzBot = jUpperQzTop - qzWallCellsY + 1;
+        const jChannelTop = jUpperQzBot - 1;
+
+        const jChanMid = Math.floor(0.5 * (jChannelBot + jChannelTop));
+        const jWaferBotH = Math.max(jChannelBot + 10, jChanMid - 1);
+        const jWaferTopH = Math.min(jChannelTop - 10, jWaferBotH + waferCellsY - 1);
+
+        // Non-contact HotShield™ edge guard ring with visible micro-clearance gap around 300 mm wafer
+        const hsGapCells = Math.max(3, Math.round(((gMm.hotShieldGapMm || 2.5) * 1e-3) / this.dx));
+        const hsWidthCells = Math.max(16, Math.round(((gMm.hotShieldWidthMm || 22.0) * 1e-3) / this.dx));
+        const iHsInL = Math.max(iChamL + 20, iWaferL - 1 - hsGapCells);
+        const iHsOutL = Math.max(iChamL + 10, iHsInL - hsWidthCells + 1);
+        const iHsInR = Math.min(nx - 21, iWaferR + 1 + hsGapCells);
+        const iHsOutR = Math.min(nx - 11, iHsInR + hsWidthCells - 1);
+
+        // Left exterior domain (i < iChamL) is solid wall outside left Door-side Exhaust plane
+        for (let j = 0; j < ny; j++) {
+          for (let i = 0; i < iChamL; i++) {
+            this.cellType[this.idx(i, j)] = CELL_WALL;
+          }
+        }
+
+        // 1. Upper & Lower Linear Halogen Lamp Bank + Cooled Reflector Housing (non-fluid outer zones)
+        for (let j = 0; j <= jLowerLampTop; j++) {
+          for (let i = iChamL; i < nx; i++) {
+            this.cellType[this.idx(i, j)] = CELL_HELIOS_LAMP_BANK;
+          }
+        }
+        for (let j = jUpperLampBot; j < ny; j++) {
+          for (let i = iChamL; i < nx; i++) {
+            this.cellType[this.idx(i, j)] = CELL_HELIOS_LAMP_BANK;
+          }
+        }
+
+        // 2. Upper & Lower Thin Transparent Quartz Chamber Walls
+        for (let j = jLowerQzBot; j <= jLowerQzTop; j++) {
+          for (let i = iChamL; i < nx; i++) {
+            this.cellType[this.idx(i, j)] = CELL_HELIOS_QUARTZ_WALL;
+          }
+        }
+        for (let j = jUpperQzBot; j <= jUpperQzTop; j++) {
+          for (let i = iChamL; i < nx; i++) {
+            this.cellType[this.idx(i, j)] = CELL_HELIOS_QUARTZ_WALL;
+          }
+        }
+
+        // 3. 300 mm Rotating Silicon Wafer suspended centrally in thin quartz channel (supported on Sharp Quartz Pins)
+        for (let j = jWaferBotH; j <= jWaferTopH; j++) {
+          for (let i = iWaferL; i <= iWaferR; i++) {
+            this.cellType[this.idx(i, j)] = CELL_WAFER;
+          }
+        }
+
+        // 4. Non-Contact HotShield™ Edge Guard Ring flanking wafer with micro-clearance gap
+        for (let j = jWaferBotH; j <= jWaferTopH; j++) {
+          for (let i = iHsOutL; i <= iHsInL; i++) {
+            this.cellType[this.idx(i, j)] = CELL_HELIOS_HOTSHIELD;
+          }
+          for (let i = iHsInR; i <= iHsOutR; i++) {
+            this.cellType[this.idx(i, j)] = CELL_HELIOS_HOTSHIELD;
+          }
+        }
+
+        // Right-side ATM Gas Inlet (spanning upper & lower sub-channels) -> Left Door-side Exhaust (STEAG/AST route)
+        const jInletBotH = jChannelBot + 2;
+        const jInletTopH = jChannelTop - 2;
+        const jExhBotH = jChannelBot + 2;
+        const jExhTopH = jChannelTop - 2;
+
+        // Subtle Upper TGF (Top Gas Flow) gentle entry ports along upper quartz ceiling toward right-center
+        const tgfPorts = [
+          [iMidR + Math.round(halfWaferCells * 0.20), iMidR + Math.round(halfWaferCells * 0.30)],
+          [iMidR + Math.round(halfWaferCells * 0.56), iMidR + Math.round(halfWaferCells * 0.66)]
+        ];
+
+        this.geom = {
+          W: this.W,
+          Wchamber: Wcham,
+          xChamL: this.xChamL,
+          xCenter: this.xCenter,
+          H,
+          dx: this.dx,
+          dy: this.dy,
+          geomMm: gMm,
+          chamberArch: 'mattson_helios',
+          isMattsonHelios: true,
+          isPyraAnneal: false,
+          isTwinSite: false,
+          isLaserDsa: false,
+          isNestedBackside: false,
+          isFourLayer: false,
+          hasRotorCover: false,
+          hasMwbc: false,
+          jMwbcBot: ny, jMwbcTop: -1, iMwbcL: -1, iMwbcR: -1,
+          heatingSide: 'double_sided_linear',
+          hePorts: [],
+          jHeFace: ny,
+          lowerPurgePorts: [],
+          windowPurgePorts: [],
+          tgfPorts,
+          // Helios-specific coordinates
+          jLowerLampTop, jLowerQzBot, jLowerQzTop,
+          jChannelBot, jChannelTop,
+          jUpperQzBot, jUpperQzTop, jUpperLampBot,
+          iHsOutL, iHsInL, iHsInR, iHsOutR,
+          // Shared geometry coordinates
+          iLampL: iChamL, iLampR: nx - 1, jWindowBot: jLowerQzBot, jWindowTop: jLowerQzTop,
+          iCoolL: -1, iCoolR: -1, jCoolBot: ny,
+          iChamL,
+          iIns0: iChamL, iIns1: iChamL,
+          iSvFlange: Math.max(10, iChamL - Math.round(22e-3 / this.dx)),
+          iDoorTop: 0, iDoorBot: 0, iPlugEnd: 0,
+          slitValveType: 'vulcan_lmotion',
+          slitValveDoorFace: 'door_exhaust',
+          svDeadDepthMm: 0,
+          jSvBot: jExhBotH, jSvTop: jExhTopH,
+          jWaferBot: jWaferBotH, jWaferTop: jWaferTopH,
+          jLedgeBot: jWaferBotH, jUniRingBot: jWaferBotH, jSupportRingBot: jWaferBotH,
+          jSupportRingOuterTop: jWaferTopH, jShoulderBot: jWaferBotH,
+          jSuppBot: -1, jSuppTop: -1,
+          jRcBot: -1, jRcTop: -1,
+          jRotorBot: -1, jRotorTop: -1,
+          iWaferL, iWaferR,
+          iLedgeL: iWaferL, iLedgeR: iWaferR,
+          iEdgeL: iHsOutL, iEdgeR: iHsOutR,
+          iSuppRingOutL: iHsOutL, iSuppRingOutR: iHsOutR,
+          iShldOutL: iHsOutL, iShldInL: iHsInL, iShldInR: iHsInR, iShldOutR: iHsOutR,
+          iCylOutL: -1, iCylInL: -1, iCylInR: -1, iCylOutR: -1,
+          iRcInL: -1, iRcInR: -1, iRcOutL: -1, iRcOutR: -1,
+          iRotorL0: -1, iRotorL1: -1, iRotorR0: -1, iRotorR1: -1,
+          iReflL: iChamL, iReflR: nx - 1,
+          iSuppL: -1, iSuppR: -1,
+          jInletBot: jInletBotH, jInletTop: jInletTopH,
+          jExhSideBot: jExhBotH, jExhSideTop: jExhTopH,
+          exhaustMode: 'door_side',
+          upperVolumeM3: Math.PI * Math.pow(Wcham * 0.5, 2) * ((gMm.upperGapMm + gMm.lowerGapMm) * 1e-3),
+          lowerVolumeM3: Math.PI * Math.pow(Wcham * 0.5, 2) * (gMm.lowerGapMm * 1e-3)
+        };
+
+        // Assign face flags
+        this.uFlag.fill(FACE_INTERIOR);
+        this.vFlag.fill(FACE_INTERIOR);
+        for (let j = 0; j < ny; j++) {
+          this.uFlag[this.uIdx(0, j)] = FACE_SOLID;
+          this.uFlag[this.uIdx(nx, j)] = FACE_SOLID;
+        }
+        for (let i = 0; i < nx; i++) {
+          this.vFlag[this.vIdx(i, 0)] = FACE_SOLID;
+          this.vFlag[this.vIdx(i, ny)] = FACE_SOLID;
+        }
+        for (let j = 0; j < ny; j++) {
+          for (let i = 1; i < nx; i++) {
+            const leftSolid = this.cellType[this.idx(i - 1, j)] !== CELL_FLUID;
+            const rightSolid = this.cellType[this.idx(i, j)] !== CELL_FLUID;
+            if (leftSolid || rightSolid) this.uFlag[this.uIdx(i, j)] = FACE_SOLID;
+          }
+        }
+        for (let j = 1; j < ny; j++) {
+          for (let i = 0; i < nx; i++) {
+            const botSolid = this.cellType[this.idx(i, j - 1)] !== CELL_FLUID;
+            const topSolid = this.cellType[this.idx(i, j)] !== CELL_FLUID;
+            if (botSolid || topSolid) this.vFlag[this.vIdx(i, j)] = FACE_SOLID;
+          }
+        }
+
+        // Left Door-side Exhaust (i = iChamL, outward normal = -x)
+        for (let j = jExhBotH; j <= jExhTopH; j++) {
+          if (this.cellType[this.idx(iChamL, j)] === CELL_FLUID) {
+            this.uFlag[this.uIdx(iChamL, j)] = FACE_OUTLET_TOP;
+          }
+        }
+
+        // Right-side ATM Main Gas Inlet (i = nx, flowing leftward -x into both upper & lower sub-channels)
+        for (let j = jInletBotH; j <= jInletTopH; j++) {
+          if (this.cellType[this.idx(nx - 1, j)] === CELL_FLUID) {
+            this.uFlag[this.uIdx(nx, j)] = FACE_INLET_TOP;
+          }
+        }
+
+        this._collectOutletFaces();
+
+        // Fault 4 O2 micro-leak cells along left Door-side seal
+        const leakCellsHelios = [];
+        for (let j = jExhBotH; j <= jExhTopH; j++) {
+          for (let i = iChamL; i <= Math.min(nx - 2, iChamL + 2); i++) {
+            const id = this.idx(i, j);
+            if (this.cellType[id] === CELL_FLUID) leakCellsHelios.push(id);
+          }
+        }
+        this.o2LeakCells = leakCellsHelios;
+        this.o2LeakAreaM2 = leakCellsHelios.length * this.dx * this.dy;
+
+        this.rebuildPoissonCoeffs();
+        this.updateBoundaryVelocities();
+        return;
+      }
 
       if (isPyraAnneal) {
         // =========================================================================
@@ -1842,7 +2150,7 @@
       const o2Fraction = Math.min(0.5, Math.max(0, p.o2SetPpm * 1e-6));
       const o2FlowSlm = p.carrierFlowSlm * (o2Fraction / Math.max(0.5, 1.0 - o2Fraction));
       const totalTopSlm = Math.max(0.05, p.carrierFlowSlm + o2FlowSlm);
-      const lowerPurgeSlm = (g.isLaserDsa || g.isPyraAnneal) ? 0 : Math.max(0, Math.min(20, Number(p.lowerPurgeSlm !== undefined ? p.lowerPurgeSlm : (ch.defaultLowerPurgeSlm || 2.0)) || 0));
+      const lowerPurgeSlm = (g.isLaserDsa || g.isPyraAnneal || g.isMattsonHelios) ? 0 : Math.max(0, Math.min(20, Number(p.lowerPurgeSlm !== undefined ? p.lowerPurgeSlm : (ch.defaultLowerPurgeSlm || 2.0)) || 0));
       const windowPurgeSlm = g.isLaserDsa ? Math.max(0, Number(ch.windowPurgeSlm !== undefined ? ch.windowPurgeSlm : 2.5)) : 0;
       const heQuenchSccm = (ch.heatingSide === 'bottom') ? Math.max(0, Math.min(500, p.heQuenchSccm || 0)) : 0;
       const heQuenchSlm = heQuenchSccm / 1000.0;
@@ -1878,6 +2186,80 @@
 
       this.uBC.fill(0);
       this.vBC.fill(0);
+
+      // Mattson Helios® XP: Right-side ATM horizontal main inlet (88% splitting cleanly above & below wafer)
+      // + mild upper TGF component (12% along upper inner quartz wall) -> Left Door-side Exhaust (STEAG/AST US5965047A route)
+      if (g.isMattsonHelios) {
+        const tgfFrac = 0.12;
+        const fluxRight2D = fluxTop2D * (1.0 - tgfFrac);
+        const fluxTgf2D = fluxTop2D * tgfFrac;
+
+        // 1. Right-side horizontal ATM Gas Inlet (i = nx, j = jInletBot..jInletTop, flowing leftward -x)
+        const nInRows = Math.max(1, g.jInletTop - g.jInletBot + 1);
+        let wInSum = 0;
+        const inRows = [];
+        for (let j = g.jInletBot; j <= g.jInletTop; j++) {
+          this.uFlag[this.uIdx(nx, j)] = FACE_SOLID;
+          if (this.cellType[this.idx(nx - 1, j)] !== CELL_FLUID) continue;
+          const s = nInRows > 1 ? (((j - g.jInletBot + 0.5) / nInRows) * 2 - 1) : 0;
+          const wt = Math.max(0.45, 1.0 - 0.48 * s * s);
+          wInSum += wt * this.dy;
+          inRows.push({ j, wt });
+        }
+        if (wInSum > 1e-9) {
+          const uPeakIn = fluxRight2D / wInSum;
+          for (const row of inRows) {
+            const uid = this.uIdx(nx, row.j);
+            this.uFlag[uid] = FACE_INLET_TOP;
+            this.uBC[uid] = -uPeakIn * row.wt;
+          }
+        }
+
+        // 2. Mild Top Gas Flow (TGF) gentle downward injection at inner surface of Upper Quartz Wall (j = jUpperQzBot)
+        if (g.tgfPorts && g.tgfPorts.length > 0 && Number.isFinite(g.jUpperQzBot)) {
+          let wTgfSum = 0;
+          const tgfFaces = [];
+          for (const [i0, i1] of g.tgfPorts) {
+            const span = Math.max(1, i1 - i0 + 1);
+            for (let i = i0; i <= i1; i++) {
+              this.vFlag[this.vIdx(i, g.jUpperQzBot)] = FACE_SOLID;
+              if (this.cellType[this.idx(i, g.jUpperQzBot - 1)] !== CELL_FLUID) continue;
+              const s = span > 1 ? (((i - i0 + 0.5) / span) * 2 - 1) : 0;
+              const wt = Math.max(0.40, 1.0 - 0.50 * s * s);
+              wTgfSum += wt * this.dx;
+              tgfFaces.push({ i, wt });
+            }
+          }
+          if (wTgfSum > 1e-9) {
+            const vTgfDown = -fluxTgf2D / wTgfSum;
+            for (const f of tgfFaces) {
+              const vid = this.vIdx(f.i, g.jUpperQzBot);
+              this.vFlag[vid] = FACE_INLET_TOP;
+              this.vBC[vid] = vTgfDown * f.wt;
+            }
+          }
+        }
+
+        const chanHeightM = Math.max(0.012, (g.jChannelTop - g.jChannelBot + 1) * this.dy);
+        const slitHeightM = Math.max(1, g.jInletTop - g.jInletBot + 1) * this.dy;
+        this.insertMountTop = false;
+        this.uInletAvg = fluxRight2D / Math.max(1e-4, slitHeightM);
+        this.uJetPhysical = this.uInletAvg;
+        this.insertDeltaPPa = 0;
+        this.insertChoked = false;
+        this.insertManifold = null;
+        this.insertTiltRad = 0;
+        this.uBulkRef = fluxTop2D / chanHeightM;
+        this.qTopAct = qTopAct;
+        this.qHeAct = 0;
+        this.qPurgeAct = 0;
+        this.windowPurgeSlm = 0;
+        this.totalTopSlm = totalTopSlm;
+        this.totalExhaustSlm = totalTopSlm;
+        this.o2FlowSlm = o2FlowSlm;
+        this.TmeanRef = Tmean;
+        return;
+      }
 
       // Producer Pyra Anneal Twin Site: Top Matte Showerhead uniform downward inlet (vBC < 0)
       // split 50%/50% between Site A & Site B -> converging into Center Common Exhaust Plenum (j = 0)
@@ -2219,6 +2601,25 @@
             this.T[id] = pStL
               ? ((isInnerL ? pStL.linerInnerTempC : pStL.linerOuterTempC) + 273.15)
               : (Twin + (isInnerL ? 0.55 : 0.25) * Math.max(0, Tw - Twin));
+          } else if (ct === CELL_HELIOS_LAMP_BANK) {
+            const hSt = this.heliosThermalModel ? (this.heliosState || this.heliosThermalModel.getState()) : null;
+            const ratioT = hSt ? hSt.dtecTopRatio : (p.dtecTopRatio !== undefined ? p.dtecTopRatio : 0.50);
+            const isTopBank = j >= g.jUpperLampBot;
+            const bankShare = isTopBank ? ratioT : (1.0 - ratioT);
+            this.T[id] = Twin + (0.18 + 0.30 * bankShare) * Math.max(0, Tw - Twin);
+          } else if (ct === CELL_HELIOS_QUARTZ_WALL) {
+            const hSt = this.heliosThermalModel ? (this.heliosState || this.heliosThermalModel.getState()) : null;
+            const isUpperQz = j >= g.jUpperQzBot;
+            if (hSt) {
+              this.T[id] = (isUpperQz ? hSt.upperQuartzTempC : hSt.lowerQuartzTempC) + 273.15;
+            } else {
+              const ratioT = p.dtecTopRatio !== undefined ? p.dtecTopRatio : 0.50;
+              const skew = (isUpperQz ? 1 : -1) * (ratioT - 0.50) * 40.0;
+              this.T[id] = Math.max(300.0, Twin + 0.16 * Math.max(0, Tw - Twin) + skew);
+            }
+          } else if (ct === CELL_HELIOS_HOTSHIELD) {
+            const hSt = this.heliosThermalModel ? (this.heliosState || this.heliosThermalModel.getState()) : null;
+            this.T[id] = hSt ? (hSt.hotShieldTempC + 273.15) : (Twin + 0.92 * Math.max(0, Tw - Twin));
           } else if (ct === CELL_SUPPORT) {
             const frac = j / Math.max(1, g.jWaferBot);
             const tTop = g.isFourLayer ? (Twin + 0.72 * (Tw - Twin)) : (Twin + 0.85 * (Tw - Twin));
@@ -2236,16 +2637,28 @@
               this.T[id] = TbotWall * (1 - f) + tSubWafer * f;
             }
           }
-          this.O2[id] = j > g.jWaferTop ? initO2 : 0.5;
+          this.O2[id] = (g.isMattsonHelios || j > g.jWaferTop) ? initO2 : 0.5;
         }
       }
 
       // Seed initial velocity field for fast startup:
+      //   - Mattson Helios® XP: clean right-to-left (-x) laminar flow through BOTH upper & lower sub-channels of thin quartz chamber
       //   - Producer Pyra Twin Site: downward Showerhead impingement (v < 0) on both Site A & Site B,
       //     sweeping inward toward Center Common Exhaust Plenum and exiting downward at j = 0
       //   - Astra DSA: clean right-to-left (-x) laminar cross-flow from right Gas Inlet to left Door-side Exhaust
       //   - Vulcan / Radiance: horizontal left-to-right cross-flow above wafer
-      if (g.isPyraAnneal && g.twinSites) {
+      if (g.isMattsonHelios) {
+        for (let j = g.jChannelBot; j <= g.jChannelTop; j++) {
+          const f = (j - g.jChannelBot + 0.5) / Math.max(1, g.jChannelTop - g.jChannelBot + 1);
+          const prof = Math.max(0.25, 4 * f * (1 - f));
+          for (let i = g.iChamL + 1; i < this.nx; i++) {
+            const uid = this.uIdx(i, j);
+            if (this.uFlag[uid] === FACE_INTERIOR) {
+              this.u[uid] = -this.uBulkRef * prof;
+            }
+          }
+        }
+      } else if (g.isPyraAnneal && g.twinSites) {
         const jTopLim = g.jShowerBot || (this.ny - 6);
         const sA = g.twinSites.A;
         const sB = g.twinSites.B;
@@ -2347,7 +2760,7 @@
         for (let i = 0; i < this.nx; i++) {
           const id = this.idx(i, j);
           if (this.cellType[id] === CELL_FLUID) {
-            if (j > g.jWaferTop) {
+            if (g.isMattsonHelios || j > g.jWaferTop) {
               this.O2[id] = startO2Ppm;
             } else {
               // Sealed reflective cavity stays isolated
@@ -2412,6 +2825,10 @@
       this.params.o2LeakPpm = Math.max(0, Math.min(500, Number(this.params.o2LeakPpm) || 0));
       this.params.pcvStuckEnabled = !!this.params.pcvStuckEnabled;
       this.params.pcvStuckOpenPct = Math.max(5, Math.min(100, Number(this.params.pcvStuckOpenPct) || 50));
+      if (ch.chamberArch === 'mattson_helios') {
+        const rawDtec = Number(this.params.dtecTopRatio);
+        this.params.dtecTopRatio = Number.isFinite(rawDtec) ? Math.max(0.30, Math.min(0.70, rawDtec)) : 0.50;
+      }
 
       // Lift Pins state normalization (visual & state-only; always false on Astra DSA or when switching chambers without explicit override)
       if (!ch.hasLiftPins || ch.chamberArch === 'laser_dsa') {
@@ -2478,6 +2895,17 @@
           chuckVacClamped: !this.params.liftPinsRaised
         });
         this.pyraState = this.pyraThermalModel.getState();
+      }
+      if (ch.chamberArch === 'mattson_helios' && this.heliosThermalModel) {
+        this.heliosThermalModel.setParams({
+          targetTempC: this.params.waferTempC,
+          dtecTopRatio: this.params.dtecTopRatio,
+          reflectorTempC: this.params.windowTempC,
+          pressureTorr: this.params.pressureTorr,
+          o2Ppm: this.params.o2SetPpm,
+          rpm: this.params.rpm
+        });
+        this.heliosState = this.heliosThermalModel.getState();
       }
       if (prevChamber !== this.params.chamberId) {
         this.rebuildGeometry();
@@ -2649,6 +3077,25 @@
             this.T[id] = pStL
               ? ((isInnerL ? pStL.linerInnerTempC : pStL.linerOuterTempC) + 273.15)
               : (Twin + (isInnerL ? 0.55 : 0.25) * Math.max(0, Tw - Twin));
+          } else if (ct === CELL_HELIOS_LAMP_BANK) {
+            const hSt = this.heliosThermalModel ? (this.heliosState || this.heliosThermalModel.getState()) : null;
+            const ratioT = hSt ? hSt.dtecTopRatio : (p.dtecTopRatio !== undefined ? p.dtecTopRatio : 0.50);
+            const isTopBank = j >= g.jUpperLampBot;
+            const bankShare = isTopBank ? ratioT : (1.0 - ratioT);
+            this.T[id] = Twin + (0.18 + 0.30 * bankShare) * Math.max(0, Tw - Twin);
+          } else if (ct === CELL_HELIOS_QUARTZ_WALL) {
+            const hSt = this.heliosThermalModel ? (this.heliosState || this.heliosThermalModel.getState()) : null;
+            const isUpperQz = j >= g.jUpperQzBot;
+            if (hSt) {
+              this.T[id] = (isUpperQz ? hSt.upperQuartzTempC : hSt.lowerQuartzTempC) + 273.15;
+            } else {
+              const ratioT = p.dtecTopRatio !== undefined ? p.dtecTopRatio : 0.50;
+              const skew = (isUpperQz ? 1 : -1) * (ratioT - 0.50) * 40.0;
+              this.T[id] = Math.max(300.0, Twin + 0.16 * Math.max(0, Tw - Twin) + skew);
+            }
+          } else if (ct === CELL_HELIOS_HOTSHIELD) {
+            const hSt = this.heliosThermalModel ? (this.heliosState || this.heliosThermalModel.getState()) : null;
+            this.T[id] = hSt ? (hSt.hotShieldTempC + 273.15) : (Twin + 0.92 * Math.max(0, Tw - Twin));
           } else if (ct === CELL_SUPPORT) {
             const frac = j / Math.max(1, g.jWaferBot);
             const tTop = g.isFourLayer ? TsuppRing : Tedge;
@@ -3012,8 +3459,11 @@
 
       let tSumLow = 0;
       let tCntLow = 0;
-      for (let j = 0; j < g.jWaferBot; j++) {
-        for (let i = g.iCylInL + 1; i < g.iCylInR; i++) {
+      const iLowStart = g.isMattsonHelios ? g.iChamL : (g.iCylInL + 1);
+      const iLowEnd = g.isMattsonHelios ? nx : g.iCylInR;
+      const jLowStart = g.isMattsonHelios ? g.jChannelBot : 0;
+      for (let j = jLowStart; j < g.jWaferBot; j++) {
+        for (let i = iLowStart; i < iLowEnd; i++) {
           const id = this.idx(i, j);
           if (this.cellType[id] === CELL_FLUID) {
             tSumLow += this.T[id];
@@ -3052,8 +3502,8 @@
         }
       }
 
-      // Gas Insert jet tilt steering inside the Slit Valve tunnel mouth (Vulcan / Radiance ONLY; skipped on Astra DSA & Pyra)
-      const cosTiltSteer = (g.isLaserDsa || g.isPyraAnneal) ? 0 : Math.cos(this.insertTiltRad || 0);
+      // Gas Insert jet tilt steering inside the Slit Valve tunnel mouth (Vulcan / Radiance ONLY; skipped on Astra DSA, Pyra & Helios)
+      const cosTiltSteer = (g.isLaserDsa || g.isPyraAnneal || g.isMattsonHelios) ? 0 : Math.cos(this.insertTiltRad || 0);
       if (cosTiltSteer > 0.05) {
         const uTarget = Math.abs(this.uInletAvg) * 1.15 * cosTiltSteer;
         const iSteerMax = Math.min(nx - 2, g.iChamL + Math.max(2, Math.round(6e-3 / dx)));
@@ -3069,7 +3519,7 @@
       }
 
       // Inlet jet shear-layer Kelvin-Helmholtz perturbation right downstream of the Slit Valve entrance (Vulcan / Radiance ONLY)
-      if (!g.isLaserDsa && !g.isPyraAnneal && chiJet > 0.08) {
+      if (!g.isLaserDsa && !g.isPyraAnneal && !g.isMattsonHelios && chiJet > 0.08) {
         const fSt = 0.26 * (Math.abs(this.uInletAvg) / Math.max(0.004, Hinlet));
         const phase = 2 * Math.PI * Math.min(45, fSt) * this.simTime;
         const pertAmp = 0.14 * chiJet * Math.abs(this.uInletAvg);
@@ -3344,8 +3794,8 @@
       }
 
       // Pin mean pressure inside the sealed lower reflective cavity on Radiance (removes Neumann nullspace drift)
-      // (On Vulcan Architecture B, Astra DSA, and Producer Pyra, the lower volume connects freely to the exhaust path!)
-      if (!g.isNestedBackside && !g.isLaserDsa && !g.isPyraAnneal) {
+      // (On Vulcan Architecture B, Astra DSA, Producer Pyra, and Mattson Helios® XP, the lower volume connects freely to the exhaust path!)
+      if (!g.isNestedBackside && !g.isLaserDsa && !g.isPyraAnneal && !g.isMattsonHelios) {
         let cavPSum = 0;
         let cavPCnt = 0;
         for (let j = 0; j < g.jWaferBot; j++) {
@@ -3729,8 +4179,22 @@
         : C.computeGasProperties(p.gasId, effPNow, TrefUpper);
 
       // Extract convective heat flux and advance coupled thermal model
-      // (Producer Pyra advances PyraThermalModel; Astra DSA advances DSAThermalModel; Vulcan/Radiance advance 7-zone RTPThermalModel)
-      if (g.isPyraAnneal) {
+      // (Mattson Helios® XP advances HeliosThermalModel; Producer Pyra advances PyraThermalModel;
+      //  Astra DSA advances DSAThermalModel; Vulcan/Radiance advance 7-zone RTPThermalModel)
+      if (g.isMattsonHelios) {
+        if (this.heliosThermalModel) {
+          const radialFlux = this.computeHeliosRadialConvectiveFlux();
+          this.heliosState = this.heliosThermalModel.step(dt, {
+            radialConvFluxWm2: radialFlux,
+            gasTempC: Math.max(25, TrefUpper - 273.15),
+            reflectorTempC: p.windowTempC,
+            pressureTorr: effPNow,
+            o2Ppm: this.metrics && Number.isFinite(this.metrics.o2MeanPpm) ? this.metrics.o2MeanPpm : p.o2SetPpm,
+            rpm: p.rpm
+          });
+        }
+        this.applyScalarBC();
+      } else if (g.isPyraAnneal) {
         if (this.pyraThermalModel) {
           const radialFlux = this.computePyraRadialConvectiveFlux();
           this.pyraState = this.pyraThermalModel.step(dt, {
@@ -4163,9 +4627,10 @@
         liftPinsRaised: this.liftPinsRaised,
         mwbcCoverTempC,
         waferMeanTempC,
-        thermal: (!g.isLaserDsa && !g.isPyraAnneal && this.thermalModel) ? (this.thermalState || this.thermalModel.getState()) : null,
+        thermal: (!g.isLaserDsa && !g.isPyraAnneal && !g.isMattsonHelios && this.thermalModel) ? (this.thermalState || this.thermalModel.getState()) : null,
         dsa: (g.isLaserDsa && this.dsaThermalModel) ? (this.dsaState || this.dsaThermalModel.getState()) : null,
         pyra: (g.isPyraAnneal && this.pyraThermalModel) ? (this.pyraState || this.pyraThermalModel.getState()) : null,
+        helios: (g.isMattsonHelios && this.heliosThermalModel) ? (this.heliosState || this.heliosThermalModel.getState()) : null,
         windowPurgeSlm: this.windowPurgeSlm || 0,
         zoneConvFluxWm2: Array.from(this.zoneConvFluxWm2),
         profile
@@ -4176,19 +4641,22 @@
       const interval = Math.max(0.02, Math.min(0.25, (this.metrics.tauUpper || 1) * 0.08));
       if (!force && (this.simTime - this.lastHistoryTime) < interval) return;
       this.lastHistoryTime = this.simTime;
-      const th = (!this.geom.isLaserDsa && !this.geom.isPyraAnneal && this.thermalModel)
+      const th = (!this.geom.isLaserDsa && !this.geom.isPyraAnneal && !this.geom.isMattsonHelios && this.thermalModel)
         ? (this.thermalState || this.thermalModel.getState())
         : null;
       const py = (this.geom.isPyraAnneal && this.pyraThermalModel)
         ? (this.pyraState || this.pyraThermalModel.getState())
         : null;
+      const hel = (this.geom.isMattsonHelios && this.heliosThermalModel)
+        ? (this.heliosState || this.heliosThermalModel.getState())
+        : null;
       this.history.push({
         t: this.simTime,
         o2Mean: this.metrics.o2MeanPpm,
         o2Max: this.metrics.o2MaxPpm,
-        waferTempC: py ? py.waferMeanTempC : (th ? th.meanTempC : this.params.waferTempC),
+        waferTempC: hel ? hel.waferMeanTempC : (py ? py.waferMeanTempC : (th ? th.meanTempC : this.params.waferTempC)),
         targetTempC: this.params.waferTempC,
-        radialDeltaTC: py ? py.radialDeltaTC : (th ? th.radialDeltaTC : 0),
+        radialDeltaTC: hel ? hel.radialDeltaTC : (py ? py.radialDeltaTC : (th ? th.radialDeltaTC : 0)),
         pressureTorr: this.getEffectivePressureTorr()
       });
       if (this.history.length > 260) {
@@ -4234,7 +4702,10 @@
         '頂部 Matte Showerhead 均勻進氣盤 (Showerhead Inlet)',
         '雙區電阻式陶瓷加熱盤 + Vacuum Chuck (Inner r=0–95mm / Outer r=95–155mm)',
         '陶瓷加熱盤中心支撐軸 (Pedestal Stem)',
-        '雙層石英／陶瓷發射率內襯 (Dual-Layer Emissive Liner)'
+        '雙層石英／陶瓷發射率內襯 (Dual-Layer Emissive Liner)',
+        '雙面線性鹵素燈與冷卻反射罩區 (Linear Halogen Lamp Bank)',
+        '薄型透明石英反應腔壁 (Thin Quartz Chamber Wall)',
+        '非接觸式 HotShield™ 邊緣保護環 (Non-Contact Guard Ring)'
       ];
       const uc = 0.5 * (this.u[this.uIdx(i, j)] + this.u[this.uIdx(i + 1, j)]);
       const vc = 0.5 * (this.v[this.vIdx(i, j)] + this.v[this.vIdx(i, j + 1)]);
@@ -4294,6 +4765,7 @@
     CELL_FLUID, CELL_WALL, CELL_WAFER, CELL_EDGE_RING, CELL_SUPPORT, CELL_ROTOR_COVER, CELL_ROTOR, CELL_LAMPHEAD, CELL_COOL_PLATE, CELL_MWBC_COVER, CELL_UNI_RING, CELL_SUPPORT_RING,
     CELL_HEATED_CHUCK, CELL_XY_STAGE, CELL_LASER_WINDOW, CELL_DSA_SHIELD,
     CELL_SHOWERHEAD, CELL_PYRA_PEDESTAL, CELL_PYRA_STEM, CELL_PYRA_LINER,
+    CELL_HELIOS_LAMP_BANK, CELL_HELIOS_QUARTZ_WALL, CELL_HELIOS_HOTSHIELD,
     FACE_INTERIOR, FACE_SOLID, FACE_INLET_TOP, FACE_OUTLET_TOP, FACE_INLET_PURGE, FACE_OUTLET_PURGE, FACE_INLET_HE_QUENCH, FACE_INLET_WINDOW_PURGE
   };
 })(typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : this));

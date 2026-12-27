@@ -11,6 +11,7 @@
   const ThermalModel = window.RTPThermalModel;
   const DSAThermalModel = window.DSAThermalModel;
   const PyraThermalModel = window.PyraThermalModel;
+  const HeliosThermalModel = window.HeliosThermalModel;
   const Solver = window.RTPCFDSolver;
   const TopSolver = window.TopDownCFDSolver;
   const Renderer = window.ChamberRenderer;
@@ -86,8 +87,17 @@
     showerheadTempC: 80,
     chuckVacClamped: true
   }) : null;
-  const solver = new Solver(defaultPreset, { thermalModel, dsaThermalModel, pyraThermalModel });
-  const topSolver = new TopSolver(defaultPreset, { dsaThermalModel, pyraThermalModel });
+  const heliosThermalModel = HeliosThermalModel ? new HeliosThermalModel({
+    targetTempC: 1050,
+    initialTempC: 1050,
+    dtecTopRatio: 0.50,
+    reflectorTempC: 60,
+    pressureTorr: 760,
+    o2Ppm: 0.5,
+    rpm: 90
+  }) : null;
+  const solver = new Solver(defaultPreset, { thermalModel, dsaThermalModel, pyraThermalModel, heliosThermalModel });
+  const topSolver = new TopSolver(defaultPreset, { dsaThermalModel, pyraThermalModel, heliosThermalModel });
 
   const cfdCanvas = document.getElementById('cfdCanvas');
   const topCfdCanvas = document.getElementById('topCfdCanvas');
@@ -241,6 +251,25 @@
     pyraKpiEdgeSub: document.getElementById('pyraKpiEdgeSub'),
     pyraKpiChuckVac: document.getElementById('pyraKpiChuckVac'),
     pyraKpiChuckSub: document.getElementById('pyraKpiChuckSub'),
+    heliosControlSection: document.getElementById('heliosControlSection'),
+    heliosDtecSlider: document.getElementById('heliosDtecSlider'),
+    heliosDtecVal: document.getElementById('heliosDtecVal'),
+    heliosDtecChips: document.getElementById('heliosDtecChips'),
+    heliosRippleToggle: document.getElementById('heliosRippleToggle'),
+    heliosRippleInfo: document.getElementById('heliosRippleInfo'),
+    heliosAtmInfo: document.getElementById('heliosAtmInfo'),
+    heliosKpiStrip: document.getElementById('heliosKpiStrip'),
+    heliosKpiPower: document.getElementById('heliosKpiPower'),
+    heliosKpiDtec: document.getElementById('heliosKpiDtec'),
+    heliosKpiRippleTemp: document.getElementById('heliosKpiRippleTemp'),
+    heliosKpiRippleSub: document.getElementById('heliosKpiRippleSub'),
+    heliosKpiDeltaT: document.getElementById('heliosKpiDeltaT'),
+    heliosKpiUnifBadge: document.getElementById('heliosKpiUnifBadge'),
+    heliosKpiHotShield: document.getElementById('heliosKpiHotShield'),
+    heliosKpiAtm: document.getElementById('heliosKpiAtm'),
+    heliosKpiO2: document.getElementById('heliosKpiO2'),
+    heliosKpiRpm: document.getElementById('heliosKpiRpm'),
+    heliosKpiSupport: document.getElementById('heliosKpiSupport'),
     dsaDepthWrap: document.getElementById('dsaDepthWrap'),
     btnToggleDsaSpec: document.getElementById('btnToggleDsaSpec'),
     kpiLowerPurgeCard: document.getElementById('kpiLowerPurgeCard'),
@@ -287,6 +316,7 @@
     windowTempLabel: document.getElementById('windowTempLabel'),
     windowTempSlider: document.getElementById('windowTempSlider'),
     windowTempInput: document.getElementById('windowTempInput'),
+    rpmLabel: document.getElementById('rpmLabel'),
     rpmSlider: document.getElementById('rpmSlider'),
     rpmInput: document.getElementById('rpmInput'),
 
@@ -536,6 +566,11 @@
   function isPyraChamber(ch) {
     const target = ch || solver.getChamber();
     return !!(target && target.chamberArch === 'pyra_anneal');
+  }
+
+  function isHeliosChamber(ch) {
+    const target = ch || solver.getChamber();
+    return !!(target && target.chamberArch === 'mattson_helios');
   }
 
   function renderToolGalleryFilters() {
@@ -814,7 +849,9 @@
     const ch = C.getChamber(normChamberId);
     const matched = Object.values(C.PRESETS).filter((pr) => C.normalizeChamberId(pr.chamberId) === normChamberId);
     if (el.patentCountBadge) {
-      if (isPyraChamber(ch)) {
+      if (isHeliosChamber(ch)) {
+        el.patentCountBadge.textContent = `Helios® XP · ${matched.length} Presets`;
+      } else if (isPyraChamber(ch)) {
         el.patentCountBadge.textContent = `Pyra · ${matched.length} Presets`;
       } else if (isDsaChamber(ch)) {
         el.patentCountBadge.textContent = `DSA · ${matched.length} Presets`;
@@ -857,7 +894,8 @@
   function renderPressureControlsForChamber(ch) {
     const isDiff = !!ch.isDifferentialPressure;
     const isPyra = isPyraChamber(ch);
-    const mode = isDiff ? 'dsa_diff' : (isPyra ? 'pyra_subatm' : (ch.isAtmospheric ? 'atm' : 'vac'));
+    const isHelios = isHeliosChamber(ch);
+    const mode = isDiff ? 'dsa_diff' : (isHelios ? 'helios_atm' : (isPyra ? 'pyra_subatm' : (ch.isAtmospheric ? 'atm' : 'vac')));
     if (renderedPressureMode === mode) return;
     renderedPressureMode = mode;
 
@@ -877,24 +915,30 @@
     el.pressureInput.min = ch.minPressureTorr || (ch.isAtmospheric ? 700 : 1);
     el.pressureInput.max = ch.maxPressureTorr || (ch.isAtmospheric ? 800 : 900);
     if (el.pressureSectionTitle) {
-      el.pressureSectionTitle.textContent = isPyra
-        ? '3. 腔體壓力 · Pyra 常壓／微減壓 (500–760T)'
-        : (ch.isAtmospheric
-          ? '3. 腔體壓力 · ATM Pressure (~760T)'
-          : '3. 腔體壓力 · Pressure (PCV 84)');
+      el.pressureSectionTitle.textContent = isHelios
+        ? '3. 腔體壓力 · ATM 常壓 (740–780T · O₂<1ppm)'
+        : (isPyra
+          ? '3. 腔體壓力 · Pyra 常壓／微減壓 (500–760T)'
+          : (ch.isAtmospheric
+            ? '3. 腔體壓力 · ATM Pressure (~760T)'
+            : '3. 腔體壓力 · Pressure (PCV 84)'));
     }
     if (el.pcvLabelText) {
-      el.pcvLabelText.textContent = isPyra
-        ? '控壓閥 PCV (Center Common Exhaust → Pump)'
-        : (ch.isAtmospheric
-          ? '排氣節流閥 (Atm Exhaust)'
-          : 'PCV 84 蝶閥開度');
+      el.pcvLabelText.textContent = isHelios
+        ? '常壓排氣節流閥 (ATM Door-side Exhaust)'
+        : (isPyra
+          ? '控壓閥 PCV (Center Common Exhaust → Pump)'
+          : (ch.isAtmospheric
+            ? '排氣節流閥 (Atm Exhaust)'
+            : 'PCV 84 蝶閥開度'));
     }
-    const chipSpecs = isPyra
-      ? [[500, '500'], [530, '530'], [600, '600'], [680, '680'], [760, '760 atm']]
-      : (ch.isAtmospheric
-        ? [[740, '740'], [750, '750'], [760, '760 atm'], [770, '770'], [775, '775']]
-        : [[5, '5'], [10, '10'], [50, '50'], [100, '100'], [300, '300'], [760, '760 atm']]);
+    const chipSpecs = isHelios
+      ? [[740, '740'], [750, '750'], [760, '760 atm'], [770, '770'], [780, '780']]
+      : (isPyra
+        ? [[500, '500'], [530, '530'], [600, '600'], [680, '680'], [760, '760 atm']]
+        : (ch.isAtmospheric
+          ? [[740, '740'], [750, '750'], [760, '760 atm'], [770, '770'], [775, '775']]
+          : [[5, '5'], [10, '10'], [50, '50'], [100, '100'], [300, '300'], [760, '760 atm']]));
     el.pressureChips.textContent = '';
     for (const [val, txt] of chipSpecs) {
       const b = document.createElement('button');
@@ -906,20 +950,20 @@
     }
   }
 
-  function syncBottomPanelsForMode(isDsa, isPyra) {
+  function syncBottomPanelsForMode(isDsa, isPyra, isHelios) {
     if (el.bottomChartModeSelect) {
       const optDsa = el.bottomChartModeSelect.querySelector('option[value="dsa_time"]');
       const optRec = el.bottomChartModeSelect.querySelector('option[value="recipe"]');
       const optWt = el.bottomChartModeSelect.querySelector('option[value="wafer_temp"]');
       if (optDsa) optDsa.classList.toggle('hidden', !isDsa);
       if (optRec) optRec.classList.toggle('hidden', isDsa);
-      if (optWt) optWt.classList.toggle('hidden', isDsa || !!isPyra);
+      if (optWt) optWt.classList.toggle('hidden', isDsa || !!isPyra || !!isHelios);
 
       if (isDsa && (bottomChartMode === 'recipe' || bottomChartMode === 'wafer_temp')) {
         bottomChartMode = 'dsa_time';
       } else if (!isDsa && bottomChartMode === 'dsa_time') {
         bottomChartMode = 'recipe';
-      } else if (isPyra && bottomChartMode === 'wafer_temp') {
+      } else if ((isPyra || isHelios) && bottomChartMode === 'wafer_temp') {
         bottomChartMode = 'recipe';
       }
       el.bottomChartModeSelect.value = bottomChartMode;
@@ -980,13 +1024,16 @@
     const ch = solver.getChamber();
     const isDsa = isDsaChamber(ch);
     const isPyra = isPyraChamber(ch);
+    const isHelios = isHeliosChamber(ch);
 
     renderPresetGridForChamber(p.chamberId);
     renderPressureControlsForChamber(ch);
 
     updateActiveToolCard(ch);
     el.chamberDesc.textContent = ch.description;
-    if (isPyra) {
+    if (isHelios) {
+      el.platformBadge.textContent = 'Helios® XP 常壓';
+    } else if (isPyra) {
       el.platformBadge.textContent = 'Producer® Pyra® 微減壓';
     } else if (isDsa && ch.isDifferentialPressure) {
       const gNow = Number.isFinite(p.gaugePressureTorr) ? p.gaugePressureTorr : 2.0;
@@ -1000,14 +1047,15 @@
       renderToolGalleryCards();
     }
 
-    // Toggle DSA / Pyra / RTP sidebar controls, strips, and inapplicable fault items
-    if (el.mwbcRow) el.mwbcRow.classList.toggle('hidden', isDsa || isPyra);
-    if (el.mwbcInfoLine) el.mwbcInfoLine.classList.toggle('hidden', isDsa || isPyra);
-    if (el.lowerPurgeGroup) el.lowerPurgeGroup.classList.toggle('hidden', isDsa || isPyra);
+    // Toggle DSA / Pyra / Helios / RTP sidebar controls, strips, and inapplicable fault items
+    if (el.mwbcRow) el.mwbcRow.classList.toggle('hidden', isDsa || isPyra || isHelios);
+    if (el.mwbcInfoLine) el.mwbcInfoLine.classList.toggle('hidden', isDsa || isPyra || isHelios);
+    if (el.lowerPurgeGroup) el.lowerPurgeGroup.classList.toggle('hidden', isDsa || isPyra || isHelios);
     if (el.dsaControlSection) el.dsaControlSection.classList.toggle('hidden', !isDsa);
+    if (el.heliosControlSection) el.heliosControlSection.classList.toggle('hidden', !isHelios);
     if (el.waferTempGroup) el.waferTempGroup.classList.toggle('hidden', isDsa);
     if (el.rpmGroup) el.rpmGroup.classList.toggle('hidden', isDsa || isPyra);
-    const hasLiftPins = !!(ch && ch.hasLiftPins && !isDsa);
+    const hasLiftPins = !!(ch && ch.hasLiftPins && !isDsa && !isHelios);
     if (el.liftPinsGroup) el.liftPinsGroup.classList.toggle('hidden', !hasLiftPins);
     if (hasLiftPins) {
       const lpState = typeof solver.getLiftPinState === 'function'
@@ -1044,20 +1092,45 @@
         }
       }
     }
-    if (el.rtpThermalSection) el.rtpThermalSection.classList.toggle('hidden', isDsa || isPyra);
-    if (el.thermalStrip) el.thermalStrip.classList.toggle('hidden', isDsa || isPyra);
+    if (el.rtpThermalSection) el.rtpThermalSection.classList.toggle('hidden', isDsa || isPyra || isHelios);
+    if (el.thermalStrip) el.thermalStrip.classList.toggle('hidden', isDsa || isPyra || isHelios);
     if (el.dsaKpiStrip) el.dsaKpiStrip.classList.toggle('hidden', !isDsa);
     if (el.pyraKpiStrip) el.pyraKpiStrip.classList.toggle('hidden', !isPyra);
+    if (el.heliosKpiStrip) el.heliosKpiStrip.classList.toggle('hidden', !isHelios);
     if (el.btnSpikeRun) el.btnSpikeRun.classList.toggle('hidden', isDsa);
-    if (el.faultItemLamp) el.faultItemLamp.classList.toggle('hidden', isDsa || isPyra);
-    if (el.faultItemPyro) el.faultItemPyro.classList.toggle('hidden', isDsa || isPyra);
-    if (el.faultItemRefl) el.faultItemRefl.classList.toggle('hidden', isDsa || isPyra);
+    if (el.faultItemLamp) el.faultItemLamp.classList.toggle('hidden', isDsa || isPyra || isHelios);
+    if (el.faultItemPyro) el.faultItemPyro.classList.toggle('hidden', isDsa || isPyra || isHelios);
+    if (el.faultItemRefl) el.faultItemRefl.classList.toggle('hidden', isDsa || isPyra || isHelios);
     if (el.thermalMechSectionTitle) {
-      el.thermalMechSectionTitle.textContent = isPyra
-        ? '5. 加熱盤與頂針 · Heater & Lift Pins'
-        : (isDsa
-          ? '6. 光學視窗冷卻 · Optics Window'
-          : '5. 熱場與旋轉 · Thermal & Maglev');
+      el.thermalMechSectionTitle.textContent = isHelios
+        ? '5. 熱場與旋轉 · Thermal & Rotation'
+        : (isPyra
+          ? '5. 加熱盤與頂針 · Heater & Lift Pins'
+          : (isDsa
+            ? '6. 光學視窗冷卻 · Optics Window'
+            : '5. 熱場與旋轉 · Thermal & Maglev'));
+    }
+
+    // Sync Mattson Helios® XP DTEC & Ripple™ controls when in Helios mode
+    if (isHelios && heliosThermalModel) {
+      const hst = heliosThermalModel.getState();
+      const topPct = Math.round(hst.topPowerPct);
+      const botPct = 100 - topPct;
+      if (el.heliosDtecSlider) el.heliosDtecSlider.value = String(topPct);
+      if (el.heliosDtecVal) el.heliosDtecVal.textContent = `上 ${topPct}% / 下 ${botPct}%`;
+      if (el.heliosDtecChips) updateChipActive(el.heliosDtecChips, topPct);
+      if (el.heliosRippleToggle) {
+        el.heliosRippleToggle.querySelectorAll('.chip').forEach((b) => {
+          b.classList.toggle('active', (b.dataset.val === 'on') === !!hst.rippleActiveComp);
+        });
+      }
+      if (el.heliosRippleInfo) {
+        el.heliosRippleInfo.classList.toggle('off', !hst.rippleActiveComp);
+        el.heliosRippleInfo.textContent = `Wafer+Lamp Pyro · ${hst.rippleActiveComp ? 'Active' : '固定'} ε_eff ${hst.emissivityEff.toFixed(2)} · ${hst.mbcStatus}`;
+      }
+      if (el.heliosAtmInfo) {
+        el.heliosAtmInfo.textContent = `ATM ${Math.round(p.pressureTorr)} Torr · O₂ < 1 ppm · HotShield™ 非接觸保護環 · ${Math.round(p.rpm)} RPM`;
+      }
     }
 
     // Sync DSA Laser, Preheat & Vacuum Chuck controls when in Astra DSA mode
@@ -1093,7 +1166,7 @@
       if (el.dsaAbsVal) el.dsaAbsVal.textContent = dst.laserAbsorptance.toFixed(2);
     }
 
-    syncBottomPanelsForMode(isDsa, isPyra);
+    syncBottomPanelsForMode(isDsa, isPyra, isHelios);
 
     const hasMwbc = p.mwbcKit !== false;
     if (el.mwbcToggle) {
@@ -1147,32 +1220,37 @@
 
     if (el.heQuenchGroup) {
       const isVulcan = ch.heatingSide === 'bottom';
-      el.heQuenchGroup.classList.toggle('hidden', isDsa || isPyra || !isVulcan);
-      const heVal = (!isDsa && !isPyra && isVulcan) ? Math.round(p.heQuenchSccm || 0) : 0;
+      el.heQuenchGroup.classList.toggle('hidden', isDsa || isPyra || isHelios || !isVulcan);
+      const heVal = (!isDsa && !isPyra && !isHelios && isVulcan) ? Math.round(p.heQuenchSccm || 0) : 0;
       el.heQuenchSlider.value = heVal;
       el.heQuenchVal.textContent = heVal > 0 ? `${heVal} sccm (急冷中)` : '0 sccm (待機)';
       updateChipActive(el.heQuenchChips, heVal);
     }
 
     el.waferTempInput.min = isPyra ? '100' : '200';
-    el.waferTempInput.max = isPyra ? '550' : '1350';
+    el.waferTempInput.max = isPyra ? '550' : (isHelios ? '1300' : '1350');
     el.waferTempSlider.min = isPyra ? '100' : '200';
-    el.waferTempSlider.max = isPyra ? '550' : '1350';
+    el.waferTempSlider.max = isPyra ? '550' : (isHelios ? '1300' : '1350');
     el.waferTempInput.value = Math.round(p.waferTempC);
     el.waferTempSlider.value = Math.round(p.waferTempC);
 
     el.windowTempInput.value = p.windowTempC;
     el.windowTempSlider.value = p.windowTempC;
     if (el.windowTempLabel) {
-      el.windowTempLabel.textContent = isPyra
-        ? '頂部 Matte Showerhead 溫度'
-        : (isDsa
-          ? '雷射光學視窗溫度 Window'
-          : (ch.heatingSide === 'bottom'
-            ? '上冷卻反射板溫度 Lid'
-            : '水冷石英窗溫度 Window'));
+      el.windowTempLabel.textContent = isHelios
+        ? '石英壁／反射罩冷卻溫度'
+        : (isPyra
+          ? '頂部 Matte Showerhead 溫度'
+          : (isDsa
+            ? '雷射光學視窗溫度 Window'
+            : (ch.heatingSide === 'bottom'
+              ? '上冷卻反射板溫度 Lid'
+              : '水冷石英窗溫度 Window')));
     }
 
+    if (el.rpmLabel) {
+      el.rpmLabel.textContent = isHelios ? '晶圓旋轉轉速 Rotation' : '磁浮晶圓轉速 Rotation';
+    }
     el.rpmSlider.max = ch.maxRpm;
     el.rpmInput.max = ch.maxRpm;
     el.rpmInput.value = p.rpm;
@@ -1189,9 +1267,11 @@
         el.thermalModeBadge.textContent = isPid ? 'PID 閉迴路' : '固定晶圓 T';
       }
       if (el.waferTempLabel) {
-        el.waferTempLabel.textContent = isPyra
-          ? '雙區加熱盤目標溫度 Target T'
-          : (isPid ? '目標晶圓溫度 Target T' : '晶圓溫度 Wafer Temp');
+        el.waferTempLabel.textContent = isHelios
+          ? '目標晶圓溫度 Target T (200–1300°C)'
+          : (isPyra
+            ? '雙區加熱盤目標溫度 Target T'
+            : (isPid ? '目標晶圓溫度 Target T' : '晶圓溫度 Wafer Temp'));
       }
       if (el.waferEpsSlider) el.waferEpsSlider.value = thermalModel.waferEmissivity.toFixed(2);
       if (el.waferEpsVal) el.waferEpsVal.textContent = thermalModel.waferEmissivity.toFixed(2);
@@ -1211,7 +1291,9 @@
       metaRow.className = 'patent-meta-row';
       const idSpan = document.createElement('span');
       idSpan.className = 'patent-meta-id';
-      idSpan.textContent = `${presetObj.patentId} (AMAT · ${presetObj.year})`;
+      const presetCh = C.getChamber(presetObj.chamberId);
+      const vendorTag = (presetCh && presetCh.vendor) ? presetCh.vendor : 'AMAT';
+      idSpan.textContent = `${presetObj.patentId} (${vendorTag} · ${presetObj.year})`;
       metaRow.appendChild(idSpan);
       if (presetObj.patentUrl) {
         const link = document.createElement('a');
@@ -1503,7 +1585,10 @@
     if (solver.params.pcvStuckEnabled) {
       topSolver.setEffectivePressureTorr(solver.getEffectivePressureTorr());
     }
-    if (isPyraChamber()) {
+    if (isHeliosChamber()) {
+      const helSt = heliosThermalModel ? heliosThermalModel.getState() : null;
+      topSolver.params.waferTempC = (helSt && Number.isFinite(helSt.waferMeanTempC)) ? helSt.waferMeanTempC : solver.params.waferTempC;
+    } else if (isPyraChamber()) {
       const pySt = pyraThermalModel ? pyraThermalModel.getState() : null;
       topSolver.params.waferTempC = (pySt && Number.isFinite(pySt.waferMeanTempC)) ? pySt.waferMeanTempC : solver.params.waferTempC;
     } else if (isDsaChamber()) {
@@ -1569,6 +1654,7 @@
     const chPreset = C.getChamber(preset.chamberId);
     const isDsaPreset = chPreset.chamberArch === 'laser_dsa';
     const isPyraPreset = chPreset.chamberArch === 'pyra_anneal';
+    const isHeliosPreset = chPreset.chamberArch === 'mattson_helios';
     const patch = {
       chamberId: chPreset.id,
       gasId: preset.gasId,
@@ -1579,7 +1665,8 @@
       o2SetPpm: preset.o2SetPpm,
       waferTempC: isDsaPreset && preset.preheatTempC !== undefined ? preset.preheatTempC : preset.waferTempC,
       windowTempC: preset.windowTempC,
-      rpm: (isDsaPreset || isPyraPreset) ? 0 : preset.rpm,
+      rpm: (isDsaPreset || isPyraPreset) ? 0 : (preset.rpm !== undefined ? preset.rpm : (chPreset.defaultRpm || 90)),
+      dtecTopRatio: isHeliosPreset ? (preset.dtecTopRatio !== undefined ? preset.dtecTopRatio : 0.50) : 0.50,
       liftPinsRaised: false,
       exhaustArcDeg: chPreset.exhaustArcDeg || 16,
       slitValveType: chPreset.slitValveType || 'vulcan_lmotion'
@@ -1591,7 +1678,20 @@
       patch.gaugePressureTorr = gauge;
       patch.pressureTorr = +(amb + gauge).toFixed(2);
     }
-    if (isPyraPreset && pyraThermalModel) {
+    if (isHeliosPreset && heliosThermalModel) {
+      heliosThermalModel.setParams({
+        targetTempC: preset.waferTempC,
+        dtecTopRatio: patch.dtecTopRatio,
+        reflectorTempC: preset.windowTempC !== undefined ? preset.windowTempC : 60,
+        pressureTorr: preset.pressureTorr,
+        o2Ppm: preset.o2SetPpm,
+        rpm: patch.rpm,
+        rippleActiveComp: true
+      });
+      heliosThermalModel.reset(preset.waferTempC, preset.waferTempC);
+      dsaShowSpecTable = false;
+      if (bottomChartMode === 'dsa_time' || bottomChartMode === 'wafer_temp') bottomChartMode = 'recipe';
+    } else if (isPyraPreset && pyraThermalModel) {
       pyraThermalModel.setParams({
         targetTempC: preset.waferTempC,
         showerheadTempC: preset.windowTempC !== undefined ? preset.windowTempC : 80,
@@ -1618,7 +1718,7 @@
     }
     solver.setParams(patch);
     topSolver.setParams(patch);
-    if (!isDsaPreset && !isPyraPreset && thermalModel) {
+    if (!isDsaPreset && !isPyraPreset && !isHeliosPreset && thermalModel) {
       thermalModel.setChamberConfig({
         chamberId: chPreset.id,
         heatingSide: chPreset.heatingSide,
@@ -1953,7 +2053,37 @@
   if (el.btnToggleDsaSpec) {
     el.btnToggleDsaSpec.addEventListener('click', () => {
       dsaShowSpecTable = !dsaShowSpecTable;
-      syncBottomPanelsForMode(isDsaChamber(), isPyraChamber());
+      syncBottomPanelsForMode(isDsaChamber(), isPyraChamber(), isHeliosChamber());
+      renderAll();
+    });
+  }
+
+  // Event Listeners — Mattson Helios® XP DTEC Top/Bottom Ratio & Ripple™ Active Emissivity Compensation
+  function applyHeliosDtecPct(pct) {
+    if (!heliosThermalModel) return;
+    const clampedPct = Math.max(30, Math.min(70, Math.round(parseFloat(pct) || 50)));
+    const ratio = +(clampedPct / 100.0).toFixed(2);
+    heliosThermalModel.setDtecTopRatio(ratio);
+    solver.setParams({ dtecTopRatio: ratio });
+    topSolver.setParams({ dtecTopRatio: ratio });
+    syncControlsFromSolver();
+    renderAll();
+  }
+  if (el.heliosDtecSlider) {
+    el.heliosDtecSlider.addEventListener('input', () => applyHeliosDtecPct(el.heliosDtecSlider.value));
+  }
+  if (el.heliosDtecChips) {
+    el.heliosDtecChips.addEventListener('click', (e) => {
+      if (e.target.classList.contains('chip')) applyHeliosDtecPct(e.target.dataset.val);
+    });
+  }
+  if (el.heliosRippleToggle) {
+    el.heliosRippleToggle.addEventListener('click', (e) => {
+      if (!e.target.classList.contains('chip') || !heliosThermalModel) return;
+      const active = e.target.dataset.val === 'on';
+      heliosThermalModel.setParams({ rippleActiveComp: active });
+      solver.heliosState = heliosThermalModel.getState();
+      syncControlsFromSolver();
       renderAll();
     });
   }
@@ -1991,10 +2121,11 @@
     const cfF = solver.getFaults();
     const isDsaNow = isDsaChamber();
     const isPyraNow = isPyraChamber();
+    const isHeliosNow = isHeliosChamber();
     let count = 0;
-    if (!isDsaNow && !isPyraNow && thF.hasLampFault) count++;
-    if (!isDsaNow && !isPyraNow && thF.hasPyroFault) count++;
-    if (!isDsaNow && !isPyraNow && thF.reflectorContamEnabled) count++;
+    if (!isDsaNow && !isPyraNow && !isHeliosNow && thF.hasLampFault) count++;
+    if (!isDsaNow && !isPyraNow && !isHeliosNow && thF.hasPyroFault) count++;
+    if (!isDsaNow && !isPyraNow && !isHeliosNow && thF.reflectorContamEnabled) count++;
     if (cfF.o2LeakPpm > 0.01) count++;
     if (cfF.pcvStuckEnabled) count++;
     return {
@@ -2245,6 +2376,7 @@
       el.btnRunRecipe.textContent = '執行曲線';
     }
     const v = parseFloat(el.waferTempSlider.value);
+    if (isHeliosChamber() && heliosThermalModel) heliosThermalModel.setTargetTemp(v);
     if (isPyraChamber() && pyraThermalModel) pyraThermalModel.setTargetTemp(v);
     setCustomParam({ waferTempC: v });
   });
@@ -2256,10 +2388,12 @@
       el.btnRunRecipe.textContent = '執行曲線';
     }
     const isPyraNow = isPyraChamber();
+    const isHeliosNow = isHeliosChamber();
     const minT = isPyraNow ? 100 : 200;
-    const maxT = isPyraNow ? 550 : 1350;
+    const maxT = isPyraNow ? 550 : (isHeliosNow ? 1300 : 1350);
     const defT = isPyraNow ? 350 : 1050;
     const v = Math.max(minT, Math.min(maxT, parseFloat(el.waferTempInput.value) || defT));
+    if (isHeliosNow && heliosThermalModel) heliosThermalModel.setTargetTemp(v);
     if (isPyraNow && pyraThermalModel) pyraThermalModel.setTargetTemp(v);
     setCustomParam({ waferTempC: v });
   });
@@ -2333,12 +2467,14 @@
     const v = parseFloat(el.windowTempSlider.value);
     if (isDsaChamber() && dsaThermalModel) dsaThermalModel.setParams({ envTempC: v });
     if (isPyraChamber() && pyraThermalModel) pyraThermalModel.setParams({ showerheadTempC: v });
+    if (isHeliosChamber() && heliosThermalModel) heliosThermalModel.setParams({ reflectorTempC: v });
     setCustomParam({ windowTempC: v });
   });
   el.windowTempInput.addEventListener('change', () => {
     const v = Math.max(30, Math.min(150, parseFloat(el.windowTempInput.value) || 60));
     if (isDsaChamber() && dsaThermalModel) dsaThermalModel.setParams({ envTempC: v });
     if (isPyraChamber() && pyraThermalModel) pyraThermalModel.setParams({ showerheadTempC: v });
+    if (isHeliosChamber() && heliosThermalModel) heliosThermalModel.setParams({ reflectorTempC: v });
     setCustomParam({ windowTempC: v });
   });
 
@@ -2397,7 +2533,9 @@
       el.btnRunRecipe.textContent = '執行曲線';
     }
     el.experimentStatus.textContent = '';
-    if (isPyraChamber() && pyraThermalModel) {
+    if (isHeliosChamber() && heliosThermalModel) {
+      heliosThermalModel.reset(solver.params.waferTempC, solver.params.waferTempC);
+    } else if (isPyraChamber() && pyraThermalModel) {
       pyraThermalModel.reset(solver.params.waferTempC, solver.params.waferTempC);
     } else if (isDsaChamber() && dsaThermalModel) {
       dsaThermalModel.reset();
@@ -2501,7 +2639,7 @@
       if (bottomChartMode !== 'recipe' && bottomChartMode !== 'transient' && bottomChartMode !== 'dsa_time') {
         profileChart.metric = bottomChartMode;
       }
-      syncBottomPanelsForMode(isDsaChamber(), isPyraChamber());
+      syncBottomPanelsForMode(isDsaChamber(), isPyraChamber(), isHeliosChamber());
       renderAll();
     });
   }
@@ -2568,7 +2706,11 @@
     solver.params.waferTempC = startSample.tempC;
     topSolver.params.waferTempC = startSample.tempC;
     applyRecipeStepActuators(startSample);
-    if (isPyraChamber() && pyraThermalModel) {
+    if (isHeliosChamber() && heliosThermalModel) {
+      heliosThermalModel.reset(startSample.tempC, startSample.tempC);
+      solver.heliosState = heliosThermalModel.getState();
+      solver.applyScalarBC();
+    } else if (isPyraChamber() && pyraThermalModel) {
       pyraThermalModel.reset(startSample.tempC, startSample.tempC);
       solver.pyraState = pyraThermalModel.getState();
       solver.applyScalarBC();
@@ -2633,7 +2775,9 @@
     spikeLastTargetC = targetT;
 
     solver.params.waferTempC = targetT;
-    if (isPyraChamber() && pyraThermalModel) {
+    if (isHeliosChamber() && heliosThermalModel) {
+      heliosThermalModel.setTargetTemp(targetT);
+    } else if (isPyraChamber() && pyraThermalModel) {
       pyraThermalModel.setTargetTemp(targetT);
     } else if (thermalModel) {
       thermalModel.setSetpoint(targetT, rampRate);
@@ -2672,9 +2816,13 @@
     } else {
       const heTag = targetHe > 0 ? ` · He ${targetHe} sccm` : '';
       const flowTag = typeof sample.carrierFlowSlm === 'number' ? ` · ${sample.carrierFlowSlm}SLM/${Math.round(sample.rpm || 0)}RPM` : '';
-      const actTag = (thermalModel && thermalModel.controlMode === 'pid' && solver.metrics.thermal)
-        ? ` · 實溫 ${Math.round(solver.metrics.thermal.meanTempC)}°C`
-        : '';
+      const actTag = (isHeliosChamber() && solver.metrics.helios)
+        ? ` · 實溫 ${Math.round(solver.metrics.helios.waferMeanTempC)}°C`
+        : ((isPyraChamber() && solver.metrics.pyra)
+          ? ` · 實溫 ${Math.round(solver.metrics.pyra.waferMeanTempC)}°C`
+          : ((thermalModel && thermalModel.controlMode === 'pid' && solver.metrics.thermal)
+            ? ` · 實溫 ${Math.round(solver.metrics.thermal.meanTempC)}°C`
+            : ''));
       el.experimentStatus.textContent = `${rec.patentId} · t=${spikeElapsed.toFixed(1)}s (${timeScale}×) · ${sample.phase}${flowTag}${heTag} (目標 ${Math.round(targetT)}°C${actTag})`;
     }
   }
@@ -2728,7 +2876,8 @@
       dataUrl = comp.toDataURL('image/png');
     }
     const link = document.createElement('a');
-    link.download = `AMAT_${p.chamberId}_${perspectiveMode}_${p.pressureTorr}Torr_${p.carrierFlowSlm}SLM_${renderer.viewMode}.png`;
+    const vendorPrefix = isHeliosChamber() ? 'Mattson' : 'AMAT';
+    link.download = `${vendorPrefix}_${p.chamberId}_${perspectiveMode}_${p.pressureTorr}Torr_${p.carrierFlowSlm}SLM_${renderer.viewMode}.png`;
     link.href = dataUrl;
     link.click();
   });
@@ -2762,7 +2911,8 @@
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `AMAT_RTP_${p.chamberId}_Profile_${p.pressureTorr}Torr_${p.carrierFlowSlm}SLM.csv`;
+    const vendorPrefixCsv = isHeliosChamber() ? 'Mattson_RTP' : 'AMAT_RTP';
+    link.download = `${vendorPrefixCsv}_${p.chamberId}_Profile_${p.pressureTorr}Torr_${p.carrierFlowSlm}SLM.csv`;
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   });
@@ -2847,9 +2997,10 @@
       }
     }
 
-    // Lower-Cavity Purge Pressure Balance (RTP) OR Differential Gauge Pressure (Astra DSA) OR Vacuum Chuck / Dual-Zone (Pyra)
+    // Lower-Cavity Purge Pressure Balance (RTP) OR Differential Gauge Pressure (Astra DSA) OR Vacuum Chuck / Dual-Zone (Pyra) OR DTEC / Ripple™ (Helios)
     const isDsaNow = isDsaChamber();
     const isPyraNow = isPyraChamber();
+    const isHeliosNow = isHeliosChamber();
     const ambTorr = Number.isFinite(m.ambientAtmTorr) ? m.ambientAtmTorr : (Number.isFinite(p.ambientAtmTorr) ? p.ambientAtmTorr : 760.0);
     const actGaugeTorr = Number.isFinite(m.actualGaugePressureTorr) ? m.actualGaugePressureTorr : (pAct - ambTorr);
     const gaugeSign = actGaugeTorr >= 0 ? '+' : '';
@@ -2862,7 +3013,18 @@
     }
 
     if (el.kpiLowerDp && el.kpiBackstream) {
-      if (isPyraNow) {
+      if (isHeliosNow) {
+        const helNow = m.helios || (heliosThermalModel ? heliosThermalModel.getState() : null);
+        const tPct = helNow ? Math.round(helNow.topPowerPct) : Math.round((p.dtecTopRatio || 0.50) * 100);
+        const bPct = 100 - tPct;
+        if (el.kpiLowerPurgeLabel) el.kpiLowerPurgeLabel.textContent = 'DTEC 雙面比 · Ripple™';
+        el.kpiLowerDp.textContent = `上 ${tPct}% / 下 ${bPct}%`;
+        el.kpiLowerDp.className = 'kpi-value mono good';
+        el.kpiBackstream.textContent = helNow
+          ? `${helNow.totalPowerKw.toFixed(1)}kW · ΔT ${helNow.radialDeltaTC.toFixed(1)}°C`
+          : 'HotShield™ · O₂ < 1 ppm';
+        el.kpiBackstream.className = 'kpi-sub mono good';
+      } else if (isPyraNow) {
         const pyNow = m.pyra || (pyraThermalModel ? pyraThermalModel.getState() : null);
         const clampedNow = pyNow ? !!pyNow.chuckVacClamped : !solver.liftPinsRaised;
         if (el.kpiLowerPurgeLabel) el.kpiLowerPurgeLabel.textContent = '雙區加熱盤 · Chuck Vac';
@@ -2950,6 +3112,36 @@
         el.pyraKpiChuckVac.className = `kpi-value mono ${clamped ? 'good' : 'warn'}`;
         el.pyraKpiChuckSub.textContent = clamped ? 'Clamped · 雙站 3×Lift Pins 縮回' : 'Released · 雙站 Transfer / Pins Up';
         el.pyraKpiChuckSub.className = `kpi-sub mono ${clamped ? 'good' : 'warn'}`;
+      }
+    }
+
+    // Mattson Helios® XP Double-Sided Linear Halogen Lamp Telemetry Strip
+    if (isHeliosNow && heliosThermalModel) {
+      const hel = m.helios || heliosThermalModel.getState();
+      const topPct = Math.round(hel.topPowerPct);
+      const botPct = 100 - topPct;
+      if (el.heliosKpiPower) el.heliosKpiPower.textContent = `${hel.totalPowerKw.toFixed(1)} kW`;
+      if (el.heliosKpiDtec) el.heliosKpiDtec.textContent = `上 ${topPct}% (${hel.topPowerKw.toFixed(1)}) / 下 ${botPct}% (${hel.bottomPowerKw.toFixed(1)})`;
+      if (el.heliosKpiRippleTemp) el.heliosKpiRippleTemp.textContent = `${hel.rippleCompTempC.toFixed(1)} °C`;
+      if (el.heliosKpiRippleSub) {
+        const errSign = hel.emissivityCompErrC >= 0 ? '+' : '';
+        el.heliosKpiRippleSub.textContent = `${hel.rippleActiveComp ? 'Active' : '固定'} ε ${hel.emissivityEff.toFixed(2)} (${errSign}${hel.emissivityCompErrC.toFixed(1)}°) · MBC`;
+      }
+      if (el.heliosKpiDeltaT) el.heliosKpiDeltaT.textContent = `${hel.radialDeltaTC.toFixed(1)} °C`;
+      if (el.heliosKpiUnifBadge && hel.uniformityRisk) {
+        el.heliosKpiUnifBadge.textContent = hel.uniformityRisk.label;
+        el.heliosKpiUnifBadge.className = `slip-badge slip-${hel.uniformityRisk.level}`;
+      }
+      if (el.heliosKpiHotShield) el.heliosKpiHotShield.textContent = `HotShield™ ${Math.round(hel.hotShieldTempC)}°C · 邊緣補償`;
+      if (el.heliosKpiAtm) el.heliosKpiAtm.textContent = `${Math.round(pAct)} Torr ATM`;
+      if (el.heliosKpiO2) {
+        const o2Disp = m.o2MeanPpm < 10 ? m.o2MeanPpm.toFixed(2) : Math.round(m.o2MeanPpm).toString();
+        el.heliosKpiO2.textContent = `O₂ ${o2Disp} ppm (< 1 ppm 規格)`;
+      }
+      if (el.heliosKpiRpm) el.heliosKpiRpm.textContent = `${Math.round(p.rpm)} RPM`;
+      if (el.heliosKpiSupport) el.heliosKpiSupport.textContent = `尖頭石英針 · 200–1300°C`;
+      if (el.heliosRippleInfo) {
+        el.heliosRippleInfo.textContent = `Wafer+Lamp Pyro · ${hel.rippleActiveComp ? 'Active' : '固定'} ε_eff ${hel.emissivityEff.toFixed(2)} · 誤差 ${hel.emissivityCompErrC >= 0 ? '+' : ''}${hel.emissivityCompErrC.toFixed(1)}°C · MBC`;
       }
     }
 
@@ -3059,6 +3251,7 @@
     thermalModel,
     dsaThermalModel,
     pyraThermalModel,
+    heliosThermalModel,
     renderer,
     topRenderer,
     applyPreset,

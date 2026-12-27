@@ -968,7 +968,7 @@
         //   - Site A (Left) + Site B (Right) side-by-side circular chambers inside Twin Chamber module
         //   - Center Common Exhaust Bridge & Central Vacuum Collector Port strictly between Site A & Site B
         //   - Each site displays: 300 mm Wafer (0 RPM), Dual-Zone Heater boundary (r=95mm dashed),
-        //     Matte Showerhead hole-array projection, Dual-Layer Emissive Liners, and synchronized 3×120° Lift Pins (LP1/LP2/LP3)
+        //     Matte Showerhead hole-array projection, Dual-Layer Emissive Liners, and synchronized 3×120° Lift Pins (PIN1/PIN2/PIN3)
         // =========================================================================
         const pedR = c.rad * ((s.Rpedestal || 0.155) / s.R);
         const inZoneR = c.rad * ((s.RinnerZone || 0.095) / s.R);
@@ -1111,7 +1111,7 @@
           ctx.lineWidth = 0.9;
           ctx.stroke();
 
-          // Crisp SITE A / SITE B pill centered inside each wafer (clear of LP1/LP2/LP3)
+          // Crisp SITE A / SITE B pill centered inside each wafer (clear of PIN1/PIN2/PIN3)
           ctx.font = '700 8.4px "SF Mono", "JetBrains Mono", monospace';
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
@@ -1128,7 +1128,7 @@
           }
         }
 
-        // 3. Synchronized 3×120° Lift Pins (LP1 / LP2 / LP3 at r = 95 mm) on BOTH Site A & Site B
+        // 3. Synchronized 3×120° Lift Pins (PIN1 / PIN2 / PIN3 at r = 95 mm) on BOTH Site A & Site B
         if (topLpP && topLpP.supported && Array.isArray(topLpP.pins) && topLpP.pins.length > 0) {
           const sleeveOutR = Math.max(4.6, Math.min(6.6, c.rad * 0.068));
           const sleeveInR = sleeveOutR * 0.54;
@@ -1215,15 +1215,15 @@
 
             if (c.rad >= 44) {
               const normDeg = ((Number(pin.deg) % 360) + 360) % 360;
-              const lblTxt = topPinsRaisedP ? `LP${pin.index + 1}▲` : `LP${pin.index + 1}`;
+              const lblTxt = topPinsRaisedP ? `PIN${pin.index + 1}▲` : `PIN${pin.index + 1}`;
               let lx, ly;
               if (normDeg >= 45 && normDeg <= 135) {
                 ctx.textAlign = 'left';
-                lx = pin.x + sleeveOutR + 3.5;
+                lx = pin.x + sleeveOutR + 3.0;
                 ly = pin.y - 0.5;
               } else {
-                // Lower pins (LP2 at 210°, LP3 at 330°): center label cleanly below each pin
-                // so Site A LP3 & Site B LP2 stay strictly inside their wafers and clear of Center Common Exhaust!
+                // Lower pins (PIN2 at 210°, PIN3 at 330°): center label cleanly below each pin
+                // so Site A PIN3 & Site B PIN2 stay strictly inside their wafers and clear of Center Common Exhaust!
                 ctx.textAlign = 'center';
                 lx = pin.x;
                 ly = pin.y + sleeveOutR + 6.0;
@@ -1761,25 +1761,25 @@
             ctx.stroke();
           }
 
-          // Compact LP1 / LP2 / LP3 labels positioned strictly clear of P1–P7 & He1/He2
+          // Compact PIN1 / PIN2 / PIN3 labels positioned strictly clear of P1–P7 & He1/He2
           if (c.rad >= 65) {
             const normDeg = ((Number(pin.deg) % 360) + 360) % 360;
-            const lblTxt = topPinsRaised ? `LP${pin.index + 1}▲` : `LP${pin.index + 1}`;
+            const lblTxt = topPinsRaised ? `PIN${pin.index + 1}▲` : `PIN${pin.index + 1}`;
             let lx, ly;
             if (normDeg >= 45 && normDeg <= 135) {
-              // LP1 (90°, top): right of sleeve, clear of vertical centerline & top badge
+              // PIN1 (90°, top): right of sleeve, clear of vertical centerline & top badge
               ctx.textAlign = 'left';
-              lx = pin.x + sleeveOutR + 4.5;
+              lx = pin.x + sleeveOutR + 4.0;
               ly = pin.y - 1;
             } else if (normDeg > 135 && normDeg < 270) {
-              // LP2 (210°, lower-left): left of sleeve, open left half (no P1–P7 here)
+              // PIN2 (210°, lower-left): left of sleeve, open left half (no P1–P7 here)
               ctx.textAlign = 'right';
-              lx = pin.x - sleeveOutR - 4.5;
+              lx = pin.x - sleeveOutR - 3.5;
               ly = pin.y + 2;
             } else {
-              // LP3 (330°, lower-right): upper-right of sleeve, steered away from P4–P6 arm below-left
+              // PIN3 (330°, lower-right): upper-right of sleeve, steered away from P4–P6 arm below-left
               ctx.textAlign = 'left';
-              lx = pin.x + sleeveOutR + 4.5;
+              lx = pin.x + sleeveOutR + 4.0;
               ly = pin.y - 5;
             }
             ctx.strokeStyle = 'rgba(15, 23, 42, 0.86)';
@@ -2619,8 +2619,8 @@
         const botY = Math.min(ch - 7, Math.max(svLblY + 11, pf.svBotY + 19));
         ctx.fillText(
           cw < 440
-            ? 'Twin Site (A+B) · Showerhead 50%/50% → 中央共用排氣 · LP1–LP3 · 0 RPM'
-            : 'Producer® Twin Chamber® (Site A + Site B) · Showerhead 50%/50% → 中央共用排氣 · LP1–LP3 · 0 RPM',
+            ? 'Twin Site (A+B) · Showerhead 50%/50% → 中央共用排氣 · PIN1–PIN3 · 0 RPM'
+            : 'Producer® Twin Chamber® (Site A + Site B) · Showerhead 50%/50% → 中央共用排氣 · PIN1–PIN3 · 0 RPM',
           c.cx,
           botY
         );

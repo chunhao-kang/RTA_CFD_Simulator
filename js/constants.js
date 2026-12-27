@@ -198,6 +198,7 @@
     vulcan_300: {
       id: 'vulcan_300',
       name: 'Vantage® Vulcan® (300 mm · 常壓背照內嵌式 · ~760T)',
+      galleryTitle: 'AMAT Vantage® Vulcan®',
       shortName: 'Vulcan 300mm 常壓',
       platform: 'Vulcan',
       vendor: 'AMAT',
@@ -258,6 +259,7 @@
     radiance_300: {
       id: 'radiance_300',
       name: 'Radiance® (300 mm · 真空正照 · 1–760T)',
+      galleryTitle: 'AMAT Vantage® Radiance®',
       shortName: 'Radiance 300mm 真空',
       platform: 'Radiance',
       vendor: 'AMAT',
@@ -310,6 +312,7 @@
     astra_dsa_300: {
       id: 'astra_dsa_300',
       name: 'AMAT Vantage® Astra™ DSA (300 mm · 毫秒雷射退火)',
+      galleryTitle: 'AMAT Vantage® Astra™ DSA',
       shortName: 'Astra™ DSA',
       platform: 'Astra™ DSA',
       vendor: 'AMAT',
@@ -369,6 +372,7 @@
     producer_pyra_300: {
       id: 'producer_pyra_300',
       name: 'AMAT Producer® Pyra® Anneal (Gershwin)',
+      galleryTitle: 'AMAT Producer® Pyra® Anneal',
       shortName: 'Producer® Pyra®',
       platform: 'Producer® Twin Chamber® (GT3)',
       vendor: 'AMAT',

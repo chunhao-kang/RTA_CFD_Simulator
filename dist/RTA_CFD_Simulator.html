@@ -718,36 +718,6 @@ html, body {
   flex-shrink: 0;
 }
 
-.tg-search-wrap {
-  position: relative;
-  display: flex;
-  align-items: center;
-}
-
-.tg-search-icon {
-  position: absolute;
-  left: 9px;
-  color: var(--text-muted);
-  pointer-events: none;
-}
-
-.tg-search-input {
-  width: 100%;
-  background: #ffffff;
-  border: 1px solid var(--border-hi);
-  border-radius: 3px;
-  padding: 5.5px 10px 5.5px 28px;
-  font-size: 11.8px;
-  font-family: var(--font-sans);
-  color: var(--text-main);
-  outline: none;
-}
-
-.tg-search-input:focus {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 2px rgba(29, 78, 216, 0.12);
-}
-
 .tg-filters {
   display: flex;
   align-items: center;
@@ -905,18 +875,19 @@ html, body {
 
 .tool-card-head {
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 2px 6px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  min-height: 34px;
 }
 
 .tool-card-title {
   font-family: var(--font-serif);
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 700;
   color: var(--text-main);
-  line-height: 1.24;
+  line-height: 1.25;
+  width: 100%;
   min-width: 0;
 }
 
@@ -924,6 +895,7 @@ html, body {
   font-size: 9.8px;
   font-weight: 600;
   color: var(--text-dim);
+  line-height: 1.3;
   white-space: nowrap;
 }
 
@@ -2399,7 +2371,6 @@ html, body {
     line-clamp: 2;
   }
 }
-
 </style>
 </head>
 <body>
@@ -3306,20 +3277,13 @@ html, body {
       </div>
 
       <div class="tg-controls">
-        <div class="tg-search-wrap">
-          <svg class="tg-search-icon" viewBox="0 0 16 16" width="13" height="13" fill="none" aria-hidden="true">
-            <circle cx="7" cy="7" r="4.8" stroke="currentColor" stroke-width="1.5"/>
-            <line x1="10.6" y1="10.6" x2="14.2" y2="14.2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
-          </svg>
-          <input id="toolGallerySearch" type="search" class="tg-search-input" placeholder="搜尋機台型號、廠牌、規格或說明（例如 Vulcan、Radiance、Astra、Pyra、Gershwin、Showerhead）..." autocomplete="off" />
-        </div>
         <div id="toolGalleryFilters" class="tg-filters" role="group" aria-label="機台廠牌與架構篩選"></div>
       </div>
 
       <div class="tg-body">
         <div id="toolGalleryGrid" class="tg-grid"></div>
         <div id="toolGalleryEmpty" class="tg-empty hidden">
-          <p class="tg-empty-text">查無符合搜尋或篩選條件的機台。</p>
+          <p class="tg-empty-text">查無符合篩選條件的機台。</p>
           <button type="button" id="btnResetToolFilters" class="btn">重設篩選條件</button>
         </div>
       </div>
@@ -3528,6 +3492,7 @@ html, body {
     vulcan_300: {
       id: 'vulcan_300',
       name: 'Vantage® Vulcan® (300 mm · 常壓背照內嵌式 · ~760T)',
+      galleryTitle: 'AMAT Vantage® Vulcan®',
       shortName: 'Vulcan 300mm 常壓',
       platform: 'Vulcan',
       vendor: 'AMAT',
@@ -3588,6 +3553,7 @@ html, body {
     radiance_300: {
       id: 'radiance_300',
       name: 'Radiance® (300 mm · 真空正照 · 1–760T)',
+      galleryTitle: 'AMAT Vantage® Radiance®',
       shortName: 'Radiance 300mm 真空',
       platform: 'Radiance',
       vendor: 'AMAT',
@@ -3640,6 +3606,7 @@ html, body {
     astra_dsa_300: {
       id: 'astra_dsa_300',
       name: 'AMAT Vantage® Astra™ DSA (300 mm · 毫秒雷射退火)',
+      galleryTitle: 'AMAT Vantage® Astra™ DSA',
       shortName: 'Astra™ DSA',
       platform: 'Astra™ DSA',
       vendor: 'AMAT',
@@ -3699,6 +3666,7 @@ html, body {
     producer_pyra_300: {
       id: 'producer_pyra_300',
       name: 'AMAT Producer® Pyra® Anneal (Gershwin)',
+      galleryTitle: 'AMAT Producer® Pyra® Anneal',
       shortName: 'Producer® Pyra®',
       platform: 'Producer® Twin Chamber® (GT3)',
       vendor: 'AMAT',
@@ -5938,7 +5906,6 @@ html, body {
     sampleRecipeTemp
   };
 })(typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : this));
-
 </script>
   <script>
 /**
@@ -6056,7 +6023,6 @@ html, body {
     cssGradient
   };
 })(window);
-
 </script>
   <script>
 /**
@@ -7148,7 +7114,6 @@ html, body {
     module.exports = RTPThermalModel;
   }
 })(typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : this));
-
 </script>
   <script>
 /**
@@ -7862,7 +7827,6 @@ html, body {
     module.exports = DSAThermalModel;
   }
 })(typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : this));
-
 </script>
   <script>
 /**
@@ -8541,7 +8505,6 @@ html, body {
     module.exports = PyraThermalModel;
   }
 })(typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : this));
-
 </script>
   <script>
 /**
@@ -12843,7 +12806,6 @@ html, body {
     FACE_INTERIOR, FACE_SOLID, FACE_INLET_TOP, FACE_OUTLET_TOP, FACE_INLET_PURGE, FACE_OUTLET_PURGE, FACE_INLET_HE_QUENCH, FACE_INLET_WINDOW_PURGE
   };
 })(typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : this));
-
 </script>
   <script>
 /**
@@ -14886,7 +14848,6 @@ html, body {
     TFACE_INTERIOR, TFACE_SOLID, TFACE_INLET, TFACE_OUTLET
   };
 })(typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : this));
-
 </script>
   <script>
 /**
@@ -19873,7 +19834,6 @@ html, body {
 
   global.ChamberRenderer = ChamberRenderer;
 })(typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : this));
-
 </script>
   <script>
 /**
@@ -20846,7 +20806,7 @@ html, body {
         //   - Site A (Left) + Site B (Right) side-by-side circular chambers inside Twin Chamber module
         //   - Center Common Exhaust Bridge & Central Vacuum Collector Port strictly between Site A & Site B
         //   - Each site displays: 300 mm Wafer (0 RPM), Dual-Zone Heater boundary (r=95mm dashed),
-        //     Matte Showerhead hole-array projection, Dual-Layer Emissive Liners, and synchronized 3×120° Lift Pins (LP1/LP2/LP3)
+        //     Matte Showerhead hole-array projection, Dual-Layer Emissive Liners, and synchronized 3×120° Lift Pins (PIN1/PIN2/PIN3)
         // =========================================================================
         const pedR = c.rad * ((s.Rpedestal || 0.155) / s.R);
         const inZoneR = c.rad * ((s.RinnerZone || 0.095) / s.R);
@@ -20989,7 +20949,7 @@ html, body {
           ctx.lineWidth = 0.9;
           ctx.stroke();
 
-          // Crisp SITE A / SITE B pill centered inside each wafer (clear of LP1/LP2/LP3)
+          // Crisp SITE A / SITE B pill centered inside each wafer (clear of PIN1/PIN2/PIN3)
           ctx.font = '700 8.4px "SF Mono", "JetBrains Mono", monospace';
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
@@ -21006,7 +20966,7 @@ html, body {
           }
         }
 
-        // 3. Synchronized 3×120° Lift Pins (LP1 / LP2 / LP3 at r = 95 mm) on BOTH Site A & Site B
+        // 3. Synchronized 3×120° Lift Pins (PIN1 / PIN2 / PIN3 at r = 95 mm) on BOTH Site A & Site B
         if (topLpP && topLpP.supported && Array.isArray(topLpP.pins) && topLpP.pins.length > 0) {
           const sleeveOutR = Math.max(4.6, Math.min(6.6, c.rad * 0.068));
           const sleeveInR = sleeveOutR * 0.54;
@@ -21093,15 +21053,15 @@ html, body {
 
             if (c.rad >= 44) {
               const normDeg = ((Number(pin.deg) % 360) + 360) % 360;
-              const lblTxt = topPinsRaisedP ? `LP${pin.index + 1}▲` : `LP${pin.index + 1}`;
+              const lblTxt = topPinsRaisedP ? `PIN${pin.index + 1}▲` : `PIN${pin.index + 1}`;
               let lx, ly;
               if (normDeg >= 45 && normDeg <= 135) {
                 ctx.textAlign = 'left';
-                lx = pin.x + sleeveOutR + 3.5;
+                lx = pin.x + sleeveOutR + 3.0;
                 ly = pin.y - 0.5;
               } else {
-                // Lower pins (LP2 at 210°, LP3 at 330°): center label cleanly below each pin
-                // so Site A LP3 & Site B LP2 stay strictly inside their wafers and clear of Center Common Exhaust!
+                // Lower pins (PIN2 at 210°, PIN3 at 330°): center label cleanly below each pin
+                // so Site A PIN3 & Site B PIN2 stay strictly inside their wafers and clear of Center Common Exhaust!
                 ctx.textAlign = 'center';
                 lx = pin.x;
                 ly = pin.y + sleeveOutR + 6.0;
@@ -21639,25 +21599,25 @@ html, body {
             ctx.stroke();
           }
 
-          // Compact LP1 / LP2 / LP3 labels positioned strictly clear of P1–P7 & He1/He2
+          // Compact PIN1 / PIN2 / PIN3 labels positioned strictly clear of P1–P7 & He1/He2
           if (c.rad >= 65) {
             const normDeg = ((Number(pin.deg) % 360) + 360) % 360;
-            const lblTxt = topPinsRaised ? `LP${pin.index + 1}▲` : `LP${pin.index + 1}`;
+            const lblTxt = topPinsRaised ? `PIN${pin.index + 1}▲` : `PIN${pin.index + 1}`;
             let lx, ly;
             if (normDeg >= 45 && normDeg <= 135) {
-              // LP1 (90°, top): right of sleeve, clear of vertical centerline & top badge
+              // PIN1 (90°, top): right of sleeve, clear of vertical centerline & top badge
               ctx.textAlign = 'left';
-              lx = pin.x + sleeveOutR + 4.5;
+              lx = pin.x + sleeveOutR + 4.0;
               ly = pin.y - 1;
             } else if (normDeg > 135 && normDeg < 270) {
-              // LP2 (210°, lower-left): left of sleeve, open left half (no P1–P7 here)
+              // PIN2 (210°, lower-left): left of sleeve, open left half (no P1–P7 here)
               ctx.textAlign = 'right';
-              lx = pin.x - sleeveOutR - 4.5;
+              lx = pin.x - sleeveOutR - 3.5;
               ly = pin.y + 2;
             } else {
-              // LP3 (330°, lower-right): upper-right of sleeve, steered away from P4–P6 arm below-left
+              // PIN3 (330°, lower-right): upper-right of sleeve, steered away from P4–P6 arm below-left
               ctx.textAlign = 'left';
-              lx = pin.x + sleeveOutR + 4.5;
+              lx = pin.x + sleeveOutR + 4.0;
               ly = pin.y - 5;
             }
             ctx.strokeStyle = 'rgba(15, 23, 42, 0.86)';
@@ -22497,8 +22457,8 @@ html, body {
         const botY = Math.min(ch - 7, Math.max(svLblY + 11, pf.svBotY + 19));
         ctx.fillText(
           cw < 440
-            ? 'Twin Site (A+B) · Showerhead 50%/50% → 中央共用排氣 · LP1–LP3 · 0 RPM'
-            : 'Producer® Twin Chamber® (Site A + Site B) · Showerhead 50%/50% → 中央共用排氣 · LP1–LP3 · 0 RPM',
+            ? 'Twin Site (A+B) · Showerhead 50%/50% → 中央共用排氣 · PIN1–PIN3 · 0 RPM'
+            : 'Producer® Twin Chamber® (Site A + Site B) · Showerhead 50%/50% → 中央共用排氣 · PIN1–PIN3 · 0 RPM',
           c.cx,
           botY
         );
@@ -22872,7 +22832,6 @@ html, body {
 
   global.TopDownRenderer = TopDownRenderer;
 })(window);
-
 </script>
   <script>
 /**
@@ -24129,7 +24088,6 @@ html, body {
     DSADepthChartRenderer
   };
 })(typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : this));
-
 </script>
   <script>
 /**
@@ -24270,7 +24228,6 @@ html, body {
     toolGalleryModal: document.getElementById('toolGalleryModal'),
     toolGalleryCount: document.getElementById('toolGalleryCount'),
     btnCloseToolGallery: document.getElementById('btnCloseToolGallery'),
-    toolGallerySearch: document.getElementById('toolGallerySearch'),
     toolGalleryFilters: document.getElementById('toolGalleryFilters'),
     toolGalleryGrid: document.getElementById('toolGalleryGrid'),
     toolGalleryEmpty: document.getElementById('toolGalleryEmpty'),
@@ -24509,7 +24466,6 @@ html, body {
   // =========================================================================
   let toolGalleryOpen = false;
   let toolGalleryFilter = { type: 'all', value: 'all' };
-  let toolGallerySearchText = '';
   let toolGalleryLastFocus = null;
 
   function getGalleryChambersList() {
@@ -24746,26 +24702,7 @@ html, body {
         return false;
       }
     }
-
-    const q = toolGallerySearchText.trim().toLowerCase();
-    if (!q) return true;
-    const tokens = q.split(/\s+/).filter(Boolean);
-    const haystack = [
-      ch.id,
-      ch.name,
-      ch.shortName,
-      ch.platform,
-      ch.vendor,
-      ch.category,
-      ch.heatingTag,
-      ch.pressureTag,
-      ...getChamberShortSpecs(ch),
-      ch.summary,
-      ch.description,
-      formatChamberPressureRange(ch)
-    ].filter(Boolean).join(' ').toLowerCase();
-
-    return tokens.every((tok) => haystack.includes(tok));
+    return true;
   }
 
   function renderToolGalleryCards() {
@@ -24800,7 +24737,7 @@ html, body {
       fallback.appendChild(createFallbackChamberSvg(44, 32));
       const fbTitle = document.createElement('div');
       fbTitle.className = 'tool-img-fallback-title';
-      fbTitle.textContent = getChamberDisplayTitle(ch);
+      fbTitle.textContent = ch.galleryTitle || getChamberDisplayTitle(ch);
       const fbSub = document.createElement('div');
       fbSub.className = 'tool-img-fallback-sub mono';
       fbSub.textContent = `${ch.vendor || 'RTP'} · 機台示意佔位圖`;
@@ -24828,7 +24765,7 @@ html, body {
 
       const vendorBadge = document.createElement('span');
       vendorBadge.className = 'tool-vendor-badge';
-      vendorBadge.textContent = [ch.vendor, ch.category].filter(Boolean).join(' · ') || 'RTP';
+      vendorBadge.textContent = ch.vendor || 'RTP';
       badges.appendChild(vendorBadge);
 
       if (isCurrent) {
@@ -24848,7 +24785,7 @@ html, body {
       head.className = 'tool-card-head';
       const title = document.createElement('div');
       title.className = 'tool-card-title';
-      title.textContent = getChamberDisplayTitle(ch);
+      title.textContent = ch.galleryTitle || getChamberDisplayTitle(ch);
       const pRange = document.createElement('div');
       pRange.className = 'tool-card-prange mono';
       pRange.textContent = formatChamberPressureRange(ch);
@@ -24889,13 +24826,11 @@ html, body {
     toolGalleryLastFocus = document.activeElement;
     toolGalleryOpen = true;
     toolGalleryFilter = { type: 'all', value: 'all' };
-    toolGallerySearchText = '';
-    if (el.toolGallerySearch) el.toolGallerySearch.value = '';
     renderToolGalleryFilters();
     renderToolGalleryCards();
     el.toolGalleryModal.classList.remove('hidden');
-    if (el.toolGallerySearch) {
-      el.toolGallerySearch.focus({ preventScroll: true });
+    if (el.btnCloseToolGallery) {
+      el.btnCloseToolGallery.focus({ preventScroll: true });
     }
   }
 
@@ -25869,12 +25804,6 @@ html, body {
       closeToolGallery();
     }
   });
-  if (el.toolGallerySearch) {
-    el.toolGallerySearch.addEventListener('input', () => {
-      toolGallerySearchText = el.toolGallerySearch.value || '';
-      renderToolGalleryCards();
-    });
-  }
   if (el.toolGalleryFilters) {
     el.toolGalleryFilters.addEventListener('click', (e) => {
       const chip = e.target.closest('.tg-filter-chip');
@@ -25893,8 +25822,6 @@ html, body {
   if (el.btnResetToolFilters) {
     el.btnResetToolFilters.addEventListener('click', () => {
       toolGalleryFilter = { type: 'all', value: 'all' };
-      toolGallerySearchText = '';
-      if (el.toolGallerySearch) el.toolGallerySearch.value = '';
       renderToolGalleryFilters();
       renderToolGalleryCards();
     });
@@ -27246,7 +27173,6 @@ html, body {
     stopRecipePlayback
   };
 })();
-
 </script>
 </body>
 </html>

@@ -136,7 +136,6 @@
     toolGalleryModal: document.getElementById('toolGalleryModal'),
     toolGalleryCount: document.getElementById('toolGalleryCount'),
     btnCloseToolGallery: document.getElementById('btnCloseToolGallery'),
-    toolGallerySearch: document.getElementById('toolGallerySearch'),
     toolGalleryFilters: document.getElementById('toolGalleryFilters'),
     toolGalleryGrid: document.getElementById('toolGalleryGrid'),
     toolGalleryEmpty: document.getElementById('toolGalleryEmpty'),
@@ -375,7 +374,6 @@
   // =========================================================================
   let toolGalleryOpen = false;
   let toolGalleryFilter = { type: 'all', value: 'all' };
-  let toolGallerySearchText = '';
   let toolGalleryLastFocus = null;
 
   function getGalleryChambersList() {
@@ -612,26 +610,7 @@
         return false;
       }
     }
-
-    const q = toolGallerySearchText.trim().toLowerCase();
-    if (!q) return true;
-    const tokens = q.split(/\s+/).filter(Boolean);
-    const haystack = [
-      ch.id,
-      ch.name,
-      ch.shortName,
-      ch.platform,
-      ch.vendor,
-      ch.category,
-      ch.heatingTag,
-      ch.pressureTag,
-      ...getChamberShortSpecs(ch),
-      ch.summary,
-      ch.description,
-      formatChamberPressureRange(ch)
-    ].filter(Boolean).join(' ').toLowerCase();
-
-    return tokens.every((tok) => haystack.includes(tok));
+    return true;
   }
 
   function renderToolGalleryCards() {
@@ -666,7 +645,7 @@
       fallback.appendChild(createFallbackChamberSvg(44, 32));
       const fbTitle = document.createElement('div');
       fbTitle.className = 'tool-img-fallback-title';
-      fbTitle.textContent = getChamberDisplayTitle(ch);
+      fbTitle.textContent = ch.galleryTitle || getChamberDisplayTitle(ch);
       const fbSub = document.createElement('div');
       fbSub.className = 'tool-img-fallback-sub mono';
       fbSub.textContent = `${ch.vendor || 'RTP'} · 機台示意佔位圖`;
@@ -694,7 +673,7 @@
 
       const vendorBadge = document.createElement('span');
       vendorBadge.className = 'tool-vendor-badge';
-      vendorBadge.textContent = [ch.vendor, ch.category].filter(Boolean).join(' · ') || 'RTP';
+      vendorBadge.textContent = ch.vendor || 'RTP';
       badges.appendChild(vendorBadge);
 
       if (isCurrent) {
@@ -714,7 +693,7 @@
       head.className = 'tool-card-head';
       const title = document.createElement('div');
       title.className = 'tool-card-title';
-      title.textContent = getChamberDisplayTitle(ch);
+      title.textContent = ch.galleryTitle || getChamberDisplayTitle(ch);
       const pRange = document.createElement('div');
       pRange.className = 'tool-card-prange mono';
       pRange.textContent = formatChamberPressureRange(ch);
@@ -755,13 +734,11 @@
     toolGalleryLastFocus = document.activeElement;
     toolGalleryOpen = true;
     toolGalleryFilter = { type: 'all', value: 'all' };
-    toolGallerySearchText = '';
-    if (el.toolGallerySearch) el.toolGallerySearch.value = '';
     renderToolGalleryFilters();
     renderToolGalleryCards();
     el.toolGalleryModal.classList.remove('hidden');
-    if (el.toolGallerySearch) {
-      el.toolGallerySearch.focus({ preventScroll: true });
+    if (el.btnCloseToolGallery) {
+      el.btnCloseToolGallery.focus({ preventScroll: true });
     }
   }
 
@@ -1735,12 +1712,6 @@
       closeToolGallery();
     }
   });
-  if (el.toolGallerySearch) {
-    el.toolGallerySearch.addEventListener('input', () => {
-      toolGallerySearchText = el.toolGallerySearch.value || '';
-      renderToolGalleryCards();
-    });
-  }
   if (el.toolGalleryFilters) {
     el.toolGalleryFilters.addEventListener('click', (e) => {
       const chip = e.target.closest('.tg-filter-chip');
@@ -1759,8 +1730,6 @@
   if (el.btnResetToolFilters) {
     el.btnResetToolFilters.addEventListener('click', () => {
       toolGalleryFilter = { type: 'all', value: 'all' };
-      toolGallerySearchText = '';
-      if (el.toolGallerySearch) el.toolGallerySearch.value = '';
       renderToolGalleryFilters();
       renderToolGalleryCards();
     });

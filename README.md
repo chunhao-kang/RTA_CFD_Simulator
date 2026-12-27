@@ -15,10 +15,11 @@
    ```
    隨後於瀏覽器開啟 `http://127.0.0.1:8765/`。
 2. **直接開啟**：直接以 Chrome / Safari / Edge 開啟 `index.html` 亦可運行。
+3. **離線單檔**：直接以瀏覽器開啟 `dist/RTA_CFD_Simulator.html`，已內嵌 CSS、全部 JS 與 4 張原廠機台照片，不需伺服器即可離線使用。
 
 ## 支援 300 mm 腔體架構與機台圖庫切換介面
 
-側欄「1. 腔體幾何 · Geometry」採 **目前機台小卡（Active Tool Card）＋彈出式機台圖庫（Tool Gallery Modal）** 設計，點擊小卡、「切換機台」按鈕或頂部平台標籤（`#platformBadge`）即可開啟機台圖庫，支援關鍵字即時搜尋（型號／廠牌／規格／說明）與篩選標籤列（`全部`，以及由 `CHAMBERS` 自動產生之類別 `RTP` / `DSA` / `Anneal`、廠牌 `AMAT` 與加熱／壓力架構標籤 `背照`、`正照`、`雷射掃描`、`電阻加熱`、`常壓`、`真空`、`微減壓`），點擊機台卡片即可直接切換腔體幾何、預設配方與熱模型設定（支援點擊背景或按 `Esc` 關閉）。
+側欄「1. 腔體幾何 · Geometry」採 **目前機台小卡（Active Tool Card）＋彈出式機台圖庫（Tool Gallery Modal）** 設計，點擊小卡、「切換機台」按鈕或頂部平台標籤（`#platformBadge`）即可開啟機台圖庫，支援篩選標籤列（`全部`，以及由 `CHAMBERS` 自動產生之類別 `RTP` / `DSA` / `Anneal`、廠牌 `AMAT` 與加熱／壓力架構標籤 `背照`、`正照`、`雷射掃描`、`電阻加熱`、`常壓`、`真空`、`微減壓`），點擊機台卡片即可直接切換腔體幾何、預設配方與熱模型設定（支援點擊背景或按 `Esc` 關閉）。
 
 * **資料驅動擴充架構（`js/constants.js`）**：圖庫內容、類別與架構篩選標籤完全由 `CHAMBERS` 中繼資料（`vendor`、`category`、`heatingTag`、`pressureTag`、`image`、`shortSpecs`、`summary`）動態生成；未來新增機台與圖片路徑至 `CHAMBERS` 即可自動顯示於圖庫，且會自動去重以排除相容別名（如 `mozart_300`）。
 * **原廠機台照片路徑（`assets/tools/`）**：
@@ -73,10 +74,10 @@
 * **3×120° 均佈配置（工程可調參數，非實測機台尺寸）**：`radiance_300`、`vulcan_300` 與 `producer_pyra_300` 皆配置 3 根 `120°` 均佈（`90° / 210° / 330°`）石英／陶瓷 Lift Pins，分佈半徑（Pitch Circle Radius）`r ≈ 95 mm`：
   * **Radiance®（正照）**：3 根 Lift Pins 穿過底部反射板（Bottom Reflector Plate）與水冷底板之 3 組升降套筒／導管（Lift Pin Tubes）向上伸出。
   * **Vulcan®（背照）**：3 根 Lift Pins 穿過內嵌下蜂巢燈頭與下石英窗內側的 3 組 Lift Pin 導管向上伸出承載晶圓背面。
-  * **Producer® Pyra® Anneal（Twin Site 雙站電阻加熱盤）**：Site A 與 Site B 各配置 3 根 Lift Pins 穿過雙區電阻式陶瓷加熱盤導孔同步升降；**縮回（Process）** 時雙片晶圓緊貼各自加熱盤並顯示 `Chuck Vac: ON (Clamped)`，**頂起（Load/Unload）** 時 Vacuum Chuck 自動釋放顯示 `Chuck Vac: OFF (Released)`，雙站頂針同步將兩片晶圓頂升對齊 Slit Valve 傳片高度（原晶圓處僅留淡虛線 Process Seat，無殘影），上視圖雙站同步高亮 `LP1▲ / LP2▲ / LP3▲`。
+  * **Producer® Pyra® Anneal（Twin Site 雙站電阻加熱盤）**：Site A 與 Site B 各配置 3 根 Lift Pins 穿過雙區電阻式陶瓷加熱盤導孔同步升降；**縮回（Process）** 時雙片晶圓緊貼各自加熱盤並顯示 `Chuck Vac: ON (Clamped)`，**頂起（Load/Unload）** 時 Vacuum Chuck 自動釋放顯示 `Chuck Vac: OFF (Released)`，雙站頂針同步將兩片晶圓頂升對齊 Slit Valve 傳片高度（原晶圓處僅留淡虛線 Process Seat，無殘影），上視圖雙站同步高亮 `PIN1▲ / PIN2▲ / PIN3▲`。
   * **Astra™ DSA（`astra_dsa_300`）**：採 Heated Vacuum Chuck 真空吸附固定，不適用 Lift Pins；切換至 `astra_dsa_300` 時側欄控制項自動隱藏，且剖面與上視圖均不繪製 Lift Pins。
 * **縮回（Process，預設）與頂起（Load/Unload）雙狀態切換**：
-  * **縮回（Process）**：Radiance 頂針齊平／略低於底部反射板，Vulcan 頂針縮回於晶圓與下石英窗之間的安全縮回位，Pyra 頂針縮回於雙區加熱盤導孔內（`Chuck Vac: ON (Clamped)`）；上視圖標示 3 個 `120°` 導管孔位（`LP1 / LP2 / LP3`），且完全不更動既有機型縮回時之 CFD 流場、網格邊界、旋轉或熱模型數值結果。
+  * **縮回（Process）**：Radiance 頂針齊平／略低於底部反射板，Vulcan 頂針縮回於晶圓與下石英窗之間的安全縮回位，Pyra 頂針縮回於雙區加熱盤導孔內（`Chuck Vac: ON (Clamped)`）；上視圖標示 3 個 `120°` 導管孔位（`PIN1 / PIN2 / PIN3`），且完全不更動既有機型縮回時之 CFD 流場、網格邊界、旋轉或熱模型數值結果。
   * **頂起（Load/Unload）**：3 根頂針自底部導管／加熱盤導孔向上伸出至晶圓背面，將晶圓平穩頂離 Edge Ring（Radiance）、Uni Ring（Vulcan）或加熱盤（Pyra）並與左側 Slit Valve 傳片開口高度對齊；頂起期間 Vulcan/Radiance 停止旋轉，Pyra 則同步釋放 Vacuum Chuck（`Chuck Vac: OFF (Released)`），剖面與上視圖同步顯示 `Transfer / Pins Up` 狀態提示。
 
 ### 3. 製程配方、自訂 Recipe 編輯器與故障注入（RCA）

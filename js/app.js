@@ -866,7 +866,12 @@
       btn.type = 'button';
       btn.className = 'preset-btn';
       btn.dataset.preset = preset.id;
-      btn.title = `${preset.patentId} (${preset.year}) — ${preset.patentTitle}`;
+      const yearText = (preset.year !== undefined && preset.year !== null && String(preset.year).trim() !== '')
+        ? String(preset.year)
+        : '';
+      btn.title = yearText
+        ? `${preset.patentId} (${yearText}) — ${preset.patentTitle}`
+        : `${preset.patentId} — ${preset.patentTitle}`;
 
       const head = document.createElement('span');
       head.className = 'p-head';
@@ -875,7 +880,9 @@
       tagSpan.textContent = preset.tag;
       const yearSpan = document.createElement('span');
       yearSpan.className = 'p-year';
-      yearSpan.textContent = String(preset.year);
+      yearSpan.textContent = isHeliosChamber(ch) && yearText
+        ? `${ch.vendor || 'Mattson'} · ${yearText}`
+        : yearText;
       head.appendChild(tagSpan);
       head.appendChild(yearSpan);
 
@@ -1293,7 +1300,12 @@
       idSpan.className = 'patent-meta-id';
       const presetCh = C.getChamber(presetObj.chamberId);
       const vendorTag = (presetCh && presetCh.vendor) ? presetCh.vendor : 'AMAT';
-      idSpan.textContent = `${presetObj.patentId} (${vendorTag} · ${presetObj.year})`;
+      const metaYear = (presetObj.year !== undefined && presetObj.year !== null && String(presetObj.year).trim() !== '')
+        ? String(presetObj.year)
+        : '';
+      idSpan.textContent = metaYear
+        ? `${presetObj.patentId} (${vendorTag} · ${metaYear})`
+        : `${presetObj.patentId} (${vendorTag})`;
       metaRow.appendChild(idSpan);
       if (presetObj.patentUrl) {
         const link = document.createElement('a');
@@ -1356,7 +1368,12 @@
     }
     if (el.recipeSpecPatentLink) {
       if (activeRecipeSpec.patentUrl) {
-        el.recipeSpecPatentLink.textContent = `${activeRecipeSpec.patentId} (${activeRecipeSpec.year}) ↗`;
+        const specYear = (activeRecipeSpec.year !== undefined && activeRecipeSpec.year !== null && String(activeRecipeSpec.year).trim() !== '')
+          ? String(activeRecipeSpec.year)
+          : '';
+        el.recipeSpecPatentLink.textContent = specYear
+          ? `${activeRecipeSpec.patentId} (${specYear}) ↗`
+          : `${activeRecipeSpec.patentId} ↗`;
         el.recipeSpecPatentLink.href = activeRecipeSpec.patentUrl;
         el.recipeSpecPatentLink.style.display = 'inline-block';
       } else {

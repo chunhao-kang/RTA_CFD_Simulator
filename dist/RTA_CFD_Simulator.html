@@ -2418,7 +2418,8 @@ html, body {
     line-clamp: 2;
   }
 }
-  </style>
+
+</style>
 </head>
 <body>
   <div class="app-shell">
@@ -2437,7 +2438,7 @@ html, body {
           </svg>
         </div>
         <div>
-          <h1>RTP / DSA / Anneal — 2D Coupled CFD Workbench (AMAT &amp; Mattson Helios® XP)</h1>
+          <h1>RTA / RTP / FLA / LSA — 2D Coupled CFD Workbench</h1>
           <p class="subtitle">MAC Staggered Navier–Stokes · Boussinesq Buoyancy · Multi-Zone RTP PID · Double-Sided Linear Lamp DTEC/Ripple™ · Millisecond Laser DSA · Dual-Zone Pyra</p>
         </div>
       </div>
@@ -2525,7 +2526,7 @@ html, body {
         <!-- 2. Verified AMAT Patent Process Presets (Filtered by Active Chamber Type!) -->
         <section class="panel-section">
           <div class="section-title">
-            <span>2. 參考專利 · AMAT Patents</span>
+            <span>2. 參考專利與配方 · PATENTS &amp; RECIPES</span>
             <span id="patentCountBadge" class="tag tag-blue">常壓 · 6 Patents</span>
           </div>
           <div id="presetGrid" class="preset-grid"></div>
@@ -3408,7 +3409,7 @@ html, body {
 
   <!-- Scripts loaded in clean dependency order (works over both HTTP and direct file://) -->
   <script>
-/* === js/constants.js === */
+/* constants.js */
 /**
  * AMAT Vantage® Vulcan® / Radiance® RTP Chamber CFD Simulator
  * Physical constants, temperature-dependent gas properties,
@@ -4934,7 +4935,7 @@ html, body {
     helios_usj_spike: {
       id: 'helios_usj_spike',
       patentId: 'Mattson Helios® XP',
-      year: 2024,
+      year: 'RTP',
       patentTitle: 'Double-Sided Linear Halogen Lamp USJ Spike Anneal (DTEC 50/50 · HotShield™ · Ripple™)',
       patentUrl: 'https://www.mattson.com/',
       tag: 'USJ · Spike',
@@ -4954,7 +4955,7 @@ html, body {
     helios_nisi_lowt: {
       id: 'helios_nisi_lowt',
       patentId: 'Mattson Helios® XP',
-      year: 2024,
+      year: 'RTP',
       patentTitle: 'Ultra-Low-Temperature NiSi Silicide RTP Anneal (280°C · 760 Torr ATM · Ripple™)',
       patentUrl: 'https://www.mattson.com/',
       tag: 'NiSi · 280°C',
@@ -4974,7 +4975,7 @@ html, body {
     helios_hkmg_soak: {
       id: 'helios_hkmg_soak',
       patentId: 'Mattson Helios® XP',
-      year: 2024,
+      year: 'RTP',
       patentTitle: 'HKMG High-k Dielectric Soak Anneal (950°C · 760 Torr ATM · DTEC 50/50)',
       patentUrl: 'https://www.mattson.com/',
       tag: 'HKMG · 950°C',
@@ -4994,7 +4995,7 @@ html, body {
     helios_uht_wafer: {
       id: 'helios_uht_wafer',
       patentId: 'Mattson Helios® XP',
-      year: 2024,
+      year: 'RTP',
       patentTitle: 'Ultra-High-Temperature Substrate Anneal (1250°C · 760 Torr ATM · HotShield™)',
       patentUrl: 'https://www.mattson.com/',
       tag: 'UHT · 1250°C',
@@ -6360,9 +6361,10 @@ html, body {
     sampleRecipeTemp
   };
 })(typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : this));
+
 </script>
   <script>
-/* === js/colormaps.js === */
+/* colormaps.js */
 /**
  * Scientific perceptual colormaps (256-entry RGBA lookup tables)
  * for CFD field visualization: Turbo, Inferno, RdBu (diverging), O2-Log, Viridis.
@@ -6478,9 +6480,10 @@ html, body {
     cssGradient
   };
 })(window);
+
 </script>
   <script>
-/* === js/thermalModel.js === */
+/* thermalModel.js */
 /**
  * 7-Zone Radial Wafer Thermal Radiation, Optical Pyrometry & Multi-Zone PID Controller
  * for AMAT Vantage® Vulcan® (Backside-Heated) / Radiance® (Frontside-Heated) 300 mm RTP Chambers.
@@ -7570,9 +7573,10 @@ html, body {
     module.exports = RTPThermalModel;
   }
 })(typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : this));
+
 </script>
   <script>
-/* === js/dsaThermalModel.js === */
+/* dsaThermalModel.js */
 /**
  * 1D Depth-Resolved Millisecond Laser Thermal Conduction Model
  * for AMAT Vantage® Astra™ DSA (Dynamic Surface Anneal) 300 mm Chamber.
@@ -8284,9 +8288,10 @@ html, body {
     module.exports = DSAThermalModel;
   }
 })(typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : this));
+
 </script>
   <script>
-/* === js/pyraThermalModel.js === */
+/* pyraThermalModel.js */
 /**
  * 1D Axisymmetric Radial Thermal Model with Dual-Zone Resistive Ceramic Heater Pedestal
  * for AMAT Producer® Pyra® Anneal (Gershwin) 300 mm Chamber (100–550°C Low/Mid-Temp Soak Anneal).
@@ -8963,9 +8968,10 @@ html, body {
     module.exports = PyraThermalModel;
   }
 })(typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : this));
+
 </script>
   <script>
-/* === js/heliosThermalModel.js === */
+/* heliosThermalModel.js */
 /**
  * 1D Axisymmetric Radial Thermal Model with Double-Sided Linear Halogen Lamp Heating,
  * DTEC (Dynamic Temperature & Emissivity Control) Top/Bottom Power Ratio, HotShield™
@@ -9641,9 +9647,10 @@ html, body {
     module.exports = HeliosThermalModel;
   }
 })(typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : this));
+
 </script>
   <script>
-/* === js/solver.js === */
+/* solver.js */
 /**
  * 2D MAC Staggered-Grid CFD Solver for AMAT Vantage® Vulcan® / Radiance® RTP Chambers
  *
@@ -14426,9 +14433,10 @@ html, body {
     FACE_INTERIOR, FACE_SOLID, FACE_INLET_TOP, FACE_OUTLET_TOP, FACE_INLET_PURGE, FACE_OUTLET_PURGE, FACE_INLET_HE_QUENCH, FACE_INLET_WINDOW_PURGE
   };
 })(typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : this));
+
 </script>
   <script>
-/* === js/topSolver.js === */
+/* topSolver.js */
 /**
  * 2D Top-Down (x-z Horizontal Plane) MAC Staggered-Grid CFD Solver
  * for AMAT Vantage® Vulcan® / Radiance® RTP Chambers.
@@ -16592,9 +16600,10 @@ html, body {
     TFACE_INTERIOR, TFACE_SOLID, TFACE_INLET, TFACE_OUTLET
   };
 })(typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : this));
+
 </script>
   <script>
-/* === js/renderer.js === */
+/* renderer.js */
 /**
  * High-DPI 2D Cross-Section CFD Renderer for AMAT Vantage® Vulcan® / Radiance® RTP Chambers
  * Renders:
@@ -17461,11 +17470,22 @@ html, body {
         const botShellY = r.y + r.h;
         this.upperLidTopY = topShellY;
 
+        // Shared lower linear lamp horizontal grid so the RIPPLE™ optical viewpipe aligns
+        // directly into the center of the gap between two adjacent lower circular lamp tubes.
+        const nLowerTubes = 16;
+        const lampPadX = 10;
+        const lampSpanW = Math.max(40, chamW - lampPadX * 2);
+        const lampStepX = lampSpanW / nLowerTubes;
+        const targetPyroX = this.physToCanvas(g.xCenter + (ch.waferDiaMm * 0.5e-3) * 0.42, 0).cx;
+        const rawGapIdx = Math.round((targetPyroX - (xChamPx + lampPadX)) / lampStepX) - 1;
+        const gapIdx = Math.max(2, Math.min(nLowerTubes - 3, rawGapIdx));
+        const pyroX = xChamPx + lampPadX + (gapIdx + 1) * lampStepX;
+
         // Upper & Lower Water-Cooled Reflector Housing Shells
         this.drawHatchedRect(ctx, xChamPx - 6, topShellY, chamW + 12, shellH, '#e5e9f0', '#94a3b8', '#334155', 6);
         this.drawHatchedRect(ctx, xChamPx - 6, botShellY, chamW + 12, shellH, '#e5e9f0', '#94a3b8', '#334155', 6);
 
-        // Cooling water channels in upper & lower reflector housings
+        // Cooling water channels in upper & lower reflector housings (omit lower channel where viewpipe penetrates)
         for (let k = 0; k < 6; k++) {
           const wx = xChamPx + 22 + k * ((chamW - 44) / 5);
           ctx.fillStyle = '#eff6ff';
@@ -17475,10 +17495,12 @@ html, body {
           ctx.arc(wx, topShellY + shellH * 0.5, 2.5, 0, Math.PI * 2);
           ctx.fill();
           ctx.stroke();
-          ctx.beginPath();
-          ctx.arc(wx, botShellY + shellH * 0.5, 2.5, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.stroke();
+          if (Math.abs(wx - pyroX) > 6.5) {
+            ctx.beginPath();
+            ctx.arc(wx, botShellY + shellH * 0.5, 2.5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+          }
         }
 
         // Main outer chamber frame enclosing Upper Lamps + Thin Quartz Chamber + Lower Lamps
@@ -17486,22 +17508,30 @@ html, body {
         ctx.lineWidth = 2.2;
         ctx.strokeRect(xChamPx - 1.1, r.y - 1.1, chamW + 2.2, r.h + 2.2);
 
-        // Ripple™ Pyrometer optical sensor housing (Wafer Pyro + Lamp Pyro) on lower-right base
-        const pyroX = this.physToCanvas(g.xCenter + (ch.waferDiaMm * 0.5e-3) * 0.42, 0).cx;
-        const pyroY = botShellY + shellH;
+        // Ripple™ Pyrometer optical sensor housing (Wafer Pyro + Lamp Pyro) strictly BELOW lower reflector shell
+        const pyroGap = 4;
+        const pyroH = 13;
+        const pyroY = botShellY + shellH + pyroGap;
         ctx.fillStyle = '#eff6ff';
         ctx.strokeStyle = '#1d4ed8';
         ctx.lineWidth = 1.15;
-        this.roundRect(ctx, pyroX - 18, pyroY, 36, 13, 2);
+        this.roundRect(ctx, pyroX - 18, pyroY, 36, pyroH, 2);
         ctx.fill();
         ctx.stroke();
         ctx.fillStyle = '#1e40af';
         ctx.font = '700 7.2px "SF Mono", "JetBrains Mono", monospace';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText('RIPPLE™', pyroX, pyroY + 6.8);
+        ctx.fillText('RIPPLE™', pyroX, pyroY + pyroH * 0.5 + 0.3);
         this.heliosPyroX = pyroX;
         this.heliosPyroY = pyroY;
+        this.heliosLowerLampGrid = {
+          nTubes: nLowerTubes,
+          padX: lampPadX,
+          spanW: lampSpanW,
+          stepX: lampStepX,
+          gapIdx
+        };
 
         // Right-side ATM Gas Inlet Manifold (3 o'clock, opposite Door, spanning thin quartz channel)
         const availRH = this.padR || 88;
@@ -17529,9 +17559,9 @@ html, body {
         this.heliosInletMidY = inMidY;
         this.heliosInletPlenumW = plenumW;
 
-        dropEndY = botShellY + shellH + 14;
+        dropEndY = pyroY + pyroH;
         this.heliosDropEndY = dropEndY;
-        this.bottomHardwareY = botShellY + shellH + 16;
+        this.bottomHardwareY = pyroY + pyroH + 3;
       } else if (g.isPyraAnneal) {
         // =========================================================================
         // AMAT PRODUCER® PYRA® ANNEAL (GERSHWIN) TWIN SITE EXTERNAL HARDWARE (chamberArch === 'pyra_anneal'):
@@ -18191,6 +18221,9 @@ html, body {
         const chamW = chamR - chamL;
 
         // 1. Upper & Lower Linear Halogen Lamp Banks + Cooled Reflector Cavities
+        // 視角對應（與 topRenderer.js 一致；上下燈管正交 90° 為假設，公開未揭露）：
+        //   - 上排燈管在上視圖沿左右 x 軸延伸 → 剖面圖沿 x 切開、沿深度觀看，故上排畫成「側視」水平細長石英燈管
+        //   - 下排燈管在上視圖沿上下（深度）方向延伸 → 剖面圖呈現「端視」圓點排截面
         const uLampTopY = r.y;
         const uLampBotY = r.y + (s.ny - g.jUpperLampBot) * cellH;
         const uLampH = Math.max(10, uLampBotY - uLampTopY);
@@ -18198,6 +18231,16 @@ html, body {
         const lLampTopY = r.y + (s.ny - 1 - g.jLowerLampTop) * cellH;
         const lLampBotY = r.y + r.h;
         const lLampH = Math.max(10, lLampBotY - lLampTopY);
+
+        const lowerGrid = this.heliosLowerLampGrid || {
+          nTubes: 16,
+          padX: 10,
+          spanW: Math.max(40, chamW - 20),
+          stepX: Math.max(40, chamW - 20) / 16,
+          gapIdx: 10
+        };
+        let lowerTubeCy = lLampTopY + lLampH * 0.42;
+        let lowerTubeRad = 3.2;
 
         const drawLinearLampBank = (yTop, bankH, glow, isUpper) => {
           const [gR, gG, gB] = lampRgb(glow);
@@ -18218,14 +18261,6 @@ html, body {
           ctx.lineWidth = 1.0;
           ctx.strokeRect(chamL, yTop, chamW, bankH);
 
-          // Linear tubular halogen lamp array cross-sections (horizontal row of linear quartz-halogen tubes)
-          const nTubes = 16;
-          const padX = 10;
-          const spanW = Math.max(40, chamW - padX * 2);
-          const stepX = spanW / nTubes;
-          const tubeCy = yTop + bankH * (isUpper ? 0.58 : 0.42);
-          const tubeRad = Math.max(2.6, Math.min(4.8, Math.min(stepX * 0.28, bankH * 0.28)));
-
           // Radiative glow wash directed toward thin quartz chamber
           const gY0 = isUpper ? (yTop + bankH * 0.45) : (yTop + bankH * 0.55);
           const gY1 = isUpper ? (yTop + bankH + 14) : (yTop - 14);
@@ -18235,17 +18270,100 @@ html, body {
           ctx.fillStyle = wash;
           ctx.fillRect(chamL + 6, Math.min(gY0, gY1), chamW - 12, Math.abs(gY1 - gY0));
 
+          if (isUpper) {
+            // 上排（側視）：水平細長線性鹵素石英燈管＋兩端深色陶瓷燈腳／燈座＋發光鎢絲
+            // 下緣預留淨空避免與 "Upper Quartz Wall (+TGF)" 標註衝突，且嚴格限制於上燈區範圍內
+            const labelReserve = bankH >= 16 ? 10.5 : Math.max(0, bankH * 0.12);
+            const padTop = 2.0;
+            const usableTop = yTop + padTop;
+            const usableBot = Math.max(usableTop + 4.5, yTop + bankH - labelReserve);
+            const usableH = usableBot - usableTop;
+
+            const nRows = usableH >= 16.5 ? 2 : 1;
+            const tubeH = nRows === 2
+              ? Math.max(4.4, Math.min(6.4, (usableH - 3.6) * 0.5))
+              : Math.max(4.2, Math.min(6.8, usableH * 0.68));
+            const rowGap = nRows === 2 ? Math.max(2.4, Math.min(4.8, (usableH - 2 * tubeH) * 0.55)) : 0;
+            const totalStackH = nRows * tubeH + (nRows - 1) * rowGap;
+            const stackTop = usableTop + Math.max(0, (usableH - totalStackH) * 0.5);
+
+            const endPad = 6;
+            const capW = Math.max(6, Math.min(11, chamW * 0.028));
+            const leftCapX = chamL + endPad;
+            const rightCapX = chamL + chamW - endPad - capW;
+            const tubeX0 = leftCapX + capW;
+            const tubeX1 = Math.max(tubeX0 + 12, rightCapX);
+            const tubeW = tubeX1 - tubeX0;
+
+            for (let row = 0; row < nRows; row++) {
+              const ty = stackTop + row * (tubeH + rowGap);
+              const tcy = ty + tubeH * 0.5;
+              const capH = Math.min(usableBot - yTop, tubeH + 1.6);
+              const capY = Math.max(yTop + 0.8, Math.min(usableBot - capH, tcy - capH * 0.5));
+
+              // Soft warm aura around horizontal quartz tube
+              ctx.fillStyle = `rgba(${gR},${gG},${gB},${0.16 + 0.22 * glow})`;
+              ctx.fillRect(tubeX0, ty - 1.0, tubeW, tubeH + 2.0);
+
+              // Semi-transparent warm quartz halogen tube envelope
+              const envGrad = ctx.createLinearGradient(tubeX0, ty, tubeX0, ty + tubeH);
+              envGrad.addColorStop(0.0, `rgba(${gR},${gG},${gB},${0.42 + 0.34 * glow})`);
+              envGrad.addColorStop(0.5, `rgba(255, 247, 224, ${0.46 + 0.38 * glow})`);
+              envGrad.addColorStop(1.0, `rgba(${gR},${gG},${gB},${0.48 + 0.38 * glow})`);
+              ctx.fillStyle = envGrad;
+              ctx.fillRect(tubeX0, ty, tubeW, tubeH);
+              ctx.strokeStyle = 'rgba(120, 53, 15, 0.72)';
+              ctx.lineWidth = 0.8;
+              ctx.strokeRect(tubeX0, ty, tubeW, tubeH);
+
+              // Glowing tungsten filament core (bright horizontal line scaling with topGlow)
+              ctx.strokeStyle = `rgba(${gR},${gG},${gB},${0.45 + 0.45 * glow})`;
+              ctx.lineWidth = 1.6 + 0.8 * glow;
+              ctx.beginPath();
+              ctx.moveTo(tubeX0 + 1.5, tcy);
+              ctx.lineTo(tubeX1 - 1.5, tcy);
+              ctx.stroke();
+
+              ctx.strokeStyle = `rgba(255, 253, 240, ${0.55 + 0.45 * glow})`;
+              ctx.lineWidth = 0.95 + 0.55 * glow;
+              ctx.beginPath();
+              ctx.moveTo(tubeX0 + 1.5, tcy);
+              ctx.lineTo(tubeX1 - 1.5, tcy);
+              ctx.stroke();
+
+              // Ceramic end caps / sockets at both ends (dark rectangular end caps)
+              ctx.fillStyle = '#334155';
+              ctx.strokeStyle = '#0f172a';
+              ctx.lineWidth = 0.85;
+              ctx.fillRect(leftCapX, capY, capW, capH);
+              ctx.strokeRect(leftCapX, capY, capW, capH);
+              ctx.fillRect(rightCapX, capY, capW, capH);
+              ctx.strokeRect(rightCapX, capY, capW, capH);
+
+              // Ceramic socket inner pinch-seal collar detail
+              ctx.fillStyle = '#94a3b8';
+              ctx.fillRect(leftCapX + capW - 1.8, capY + 0.8, 1.4, Math.max(2, capH - 1.6));
+              ctx.fillRect(rightCapX + 0.4, capY + 0.8, 1.4, Math.max(2, capH - 1.6));
+            }
+            return;
+          }
+
+          // 下排（端視）：圓形燈管截面＋發光燈絲核心＋反射弧（對應上視圖下排縱向燈管）
+          const nTubes = lowerGrid.nTubes;
+          const padX = lowerGrid.padX;
+          const stepX = lowerGrid.stepX;
+          const tubeCy = yTop + bankH * 0.42;
+          const tubeRad = Math.max(2.6, Math.min(4.8, Math.min(stepX * 0.28, bankH * 0.28)));
+          lowerTubeCy = tubeCy;
+          lowerTubeRad = tubeRad;
+
           for (let k = 0; k < nTubes; k++) {
             const tx = chamL + padX + (k + 0.5) * stepX;
             // Subtle parabolic cooled reflector facet behind each linear halogen tube
             ctx.strokeStyle = 'rgba(180, 83, 9, 0.45)';
             ctx.lineWidth = 0.85;
             ctx.beginPath();
-            if (isUpper) {
-              ctx.arc(tx, tubeCy, tubeRad + 2.2, Math.PI * 1.12, Math.PI * 1.88, false);
-            } else {
-              ctx.arc(tx, tubeCy, tubeRad + 2.2, Math.PI * 0.12, Math.PI * 0.88, false);
-            }
+            ctx.arc(tx, tubeCy, tubeRad + 2.2, Math.PI * 0.12, Math.PI * 0.88, false);
             ctx.stroke();
 
             // Quartz halogen tube envelope + glowing tungsten filament core
@@ -18408,25 +18526,63 @@ html, body {
           }
         }
 
-        // 6. Ripple™ Pyrometer Dual Sightlines (Wafer Pyro looking through thin quartz to wafer + Lamp Pyro looking at linear lamps)
-        const pyroX = this.heliosPyroX || this.physToCanvas(g.xCenter + 0.06, 0).cx;
-        const pyroY = this.heliosPyroY || (r.y + r.h + 10);
+        // 6. Ripple™ Pyrometer Optical Viewpipe (rising cleanly through lower reflector shell into the gap
+        //    between two adjacent lower circular lamps) + Dual Sightlines originating from the viewpipe tip
+        const pyroX = this.heliosPyroX || (chamL + lowerGrid.padX + (lowerGrid.gapIdx + 1) * lowerGrid.stepX);
+        const pyroY = this.heliosPyroY || (r.y + r.h + 14);
+        const clearGapW = Math.max(2.8, lowerGrid.stepX - 2 * lowerTubeRad);
+        const pipeW = Math.max(2.2, Math.min(4.6, clearGapW - 1.8));
+        // Stop viewpipe tip slightly below lower lamp centerline so it never intersects or covers any lamp circle
+        const pipeTopY = Math.min(lLampBotY - 2.5, lowerTubeCy + Math.max(2.2, lowerTubeRad * 0.72));
+        const pipeH = Math.max(4, pyroY - pipeTopY);
+
         ctx.save();
+        // Narrow optical viewpipe penetrating upward through lower reflector shell into lower lamp gap
+        const vpGrad = ctx.createLinearGradient(pyroX - pipeW * 0.5, pipeTopY, pyroX + pipeW * 0.5, pipeTopY);
+        vpGrad.addColorStop(0, '#475569');
+        vpGrad.addColorStop(0.5, '#e2e8f0');
+        vpGrad.addColorStop(1, '#334155');
+        ctx.fillStyle = vpGrad;
+        ctx.fillRect(pyroX - pipeW * 0.5, pipeTopY, pipeW, pipeH);
+        ctx.strokeStyle = '#1e293b';
+        ctx.lineWidth = 0.85;
+        ctx.strokeRect(pyroX - pipeW * 0.5, pipeTopY, pipeW, pipeH);
+
+        // Dark central optical bore inside viewpipe + optical aperture rim at tip
+        const boreW = Math.max(1.0, pipeW * 0.42);
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(pyroX - boreW * 0.5, pipeTopY + 0.6, boreW, Math.max(2, pipeH - 1.2));
+        ctx.fillStyle = '#38bdf8';
+        ctx.fillRect(pyroX - pipeW * 0.5, pipeTopY - 0.8, pipeW, 1.6);
+
+        // Wafer Pyro sightline: rises straight through the inter-lamp gap & lower quartz wall to wafer backside
         ctx.setLineDash([3, 2.5]);
-        // Wafer Pyro sightline
-        ctx.strokeStyle = 'rgba(37, 99, 235, 0.72)';
+        ctx.strokeStyle = 'rgba(37, 99, 235, 0.80)';
         ctx.lineWidth = 1.15;
         ctx.beginPath();
-        ctx.moveTo(pyroX - 5, pyroY);
-        ctx.lineTo(pyroX - 12, wBotY + 0.5);
+        ctx.moveTo(pyroX, pipeTopY - 0.8);
+        ctx.lineTo(pyroX, wBotY + 0.6);
         ctx.stroke();
-        // Lamp Pyro sightline
-        ctx.strokeStyle = 'rgba(234, 88, 12, 0.78)';
-        ctx.lineWidth = 1.15;
-        ctx.beginPath();
-        ctx.moveTo(pyroX + 5, pyroY);
-        ctx.lineTo(pyroX + 16, lLampTopY + lLampH * 0.45);
-        ctx.stroke();
+
+        // Lamp Pyro sightline: angles from viewpipe tip to outer edge of adjacent lower lamp (stops at lamp edge!)
+        const adjLampX = pyroX + 0.5 * lowerGrid.stepX;
+        const lampStartX = pyroX + pipeW * 0.28;
+        const lampStartY = pipeTopY - 0.5;
+        const ldx = adjLampX - lampStartX;
+        const ldy = lowerTubeCy - lampStartY;
+        const lDist = Math.hypot(ldx, ldy);
+        if (lDist > lowerTubeRad + 1.0) {
+          const stopDist = lDist - lowerTubeRad - 0.5;
+          const lampEndX = lampStartX + (ldx / lDist) * stopDist;
+          const lampEndY = lampStartY + (ldy / lDist) * stopDist;
+          ctx.setLineDash([2.2, 1.6]);
+          ctx.strokeStyle = 'rgba(234, 88, 12, 0.85)';
+          ctx.lineWidth = 1.15;
+          ctx.beginPath();
+          ctx.moveTo(lampStartX, lampStartY);
+          ctx.lineTo(lampEndX, lampEndY);
+          ctx.stroke();
+        }
         ctx.setLineDash([]);
         ctx.restore();
 
@@ -20864,9 +21020,9 @@ html, body {
         }
 
         // Bottom caption strictly BELOW lower reflector shell & Ripple™ housing (zero overlap!)
-        const minBotY = (this.bottomHardwareY || (r.y + r.h + 26)) + 11;
+        const minBotY = (this.bottomHardwareY || (r.y + r.h + 30)) + 10;
         const botY1 = Math.min((chH || 450) - 18, minBotY);
-        const botY2 = Math.min((chH || 450) - 7, botY1 + 11);
+        const botY2 = Math.min((chH || 450) - 6, botY1 + 11.5);
         ctx.textAlign = 'center';
         ctx.fillStyle = '#9a3412';
         ctx.font = '700 8.1px "Helvetica Neue", "Inter", sans-serif';
@@ -22116,9 +22272,10 @@ html, body {
 
   global.ChamberRenderer = ChamberRenderer;
 })(typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : this));
+
 </script>
   <script>
-/* === js/topRenderer.js === */
+/* topRenderer.js */
 /**
  * High-DPI 2D Top-Down (x-z Horizontal Plane) CFD Renderer
  * for AMAT Vantage® Vulcan® / Radiance® RTP Chambers.
@@ -25432,9 +25589,10 @@ html, body {
 
   global.TopDownRenderer = TopDownRenderer;
 })(window);
+
 </script>
   <script>
-/* === js/charts.js === */
+/* charts.js */
 /**
  * Diagnostic Visualization Panels:
  *   1. Top-Down Circular Wafer Swirl & Cross-Flow View (x-z plane)
@@ -26689,9 +26847,10 @@ html, body {
     DSADepthChartRenderer
   };
 })(typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : this));
+
 </script>
   <script>
-/* === js/app.js === */
+/* app.js */
 /**
  * AMAT Vantage® Vulcan® / Radiance® RTP Chamber CFD Simulator — Application Controller
  * Orchestrates coupled 2D Side Cross-Section (x-y) and 2D Top-Down (x-z) CFD solvers,
@@ -27560,7 +27719,12 @@ html, body {
       btn.type = 'button';
       btn.className = 'preset-btn';
       btn.dataset.preset = preset.id;
-      btn.title = `${preset.patentId} (${preset.year}) — ${preset.patentTitle}`;
+      const yearText = (preset.year !== undefined && preset.year !== null && String(preset.year).trim() !== '')
+        ? String(preset.year)
+        : '';
+      btn.title = yearText
+        ? `${preset.patentId} (${yearText}) — ${preset.patentTitle}`
+        : `${preset.patentId} — ${preset.patentTitle}`;
 
       const head = document.createElement('span');
       head.className = 'p-head';
@@ -27569,7 +27733,9 @@ html, body {
       tagSpan.textContent = preset.tag;
       const yearSpan = document.createElement('span');
       yearSpan.className = 'p-year';
-      yearSpan.textContent = String(preset.year);
+      yearSpan.textContent = isHeliosChamber(ch) && yearText
+        ? `${ch.vendor || 'Mattson'} · ${yearText}`
+        : yearText;
       head.appendChild(tagSpan);
       head.appendChild(yearSpan);
 
@@ -27987,7 +28153,12 @@ html, body {
       idSpan.className = 'patent-meta-id';
       const presetCh = C.getChamber(presetObj.chamberId);
       const vendorTag = (presetCh && presetCh.vendor) ? presetCh.vendor : 'AMAT';
-      idSpan.textContent = `${presetObj.patentId} (${vendorTag} · ${presetObj.year})`;
+      const metaYear = (presetObj.year !== undefined && presetObj.year !== null && String(presetObj.year).trim() !== '')
+        ? String(presetObj.year)
+        : '';
+      idSpan.textContent = metaYear
+        ? `${presetObj.patentId} (${vendorTag} · ${metaYear})`
+        : `${presetObj.patentId} (${vendorTag})`;
       metaRow.appendChild(idSpan);
       if (presetObj.patentUrl) {
         const link = document.createElement('a');
@@ -28050,7 +28221,12 @@ html, body {
     }
     if (el.recipeSpecPatentLink) {
       if (activeRecipeSpec.patentUrl) {
-        el.recipeSpecPatentLink.textContent = `${activeRecipeSpec.patentId} (${activeRecipeSpec.year}) ↗`;
+        const specYear = (activeRecipeSpec.year !== undefined && activeRecipeSpec.year !== null && String(activeRecipeSpec.year).trim() !== '')
+          ? String(activeRecipeSpec.year)
+          : '';
+        el.recipeSpecPatentLink.textContent = specYear
+          ? `${activeRecipeSpec.patentId} (${specYear}) ↗`
+          : `${activeRecipeSpec.patentId} ↗`;
         el.recipeSpecPatentLink.href = activeRecipeSpec.patentUrl;
         el.recipeSpecPatentLink.style.display = 'inline-block';
       } else {
@@ -29968,6 +30144,7 @@ html, body {
     stopRecipePlayback
   };
 })();
+
 </script>
 </body>
 </html>

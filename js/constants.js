@@ -1523,7 +1523,7 @@
     helios_usj_spike: {
       id: 'helios_usj_spike',
       patentId: 'Mattson Helios® XP',
-      year: 2024,
+      year: 'RTP',
       patentTitle: 'Double-Sided Linear Halogen Lamp USJ Spike Anneal (DTEC 50/50 · HotShield™ · Ripple™)',
       patentUrl: 'https://www.mattson.com/',
       tag: 'USJ · Spike',
@@ -1543,7 +1543,7 @@
     helios_nisi_lowt: {
       id: 'helios_nisi_lowt',
       patentId: 'Mattson Helios® XP',
-      year: 2024,
+      year: 'RTP',
       patentTitle: 'Ultra-Low-Temperature NiSi Silicide RTP Anneal (280°C · 760 Torr ATM · Ripple™)',
       patentUrl: 'https://www.mattson.com/',
       tag: 'NiSi · 280°C',
@@ -1563,7 +1563,7 @@
     helios_hkmg_soak: {
       id: 'helios_hkmg_soak',
       patentId: 'Mattson Helios® XP',
-      year: 2024,
+      year: 'RTP',
       patentTitle: 'HKMG High-k Dielectric Soak Anneal (950°C · 760 Torr ATM · DTEC 50/50)',
       patentUrl: 'https://www.mattson.com/',
       tag: 'HKMG · 950°C',
@@ -1583,7 +1583,7 @@
     helios_uht_wafer: {
       id: 'helios_uht_wafer',
       patentId: 'Mattson Helios® XP',
-      year: 2024,
+      year: 'RTP',
       patentTitle: 'Ultra-High-Temperature Substrate Anneal (1250°C · 760 Torr ATM · HotShield™)',
       patentUrl: 'https://www.mattson.com/',
       tag: 'UHT · 1250°C',

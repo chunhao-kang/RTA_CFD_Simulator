@@ -93,23 +93,38 @@
           z = s.cz + rad * Math.sin(ang);
         }
       } else if (s.isMattsonHelios) {
-        // Mattson Helios® XP (WO2009109896A1): Right 3 o'clock multi-zone inlet (82%) + Porous Liner Plate central array (18%) -> Left 9 o'clock Door-side exhaust
+        // Mattson Helios® XP (WO2009109896A1 Fig. 2/3): Square/rectangular quartz cavity —
+        // Right vertical multi-zone porous side inlet plate (82%) + Porous Liner Plate central array (18%) -> Left Door-side exhaust
+        const halfW = Math.max(0.05, (s.heliosHalfW || rMax) - 0.8 * s.dx);
+        const halfH = Math.max(0.05, (s.heliosHalfH || rMax) - 0.8 * s.dx);
+        const cornerR = s.heliosCornerRad || 0;
         if (randomDomain || rnd < 0.16) {
-          const ang = Math.random() * Math.PI * 2;
-          const rad = Math.sqrt(Math.random()) * rMax;
-          x = s.cx + rad * Math.cos(ang);
-          z = s.cz + rad * Math.sin(ang);
+          let picked = false;
+          for (let tries = 0; tries < 8; tries++) {
+            const rx = (Math.random() * 2 - 1) * halfW;
+            const rz = (Math.random() * 2 - 1) * halfH;
+            const qx = Math.abs(rx) - (halfW - cornerR);
+            const qz = Math.abs(rz) - (halfH - cornerR);
+            if (qx <= 0 || qz <= 0 || Math.hypot(qx, qz) <= cornerR) {
+              x = s.cx + rx;
+              z = s.cz + rz;
+              picked = true;
+              break;
+            }
+          }
+          if (!picked) {
+            x = s.cx + (Math.random() * 2 - 1) * Math.max(0.02, halfW - cornerR);
+            z = s.cz + (Math.random() * 2 - 1) * Math.max(0.02, halfH - cornerR);
+          }
         } else if (rnd < 0.31) {
           const ang = Math.random() * Math.PI * 2;
-          const rad = Math.sqrt(Math.random()) * Math.min(rMax, s.RlinerPorous || 0.146);
+          const rad = Math.sqrt(Math.random()) * Math.min(halfW, s.RlinerPorous || 0.146);
           x = s.cx + rad * Math.cos(ang);
           z = s.cz + rad * Math.sin(ang);
         } else {
-          const inHalfRad = (s.dsaInletArcDeg || 28) * (Math.PI / 180);
-          const ang = (Math.random() * 2 - 1) * inHalfRad;
-          const rad = rMax - 0.5 * s.dx;
-          x = s.cx + rad * Math.cos(ang);
-          z = s.cz + rad * Math.sin(ang);
+          const inHalfZ = Math.min(halfH - cornerR, s.heliosInletHalfZ || (halfH * 0.84));
+          x = s.cx + halfW - 0.4 * s.dx;
+          z = s.cz + (Math.random() * 2 - 1) * inHalfZ;
         }
       } else if (s.isPyraAnneal) {
         // Producer Pyra Twin Site: spawn 50%/50% across Site A & Site B Matte Showerhead disks (converging toward Center Exhaust)
@@ -477,15 +492,18 @@
           rad: Math.round(siteRad)
         };
       } else {
+        const isHeliosPad = !!(this.solver && this.solver.isMattsonHelios);
         const isDsaPad = !!(this.solver && (this.solver.isLaserDsa || this.solver.isPyraAnneal || this.solver.isMattsonHelios || this.solver.isScreenFla || this.solver.isVeecoLsa));
         const padL = this.solver && this.solver.isVeecoLsa
           ? Math.max(46, Math.min(72, cw * 0.12))
-          : (isDsaPad ? Math.max(82, Math.min(108, cw * 0.20)) : Math.max(92, Math.min(126, cw * 0.215)));
+          : (isHeliosPad ? Math.max(92, Math.min(116, cw * 0.215))
+            : (isDsaPad ? Math.max(82, Math.min(108, cw * 0.20)) : Math.max(92, Math.min(126, cw * 0.215))));
         const padR = this.solver && this.solver.isVeecoLsa
           ? Math.max(46, Math.min(72, cw * 0.12))
-          : (isDsaPad ? Math.max(82, Math.min(108, cw * 0.20)) : Math.max(52, Math.min(72, cw * 0.13)));
-        const padT = this.solver && (this.solver.isMattsonHelios || this.solver.isScreenFla || this.solver.isVeecoLsa) ? 38 : 32;
-        const padB = this.solver && (this.solver.isMattsonHelios || this.solver.isScreenFla || this.solver.isVeecoLsa) ? 46 : 34;
+          : (isHeliosPad ? Math.max(92, Math.min(116, cw * 0.215))
+            : (isDsaPad ? Math.max(82, Math.min(108, cw * 0.20)) : Math.max(52, Math.min(72, cw * 0.13))));
+        const padT = isHeliosPad ? 36 : (this.solver && (this.solver.isScreenFla || this.solver.isVeecoLsa) ? 38 : 32);
+        const padB = isHeliosPad ? 48 : (this.solver && (this.solver.isScreenFla || this.solver.isVeecoLsa) ? 46 : 34);
         const maxRadX = (cw - padL - padR) * 0.5;
         const maxRadY = (ch - padT - padB) * 0.5;
         const rad = Math.max(56, Math.min(maxRadX, maxRadY));
@@ -514,6 +532,12 @@
       if (s.isVeecoLsa) {
         // Open Atmospheric Rectangular Scanning Platform (NO circular sealed chamber wall!)
         ctx.rect(c.cx - c.rad, c.cy - c.rad, c.rad * 2, c.rad * 2);
+      } else if (s.isMattsonHelios) {
+        // Mattson Helios® XP (WO2009109896A1 Fig. 2 & Fig. 3): Square / rectangular transparent quartz cavity
+        const hHalfW = c.rad * ((s.heliosHalfW || s.rFluidMax) / s.R);
+        const hHalfH = c.rad * ((s.heliosHalfH || s.rFluidMax) / s.R);
+        const hCorner = c.rad * ((s.heliosCornerRad || 0.08 * s.R) / s.R);
+        this.roundRect(ctx, c.cx - hHalfW, c.cy - hHalfH, hHalfW * 2, hHalfH * 2, hCorner);
       } else if (isPyraTwinTop) {
         const ts = s.twinSites;
         const pA = this.physToCanvas(ts.A.cx, ts.A.cz);
@@ -689,23 +713,33 @@
         return;
       }
 
-      // Mattson Helios® XP: Thin Quartz Chamber + Right 3 o'clock ATM Gas Inlet -> Left 9 o'clock Door-side Exhaust
+      // Mattson Helios® XP (WO2009109896A1 Fig. 2 & Fig. 3): Square / Rectangular Transparent Quartz Chamber
+      // + Right vertical multi-zone porous side inlet duct (26/60/61) + upper-right TGF stub (56) -> Left Door-side Exhaust (14)
       if (s.isMattsonHelios) {
-        const exArcDeg = s.exhaustArcDeg || 24;
-        const inArcDeg = s.dsaInletArcDeg || 28;
-        const exhHalfH = Math.max(13, c.rad * Math.sin((exArcDeg * Math.PI) / 180));
-        const inHalfH = Math.max(15, c.rad * Math.sin((inArcDeg * Math.PI) / 180));
-        const ductW = 28;
-        const doorW = 8;
+        const sqHalfW = c.rad * ((s.heliosHalfW || s.rFluidMax) / s.R);
+        const sqHalfH = c.rad * ((s.heliosHalfH || s.rFluidMax) / s.R);
+        const sqCorner = c.rad * ((s.heliosCornerRad || 0.08 * s.R) / s.R);
+        const wallThick = Math.max(6.5, Math.min(9.5, c.rad * 0.052));
+        const sqOuterL = c.cx - sqHalfW - wallThick;
+        const sqOuterR = c.cx + sqHalfW + wallThick;
+        const sqOuterT = c.cy - sqHalfH - wallThick;
+        const sqOuterB = c.cy + sqHalfH + wallThick;
+        const sqOuterW = sqOuterR - sqOuterL;
+        const sqOuterH = sqOuterB - sqOuterT;
 
-        // Left 9 o'clock Door-side Exhaust Manifold Duct + Sealed Door flange (STEAG/AST route)
-        const exhX = c.cx - outerR - ductW + 4;
+        const exhHalfH = Math.max(13, (s.heliosExhHalfZ || (s.R * 0.41)) * pxPerM);
+        const inDuctHalfH = Math.max(12, c.rad * 0.22);
+        const ductW = 24;
+        const doorW = 7;
+
+        // Left wall centered Door-side ATM Back-Pressure Exhaust Manifold Duct (14) + Sealed Door flange
+        const exhX = sqOuterL - ductW + 1;
         ctx.fillStyle = '#f5f3ff';
         ctx.strokeStyle = '#5b21b6';
         ctx.lineWidth = 1.4;
         ctx.fillRect(exhX, c.cy - exhHalfH, ductW, exhHalfH * 2);
         ctx.strokeRect(exhX, c.cy - exhHalfH, ductW, exhHalfH * 2);
-        this.drawFlowArrow(ctx, c.cx - outerR - 2, c.cy, exhX + 5, c.cy, '#5b21b6', 1.55);
+        this.drawFlowArrow(ctx, sqOuterL - 2, c.cy, exhX + 5, c.cy, '#5b21b6', 1.55);
 
         const doorX = exhX - doorW;
         this.drawHatchedRect(ctx, doorX, c.cy - exhHalfH - 4, doorW, exhHalfH * 2 + 8, '#cbd5e1', 'rgba(30, 41, 59, 0.28)', '#1e293b', 4.5);
@@ -716,35 +750,64 @@
         ctx.lineTo(exhX - 0.8, c.cy + exhHalfH + 1);
         ctx.stroke();
 
-        // Right 3 o'clock ATM Main Gas Inlet Manifold Duct
-        const inX = c.cx + outerR - 4;
+        // Right wall central ATM Main Gas Inlet Supply Duct (feeding full-height porous side inlet plate 26/60/61)
+        const inX = sqOuterR - 1;
         ctx.fillStyle = '#eff6ff';
         ctx.strokeStyle = '#1d4ed8';
         ctx.lineWidth = 1.4;
-        ctx.fillRect(inX, c.cy - inHalfH, ductW, inHalfH * 2);
-        ctx.strokeRect(inX, c.cy - inHalfH, ductW, inHalfH * 2);
-        this.drawFlowArrow(ctx, inX + ductW - 5, c.cy, c.cx + outerR + 2, c.cy, '#1d4ed8', 1.6);
+        ctx.fillRect(inX, c.cy - inDuctHalfH, ductW, inDuctHalfH * 2);
+        ctx.strokeRect(inX, c.cy - inDuctHalfH, ductW, inDuctHalfH * 2);
+        this.drawFlowArrow(ctx, inX + ductW - 5, c.cy, sqOuterR + 3, c.cy, '#1d4ed8', 1.6);
+
+        // Upper-right external TGF Tube supply stub (56, Fig. 2) penetrating the square right wall
+        const tgfEntryY = c.cy - sqHalfH * 0.67;
+        const tgfStubHalfH = Math.max(3.6, c.rad * 0.032);
+        const tgfStubW = 13;
+        ctx.fillStyle = '#e0f2fe';
+        ctx.strokeStyle = '#075985';
+        ctx.lineWidth = 1.3;
+        ctx.fillRect(sqOuterR - 1, tgfEntryY - tgfStubHalfH, tgfStubW, tgfStubHalfH * 2);
+        ctx.strokeRect(sqOuterR - 1, tgfEntryY - tgfStubHalfH, tgfStubW, tgfStubHalfH * 2);
+
+        // Square / Rectangular Transparent Quartz Outer Chamber Wall (4, Fig. 2 hatched wall / Fig. 3 outline)
+        ctx.save();
+        ctx.fillStyle = '#dbeafe';
+        ctx.fillRect(sqOuterL, sqOuterT, sqOuterW, sqOuterH);
+        ctx.beginPath();
+        ctx.rect(sqOuterL, sqOuterT, sqOuterW, sqOuterH);
+        ctx.clip();
+        ctx.strokeStyle = 'rgba(2, 132, 199, 0.24)';
+        ctx.lineWidth = 0.85;
+        ctx.beginPath();
+        for (let d = -sqOuterH; d < sqOuterW + sqOuterH; d += 6) {
+          ctx.moveTo(sqOuterL + d, sqOuterT + sqOuterH);
+          ctx.lineTo(sqOuterL + d + sqOuterH, sqOuterT);
+        }
+        ctx.stroke();
+        ctx.restore();
+        ctx.strokeStyle = '#0284c7';
+        ctx.lineWidth = 1.9;
+        ctx.strokeRect(sqOuterL, sqOuterT, sqOuterW, sqOuterH);
+
+        // Inner square cavity backdrop with subtle rounded inner corners (Fig. 3)
+        this.roundRect(ctx, c.cx - sqHalfW, c.cy - sqHalfH, sqHalfW * 2, sqHalfH * 2, sqCorner);
+        ctx.fillStyle = '#1e293b';
+        ctx.fill();
+        ctx.strokeStyle = '#0369a1';
+        ctx.lineWidth = 1.35;
+        ctx.stroke();
 
         this.insertBox = { x: doorX - 24, y: c.cy - exhHalfH, w: 20, h: exhHalfH * 2, svDoorPx: doorX, svHalfPx: exhHalfH };
         this.heliosTopLeftEdgeX = doorX;
         this.heliosTopRightEdgeX = inX + ductW;
         this.heliosTopExhHalfH = exhHalfH;
-        this.heliosTopInHalfH = inHalfH;
-
-        // Thin Quartz Chamber Outer Ring (optical ice-blue quartz rim)
-        ctx.beginPath();
-        ctx.arc(c.cx, c.cy, outerR, 0, Math.PI * 2);
-        ctx.fillStyle = '#dbeafe';
-        ctx.fill();
-        ctx.strokeStyle = '#0284c7';
-        ctx.lineWidth = 1.9;
-        ctx.stroke();
-
-        // Inner cavity backdrop
-        ctx.beginPath();
-        ctx.arc(c.cx, c.cy, c.rad, 0, Math.PI * 2);
-        ctx.fillStyle = '#1e293b';
-        ctx.fill();
+        this.heliosTopInHalfH = inDuctHalfH;
+        this.heliosTopGeom = {
+          sqHalfW, sqHalfH, sqCorner, wallThick,
+          sqOuterL, sqOuterR, sqOuterT, sqOuterB,
+          exhHalfH, inDuctHalfH, tgfEntryY,
+          doorX, inRightX: inX + ductW
+        };
         return;
       }
 
@@ -1563,17 +1626,34 @@
         const shaftR = Math.max(4.6, c.rad * ((s.Rshaft || 0.005) / s.R));
         const bearingOutR = Math.max(shaftR + 5.8, c.rad * ((s.RbearingOut || 0.014) / s.R));
         const nCenterBalls = s.heliosBearingBallCount || 10;
+        const pxPerMH = c.rad / s.R;
+        const hGeom = this.heliosTopGeom || {
+          sqHalfW: c.rad * ((s.heliosHalfW || s.rFluidMax) / s.R),
+          sqHalfH: c.rad * ((s.heliosHalfH || s.rFluidMax) / s.R),
+          sqCorner: c.rad * ((s.heliosCornerRad || 0.08 * s.R) / s.R),
+          wallThick: Math.max(6.5, Math.min(9.5, c.rad * 0.052)),
+          sqOuterL: c.cx - c.rad - 7,
+          sqOuterR: c.cx + c.rad + 7,
+          sqOuterT: c.cy - c.rad - 7,
+          sqOuterB: c.cy + c.rad + 7,
+          exhHalfH: Math.max(13, (s.heliosExhHalfZ || (s.R * 0.41)) * pxPerMH),
+          inDuctHalfH: Math.max(12, c.rad * 0.22),
+          tgfEntryY: c.cy - c.rad * 0.65
+        };
+        const sqHalfW = hGeom.sqHalfW;
+        const sqHalfH = hGeom.sqHalfH;
+        const sqCorner = hGeom.sqCorner;
+        const inPlateHalfH = Math.min(sqHalfH - sqCorner - 1, (s.heliosInletHalfZ || (s.R * 0.84)) * pxPerMH);
 
         ctx.save();
 
-        // 1. Translucent Orthogonal Linear Halogen Lamp Banks clipped cleanly inside thin quartz chamber
+        // 1. Translucent Orthogonal Linear Halogen Lamp Banks clipped cleanly inside square thin quartz chamber
         ctx.save();
-        ctx.beginPath();
-        ctx.arc(c.cx, c.cy, c.rad - 1.5, 0, Math.PI * 2);
+        this.roundRect(ctx, c.cx - sqHalfW + 1, c.cy - sqHalfH + 1, (sqHalfW - 1) * 2, (sqHalfH - 1) * 2, Math.max(2, sqCorner - 1));
         ctx.clip();
 
         const nLampsTop = 9;
-        const spanR = c.rad * 0.88;
+        const spanR = sqHalfH * 0.88;
         const alphaTop = 0.11 + 0.20 * dtecTop;
         ctx.strokeStyle = `rgba(253, 224, 71, ${alphaTop.toFixed(2)})`;
         ctx.lineWidth = Math.max(2.0, c.rad * 0.020);
@@ -1581,8 +1661,8 @@
           const frac = (k / (nLampsTop - 1)) * 2 - 1;
           const ly = c.cy + frac * spanR;
           ctx.beginPath();
-          ctx.moveTo(c.cx - c.rad, ly);
-          ctx.lineTo(c.cx + c.rad, ly);
+          ctx.moveTo(c.cx - sqHalfW, ly);
+          ctx.lineTo(c.cx + sqHalfW, ly);
           ctx.stroke();
         }
 
@@ -1592,44 +1672,54 @@
         ctx.lineWidth = Math.max(1.8, c.rad * 0.018);
         for (let k = 0; k < nLampsTop; k++) {
           const frac = (k / (nLampsTop - 1)) * 2 - 1;
-          const lx = c.cx + frac * spanR;
+          const lx = c.cx + frac * (sqHalfW * 0.88);
           ctx.beginPath();
-          ctx.moveTo(lx, c.cy - c.rad);
-          ctx.lineTo(lx, c.cy + c.rad);
+          ctx.moveTo(lx, c.cy - sqHalfH);
+          ctx.lineTo(lx, c.cy + sqHalfH);
           ctx.stroke();
         }
         ctx.setLineDash([]);
         ctx.restore();
 
-        // 2. Right 3 o'clock Multi-Zone Porous Quartz Main Gas Inlet Plate (26/60/61, Fig. 2 right side)
-        const inArcRad = (s.dsaInletArcDeg || 28) * (Math.PI / 180);
-        const plateInR = c.rad - Math.max(5.5, c.rad * 0.042);
+        // 2. Right Square Wall Multi-Layer Vertical Porous Quartz Side Inlet Plate (26/60/61, Fig. 2 & Fig. 3)
+        const xRightWall = c.cx + sqHalfW - 0.8;
+        const plateW = Math.max(7.5, Math.min(11.5, c.rad * 0.062));
+        const plateX = xRightWall - plateW;
+        const plateTop = c.cy - inPlateHalfH;
+        const plateH = inPlateHalfH * 2;
         ctx.save();
-        ctx.beginPath();
-        ctx.arc(c.cx, c.cy, c.rad - 0.8, -inArcRad, inArcRad, false);
-        ctx.arc(c.cx, c.cy, plateInR, inArcRad, -inArcRad, true);
-        ctx.closePath();
-        ctx.fillStyle = 'rgba(186, 230, 253, 0.42)';
-        ctx.fill();
-        ctx.strokeStyle = 'rgba(56, 189, 248, 0.92)';
+        // Outer backing porous layer (60/61) flush against square right wall
+        ctx.fillStyle = 'rgba(186, 230, 253, 0.44)';
+        ctx.fillRect(plateX, plateTop, plateW, plateH);
+        // Inner vertical porous plate strip (26) + separator seam showing multi-layer structure (26/60/61)
+        ctx.fillStyle = 'rgba(224, 242, 254, 0.56)';
+        ctx.fillRect(plateX, plateTop, plateW * 0.42, plateH);
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.94)';
         ctx.lineWidth = 1.15;
+        ctx.strokeRect(plateX, plateTop, plateW, plateH);
+        ctx.strokeStyle = 'rgba(3, 105, 161, 0.78)';
+        ctx.lineWidth = 0.9;
+        ctx.beginPath();
+        ctx.moveTo(plateX + plateW * 0.48, plateTop + 1);
+        ctx.lineTo(plateX + plateW * 0.48, plateTop + plateH - 1);
         ctx.stroke();
-        // Multi-zone partition ticks & porous dots along right inlet plate (26/60/61)
-        const midPlateR = 0.5 * (plateInR + c.rad - 0.8);
+        // Multi-zone partition ticks (zones 66/67/68) & porous hole dots along full plate height
         for (const divFrac of [-0.33, 0.33]) {
-          const da = divFrac * inArcRad;
+          const dy = c.cy + divFrac * inPlateHalfH;
           ctx.strokeStyle = '#0369a1';
-          ctx.lineWidth = 1.1;
+          ctx.lineWidth = 1.15;
           ctx.beginPath();
-          ctx.moveTo(c.cx + Math.cos(da) * plateInR, c.cy + Math.sin(da) * plateInR);
-          ctx.lineTo(c.cx + Math.cos(da) * (c.rad - 0.8), c.cy + Math.sin(da) * (c.rad - 0.8));
+          ctx.moveTo(plateX, dy);
+          ctx.lineTo(xRightWall, dy);
           ctx.stroke();
         }
         ctx.fillStyle = '#e0f2fe';
-        for (let dk = 0; dk < 9; dk++) {
-          const da = (-0.86 + (dk / 8) * 1.72) * inArcRad;
+        const nPlateDots = 15;
+        const dotX = plateX + plateW * 0.24;
+        for (let dk = 0; dk < nPlateDots; dk++) {
+          const dy = plateTop + ((dk + 0.5) / nPlateDots) * plateH;
           ctx.beginPath();
-          ctx.arc(c.cx + Math.cos(da) * midPlateR, c.cy + Math.sin(da) * midPlateR, 1.15, 0, Math.PI * 2);
+          ctx.arc(dotX, dy, 1.05, 0, Math.PI * 2);
           ctx.fill();
         }
         ctx.restore();
@@ -1835,22 +1925,22 @@
         }
         ctx.restore();
 
-        // 10. 145° Bent & Flattened Rectangular-Outlet TGF Tube (40 / 50 / 52 / 54)
-        //     Right round tube (50) -> clear 145° bend (52) -> trapezoidal flare -> wide flat outlet (54) into Notch (48).
+        // 10. 145° Bent & Flattened Rectangular-Outlet TGF Tube (40 / 50 / 52 / 54, WO2009109896A1 Fig. 2 & Fig. 3)
+        //     Enters horizontally from upper-right of square right wall (50) -> clear ~145° bend (52) in corner space
+        //     -> flattens to wide rectangular outlet (54) inserted eccentrically/obliquely into Collar Ring Notch (48).
         const aNotchMid = 0.5 * (aNotchLow + aNotchHigh);
-        const wRound = Math.max(4.2, c.rad * 0.034);
-        const wFlat = Math.max(11.5, c.rad * 0.095);
+        const wRound = Math.max(4.0, c.rad * 0.032);
+        const wFlat = Math.max(10.8, c.rad * 0.088);
 
-        const p0x = c.cx + (c.rad - 1.5) * Math.cos(-0.06);
-        const p0y = c.cy + (c.rad - 1.5) * Math.sin(-0.06);
-        const bendR = collarOutR + (c.rad - collarOutR) * 0.48;
-        const p1x = c.cx + bendR * Math.cos(-0.34);
-        const p1y = c.cy + bendR * Math.sin(-0.34);
-        const p2x = c.cx + (collarOutR + 1.0) * Math.cos(aNotchMid);
-        const p2y = c.cy + (collarOutR + 1.0) * Math.sin(aNotchMid);
-        // Outlet runs inward and slightly tangentially through the notch.
-        const dirInAng = aNotchMid + Math.PI - 0.42;
-        const nozLen = Math.max(22, c.rad * 0.18);
+        const p0x = c.cx + sqHalfW - 0.5;
+        const p0y = hGeom.tgfEntryY;
+        const p1x = c.cx + sqHalfW * 0.84;
+        const p1y = p0y;
+        const p2x = c.cx + (collarOutR + 1.5) * Math.cos(aNotchMid);
+        const p2y = c.cy + (collarOutR + 1.5) * Math.sin(aNotchMid);
+        // Outlet runs obliquely/eccentrically through the notch (offset slightly above-left of wafer center per Fig. 2)
+        const dirInAng = Math.atan2(p2y - p1y, p2x - p1x) + 0.14;
+        const nozLen = Math.max(20, c.rad * 0.17);
         const p3x = p2x + Math.cos(dirInAng) * nozLen;
         const p3y = p2y + Math.sin(dirInAng) * nozLen;
 
@@ -1870,8 +1960,7 @@
         const nbuy = nBy / nBlen;
 
         ctx.save();
-        ctx.beginPath();
-        ctx.arc(c.cx, c.cy, c.rad - 0.5, 0, Math.PI * 2);
+        this.roundRect(ctx, c.cx - sqHalfW + 0.5, c.cy - sqHalfH + 0.5, (sqHalfW - 0.5) * 2, (sqHalfH - 0.5) * 2, Math.max(2, sqCorner - 0.5));
         ctx.clip();
 
         const tgfGradTop = ctx.createLinearGradient(p0x, p0y, p3x, p3y);
@@ -1906,18 +1995,18 @@
         ctx.lineTo(p3x, p3y);
         ctx.stroke();
 
-        // Round inlet end (50)
+        // Round inlet end (50) at square right wall upper area
         ctx.fillStyle = 'rgba(240, 249, 255, 0.96)';
         ctx.strokeStyle = '#075985';
         ctx.lineWidth = 1.4;
         ctx.beginPath();
-        ctx.ellipse(p0x, p0y, wRound * 0.42, wRound, Math.atan2(p1y - p0y, p1x - p0x) + Math.PI / 2, 0, Math.PI * 2);
+        ctx.ellipse(p0x - 1, p0y, wRound * 0.42, wRound, 0, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
 
         // 145° bend knuckle (52)
         ctx.beginPath();
-        ctx.arc(p1x, p1y, 3.1, 0, Math.PI * 2);
+        ctx.arc(p1x, p1y, 3.0, 0, Math.PI * 2);
         ctx.fillStyle = '#f0f9ff';
         ctx.fill();
         ctx.strokeStyle = '#0c4a6e';
@@ -1943,8 +2032,10 @@
         );
         ctx.restore();
 
-        this.heliosTopTgfLabelX = c.cx + c.rad + 46;
-        this.heliosTopTgfLabelY = c.cy - c.rad * 0.78;
+        this.heliosTopTgfBendX = p1x;
+        this.heliosTopTgfBendY = p1y;
+        this.heliosTopTgfEntryX = p0x;
+        this.heliosTopTgfEntryY = p0y;
         this.heliosTopNotchX = c.cx + Math.cos(aNotchMid) * (0.5 * (collarInR + collarOutR));
         this.heliosTopNotchY = c.cy + Math.sin(aNotchMid) * (0.5 * (collarInR + collarOutR));
         this.heliosTopCollarR = 0.5 * (collarInR + collarOutR);
@@ -1977,18 +2068,19 @@
         ctx.fillStyle = '#fef08a';
         ctx.fillText(rpmTxt, c.cx, rpmLblY);
 
-        // 12. Right 3 o'clock ATM Gas Inlet Arc & Left 9 o'clock Door-side Exhaust Arc
-        const exArcRad = (s.exhaustArcDeg || 24) * (Math.PI / 180);
+        // 12. Square Wall Straight Port Highlight Bars: Right Vertical Side Inlet & Left Door-side Exhaust
         ctx.strokeStyle = '#38bdf8';
-        ctx.lineWidth = 4.0;
+        ctx.lineWidth = 3.2;
         ctx.beginPath();
-        ctx.arc(c.cx, c.cy, c.rad, -inArcRad, inArcRad);
+        ctx.moveTo(c.cx + sqHalfW - 0.5, c.cy - inPlateHalfH);
+        ctx.lineTo(c.cx + sqHalfW - 0.5, c.cy + inPlateHalfH);
         ctx.stroke();
 
         ctx.strokeStyle = '#a78bfa';
-        ctx.lineWidth = 4.0;
+        ctx.lineWidth = 3.8;
         ctx.beginPath();
-        ctx.arc(c.cx, c.cy, c.rad, Math.PI - exArcRad, Math.PI + exArcRad);
+        ctx.moveTo(c.cx - sqHalfW + 0.5, c.cy - hGeom.exhHalfH);
+        ctx.lineTo(c.cx - sqHalfW + 0.5, c.cy + hGeom.exhHalfH);
         ctx.stroke();
 
         ctx.restore();
@@ -3691,7 +3783,7 @@
         return;
       }
 
-      // Mattson Helios® XP Top-Down Annotations (with mandatory orthogonal lamp assumption disclosure!)
+      // Mattson Helios® XP Top-Down Annotations (Square/Rectangular Quartz Chamber per WO2009109896A1 Fig. 2/3)
       if (isMattsonHeliosAnn) {
         const hel = s.heliosThermalModel ? s.heliosThermalModel.getState() : null;
         const topPct = hel ? Math.round(hel.topPowerPct) : Math.round((s.params.dtecTopRatio || 0.50) * 100);
@@ -3709,37 +3801,73 @@
         ctx.textAlign = 'right';
         ctx.fillText(dtecPillTxt, cw - 11, 14);
 
-        // LEFT (9 o'clock): Door-side ATM Back-Pressure Exhaust (14)
-        const leftExhHalfH = this.heliosTopExhHalfH || (c.rad * 0.40);
-        const leftLblX = Math.max(46, Math.min(c.cx - c.rad - 24, (this.heliosTopLeftEdgeX || (c.cx - c.rad - 36)) + 14));
-        ctx.textAlign = 'center';
-        ctx.fillStyle = '#5b21b6';
-        ctx.font = '700 8.4px "Helvetica Neue", "Inter", sans-serif';
-        ctx.fillText('Door-side Exh (14)', leftLblX, c.cy - leftExhHalfH - 22);
-        ctx.font = '600 7.4px "Helvetica Neue", "Inter", sans-serif';
-        ctx.fillStyle = '#475569';
-        ctx.fillText('常壓背壓控制', leftLblX, c.cy - leftExhHalfH - 11);
-        ctx.font = '600 7.9px "SF Mono", "JetBrains Mono", monospace';
-        ctx.fillStyle = '#047857';
-        ctx.fillText(`${Math.round(s.getEffectivePressureTorr())}T ATM`, leftLblX, c.cy + leftExhHalfH + 13);
-        ctx.fillStyle = '#475569';
-        ctx.fillText('O₂ < 1 ppm', leftLblX, c.cy + leftExhHalfH + 24);
+        const hg = this.heliosTopGeom || {
+          sqOuterL: c.cx - c.rad - 7,
+          sqOuterR: c.cx + c.rad + 7,
+          sqOuterT: c.cy - c.rad - 7,
+          sqOuterB: c.cy + c.rad + 7,
+          exhHalfH: c.rad * 0.41,
+          inDuctHalfH: Math.max(12, c.rad * 0.22),
+          tgfEntryY: c.cy - c.rad * 0.65
+        };
 
-        // RIGHT (3 o'clock): Multi-Zone Porous Quartz Main Gas Inlet Plate (26/60/61)
-        const rightInHalfH = this.heliosTopInHalfH || (c.rad * 0.46);
-        const rightLblX = Math.min(cw - 44, Math.max(c.cx + c.rad + 26, (this.heliosTopRightEdgeX || (c.cx + c.rad + 32)) - 12));
-        ctx.textAlign = 'center';
+        // LEFT exterior (right-aligned strictly outside square left wall, zero wall or border overlap)
+        const leftExhHalfH = hg.exhHalfH;
+        const leftAnchorX = Math.max(76, hg.sqOuterL - 6);
+        ctx.textAlign = 'right';
+        ctx.fillStyle = '#5b21b6';
+        ctx.font = '700 8.0px "Helvetica Neue", "Inter", sans-serif';
+        ctx.fillText('Door-side Exh (14)', leftAnchorX, c.cy - leftExhHalfH - 20);
+        ctx.font = '600 7.3px "Helvetica Neue", "Inter", sans-serif';
+        ctx.fillStyle = '#475569';
+        ctx.fillText('常壓背壓控制', leftAnchorX, c.cy - leftExhHalfH - 9);
+        ctx.font = '600 7.8px "SF Mono", "JetBrains Mono", monospace';
+        ctx.fillStyle = '#047857';
+        ctx.fillText(`${Math.round(s.getEffectivePressureTorr())}T ATM`, leftAnchorX, c.cy + leftExhHalfH + 12);
+        ctx.fillStyle = '#475569';
+        ctx.fillText('O₂ < 1 ppm', leftAnchorX, c.cy + leftExhHalfH + 23);
+
+        // RIGHT exterior: Multi-Zone Porous Quartz Side Inlet Plate (26/60/61) (left-aligned strictly outside square right wall)
+        const rightInHalfH = hg.inDuctHalfH;
+        const rightAnchorX = Math.min(cw - 64, hg.sqOuterR + 6);
+        ctx.textAlign = 'left';
         ctx.fillStyle = '#1d4ed8';
-        ctx.font = '700 8.2px "Helvetica Neue", "Inter", sans-serif';
-        ctx.fillText('側進氣板', rightLblX, c.cy - rightInHalfH - 21);
-        ctx.font = '600 7.5px "SF Mono", "JetBrains Mono", monospace';
+        ctx.font = '700 8.0px "Helvetica Neue", "Inter", sans-serif';
+        ctx.fillText('側進氣板', rightAnchorX, c.cy - rightInHalfH - 20);
+        ctx.font = '600 7.4px "SF Mono", "JetBrains Mono", monospace';
         ctx.fillStyle = '#334155';
-        ctx.fillText('(26/60/61)', rightLblX, c.cy - rightInHalfH - 10);
-        ctx.font = '600 8.1px "SF Mono", "JetBrains Mono", monospace';
+        ctx.fillText('(26/60/61)', rightAnchorX, c.cy - rightInHalfH - 9);
+        ctx.font = '600 7.9px "SF Mono", "JetBrains Mono", monospace';
         ctx.fillStyle = '#111827';
-        ctx.fillText(`${s.params.carrierFlowSlm.toFixed(1)} SLM`, rightLblX, c.cy + rightInHalfH + 12);
+        ctx.fillText(`${s.params.carrierFlowSlm.toFixed(1)} SLM`, rightAnchorX, c.cy + rightInHalfH + 12);
         ctx.fillStyle = '#1d4ed8';
-        ctx.fillText(`${s.params.gasId}`, rightLblX, c.cy + rightInHalfH + 23);
+        ctx.fillText(`${s.params.gasId}`, rightAnchorX, c.cy + rightInHalfH + 23);
+
+        // Upper-right exterior TGF Tube (40) label with crisp short leader line (strictly clear of DTEC pill, frame & 側進氣板!)
+        const tgfTxt = 'TGF Tube (40)';
+        ctx.font = '700 7.5px "SF Mono", "JetBrains Mono", monospace';
+        const tgfTextW = ctx.measureText(tgfTxt).width;
+        const tgfLblX = Math.min(cw - tgfTextW - 6, hg.sqOuterR + 7);
+        const sidePlateTopY = c.cy - rightInHalfH - 20;
+        const tgfLblY = Math.max(33, Math.min(sidePlateTopY - 18, hg.tgfEntryY - 12));
+        const tgfTargetX = typeof this.heliosTopTgfBendX === 'number' ? (this.heliosTopTgfBendX + 3) : (hg.sqOuterR - 4);
+        const tgfTargetY = typeof this.heliosTopTgfBendY === 'number' ? (this.heliosTopTgfBendY - 1) : hg.tgfEntryY;
+        ctx.save();
+        ctx.strokeStyle = '#0369a1';
+        ctx.lineWidth = 1.05;
+        ctx.beginPath();
+        ctx.moveTo(tgfLblX - 2, tgfLblY + 2);
+        ctx.lineTo(hg.sqOuterR + 2, tgfLblY + 2);
+        ctx.lineTo(tgfTargetX, tgfTargetY);
+        ctx.stroke();
+        ctx.fillStyle = '#0369a1';
+        ctx.beginPath();
+        ctx.arc(tgfTargetX, tgfTargetY, 1.8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#0369a1';
+        ctx.fillText(tgfTxt, tgfLblX, tgfLblY);
 
         // On-circle HotShield™ label cleanly along top ring arc
         const hsMidR = c.rad * (0.5 * ((s.RhsIn || 0.1525) + (s.RhsOut || 0.1745)) / s.R);
@@ -3764,21 +3892,10 @@
         ctx.fillStyle = '#bae6fd';
         ctx.fillText('Collar Ring (38)', colLx, colLy);
 
-        // On-circle TGF Tube (40) label cleanly at upper-right near bent flattened nozzle entering Notch (48)
-        const tgfLx = typeof this.heliosTopTgfLabelX === 'number' ? this.heliosTopTgfLabelX : (c.cx + c.rad * 0.62);
-        const tgfLy = typeof this.heliosTopTgfLabelY === 'number' ? this.heliosTopTgfLabelY : (c.cy - c.rad * 0.55);
-        ctx.font = '700 7.0px "SF Mono", "JetBrains Mono", monospace';
-        ctx.textAlign = 'center';
-        ctx.strokeStyle = 'rgba(15, 23, 42, 0.90)';
-        ctx.lineWidth = 2.5;
-        ctx.strokeText('TGF Tube (40)', tgfLx, tgfLy);
-        ctx.fillStyle = '#e0f2fe';
-        ctx.fillText('TGF Tube (40)', tgfLx, tgfLy);
-
-        // Notch (48) label just outside the upper-right collar opening
+        // Notch (48) label just below-left of the upper-right collar opening (clear of TGF tube & RPM)
         if (typeof this.heliosTopNotchX === 'number') {
-          const nxL = this.heliosTopNotchX - 26;
-          const nyL = this.heliosTopNotchY + 4;
+          const nxL = this.heliosTopNotchX - 24;
+          const nyL = this.heliosTopNotchY + 8;
           ctx.font = '700 6.8px "SF Mono", "JetBrains Mono", monospace';
           ctx.textAlign = 'center';
           ctx.strokeStyle = 'rgba(15, 23, 42, 0.90)';
@@ -3808,17 +3925,17 @@
         ctx.fillStyle = '#ede9fe';
         ctx.fillText('多孔石英分氣板 / Liner Plate (36)', c.cx, c.cy + linerAnnR);
 
-        // Bottom caption strictly BELOW circle (zero overlap!)
-        const botY1 = Math.min(ch - 18, c.cy + c.rad + 14);
-        const botY2 = Math.min(ch - 6, botY1 + 12);
+        // Bottom caption strictly BELOW square outer quartz chamber wall (zero overlap!)
+        const botY1 = Math.min(ch - 18, hg.sqOuterB + 12);
+        const botY2 = Math.min(ch - 6, botY1 + 11.5);
         ctx.textAlign = 'center';
         ctx.fillStyle = '#9a3412';
-        ctx.font = '700 7.7px "Helvetica Neue", "Inter", sans-serif';
-        ctx.fillText('上下燈管方向：正交（假設，公開未揭露） · 依實機確認之 WO2009109896A1 (Fig. 1–6) 結構繪製', c.cx, botY1);
+        ctx.font = '700 7.6px "Helvetica Neue", "Inter", sans-serif';
+        ctx.fillText('上下燈管方向：正交（假設，公開未揭露） · 依實機確認之 WO2009109896A1 (Fig. 2/3) 方形石英腔結構繪製', c.cx, botY1);
         ctx.fillStyle = '#4b5563';
-        ctx.font = '500 7.6px "Helvetica Neue", "Inter", sans-serif';
+        ctx.font = '500 7.5px "Helvetica Neue", "Inter", sans-serif';
         ctx.fillText(
-          '多孔石英分氣板 (36) + 開口 Collar Ring (38) + 145° 折彎壓扁 TGF (40) · 中心軸承 Wafer Tray (22/32) · 門端常壓背壓排氣 (14)',
+          '方形石英反應腔 · 多孔石英分氣板 (36) + 開口 Collar Ring (38) + 145° 折彎壓扁 TGF (40) · 中心軸承 Wafer Tray (22/32)',
           c.cx,
           botY2
         );

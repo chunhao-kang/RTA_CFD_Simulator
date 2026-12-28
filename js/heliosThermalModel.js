@@ -67,12 +67,12 @@
     hotShieldCapJK: 48.0,             // Engineering thermal mass of non-contact HotShield™ ring [J/K]
     hotShieldEdgeShieldFactor: 0.94,  // Edge radiative view factor intercepted by HotShield™ (reduces radial edge drop)
     hotShieldEmissivity: 0.76,
-    hConvFallbackWm2K: 34.0,          // Fallback ATM thin-channel convective heat transfer coefficient [W/(m^2·K)]
+    hConvFallbackWm2K: 9.0,           // Fallback ATM thin-channel convective heat transfer coefficient per side [W/(m^2·K)]
 
     // Ripple™ Pyrometer (Wafer Pyro + Lamp Pyro) + Active Emissivity Compensation
     rippleActiveComp: true,           // Active Emissivity Compensation via Lamp Pyro ripple separation
-    mbcKp: 0.014,                     // MBC proportional gain [power_frac / K]
-    mbcKi: 0.0055,                    // MBC integral gain [power_frac / (K·s)]
+    mbcKp: 0.016,                     // MBC proportional gain [power_frac / K]
+    mbcKi: 0.012,                     // MBC integral gain [power_frac / (K·s)]
     maxSubDtSec: 0.04                 // Substep cap [s]
   };
 
@@ -218,24 +218,33 @@
 
     /**
      * Compute steady-state radiative + convective energy balance for MBC feedforward.
+     * Matches _stepSub quartz-weighted sink temperatures and uses coupled CFD convective flux when provided.
      */
-    _estimateFeedforwardPowerFrac(tempC) {
+    _estimateFeedforwardPowerFrac(tempC, qConvOverrideWm2) {
       const T = clamp(tempC, 200.0, 1300.0) + KELVIN_OFFSET;
-      const Tenv = this.reflectorTempC + KELVIN_OFFSET;
+      const TreflK = this.reflectorTempC + KELVIN_OFFSET;
+      const TenvTop = 0.65 * TreflK + 0.35 * (Number.isFinite(this.upperQuartzTempK) ? this.upperQuartzTempK : TreflK);
+      const TenvBot = 0.65 * TreflK + 0.35 * (Number.isFinite(this.lowerQuartzTempK) ? this.lowerQuartzTempK : TreflK);
       const Tgas = this.gasTempC + KELVIN_OFFSET;
       const epsW = this.waferEmissivity;
-      const hConv = this.cfg.hConvFallbackWm2K || 34.0;
+      const hConv = this.cfg.hConvFallbackWm2K || 9.0;
 
       // Double-sided radiative loss (top + bottom surfaces through thin quartz chamber) + ATM gas convection
       // Cavity reflectivity reduces net radiative loss compared to free blackbody space
       const cavityLossFactor = 0.56;
-      const qRadWm2 = 2.0 * cavityLossFactor * epsW * SIGMA_SB * Math.max(0.0, Math.pow(T, 4) - Math.pow(Tenv, 4));
-      const qConvWm2 = 2.0 * hConv * Math.max(0.0, T - Tgas);
+      const T4 = Math.pow(T, 4);
+      const qRadWm2 = cavityLossFactor * epsW * SIGMA_SB * (
+        Math.max(0.0, T4 - Math.pow(TenvTop, 4)) +
+        Math.max(0.0, T4 - Math.pow(TenvBot, 4))
+      );
+      const qConvWm2 = Number.isFinite(qConvOverrideWm2)
+        ? Math.max(0.0, qConvOverrideWm2)
+        : (2.0 * hConv * Math.max(0.0, T - Tgas));
       const qNetReqW = (qRadWm2 + qConvWm2) * this.totalWaferAreaM2;
 
       const maxAbsorbedW = (this.cfg.maxTotalLampPowerKw || 96.0) * 1000.0 *
         (this.cfg.opticalTransferEff || 0.36) * (this.cfg.quartzTransmittance || 0.92);
-      return clamp(qNetReqW / Math.max(1000.0, maxAbsorbedW), 0.01, 0.96);
+      return clamp(qNetReqW / Math.max(1000.0, maxAbsorbedW), 0.002, 0.96);
     }
 
     setTargetTemp(tempC) {
@@ -305,9 +314,6 @@
       const initK = initC + KELVIN_OFFSET;
 
       this.simTime = 0.0;
-      const ff = this._estimateFeedforwardPowerFrac(initC);
-      this.totalPowerFrac = ff;
-      this.cmdPowerFrac = ff;
       this.mbcIntegral = 0.0;
       this.lastRampRateCS = 0.0;
       this.prevMeanTempC = initC;
@@ -323,13 +329,18 @@
       this.upperQuartzTempK = clamp(qzBase + ratioSkew, 310.0, 620.0);
       this.lowerQuartzTempK = clamp(qzBase - ratioSkew, 310.0, 620.0);
 
+      // Initialize lamp power from exact quartz-weighted radiative + convective equilibrium
+      const ff = this._estimateFeedforwardPowerFrac(initC);
+      this.totalPowerFrac = ff;
+      this.cmdPowerFrac = ff;
+
       // Realistic gentle radial profile with HotShield™ edge compensation (1.5–3.0°C at 1050°C, 90 RPM)
       const edgeDropC = this.hotShieldActive
         ? clamp(0.8 + 0.0017 * Math.max(0.0, initC - 200.0), 0.7, 2.6)
         : clamp(4.0 + 0.015 * Math.max(0.0, initC - 200.0), 4.0, 22.0);
       for (let i = 0; i < this.N; i++) {
         const rf = this.radiiMm[i] / Math.max(1.0, this.waferRadMm);
-        this.waferTempK[i] = initK - edgeDropC * (rf * rf - 0.45);
+        this.waferTempK[i] = initK - edgeDropC * (rf * rf - 0.50);
       }
       this._convFluxWm2.fill(0.0);
       this._updateRipplePyrometer(initC);
@@ -437,15 +448,29 @@
         return;
       }
 
+      // Pre-evaluate area-averaged CFD convective heat flux so MBC feedforward tracks actual gas loss accurately
+      const hasRadialCfd = !!(cfdInput && Array.isArray(cfdInput.radialConvFluxWm2) && cfdInput.radialConvFluxWm2.length === N);
+      let qConvMeanCfd = 0.0;
+      if (hasRadialCfd) {
+        let qSumA = 0.0;
+        for (let i = 0; i < N; i++) {
+          const qi = Number.isFinite(cfdInput.radialConvFluxWm2[i])
+            ? clamp(cfdInput.radialConvFluxWm2[i], -12000.0, 55000.0)
+            : 0.0;
+          qSumA += qi * this.areaM2[i];
+        }
+        qConvMeanCfd = this.totalWaferAreaM2 > 1e-12 ? (qSumA / this.totalWaferAreaM2) : 0.0;
+      }
+
       // Compute current mean wafer temperature & Ripple™ compensated feedback temperature
       const meanTempC = this._computeMeanTempC();
       this._updateRipplePyrometer(meanTempC);
 
       // MBC (Model Based Temperature Control): feedforward energy balance + PI feedback on Ripple™ reading
-      const ff = this._estimateFeedforwardPowerFrac(this.targetTempC);
+      const ff = this._estimateFeedforwardPowerFrac(this.targetTempC, hasRadialCfd ? qConvMeanCfd : undefined);
       const errC = this.targetTempC - this.rippleCompTempC;
-      const kp = this.cfg.mbcKp || 0.014;
-      const ki = this.cfg.mbcKi || 0.0055;
+      const kp = this.cfg.mbcKp || 0.016;
+      const ki = this.cfg.mbcKi || 0.012;
       const rawCmd = ff + kp * errC + this.mbcIntegral;
       if ((rawCmd > 0.0 && rawCmd < 1.0) || (rawCmd <= 0.0 && errC > 0) || (rawCmd >= 1.0 && errC < 0)) {
         this.mbcIntegral = clamp(this.mbcIntegral + ki * errC * dt, -0.35, 0.45);
@@ -486,25 +511,13 @@
       const dtecDev = Math.abs(this.dtecTopRatio - 0.50);
       const rotSmooth = 1.0 / (1.0 + 0.012 * this.rpm); // Wafer rotation smooths azimuthally averaged heating
 
-      const hasRadialCfd = !!(cfdInput && Array.isArray(cfdInput.radialConvFluxWm2) && cfdInput.radialConvFluxWm2.length === N);
-      let qConvMeanCfd = 0.0;
-      if (hasRadialCfd) {
-        let qSumA = 0.0;
-        for (let i = 0; i < N; i++) {
-          const qi = Number.isFinite(cfdInput.radialConvFluxWm2[i])
-            ? clamp(cfdInput.radialConvFluxWm2[i], -12000.0, 55000.0)
-            : 0.0;
-          qSumA += qi * this.areaM2[i];
-        }
-        qConvMeanCfd = this.totalWaferAreaM2 > 1e-12 ? (qSumA / this.totalWaferAreaM2) : 0.0;
-      }
       // 3D wafer rotation + double-sided linear lamp edge trim attenuates raw 2D-slice convective radial skew
       const convRadWeight = (0.015 + 0.045 * rotSmooth) * (this.hotShieldActive ? 0.35 : 1.0);
 
       const epsW = this.waferEmissivity;
       const cavityLossFactor = 0.56;
       const hsShield = this.hotShieldActive ? (this.cfg.hotShieldEdgeShieldFactor || 0.94) : 0.0;
-      const hConvFallback = this.cfg.hConvFallbackWm2K || 34.0;
+      const hConvFallback = this.cfg.hConvFallbackWm2K || 9.0;
 
       const lower = this._lower;
       const diag = this._diag;

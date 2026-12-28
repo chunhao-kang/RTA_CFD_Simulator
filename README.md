@@ -1,4 +1,4 @@
-# RTA / RTP / FLA / LSA — 2D Coupled CFD Workbench · v76
+# RTA / RTP / FLA / LSA — 2D Coupled CFD Workbench · v77
 
 [![Live Demo (GitHub Pages)](https://img.shields.io/badge/Live_Demo-GitHub_Pages-1d4ed8?style=flat-square)](https://chunhao-kang.github.io/amat-rtp-cfd-simulator/)
 
@@ -45,6 +45,9 @@
 ## 物理與數值求解模型
 
 ### 1. 輻射熱平衡、7 點光管高溫計與多區 PID 閉迴路（`js/thermalModel.js`）
+* **v77 更新重點（Mattson Helios® XP 上視圖升級為方形／矩形石英腔，其餘 6 台零回歸）**：
+  * **方形／矩形石英反應腔（依實機確認之 `WO2009109896A1` Fig. 2 / Fig. 3）**：Mattson Helios® XP 上視流場（`js/topSolver.js`）與上視繪製（`js/topRenderer.js`）改為置中方形／矩形薄型石英外腔（保留微圓內角與可見四角餘裕），右側多層分區多孔側進氣板（26/60/61）沿方形右側壁全長垂直接合（維持 82% 側進氣 / 18% TGF 分流）、左側門端常壓背壓排氣（14）置中於方形左側壁、TGF 進氣管（40/50/52/54）自方形右壁上方引入並於右上角折彎壓扁斜插進 Collar Ring 缺口（48），內部晶圓、HotShield™、Wafer Tray（22）、中心軸承（32）、Collar Ring（38）與多孔石英分氣板（36）維持圓形配置。
+  * **Table 1 規格統一與 MBC 穩態控溫精度精校**：`helios_usj_spike` 峰溫／有效峰寬規格統一為 `FWHM ~1.2 s`（`Soak 0s`）；修正 `js/heliosThermalModel.js` MBC 前饋熱平衡耦合實際 CFD 對流熱通量與石英壁加權輻射環境，將 1050°C 穩態晶圓均溫收斂至目標溫 `±1–2 °C` 內、徑向 ΔT 維持於 `1.5–3.0 °C`，其餘 6 台機型（30 組配方）完全零回歸。
 * **v76 更新重點（全站 UI 修正 + AMAT Radiance® 依 `US10845249B2` FIG. 1 精校，其餘 6 台零回歸）**：
   * **全站 UI**：修正 `.kpi-label` 不強制大寫（保留 `1σ`、`10.6 µm` 正確符號）；時鐘依狀態清楚區分 `Recipe t =` 與 `CFD t = ...（穩態目標溫）`；吹掃指標補齊 `O₂ ... ppm` 單位；Radiance 與 Helios 同步顯示「氣體對流熱通量 1σ（對流熱通量，非退火 WiW 溫度均勻性）」。
   * **Radiance® 硬體幾何（`US10845249B2` FIG. 1）**：完整保留左側 Centura 45° 斜向閥座＋30 孔下吹 Gas Insert；導入高聳水冷蜂巢燈頭陣列（310/311/313/314）與凸起中央水冷反射台座（330/335）建立緊湊 ~5 mm 晶圓—反射板間距，並將 MWBC 蓋板與 3×120° 頂針套筒、P1–P7 光管對齊凸起反射面，同時保留外側 18 mm 轉子深槽與下腔 Purge 空間。

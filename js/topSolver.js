@@ -473,6 +473,126 @@
 
       this.twinSites = null;
 
+      // Mattson Helios® XP (WO2009109896A1 Fig. 2 & Fig. 3): Square / rectangular thin quartz reaction chamber
+      // Strictly isolated to isMattsonHelios so Astra DSA and all other 5 tools remain cell-for-cell identical!
+      if (this.isMattsonHelios) {
+        this.Ldom = this.D * 1.25;
+        this.dx = this.Ldom / n;
+        this.cx = this.Ldom * 0.5;
+        this.cz = this.Ldom * 0.5;
+
+        this.slitValveType = C.normalizeSlitValveType(this.params.slitValveType, ch.slitValveType);
+        this.slitValveDoorFace = this.params.slitValveDoorFace || 'flat';
+        this.svHalfW = this.Rwafer + 0.014;
+        this.xSvDoor = Math.max(2.0 * this.dx, this.cx - this.R - 0.02);
+        this.xSvFlange = this.xSvDoor;
+        this.xSvFluidLeft = this.xSvDoor;
+
+        this.exhaustMode = ch.exhaustMode;
+        this.exhaustArcDeg = (typeof this.params.exhaustArcDeg === 'number' && this.params.exhaustArcDeg > 0)
+          ? this.params.exhaustArcDeg
+          : (ch.exhaustArcDeg || 24);
+        this.dsaInletArcDeg = ch.inletArcDeg || 28;
+        this.flaInletArcDeg = ch.inletArcDeg || 28;
+
+        const cxH = this.cx;
+        const czH = this.cz;
+        const halfW = this.R - 1.1 * this.dx;
+        const halfH = this.R - 1.1 * this.dx;
+        const cornerR = 0.08 * this.R; // Subtle rounded inner corners matching WO2009109896A1 Fig. 3
+        const straightHalfZ = Math.max(0.04, halfH - cornerR - 0.5 * this.dx);
+        // Right multi-zone porous side inlet plate (26/60/61) spans most of the square right wall height
+        const heliosInletHalfZ = Math.min(straightHalfZ, halfH * 0.84);
+        // Left door-side atmospheric back-pressure exhaust (14) centered on a moderate central portion of the left wall
+        const heliosExhHalfZ = Math.min(straightHalfZ, Math.max(halfH * 0.34, this.R * Math.sin(this.exhaustArcDeg * (Math.PI / 180))));
+
+        this.heliosHalfW = halfW;
+        this.heliosHalfH = halfH;
+        this.heliosCornerRad = cornerR;
+        this.heliosInletHalfZ = heliosInletHalfZ;
+        this.heliosExhHalfZ = heliosExhHalfZ;
+        this.RrcOut = halfW;
+
+        this.cellType.fill(TOP_WALL);
+        this.regionType.fill(REG_ANNULUS);
+        this.baseRingSink.fill(0);
+        this.exhaustInsertMask.fill(0);
+        this.hasExhaustInsert = false;
+        this.exhaustInsert = null;
+        this.inletSource.fill(0);
+        this.purgeSource.fill(0);
+
+        for (let j = 1; j < n - 1; j++) {
+          const z = (j + 0.5) * this.dx - czH;
+          const az = Math.abs(z);
+          if (az > halfH) continue;
+          const qz = az - (halfH - cornerR);
+          for (let i = 1; i < n - 1; i++) {
+            const x = (i + 0.5) * this.dx - cxH;
+            const ax = Math.abs(x);
+            if (ax > halfW) continue;
+            const qx = ax - (halfW - cornerR);
+            if (qx > 0 && qz > 0 && Math.hypot(qx, qz) > cornerR) continue;
+
+            const id = this.idx(i, j);
+            this.cellType[id] = TOP_FLUID;
+            const r = Math.hypot(x, z);
+            if (r <= this.Rwafer) this.regionType[id] = REG_WAFER;
+            else if (r >= this.RhsIn && r <= this.RhsOut) this.regionType[id] = REG_HELIOS_HOTSHIELD;
+            else this.regionType[id] = REG_ANNULUS;
+          }
+        }
+
+        this.uFlag.fill(TFACE_SOLID);
+        this.vFlag.fill(TFACE_SOLID);
+        this.inletFaces = [];
+        this.outletFaces = [];
+        this.outletVFaces = [];
+
+        // Vertical u-faces: interior fluid, Left Door-side Exhaust (14), and Right Porous Side Inlet Plate (26/60/61)
+        for (let j = 1; j < n - 1; j++) {
+          const z = (j + 0.5) * this.dx - czH;
+          for (let i = 1; i < n; i++) {
+            const leftFluid = this.cellType[this.idx(i - 1, j)] === TOP_FLUID;
+            const rightFluid = this.cellType[this.idx(i, j)] === TOP_FLUID;
+            const uid = this.uIdx(i, j);
+            if (leftFluid && rightFluid) {
+              this.uFlag[uid] = TFACE_INTERIOR;
+            } else if (!leftFluid && rightFluid) {
+              // Left square wall: Door-side atmospheric back-pressure exhaust (14), outward normal = -x
+              const x = i * this.dx - cxH;
+              if (x < 0 && Math.abs(z) <= heliosExhHalfZ) {
+                this.uFlag[uid] = TFACE_OUTLET;
+                this.outletFaces.push({ i, j, uid, dir: -1 });
+              }
+            } else if (leftFluid && !rightFluid) {
+              // Right square wall: Multi-layer porous side inlet plate (26/60/61), flowing leftward (-x)
+              const x = i * this.dx - cxH;
+              if (x > 0 && Math.abs(z) <= heliosInletHalfZ) {
+                this.uFlag[uid] = TFACE_INLET;
+                this.inletFaces.push({ i, j, uid, z, ang: Math.atan2(z, x) });
+              }
+            }
+          }
+        }
+
+        // Horizontal v-faces: top & bottom walls of the square quartz chamber are completely solid (NO curved-arc outlet V-faces!)
+        for (let j = 1; j < n; j++) {
+          for (let i = 1; i < n - 1; i++) {
+            const botFluid = this.cellType[this.idx(i, j - 1)] === TOP_FLUID;
+            const topFluid = this.cellType[this.idx(i, j)] === TOP_FLUID;
+            if (botFluid && topFluid) {
+              this.vFlag[this.vIdx(i, j)] = TFACE_INTERIOR;
+            }
+          }
+        }
+
+        this.rFluidMax = halfW;
+        this.rSinkInner = halfW;
+        this.updateBoundaryVelocities();
+        return;
+      }
+
       // Expanded domain width leaves ~64 mm on left (9 o'clock) for authentic Vulcan SVB / Centura 45° Slit Valve housing
       this.Ldom = this.D * 1.25;
       this.dx = this.Ldom / n;
@@ -584,23 +704,23 @@
               this.uFlag[uid] = TFACE_OUTLET;
               this.outletFaces.push({ i, j, uid, dir: 1 });
             }
-          } else if ((this.isLaserDsa || this.isMattsonHelios) && !leftFluid && rightFluid) {
-            // Astra DSA / Mattson Helios® XP: Left 9 o'clock Door-side Exhaust (outward normal = -x)
+          } else if (this.isLaserDsa && !leftFluid && rightFluid) {
+            // Astra DSA: Left 9 o'clock Door-side Exhaust (outward normal = -x)
             const x = i * this.dx - cx;
             const angFromNegX = Math.abs(Math.atan2(z, -x));
             if (x < 0 && angFromNegX <= exhaustHalfAngle) {
               this.uFlag[uid] = TFACE_OUTLET;
               this.outletFaces.push({ i, j, uid, dir: -1 });
             }
-          } else if ((this.isLaserDsa || this.isMattsonHelios) && leftFluid && !rightFluid) {
-            // Astra DSA / Mattson Helios® XP: Right 3 o'clock Main Process Gas Inlet (opposite Door, flowing leftward -x)
+          } else if (this.isLaserDsa && leftFluid && !rightFluid) {
+            // Astra DSA: Right 3 o'clock Main Process Gas Inlet (opposite Door, flowing leftward -x)
             const x = i * this.dx - cx;
             const angFromPosX = Math.abs(Math.atan2(z, x));
             if (x > 0 && angFromPosX <= dsaInletHalfAngle) {
               this.uFlag[uid] = TFACE_INLET;
               this.inletFaces.push({ i, j, uid, z, ang: Math.atan2(z, x) });
             }
-          } else if (!this.isLaserDsa && !this.isMattsonHelios && leftFluid && !rightFluid) {
+          } else if (!this.isLaserDsa && leftFluid && !rightFluid) {
             const x = i * this.dx - cx;
             const angFromPosX = Math.abs(Math.atan2(z, x));
             if (x > 0 && angFromPosX <= exhaustHalfAngle) {
@@ -621,15 +741,15 @@
             this.vFlag[vid] = TFACE_INTERIOR;
           } else if (this.isPyraAnneal) {
             // Producer Pyra drains symmetrically through 360° perimeter baseRingSink; outer circular wall is solid
-          } else if ((this.isLaserDsa || this.isMattsonHelios) && botFluid !== topFluid) {
-            // Astra DSA / Mattson Helios® XP: Curved boundary faces along Left 9 o'clock Door-side Exhaust arc
+          } else if (this.isLaserDsa && botFluid !== topFluid) {
+            // Astra DSA: Curved boundary faces along Left 9 o'clock Door-side Exhaust arc
             const x = (i + 0.5) * this.dx - cx;
             const angFromNegX = Math.abs(Math.atan2(z, -x));
             if (x < 0 && angFromNegX <= exhaustHalfAngle) {
               this.vFlag[vid] = TFACE_OUTLET;
               this.outletVFaces.push({ i, j, vid, dir: botFluid ? 1 : -1 });
             }
-          } else if (!this.isLaserDsa && !this.isMattsonHelios && botFluid !== topFluid) {
+          } else if (!this.isLaserDsa && botFluid !== topFluid) {
             const x = (i + 0.5) * this.dx - cx;
             const angFromPosX = Math.abs(Math.atan2(z, x));
             if (x > 0 && angFromPosX <= exhaustHalfAngle) {
@@ -794,12 +914,13 @@
         const fluxRight2D = flux2D * (1.0 - tgfFrac);
         const fluxTgf2D = flux2D * tgfFrac;
 
-        const inHalfRad = (this.dsaInletArcDeg || 28) * (Math.PI / 180);
+        // Vertical multi-zone porous side inlet plate (26/60/61) flush along square right wall (82% of total flow)
+        const inHalfZ = Math.max(0.04, this.heliosInletHalfZ || (this.R * 0.80));
         let wInSum = 0;
         const inWeights = [];
         for (const f of this.inletFaces) {
-          const sNorm = inHalfRad > 1e-4 ? (f.ang / inHalfRad) : 0;
-          const wt = Math.max(0.42, 1.0 - 0.52 * sNorm * sNorm);
+          const sNorm = Math.max(-1, Math.min(1, f.z / inHalfZ));
+          const wt = Math.max(0.65, 1.0 - 0.30 * sNorm * sNorm);
           wInSum += wt * this.dx;
           inWeights.push(wt);
         }
@@ -847,14 +968,16 @@
         this.TmeanRef = Tmean;
 
         const leakCellsHelios = [];
+        const xLeftBoundH = -(this.heliosHalfW || this.R);
+        const zExhLimH = this.heliosExhHalfZ || (this.Rwafer * 0.45);
         for (let j = 1; j < n - 1; j++) {
           const z = (j + 0.5) * this.dx - this.cz;
-          if (Math.abs(z) > this.Rwafer * 0.45) continue;
+          if (Math.abs(z) > zExhLimH) continue;
           for (let i = 1; i < n - 1; i++) {
             const id = this.idx(i, j);
             if (this.cellType[id] !== TOP_FLUID) continue;
             const x = (i + 0.5) * this.dx - this.cx;
-            if (x < -this.R + 3.2 * this.dx) leakCellsHelios.push(id);
+            if (x < xLeftBoundH + 3.2 * this.dx) leakCellsHelios.push(id);
           }
         }
         this.o2LeakCells = leakCellsHelios;
@@ -1341,7 +1464,18 @@
             }
           }
         }
-      } else if (this.isLaserDsa || this.isMattsonHelios) {
+      } else if (this.isMattsonHelios) {
+        for (let j = 0; j < this.n; j++) {
+          for (let i = 1; i < this.n; i++) {
+            const uid = this.uIdx(i, j);
+            if (this.uFlag[uid] === TFACE_INTERIOR) {
+              this.u[uid] = -this.uBulkRef * 0.7;
+            } else if (this.uFlag[uid] === TFACE_INLET) {
+              this.u[uid] = this.uBC[uid];
+            }
+          }
+        }
+      } else if (this.isLaserDsa) {
         for (let j = 0; j < this.n; j++) {
           for (let i = 1; i < this.n; i++) {
             const uid = this.uIdx(i, j);

@@ -3019,7 +3019,7 @@
     helios_usj_spike: {
       title: 'USJ 雙面尖峰退火 (Mattson Helios® XP)',
       category: 'Double-Sided Linear Halogen Lamp USJ Spike RTP',
-      peakSpec: '1050 °C · Spike 1.5 s (FWHM · Soak 0s)',
+      peakSpec: '1050 °C · Spike FWHM ~1.2 s (Soak 0s)',
       peakChartLabel: '1050°C Spike（零平頂）',
       isZeroSoakSpike: true,
       rampSpec: '+220 / −75 °C/s 輻射衰減 (Double-Sided)',
@@ -3043,7 +3043,7 @@
       ],
       soakWindow: [10.8, 10.8],
       coolStart: 10.8,
-      objective: '於 Mattson Helios® XP 常壓薄型石英腔執行 1050°C 零平頂雙面尖峰退火（Soak = 0 s，1.5 s 代表峰溫下 50°C 即 ≥1000°C 之有效峰寬 FWHM，約 1.2 s），以 ~220 °C/s 快速升溫至單一尖峰隨即進入高溫快、低溫漸緩之輻射衰減降溫，藉由 DTEC 50/50、HotShield™ 與 Ripple™ 主動放射率補償／MBC 活化超淺接面並抑制熱擴散。',
+      objective: '於 Mattson Helios® XP 常壓薄型石英腔執行 1050°C 零平頂雙面尖峰退火（Soak = 0 s，峰溫下 50°C 有效峰寬 FWHM ~1.2 s），以 ~220 °C/s 快速升溫至單一尖峰隨即進入高溫快、低溫漸緩之輻射衰減降溫，藉由 DTEC 50/50、HotShield™ 與 Ripple™ 主動放射率補償／MBC 活化超淺接面並抑制熱擴散。',
       flowRationale: '依實機確認之 WO2009109896A1（Fig. 1–6）結構：約 82% 常壓 N₂ 經右側多層分區多孔石英側進氣板 (26/60/61，分區 66/67/68) 水平掃過旋轉晶圓 (90 rpm) 與 HotShield™ 上下方流道，另約 18% 經折彎壓扁 TGF Tube (40) 注入上氣室均壓後經多孔石英分氣板 (36) 孔陣垂直向下吹拂晶圓，匯流至左側門端 (14) 常壓背壓控制排出。'
     },
     helios_nisi_lowt: {

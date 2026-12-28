@@ -49,9 +49,12 @@
   const CELL_LSA_OPTICS_HEAD = 27;    // Veeco LSA101®: Upper Fixed CO2 10.6 µm Brewster-Angle Optical Head + 10 kHz Thermal Emission Detector
   const CELL_LSA_CHUCK = 28;          // Veeco LSA101®: Heated Wafer Chuck (150–450°C) mounted on XY Scanning Stage
   const CELL_LSA_XY_STAGE = 29;       // Veeco LSA101®: XY Dual-Axis Precision Scanning Stage base (open atmospheric platform)
-  const CELL_HELIOS_TGF_TUBE = 30;    // Mattson Helios® XP: Upper Top Gas Flow (TGF) Quartz Tube (horizontal along x with downward micro-holes)
-  const CELL_HELIOS_WAFER_TRAY = 31;  // Mattson Helios® XP: Rotating Thin Quartz Wafer Tray (synchronous rotation with wafer)
-  const CELL_HELIOS_CAGE_BALL = 32;   // Mattson Helios® XP: Localized Ball Cage & Bearing Balls between Wafer Tray and Lower Quartz Wall
+  const CELL_HELIOS_TGF_TUBE = 30;    // Mattson Helios® XP: Retained constant (legacy straight TGF tube removed in v75 per WO2009109896A1)
+  const CELL_HELIOS_WAFER_TRAY = 31;  // Mattson Helios® XP: Rotating Thin Quartz Wafer Tray (22, synchronous rotation with wafer)
+  const CELL_HELIOS_CAGE_BALL = 32;   // Mattson Helios® XP: Central Cage / Ball Bearing inside Lower Quartz Wall (7) central opening
+  const CELL_HELIOS_LINER_PLATE = 33; // Mattson Helios® XP (WO2009109896A1 Fig. 1): Porous Quartz Distribution Plate / Liner Plate (36) solid rim (46) & solid webs
+  const CELL_HELIOS_COLLAR_RING = 34; // Mattson Helios® XP (WO2009109896A1 Fig. 1-3): Open-Ring Collar Ring (38) enclosing upper plenum
+  const CELL_HELIOS_CENTER_SHAFT = 35;// Mattson Helios® XP (WO2009109896A1 Fig. 1): Central Rotating Wafer Tray Shaft (32, Ø~10 mm)
 
   // Face boundary flags
   const FACE_INTERIOR = 0;
@@ -66,7 +69,7 @@
   /**
    * 判斷格點是否屬於隨磁浮轉子同步旋轉之固體構件：
    * 晶圓 (Wafer)、Uni Ring / Edge Ring、Support Ring、Support Cylinder、Rotor，
-   * 以及 Mattson Helios® XP 同步旋轉之透明石英托盤 (CELL_HELIOS_WAFER_TRAY)。
+   * 以及 Mattson Helios® XP 同步旋轉之透明石英托盤 (CELL_HELIOS_WAFER_TRAY) 與中心軸心 (CELL_HELIOS_CENTER_SHAFT)。
    * 其表面施加無滑移旋轉切向邊界 u_theta = omega * r；其餘靜止壁面施加 u_theta = 0。
    */
   function isRotatingSolid(ct) {
@@ -76,7 +79,8 @@
            ct === CELL_SUPPORT_RING ||
            ct === CELL_SUPPORT ||
            ct === CELL_ROTOR ||
-           ct === CELL_HELIOS_WAFER_TRAY;
+           ct === CELL_HELIOS_WAFER_TRAY ||
+           ct === CELL_HELIOS_CENTER_SHAFT;
   }
 
   class RTPCFDSolver {
@@ -1306,12 +1310,22 @@
       if (isMattsonHelios) {
         // =========================================================================
         // MATTSON HELIOS® XP DOUBLE-SIDED LINEAR HALOGEN LAMP THIN-QUARTZ ATM RTP
-        // (chamberArch === 'mattson_helios', modeled along STEAG/AST US5965047A route):
+        // (chamberArch === 'mattson_helios', confirmed WO2009109896A1 Fig. 1–6 structure):
         //   - Upper & Lower Linear Halogen Lamp Banks + Cooled Reflectors (non-fluid zones)
-        //   - Upper & Lower Thin Quartz Chamber Walls enclosing thin horizontal process channel
-        //   - 300 mm Rotating Wafer centered in thin quartz channel (supported on Sharp Quartz Pins)
-        //   - Non-contact HotShield™ Edge Guard Ring flanking wafer with micro-clearance gap
-        //   - Right-side ATM Gas Inlet (flows over & under wafer + mild upper TGF component) -> Left Door-side Exhaust
+        //   - Upper (6) & Lower (7) Thin Quartz Chamber Walls enclosing horizontal process channel
+        //   - Upper TGF Assembly (24/36/38/40):
+        //       * Upper Plenum between Upper Quartz Wall (6) & Porous Quartz Liner Plate (36)
+        //       * Open-Ring Collar Ring (38) solid sidewalls enclosing upper plenum
+        //       * Porous Quartz Distribution Plate / Liner Plate (36): solid outer rim (46) +
+        //         central perforated porous array (42/44) with discrete vertical pores
+        //       * 18% TGF enters upper plenum eccentrically from right Collar Ring notch (48),
+        //         equalizes in plenum, and passes vertically downward ONLY through central pores (42/44)
+        //   - Right Multi-Zone Porous Quartz Main Inlet Plate (26/60/61, zones 66/67/68, 82% flow)
+        //     -> sweeps horizontally over & under wafer -> Left Door-side ATM Back-Pressure Exhaust (14)
+        //   - Lower Central Bearing Rotating Assembly (7/32/22/29/30/34):
+        //       * Central opening in Lower Quartz Wall (7) housing central Cage/Ball Bearing
+        //       * Ø~10 mm Central Shaft (32) rotating at 90 RPM with Wafer Tray (22) & short pins (29/30)
+        //   - Non-contact HotShield™ Edge Guard Ring flanking 300 mm wafer with micro-clearance gap
         //   - NO AMAT Edge Ring / Uni Ring / Rotor Cover / 3-Lift-Pin Assembly
         // =========================================================================
         const lowerLampCellsY = Math.max(8, Math.round(((gMm.lowerLampBoxMm || 10.0) * 1e-3) / this.dy));
@@ -1359,9 +1373,18 @@
           }
         }
 
-        // 2. Upper & Lower Thin Transparent Quartz Chamber Walls
+        // 2. Upper (6) & Lower (7) Thin Transparent Quartz Chamber Walls
+        //    Lower Quartz Wall (7) has a central opening at r = 0 for Central Shaft (32) + Central Cage/Ball Bearing
+        const shaftHalfCells = Math.max(4, Math.min(7, Math.round(((gMm.heliosShaftDiaMm || 10.0) * 0.5e-3) / this.dx)));
+        const bearRadCells = Math.max(shaftHalfCells + 5, Math.min(18, Math.round(((gMm.heliosBearingOutRadMm || 14.0) * 1e-3) / this.dx)));
+        const iShaftL = iMidL - shaftHalfCells + 1;
+        const iShaftR = iMidR + shaftHalfCells - 1;
+        const iBearL = iMidL - bearRadCells + 1;
+        const iBearR = iMidR + bearRadCells - 1;
+
         for (let j = jLowerQzBot; j <= jLowerQzTop; j++) {
           for (let i = iChamL; i < nx; i++) {
+            if (i >= iBearL && i <= iBearR) continue; // Central opening in Lower Quartz Wall (7)
             this.cellType[this.idx(i, j)] = CELL_HELIOS_QUARTZ_WALL;
           }
         }
@@ -1371,7 +1394,7 @@
           }
         }
 
-        // 3. 300 mm Rotating Silicon Wafer suspended centrally in thin quartz channel (supported on Sharp Quartz Pins)
+        // 3. 300 mm Rotating Silicon Wafer (2) suspended centrally in thin quartz channel
         for (let j = jWaferBotH; j <= jWaferTopH; j++) {
           for (let i = iWaferL; i <= iWaferR; i++) {
             this.cellType[this.idx(i, j)] = CELL_WAFER;
@@ -1388,27 +1411,70 @@
           }
         }
 
-        // 5. Upper Top Gas Flow (TGF) Quartz Tube extending horizontally from right inlet side over wafer
-        //    Preserves 2 fluid rows above tube & generous 15 fluid rows below tube above wafer.
-        const tgfTubeXStartMm = gMm.heliosTgfTubeXStartMm !== undefined ? gMm.heliosTgfTubeXStartMm : -110.0;
-        const tgfTubeXEndMm = gMm.heliosTgfTubeXEndMm !== undefined ? gMm.heliosTgfTubeXEndMm : gMm.chamberRadMm;
-        const tgfTubeCellsY = Math.max(2, Math.min(3, Math.round(((gMm.heliosTgfTubeDiaMm || 2.6) * 1e-3) / this.dy)));
-        const tgfTopGapCells = Math.max(2, Math.round(((gMm.heliosTgfTubeTopGapMm || 1.6) * 1e-3) / this.dy));
-        const jTgfTop = Math.max(jWaferTopH + 10, jChannelTop - tgfTopGapCells);
-        const jTgfBot = Math.max(jWaferTopH + 8, jTgfTop - tgfTubeCellsY + 1);
-        const iTgfL = Math.max(iChamL + 30, Math.min(iMidL, Math.round((this.xCenter + tgfTubeXStartMm * 1e-3) / this.dx)));
-        const iTgfR = Math.min(nx - 1, Math.max(iWaferR + 10, Math.round((this.xCenter + tgfTubeXEndMm * 1e-3) / this.dx) - 1));
-        for (let j = jTgfBot; j <= jTgfTop; j++) {
-          for (let i = iTgfL; i <= iTgfR; i++) {
-            this.cellType[this.idx(i, j)] = CELL_HELIOS_TGF_TUBE;
+        // 5. Upper TGF Assembly (WO2009109896A1 Fig. 1–3, 6):
+        //    - Upper Plenum (jPlenumBot..jPlenumTop) directly below Upper Quartz Wall (6), bounded by Collar Ring (38)
+        //    - Porous Quartz Distribution Plate / Liner Plate (36) at jLinerBot..jLinerTop:
+        //        * Solid outer rim (46): r = heliosLinerPorousRadMm .. heliosLinerRadMm (strictly impermeable solid)
+        //        * Central porous array (42/44): solid quartz plate with discrete open vertical fluid pores
+        //    - Collar Ring (38) sidewalls at jPlenumBot..jPlenumTop (strictly impermeable solid; TGF 18% injected eccentrically on right interior face)
+        const plenumCellsY = 4;
+        const jPlenumTop = jChannelTop;
+        const jPlenumBot = Math.max(jWaferTopH + 12, jPlenumTop - plenumCellsY + 1);
+        const jLinerTop = jPlenumBot - 1;
+        const jLinerBot = Math.max(jWaferTopH + 9, jLinerTop - 1);
+
+        const linerRadCells = Math.min(halfChamCells - 20, Math.max(halfWaferCells + 14, Math.round(((gMm.heliosLinerRadMm || 178.0) * 1e-3) / this.dx)));
+        const porousRadCells = Math.min(linerRadCells - 14, Math.max(halfWaferCells - 12, Math.round(((gMm.heliosLinerPorousRadMm || 146.0) * 1e-3) / this.dx)));
+        const iLinerL = Math.max(iChamL + 18, iMidL - linerRadCells + 1);
+        const iLinerR = Math.min(nx - 19, iMidR + linerRadCells - 1);
+        const iPorousL = Math.max(iLinerL + 10, iMidL - porousRadCells + 1);
+        const iPorousR = Math.min(iLinerR - 10, iMidR + porousRadCells - 1);
+
+        const collarOutCells = Math.min(linerRadCells - 2, Math.round(((gMm.heliosCollarOutRadMm || 174.0) * 1e-3) / this.dx));
+        const collarInCells = Math.max(porousRadCells + 6, Math.min(collarOutCells - 5, Math.round(((gMm.heliosCollarInRadMm || 166.0) * 1e-3) / this.dx)));
+        const iCollarL0 = Math.max(iLinerL + 1, iMidL - collarOutCells + 1);
+        const iCollarL1 = Math.min(iPorousL - 4, iMidL - collarInCells);
+        const iCollarR0 = Math.max(iPorousR + 4, iMidR + collarInCells);
+        const iCollarR1 = Math.min(iLinerR - 1, iMidR + collarOutCells - 1);
+
+        // Fill Liner Plate (36) as solid first, then carve regular vertical fluid pores across central porous zone (42/44)
+        for (let j = jLinerBot; j <= jLinerTop; j++) {
+          for (let i = iLinerL; i <= iLinerR; i++) {
+            this.cellType[this.idx(i, j)] = CELL_HELIOS_LINER_PLATE;
+          }
+        }
+        const linerHoleXMm = Array.isArray(gMm.heliosLinerHoleXMm) && gMm.heliosLinerHoleXMm.length > 0
+          ? gMm.heliosLinerHoleXMm.slice()
+          : [-138, -116.8, -95.5, -74.3, -53.1, -31.8, -10.6, 10.6, 31.8, 53.1, 74.3, 95.5, 116.8, 138];
+        const tgfPorousHoles = [];
+        for (let hk = 0; hk < linerHoleXMm.length; hk++) {
+          const iH = Math.round((this.xCenter + linerHoleXMm[hk] * 1e-3) / this.dx);
+          const i0 = Math.max(iPorousL + 1, iH - 1);
+          const i1 = Math.min(iPorousR - 1, iH);
+          if (i1 >= i0) {
+            for (let j = jLinerBot; j <= jLinerTop; j++) {
+              for (let i = i0; i <= i1; i++) {
+                this.cellType[this.idx(i, j)] = CELL_FLUID;
+              }
+            }
+            tgfPorousHoles.push([i0, i1]);
           }
         }
 
-        // 6. Lower Rotating Support Assembly: Thin Quartz Wafer Tray (synchronous rotation) + Localized Cage & Balls
-        //    Allocates lowerGapMm (j = jChannelBot..jWaferBotH-1) cleanly while keeping fluid paths open:
-        //      - Open channel above tray (between wafer & tray, spanned by short Sharp Quartz Pins)
-        //      - Open outer clearance beyond tray outer edge (r = 162..215 mm) on both left & right sides
-        //      - Open under-tray flow pass-through around localized left/right Cage + Ball solids (no sealed pocket!)
+        // Solid Collar Ring (38) left & right sidewalls connecting Liner Plate (36) up to Upper Quartz Wall (6)
+        for (let j = jPlenumBot; j <= jPlenumTop; j++) {
+          for (let i = iCollarL0; i <= iCollarL1; i++) {
+            this.cellType[this.idx(i, j)] = CELL_HELIOS_COLLAR_RING;
+          }
+          for (let i = iCollarR0; i <= iCollarR1; i++) {
+            this.cellType[this.idx(i, j)] = CELL_HELIOS_COLLAR_RING;
+          }
+        }
+
+        // 6. Lower Central Bearing Rotating Assembly (WO2009109896A1 Fig. 1):
+        //    - Transparent rotating quartz Wafer Tray (22) carried by Ø~10 mm Central Shaft (32)
+        //    - Central Cage / Ball Bearing inside Lower Quartz Wall (7) central opening (r = 0; NO outer-ring balls!)
+        //    - Open left/right clearance beyond Wafer Tray (r = 162..215 mm) prevents any sealed dead pocket
         const trayRadCells = Math.min(halfChamCells - 24, Math.max(halfWaferCells + 6, Math.round(((gMm.heliosTrayRadiusMm || 162.0) * 1e-3) / this.dx)));
         const iTrayL = Math.max(iChamL + 20, iMidL - trayRadCells + 1);
         const iTrayR = Math.min(nx - 21, iMidR + trayRadCells - 1);
@@ -1421,44 +1487,44 @@
           }
         }
 
-        // Localized left/right Ball Cage + Bearing Balls core beneath Wafer Tray (1 fluid row clearance
-        // above & below in 2D cross-section represents circumferential 3D gas pass-through between discrete balls)
-        const ballPcrCells = Math.round(((gMm.heliosBallPcrMm || 132.0) * 1e-3) / this.dx);
-        const cageHalfCells = Math.max(4, Math.min(8, Math.round(((gMm.heliosCageHalfWidthMm || 8.0) * 0.75e-3) / this.dx)));
-        const iBallCenterL = Math.max(iTrayL + cageHalfCells + 2, iMidL - ballPcrCells);
-        const iBallCenterR = Math.min(iTrayR - cageHalfCells - 2, iMidR + ballPcrCells);
-        const iCageL0 = Math.max(iTrayL + 2, iBallCenterL - cageHalfCells);
-        const iCageL1 = Math.min(iMidL - 20, iBallCenterL + cageHalfCells);
-        const iCageR0 = Math.max(iMidR + 20, iBallCenterR - cageHalfCells);
-        const iCageR1 = Math.min(iTrayR - 2, iBallCenterR + cageHalfCells);
-        const jCageBot = jChannelBot + 1;
-        const jCageTop = Math.max(jCageBot + 1, jTrayBot - 2);
-        for (let j = jCageBot; j <= jCageTop; j++) {
-          for (let i = iCageL0; i <= iCageL1; i++) {
+        // Central Rotating Shaft (32, Ø~10 mm) from lower drive (j=0) through Lower Quartz Wall opening up to Wafer Tray (22)
+        for (let j = 0; j < jTrayBot; j++) {
+          for (let i = iShaftL; i <= iShaftR; i++) {
+            this.cellType[this.idx(i, j)] = CELL_HELIOS_CENTER_SHAFT;
+          }
+        }
+
+        // Central Cage / Ball Bearing seated inside Lower Quartz Wall (7) central opening around Shaft (32)
+        const jBearBot = jLowerQzBot;
+        const jBearTop = Math.min(jTrayBot - 2, jChannelBot + 1);
+        for (let j = jLowerQzBot; j <= jLowerQzTop; j++) {
+          for (let i = iBearL; i < iShaftL; i++) {
             this.cellType[this.idx(i, j)] = CELL_HELIOS_CAGE_BALL;
           }
-          for (let i = iCageR0; i <= iCageR1; i++) {
+          for (let i = iShaftR + 1; i <= iBearR; i++) {
+            this.cellType[this.idx(i, j)] = CELL_HELIOS_CAGE_BALL;
+          }
+        }
+        // Upper bearing collar shoulder protruding cleanly just above Lower Quartz Wall opening
+        for (let j = jChannelBot; j <= jBearTop; j++) {
+          for (let i = Math.min(iShaftL - 1, iBearL + 2); i < iShaftL; i++) {
+            this.cellType[this.idx(i, j)] = CELL_HELIOS_CAGE_BALL;
+          }
+          for (let i = iShaftR + 1; i <= Math.max(iShaftR + 1, iBearR - 2); i++) {
             this.cellType[this.idx(i, j)] = CELL_HELIOS_CAGE_BALL;
           }
         }
 
-        // Right-side ATM Gas Inlet (spanning upper & lower sub-channels below TGF Tube) -> Left Door-side Exhaust (STEAG/AST route)
+        // Right-side Multi-Zone Porous Quartz Main Inlet Plate (26/60/61, Zones 66/67/68) -> Left Door-side ATM Exhaust (14)
         const jInletBotH = jChannelBot + 2;
-        const jInletTopH = Math.min(jChannelTop - 2, jTgfBot - 2);
+        const jInletTopH = Math.max(jWaferTopH + 4, jLinerBot - 2);
+        const heliosInletZones = [
+          { id: 66, jBot: Math.min(jInletTopH, jWaferTopH + 2), jTop: jInletTopH, share: 0.42 }, // Upper zone (66)
+          { id: 67, jBot: jWaferBotH, jTop: jWaferTopH, share: 0.16 },                           // Middle zone (67)
+          { id: 68, jBot: jInletBotH, jTop: Math.max(jInletBotH, jWaferBotH - 2), share: 0.42 }  // Lower zone (68)
+        ];
         const jExhBotH = jChannelBot + 2;
         const jExhTopH = jChannelTop - 2;
-
-        // Multi-hole Top Gas Flow (TGF) downward injection ports along bottom surface of TGF Tube (j = jTgfBot)
-        const tgfHoleXMm = Array.isArray(gMm.heliosTgfHoleXMm) && gMm.heliosTgfHoleXMm.length > 0
-          ? gMm.heliosTgfHoleXMm.slice()
-          : [-98, -64, -30, 4, 38, 72, 106, 140];
-        const tgfPorts = [];
-        for (let hk = 0; hk < tgfHoleXMm.length; hk++) {
-          const iH = Math.round((this.xCenter + tgfHoleXMm[hk] * 1e-3) / this.dx);
-          const i0 = Math.max(iTgfL + 1, iH - 2);
-          const i1 = Math.min(iTgfR - 1, iH + 2);
-          if (i1 >= i0) tgfPorts.push([i0, i1]);
-        }
 
         this.geom = {
           W: this.W,
@@ -1484,18 +1550,22 @@
           jHeFace: ny,
           lowerPurgePorts: [],
           windowPurgePorts: [],
-          tgfPorts,
-          tgfHoleXMm,
-          tgfTubeXStartMm,
-          tgfTubeXEndMm,
-          // Helios-specific coordinates
+          tgfPorts: tgfPorousHoles,
+          tgfPorousHoles,
+          linerHoleXMm,
+          heliosInletZones,
+          // Helios-specific WO2009109896A1 coordinates
           jLowerLampTop, jLowerQzBot, jLowerQzTop,
           jChannelBot, jChannelTop,
           jUpperQzBot, jUpperQzTop, jUpperLampBot,
+          jPlenumBot, jPlenumTop,
+          jLinerBot, jLinerTop,
+          iLinerL, iLinerR, iPorousL, iPorousR,
+          iCollarL0, iCollarL1, iCollarR0, iCollarR1,
           iHsOutL, iHsInL, iHsInR, iHsOutR,
-          iTgfL, iTgfR, jTgfBot, jTgfTop, jTgfFace: jTgfBot,
           iTrayL, iTrayR, jTrayBot, jTrayTop,
-          iCageL0, iCageL1, iCageR0, iCageR1, jCageBot, jCageTop,
+          iShaftL, iShaftR,
+          iBearL, iBearR, jBearBot, jBearTop,
           // Shared geometry coordinates
           iLampL: iChamL, iLampR: nx - 1, jWindowBot: jLowerQzBot, jWindowTop: jLowerQzTop,
           iCoolL: -1, iCoolR: -1, jCoolBot: ny,
@@ -1556,17 +1626,26 @@
           }
         }
 
-        // Left Door-side Exhaust (i = iChamL, outward normal = -x)
+        // Left Door-side ATM Exhaust (14) at i = iChamL (outward normal = -x)
         for (let j = jExhBotH; j <= jExhTopH; j++) {
           if (this.cellType[this.idx(iChamL, j)] === CELL_FLUID) {
             this.uFlag[this.uIdx(iChamL, j)] = FACE_OUTLET_TOP;
           }
         }
 
-        // Right-side ATM Main Gas Inlet (i = nx, flowing leftward -x into both upper & lower sub-channels)
-        for (let j = jInletBotH; j <= jInletTopH; j++) {
-          if (this.cellType[this.idx(nx - 1, j)] === CELL_FLUID) {
-            this.uFlag[this.uIdx(nx, j)] = FACE_INLET_TOP;
+        // Right-side Multi-Zone Porous Quartz Main Gas Inlet (66/67/68) at i = nx (flowing leftward -x)
+        for (const zDef of heliosInletZones) {
+          for (let j = zDef.jBot; j <= zDef.jTop; j++) {
+            if (this.cellType[this.idx(nx - 1, j)] === CELL_FLUID) {
+              this.uFlag[this.uIdx(nx, j)] = FACE_INLET_TOP;
+            }
+          }
+        }
+
+        // Upper Plenum Eccentric TGF Inlet (40/54) entering through right Collar Ring notch (48) at i = iCollarR0
+        for (let j = jPlenumBot; j <= jPlenumTop; j++) {
+          if (this.cellType[this.idx(iCollarR0 - 1, j)] === CELL_FLUID) {
+            this.uFlag[this.uIdx(iCollarR0, j)] = FACE_INLET_TOP;
           }
         }
 
@@ -2814,61 +2893,76 @@
         return;
       }
 
-      // Mattson Helios® XP: Right-side ATM horizontal main inlet (82% splitting cleanly above & below wafer)
-      // + upper TGF Tube multi-hole downward injection (18% at TGF Tube bottom edge) -> Left Door-side Exhaust (STEAG/AST US5965047A route)
+      // Mattson Helios® XP (WO2009109896A1 Fig. 1–6):
+      //   1. Right-side Multi-Zone Porous Quartz Main Inlet (26/60/61, Zones 66/67/68: ~82% horizontal leftward flow)
+      //   2. Upper Plenum Eccentric TGF Inlet (40/54 through right Collar Ring notch 48: ~18% flow equalizing inside
+      //      upper plenum above Porous Quartz Distribution Plate / Liner Plate 36, then flowing vertically down through pores 42/44)
+      //   -> Left Door-side ATM Back-Pressure Exhaust (14)
       if (g.isMattsonHelios) {
         const tgfFrac = 0.18;
         const fluxRight2D = fluxTop2D * (1.0 - tgfFrac);
         const fluxTgf2D = fluxTop2D * tgfFrac;
 
-        // 1. Right-side horizontal ATM Gas Inlet (i = nx, j = jInletBot..jInletTop, flowing leftward -x)
-        const nInRows = Math.max(1, g.jInletTop - g.jInletBot + 1);
-        let wInSum = 0;
-        const inRows = [];
-        for (let j = g.jInletBot; j <= g.jInletTop; j++) {
+        // 1. Right-side Multi-Zone Porous Quartz Main Inlet (i = nx, Zones 66/67/68, flowing leftward -x)
+        for (let j = g.jChannelBot; j <= g.jChannelTop; j++) {
           this.uFlag[this.uIdx(nx, j)] = FACE_SOLID;
-          if (this.cellType[this.idx(nx - 1, j)] !== CELL_FLUID) continue;
-          const s = nInRows > 1 ? (((j - g.jInletBot + 0.5) / nInRows) * 2 - 1) : 0;
-          const wt = Math.max(0.45, 1.0 - 0.48 * s * s);
-          wInSum += wt * this.dy;
-          inRows.push({ j, wt });
         }
-        if (wInSum > 1e-9) {
-          const uPeakIn = fluxRight2D / wInSum;
-          for (const row of inRows) {
-            const uid = this.uIdx(nx, row.j);
-            this.uFlag[uid] = FACE_INLET_TOP;
-            this.uBC[uid] = -uPeakIn * row.wt;
+        const zones = Array.isArray(g.heliosInletZones) && g.heliosInletZones.length > 0
+          ? g.heliosInletZones
+          : [{ id: 66, jBot: g.jInletBot, jTop: g.jInletTop, share: 1.0 }];
+        let shareSum = 0;
+        for (const zDef of zones) shareSum += (zDef.share || 0);
+        if (shareSum <= 1e-9) shareSum = 1.0;
+
+        for (const zDef of zones) {
+          const zFlux = fluxRight2D * ((zDef.share || 0) / shareSum);
+          const nZRows = Math.max(1, zDef.jTop - zDef.jBot + 1);
+          let wZSum = 0;
+          const zRows = [];
+          for (let j = zDef.jBot; j <= zDef.jTop; j++) {
+            if (this.cellType[this.idx(nx - 1, j)] !== CELL_FLUID) continue;
+            const s = nZRows > 1 ? (((j - zDef.jBot + 0.5) / nZRows) * 2 - 1) : 0;
+            // Multi-hole porous side inlet plate produces flat uniform profile per zone
+            const wt = Math.max(0.65, 1.0 - 0.30 * s * s);
+            wZSum += wt * this.dy;
+            zRows.push({ j, wt });
+          }
+          if (wZSum > 1e-9) {
+            const uPeakZ = zFlux / wZSum;
+            for (const row of zRows) {
+              const uid = this.uIdx(nx, row.j);
+              this.uFlag[uid] = FACE_INLET_TOP;
+              this.uBC[uid] = -uPeakZ * row.wt;
+            }
           }
         }
 
-        // 2. Top Gas Flow (TGF) multi-hole downward injection at bottom edge of TGF Quartz Tube (j = jTgfFace)
-        const jTgfInject = Number.isFinite(g.jTgfFace) ? g.jTgfFace : g.jUpperQzBot;
-        if (g.tgfPorts && g.tgfPorts.length > 0 && Number.isFinite(jTgfInject)) {
+        // 2. Upper Plenum Eccentric TGF Inlet (40/54) entering horizontally leftward from right Collar Ring notch (i = iCollarR0)
+        //    Gas equalizes across upper plenum (jPlenumBot..jPlenumTop) and flows strictly downward through central porous array (42/44)
+        if (Number.isFinite(g.iCollarR0) && Number.isFinite(g.jPlenumBot) && Number.isFinite(g.jPlenumTop)) {
+          const nPlenRows = Math.max(1, g.jPlenumTop - g.jPlenumBot + 1);
           let wTgfSum = 0;
-          const tgfFaces = [];
-          for (const [i0, i1] of g.tgfPorts) {
-            const span = Math.max(1, i1 - i0 + 1);
-            for (let i = i0; i <= i1; i++) {
-              this.vFlag[this.vIdx(i, jTgfInject)] = FACE_SOLID;
-              if (this.cellType[this.idx(i, jTgfInject - 1)] !== CELL_FLUID) continue;
-              const s = span > 1 ? (((i - i0 + 0.5) / span) * 2 - 1) : 0;
-              const wt = Math.max(0.42, 1.0 - 0.48 * s * s);
-              wTgfSum += wt * this.dx;
-              tgfFaces.push({ i, wt });
-            }
+          const tgfRows = [];
+          for (let j = g.jPlenumBot; j <= g.jPlenumTop; j++) {
+            const uid = this.uIdx(g.iCollarR0, j);
+            this.uFlag[uid] = FACE_SOLID;
+            if (this.cellType[this.idx(g.iCollarR0 - 1, j)] !== CELL_FLUID) continue;
+            const s = nPlenRows > 1 ? (((j - g.jPlenumBot + 0.5) / nPlenRows) * 2 - 1) : 0;
+            const wt = Math.max(0.55, 1.0 - 0.38 * s * s);
+            wTgfSum += wt * this.dy;
+            tgfRows.push({ j, wt });
           }
           if (wTgfSum > 1e-9) {
-            const vTgfDown = -fluxTgf2D / wTgfSum;
-            for (const f of tgfFaces) {
-              const vid = this.vIdx(f.i, jTgfInject);
-              this.vFlag[vid] = FACE_INLET_TOP;
-              this.vBC[vid] = vTgfDown * f.wt;
+            const uPeakTgf = fluxTgf2D / wTgfSum;
+            for (const row of tgfRows) {
+              const uid = this.uIdx(g.iCollarR0, row.j);
+              this.uFlag[uid] = FACE_INLET_TOP;
+              this.uBC[uid] = -uPeakTgf * row.wt; // Leftward (-x) from eccentric right Collar Ring notch into upper plenum
             }
           }
         }
 
-        const chanHeightM = Math.max(0.012, (g.jChannelTop - g.jChannelBot + 1) * this.dy);
+        const chanHeightM = Math.max(0.012, (g.jLinerBot - g.jChannelBot) * this.dy);
         const slitHeightM = Math.max(1, g.jInletTop - g.jInletBot + 1) * this.dy;
         this.insertMountTop = false;
         this.uInletAvg = fluxRight2D / Math.max(1e-4, slitHeightM);
@@ -3248,7 +3342,7 @@
           } else if (ct === CELL_HELIOS_HOTSHIELD) {
             const hSt = this.heliosThermalModel ? (this.heliosState || this.heliosThermalModel.getState()) : null;
             this.T[id] = hSt ? (hSt.hotShieldTempC + 273.15) : (Twin + 0.92 * Math.max(0, Tw - Twin));
-          } else if (ct === CELL_HELIOS_TGF_TUBE) {
+          } else if (ct === CELL_HELIOS_TGF_TUBE || ct === CELL_HELIOS_LINER_PLATE || ct === CELL_HELIOS_COLLAR_RING) {
             const hSt = this.heliosThermalModel ? (this.heliosState || this.heliosThermalModel.getState()) : null;
             this.T[id] = hSt
               ? Math.max(300.0, (0.65 * hSt.upperQuartzTempC + 0.35 * 25.0) + 273.15)
@@ -3258,7 +3352,7 @@
             this.T[id] = hSt
               ? Math.max(300.0, (0.42 * hSt.waferMeanTempC + 0.58 * hSt.lowerQuartzTempC) + 273.15)
               : Math.max(300.0, Twin + 0.45 * Math.max(0, Tw - Twin));
-          } else if (ct === CELL_HELIOS_CAGE_BALL) {
+          } else if (ct === CELL_HELIOS_CAGE_BALL || ct === CELL_HELIOS_CENTER_SHAFT) {
             const hSt = this.heliosThermalModel ? (this.heliosState || this.heliosThermalModel.getState()) : null;
             this.T[id] = hSt
               ? Math.max(300.0, (0.20 * hSt.waferMeanTempC + 0.80 * hSt.lowerQuartzTempC) + 273.15)
@@ -3342,13 +3436,24 @@
           }
         }
       } else if (g.isMattsonHelios) {
-        for (let j = g.jChannelBot; j <= g.jChannelTop; j++) {
-          const f = (j - g.jChannelBot + 0.5) / Math.max(1, g.jChannelTop - g.jChannelBot + 1);
+        const jMainTop = Number.isFinite(g.jLinerBot) ? (g.jLinerBot - 1) : g.jChannelTop;
+        for (let j = g.jChannelBot; j <= jMainTop; j++) {
+          const f = (j - g.jChannelBot + 0.5) / Math.max(1, jMainTop - g.jChannelBot + 1);
           const prof = Math.max(0.25, 4 * f * (1 - f));
           for (let i = g.iChamL + 1; i < this.nx; i++) {
             const uid = this.uIdx(i, j);
             if (this.uFlag[uid] === FACE_INTERIOR) {
               this.u[uid] = -this.uBulkRef * prof;
+            }
+          }
+        }
+        if (Number.isFinite(g.jPlenumBot) && Number.isFinite(g.jPlenumTop)) {
+          for (let j = g.jPlenumBot; j <= g.jPlenumTop; j++) {
+            for (let i = (g.iCollarL1 || g.iChamL) + 1; i < (g.iCollarR0 || this.nx); i++) {
+              const uid = this.uIdx(i, j);
+              if (this.uFlag[uid] === FACE_INTERIOR) {
+                this.u[uid] = -0.35 * this.uBulkRef;
+              }
             }
           }
         }
@@ -3799,7 +3904,7 @@
           } else if (ct === CELL_HELIOS_HOTSHIELD) {
             const hSt = this.heliosThermalModel ? (this.heliosState || this.heliosThermalModel.getState()) : null;
             this.T[id] = hSt ? (hSt.hotShieldTempC + 273.15) : (Twin + 0.92 * Math.max(0, Tw - Twin));
-          } else if (ct === CELL_HELIOS_TGF_TUBE) {
+          } else if (ct === CELL_HELIOS_TGF_TUBE || ct === CELL_HELIOS_LINER_PLATE || ct === CELL_HELIOS_COLLAR_RING) {
             const hSt = this.heliosThermalModel ? (this.heliosState || this.heliosThermalModel.getState()) : null;
             this.T[id] = hSt
               ? Math.max(300.0, (0.65 * hSt.upperQuartzTempC + 0.35 * 25.0) + 273.15)
@@ -3809,7 +3914,7 @@
             this.T[id] = hSt
               ? Math.max(300.0, (0.42 * hSt.waferMeanTempC + 0.58 * hSt.lowerQuartzTempC) + 273.15)
               : Math.max(300.0, Twin + 0.45 * Math.max(0, Tw - Twin));
-          } else if (ct === CELL_HELIOS_CAGE_BALL) {
+          } else if (ct === CELL_HELIOS_CAGE_BALL || ct === CELL_HELIOS_CENTER_SHAFT) {
             const hSt = this.heliosThermalModel ? (this.heliosState || this.heliosThermalModel.getState()) : null;
             this.T[id] = hSt
               ? Math.max(300.0, (0.20 * hSt.waferMeanTempC + 0.80 * hSt.lowerQuartzTempC) + 273.15)
@@ -4491,6 +4596,28 @@
             const uid = this.uIdx(i, j);
             if (this.uFlag[uid] === FACE_INTERIOR) {
               this.u[uid] = this.uTmp[uid];
+            }
+          }
+        }
+      }
+
+      // -----------------------------------------------------------------------
+      // 3c. Mattson Helios® XP Porous Quartz Distribution Plate / Liner Plate (36)
+      //     High-resistance vertical porous orifices (42/44) equalize upper plenum pressure
+      //     so TGF gas exits evenly downward through all central pores (strictly Helios-only).
+      // -----------------------------------------------------------------------
+      if (g.isMattsonHelios && g.tgfPorousHoles && g.tgfPorousHoles.length > 0 && Number.isFinite(g.jLinerBot) && Number.isFinite(g.jLinerTop)) {
+        const Lplate = Math.max(0.0015, (g.jLinerTop - g.jLinerBot + 1) * dy);
+        const uRefTgf = Math.max(0.08, Math.abs(this.uBulkRef || 0.2));
+        for (const [i0, i1] of g.tgfPorousHoles) {
+          for (let j = g.jLinerBot; j <= g.jLinerTop + 1; j++) {
+            for (let i = i0; i <= i1; i++) {
+              const vid = this.vIdx(i, j);
+              if (this.vFlag[vid] !== FACE_INTERIOR) continue;
+              const vVal = this.v[vid];
+              const cPorous = (8.0 * uRefTgf + 4.5 * Math.abs(vVal)) / Lplate;
+              const upBackMult = vVal > 0 ? 2.5 : 1.0; // Discourage upward backflow into upper plenum
+              this.v[vid] = vVal / (1.0 + upBackMult * cPorous * dt);
             }
           }
         }
@@ -5522,9 +5649,12 @@
         '固定式 CO₂ 10.6 µm 光學頭 + 10 kHz 發射偵測器 (Fixed CO₂ Optical Head)',
         '加熱晶圓吸盤 (Heated Wafer Chuck · 150–450°C)',
         'XY 雙軸精密掃描平台 (XY Dual-Axis Precision Scanning Stage)',
-        '上方 TGF 石英進氣管 (TGF Tube · Top Gas Flow)',
-        '旋轉石英晶圓托盤 (Rotating Quartz Wafer Tray)',
-        '滾珠保持架與軸承滾珠 (Ball Cage & Bearing Balls)'
+        '上方 TGF 進氣管 (TGF Tube · 40)',
+        '旋轉透明石英晶圓托盤 (Rotating Quartz Wafer Tray · 22)',
+        '中心軸承與保持架 (Central Cage / Ball Bearing)',
+        '多孔石英分氣板 / Liner Plate (36 · 中心多孔 42/44 + 實心緣 46)',
+        '開口環形石英領環 (Collar Ring · 38)',
+        '中心旋轉軸心 (Wafer Tray Central Shaft · 32, Ø~10 mm)'
       ];
       const uc = 0.5 * (this.u[this.uIdx(i, j)] + this.u[this.uIdx(i + 1, j)]);
       const vc = 0.5 * (this.v[this.vIdx(i, j)] + this.v[this.vIdx(i, j + 1)]);
@@ -5586,6 +5716,7 @@
     CELL_SHOWERHEAD, CELL_PYRA_PEDESTAL, CELL_PYRA_STEM, CELL_PYRA_LINER,
     CELL_HELIOS_LAMP_BANK, CELL_HELIOS_QUARTZ_WALL, CELL_HELIOS_HOTSHIELD,
     CELL_HELIOS_TGF_TUBE, CELL_HELIOS_WAFER_TRAY, CELL_HELIOS_CAGE_BALL,
+    CELL_HELIOS_LINER_PLATE, CELL_HELIOS_COLLAR_RING, CELL_HELIOS_CENTER_SHAFT,
     CELL_FLA_LAMP_CHAMBER, CELL_FLA_QUARTZ_WINDOW, CELL_FLA_SUSCEPTOR, CELL_FLA_ASSIST_LAMP,
     CELL_LSA_OPTICS_HEAD, CELL_LSA_CHUCK, CELL_LSA_XY_STAGE,
     FACE_INTERIOR, FACE_SOLID, FACE_INLET_TOP, FACE_OUTLET_TOP, FACE_INLET_PURGE, FACE_OUTLET_PURGE, FACE_INLET_HE_QUENCH, FACE_INLET_WINDOW_PURGE

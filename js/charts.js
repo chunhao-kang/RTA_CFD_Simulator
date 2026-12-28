@@ -676,8 +676,21 @@
       if (rec.soakWindow && rec.soakWindow.length === 2) {
         const sx0 = mapX(rec.soakWindow[0]);
         const sx1 = mapX(rec.soakWindow[1]);
-        ctx.fillStyle = 'rgba(254, 243, 199, 0.55)';
-        ctx.fillRect(sx0, padT, Math.max(3, sx1 - sx0), ph);
+        if (rec.isZeroSoakSpike || Math.abs(rec.soakWindow[1] - rec.soakWindow[0]) < 1e-6) {
+          // Zero flat-top spike apex hairline (e.g., Mattson Helios USJ Spike, Soak = 0 s)
+          ctx.save();
+          ctx.strokeStyle = 'rgba(217, 119, 6, 0.72)';
+          ctx.lineWidth = 1.2;
+          ctx.setLineDash([3, 2]);
+          ctx.beginPath();
+          ctx.moveTo(sx0, padT);
+          ctx.lineTo(sx0, padT + ph);
+          ctx.stroke();
+          ctx.restore();
+        } else {
+          ctx.fillStyle = 'rgba(254, 243, 199, 0.55)';
+          ctx.fillRect(sx0, padT, Math.max(3, sx1 - sx0), ph);
+        }
       }
       if (rec.isCustomSteps && Array.isArray(rec.steps)) {
         for (const st of rec.steps) {
@@ -817,7 +830,7 @@
         const labelX = Math.max(padL + 42, Math.min(padL + pw - 42, peakMidX));
         ctx.fillStyle = '#991b1b';
         ctx.textAlign = 'center';
-        ctx.fillText(rec.peakSpec, labelX, Math.max(padT + 11, yPeak - 6));
+        ctx.fillText(rec.peakChartLabel || rec.peakSpec, labelX, Math.max(padT + 11, yPeak - 6));
       }
       // Subtle step labels near bottom of Purge & Cool zones
       ctx.fillStyle = '#64748b';
@@ -866,9 +879,18 @@
         ctx.strokeStyle = '#ffffff';
         ctx.lineWidth = 1.4;
         ctx.stroke();
-        // Live actual wafer temperature dot on playback cursor (shows real PID tracking vs T_set!)
+        // Live actual wafer temperature dot on playback cursor (shows real PID / Helios MBC tracking vs T_set!)
+        const isHeliosRec = !!(this.solver.geom && this.solver.geom.isMattsonHelios);
+        const helCur = isHeliosRec ? (this.solver.metrics && this.solver.metrics.helios) : null;
         const thCur = this.solver.metrics && this.solver.metrics.thermal;
-        if (thCur && thCur.controlMode === 'pid') {
+        if (helCur && Number.isFinite(helCur.waferMeanTempC)) {
+          const cyAct = mapY(helCur.waferMeanTempC);
+          ctx.fillStyle = '#ea580c';
+          ctx.beginPath(); ctx.arc(cx, cyAct, 3.8, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 1.2;
+          ctx.stroke();
+        } else if (thCur && thCur.controlMode === 'pid') {
           const cyAct = mapY(thCur.meanTempC);
           ctx.fillStyle = '#ea580c';
           ctx.beginPath(); ctx.arc(cx, cyAct, 3.8, 0, Math.PI * 2); ctx.fill();
@@ -889,14 +911,20 @@
         ctx.fillText(`RUN t=${this.playbackTime.toFixed(1)}s · ${phaseTxt}${stepExtra}`, padL, 12);
         ctx.textAlign = 'right';
         ctx.fillStyle = '#b91c1c';
-        const actTxt = thCur && thCur.controlMode === 'pid'
-          ? `Set ${Math.round(sample.tempC)}° / 實 ${Math.round(thCur.meanTempC)}°C`
-          : `T = ${Math.round(sample.tempC)} °C`;
+        const actTxt = (helCur && Number.isFinite(helCur.waferMeanTempC))
+          ? `Set ${Math.round(sample.tempC)}° / 實 ${Math.round(helCur.waferMeanTempC)}°C`
+          : (thCur && thCur.controlMode === 'pid'
+            ? `Set ${Math.round(sample.tempC)}° / 實 ${Math.round(thCur.meanTempC)}°C`
+            : `T = ${Math.round(sample.tempC)} °C`);
         ctx.fillText(actTxt, padL + pw, 12);
       } else {
         // Static recipe summary header inside chart margin
+        const isHeliosStat = !!(this.solver.geom && this.solver.geom.isMattsonHelios);
+        const helStat = isHeliosStat ? (this.solver.metrics && this.solver.metrics.helios) : null;
         const thStat = this.solver.metrics && this.solver.metrics.thermal;
-        const curT = thStat ? thStat.meanTempC : this.solver.params.waferTempC;
+        const curT = (helStat && Number.isFinite(helStat.waferMeanTempC))
+          ? helStat.waferMeanTempC
+          : (thStat ? thStat.meanTempC : this.solver.params.waferTempC);
         ctx.font = '600 10px "Helvetica Neue", "Inter", sans-serif';
         ctx.fillStyle = '#b91c1c';
         ctx.textAlign = 'left';

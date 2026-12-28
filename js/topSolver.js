@@ -246,14 +246,15 @@
       this.RhsOut = (gMm.hotShieldOutRadMm || 174.5) * 1e-3;
       this.RsharpPin = (gMm.sharpPinPcrMm || 105.0) * 1e-3;
       this.Rtray = (gMm.heliosTrayRadiusMm || 162.0) * 1e-3;
-      this.RballPcr = (gMm.heliosBallPcrMm || 132.0) * 1e-3;
-      this.RcageHalfW = (gMm.heliosCageHalfWidthMm || 8.0) * 1e-3;
-      this.heliosBallCount = gMm.heliosBallCount || 14;
-      this.tgfTubeXStart = (gMm.heliosTgfTubeXStartMm !== undefined ? gMm.heliosTgfTubeXStartMm : -110.0) * 1e-3;
-      this.tgfTubeXEnd = (gMm.heliosTgfTubeXEndMm !== undefined ? gMm.heliosTgfTubeXEndMm : gMm.chamberRadMm) * 1e-3;
-      this.tgfHoleX = Array.isArray(gMm.heliosTgfHoleXMm) && gMm.heliosTgfHoleXMm.length > 0
-        ? gMm.heliosTgfHoleXMm.map((mm) => mm * 1e-3)
-        : [-0.098, -0.064, -0.030, 0.004, 0.038, 0.072, 0.106, 0.140];
+      this.Rliner = (gMm.heliosLinerRadMm || 178.0) * 1e-3;
+      this.RlinerPorous = (gMm.heliosLinerPorousRadMm || 146.0) * 1e-3;
+      this.RcollarIn = (gMm.heliosCollarInRadMm || 166.0) * 1e-3;
+      this.RcollarOut = (gMm.heliosCollarOutRadMm || 174.0) * 1e-3;
+      this.heliosCollarNotchDegStart = gMm.heliosCollarNotchDegStart !== undefined ? gMm.heliosCollarNotchDegStart : 22;
+      this.heliosCollarNotchDegEnd = gMm.heliosCollarNotchDegEnd !== undefined ? gMm.heliosCollarNotchDegEnd : 54;
+      this.Rshaft = (gMm.heliosShaftDiaMm || 10.0) * 0.5e-3;
+      this.RbearingOut = (gMm.heliosBearingOutRadMm || 14.0) * 1e-3;
+      this.heliosBearingBallCount = gMm.heliosBearingBallCount || 10;
       this.Rchuck = (gMm.chuckRadMm || gMm.edgeOutRadMm) * 1e-3;
       this.Rwin = (gMm.laserWindowHalfWidthMm || 72.0) * 1e-3;
       this.Rshowerhead = (gMm.showerheadRadMm || 158.0) * 1e-3;
@@ -809,32 +810,22 @@
           }
         }
 
-        // Distributed multi-hole TGF Tube injection along 3 o'clock–9 o'clock horizontal x-axis (z = cz)
-        // matching exact physical hole positions of the cross-section TGF Tube
-        const sigmaTgf = Math.max(1.35 * this.dx, 0.013);
-        const inv2Sig2 = 0.5 / (sigmaTgf * sigmaTgf);
-        const cut2 = 9.0 * sigmaTgf * sigmaTgf;
-        const holeXs = Array.isArray(this.tgfHoleX) && this.tgfHoleX.length > 0
-          ? this.tgfHoleX
-          : [-0.098, -0.064, -0.030, 0.004, 0.038, 0.072, 0.106, 0.140];
+        // Uniform downward area source distributed strictly inside the central porous array (42/44)
+        // of Porous Quartz Distribution Plate / Liner Plate (36), ZERO source in solid outer rim (46)!
+        const rPorousMax = Math.max(0.04, this.RlinerPorous || 0.146);
         let tgfRawSum = 0;
         for (let j = 1; j < n - 1; j++) {
           const z = (j + 0.5) * this.dx - this.cz;
-          if (z * z > cut2) continue;
           for (let i = 1; i < n - 1; i++) {
             const id = this.idx(i, j);
             if (this.cellType[id] !== TOP_FLUID) continue;
             const xRel = (i + 0.5) * this.dx - this.cx;
-            let wSum = 0;
-            for (let hk = 0; hk < holeXs.length; hk++) {
-              const dxH = xRel - holeXs[hk];
-              const d2 = dxH * dxH + z * z;
-              if (d2 <= cut2) wSum += Math.exp(-d2 * inv2Sig2);
-            }
-            if (wSum > 1e-4) {
-              this.inletSource[id] = wSum;
-              tgfRawSum += wSum * this.dx * this.dx;
-            }
+            const rDist = Math.hypot(xRel, z);
+            if (rDist > rPorousMax) continue; // Strictly zero source outside porous array (solid rim 46)
+            const rNorm = rDist / rPorousMax;
+            const wArea = Math.max(0.78, 1.0 - 0.18 * Math.pow(rNorm, 4));
+            this.inletSource[id] = wArea;
+            tgfRawSum += wArea * this.dx * this.dx;
           }
         }
         if (tgfRawSum > 1e-9) {

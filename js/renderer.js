@@ -105,12 +105,19 @@
         x = g.xChamL + (0.35 + Math.random() * 0.65) * s.dx;
         y = (g.jInletBot + Math.random() * Math.max(1, g.jInletTop - g.jInletBot + 1)) * s.dy;
       } else if (g.isMattsonHelios) {
-        // Mattson Helios® XP: Right-side ATM horizontal gas inlet (82%, upper + lower channels) + upper TGF Tube multi-hole injection (18%)
-        const jTgfSpawn = Number.isFinite(g.jTgfFace) ? g.jTgfFace : g.jUpperQzBot;
-        if (Math.random() < 0.18 && g.tgfPorts && g.tgfPorts.length > 0 && Number.isFinite(jTgfSpawn)) {
-          const span = g.tgfPorts[Math.floor(Math.random() * g.tgfPorts.length)];
+        // Mattson Helios® XP (WO2009109896A1): Right 3-zone porous inlet (82%) + Upper Plenum TGF & porous plate (18%)
+        const rndH = Math.random();
+        if (rndH < 0.09 && Number.isFinite(g.iCollarR0) && Number.isFinite(g.jPlenumBot) && Number.isFinite(g.jPlenumTop)) {
+          x = (g.iCollarR0 - 0.35 - Math.random() * 0.5) * s.dx;
+          y = (g.jPlenumBot + Math.random() * Math.max(1, g.jPlenumTop - g.jPlenumBot + 1)) * s.dy;
+        } else if (rndH < 0.18 && g.tgfPorousHoles && g.tgfPorousHoles.length > 0 && Number.isFinite(g.jLinerBot)) {
+          const span = g.tgfPorousHoles[Math.floor(Math.random() * g.tgfPorousHoles.length)];
           x = (span[0] + Math.random() * (span[1] - span[0] + 1)) * s.dx;
-          y = (jTgfSpawn - 0.35 - Math.random() * 0.45) * s.dy;
+          y = (g.jLinerBot - 0.35 - Math.random() * 0.45) * s.dy;
+        } else if (Array.isArray(g.heliosInletZones) && g.heliosInletZones.length > 0) {
+          const zPick = g.heliosInletZones[Math.floor(Math.random() * g.heliosInletZones.length)];
+          x = s.W - (0.35 + Math.random() * 0.65) * s.dx;
+          y = (zPick.jBot + Math.random() * Math.max(1, zPick.jTop - zPick.jBot + 1)) * s.dy;
         } else {
           x = s.W - (0.35 + Math.random() * 0.65) * s.dx;
           y = (g.jInletBot + Math.random() * Math.max(1, g.jInletTop - g.jInletBot + 1)) * s.dy;
@@ -629,7 +636,7 @@
             // so bilinear upscaling never bleeds a pale-gray ghost halo across the Process Seat edge.
             const isPyraPedTopSeam = !!(hideWaferSeat && s.geom && s.geom.isPyraAnneal && ct === F.CELL_PYRA_PEDESTAL && j === s.geom.jPedTop);
             const isLsaMovingMask = !!(s.geom && s.geom.isVeecoLsa && (ct === F.CELL_WAFER || ct === F.CELL_LSA_CHUCK));
-            const isHeliosTranslucent = !!(s.geom && s.geom.isMattsonHelios && (ct === F.CELL_HELIOS_TGF_TUBE || ct === F.CELL_HELIOS_WAFER_TRAY || ct === F.CELL_HELIOS_CAGE_BALL));
+            const isHeliosTranslucent = !!(s.geom && s.geom.isMattsonHelios && (ct === F.CELL_HELIOS_TGF_TUBE || ct === F.CELL_HELIOS_WAFER_TRAY || ct === F.CELL_HELIOS_CAGE_BALL || ct === F.CELL_HELIOS_LINER_PLATE || ct === F.CELL_HELIOS_COLLAR_RING || ct === F.CELL_HELIOS_CENTER_SHAFT));
             if ((hideWaferSeat && ct === F.CELL_WAFER) || isPyraPedTopSeam || isLsaMovingMask || isHeliosTranslucent) {
               let jUp = j + 1;
               while (jUp < ny && (s.cellType[s.idx(i, jUp)] === F.CELL_WAFER || (isPyraPedTopSeam && s.cellType[s.idx(i, jUp)] === F.CELL_PYRA_PEDESTAL) || (isLsaMovingMask && s.cellType[s.idx(i, jUp)] === F.CELL_LSA_CHUCK) || (isHeliosTranslucent && s.cellType[s.idx(i, jUp)] === ct))) jUp++;
@@ -1102,6 +1109,25 @@
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText('RIPPLE™', pyroX, pyroY + pyroH * 0.5 + 0.3);
+
+        // Central Rotary Drive Mechanism (34) centered at r = 0 strictly BELOW lower reflector shell (clear of RIPPLE™)
+        const driveCx = this.physToCanvas(g.xCenter, 0).cx;
+        const driveW = 28;
+        const driveH = 13;
+        const driveY = botShellY + shellH + pyroGap;
+        ctx.fillStyle = '#e2e8f0';
+        ctx.strokeStyle = '#334155';
+        ctx.lineWidth = 1.1;
+        this.roundRect(ctx, driveCx - driveW * 0.5, driveY, driveW, driveH, 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#0f172a';
+        ctx.font = '700 6.8px "SF Mono", "JetBrains Mono", monospace';
+        ctx.fillText('Drive 34', driveCx, driveY + driveH * 0.5 + 0.3);
+        this.heliosDriveCx = driveCx;
+        this.heliosDriveY = driveY;
+        this.heliosDriveH = driveH;
+
         this.heliosPyroX = pyroX;
         this.heliosPyroY = pyroY;
         this.heliosLowerLampGrid = {
@@ -1112,26 +1138,54 @@
           gapIdx
         };
 
-        // Right-side ATM Gas Inlet Manifold (3 o'clock, opposite Door, spanning thin quartz channel)
+        // Right-side Multi-Zone Porous Quartz Main Gas Inlet Manifold (26/60/61, Zones 66/67/68)
         const availRH = this.padR || 88;
         const inTopY = this.physToCanvas(s.W, (g.jInletTop + 1) * s.dy).cy;
         const inBotY = this.physToCanvas(s.W, g.jInletBot * s.dy).cy;
         const inMidY = 0.5 * (inTopY + inBotY);
-        const inH = Math.max(16, inBotY - inTopY);
-        const plenumW = Math.max(22, Math.min(32, availRH * 0.34));
+        const inH = Math.max(18, inBotY - inTopY);
+        const plenumW = Math.max(24, Math.min(34, availRH * 0.36));
 
-        ctx.fillStyle = '#eff6ff';
-        ctx.strokeStyle = '#1d4ed8';
-        ctx.lineWidth = 1.4;
-        ctx.fillRect(r.x + r.w, inTopY, plenumW, inH);
-        ctx.strokeRect(r.x + r.w, inTopY, plenumW, inH);
+        const zList = Array.isArray(g.heliosInletZones) && g.heliosInletZones.length === 3
+          ? g.heliosInletZones
+          : [
+            { id: 66, jBot: g.jWaferTop + 2, jTop: g.jInletTop },
+            { id: 67, jBot: g.jWaferBot, jTop: g.jWaferTop },
+            { id: 68, jBot: g.jInletBot, jTop: g.jWaferBot - 2 }
+          ];
+        for (const zDef of zList) {
+          const zTopY = this.physToCanvas(s.W, (zDef.jTop + 1) * s.dy).cy;
+          const zBotY = this.physToCanvas(s.W, zDef.jBot * s.dy).cy;
+          const zH = Math.max(5.5, zBotY - zTopY);
+          const zMidY = 0.5 * (zTopY + zBotY);
+          ctx.fillStyle = '#eff6ff';
+          ctx.strokeStyle = '#1d4ed8';
+          ctx.lineWidth = 1.15;
+          ctx.fillRect(r.x + r.w, zTopY, plenumW, zH);
+          ctx.strokeRect(r.x + r.w, zTopY, plenumW, zH);
+          // External supply port stub + leftward inlet flow arrow + zone number (66/67/68)
+          ctx.fillStyle = '#dbeafe';
+          ctx.fillRect(r.x + r.w + plenumW, zMidY - 2.6, 7, 5.2);
+          ctx.strokeRect(r.x + r.w + plenumW, zMidY - 2.6, 7, 5.2);
+          this.drawFlowArrow(ctx, r.x + r.w + plenumW - 2, zMidY, r.x + r.w + 3, zMidY, '#1d4ed8', 1.25);
+          ctx.fillStyle = '#1e3a8a';
+          ctx.font = '700 6.8px "SF Mono", "JetBrains Mono", monospace';
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(String(zDef.id), r.x + r.w + plenumW + 9.5, zMidY + 0.3);
+        }
 
-        ctx.fillStyle = '#dbeafe';
-        ctx.fillRect(r.x + r.w + plenumW, inMidY - 6, 10, 12);
-        ctx.strokeRect(r.x + r.w + plenumW, inMidY - 6, 10, 12);
-        // Upper & lower sub-channel entry arrows showing split flow over and under wafer
-        this.drawFlowArrow(ctx, r.x + r.w + plenumW + 7, inMidY - inH * 0.24, r.x + r.w + 3, inMidY - inH * 0.24, '#1d4ed8', 1.45);
-        this.drawFlowArrow(ctx, r.x + r.w + plenumW + 7, inMidY + inH * 0.24, r.x + r.w + 3, inMidY + inH * 0.24, '#1d4ed8', 1.45);
+        // External right-side TGF Tube (40) circular feed stub entering above Zone 66
+        const tgfEntryY = Number.isFinite(g.jLinerBot)
+          ? this.physToCanvas(s.W, (g.jLinerBot - 0.3) * s.dy).cy
+          : (inTopY - 8);
+        ctx.fillStyle = '#e0f2fe';
+        ctx.strokeStyle = '#0284c7';
+        ctx.lineWidth = 1.15;
+        ctx.fillRect(r.x + r.w, tgfEntryY - 2.8, 16, 5.6);
+        ctx.strokeRect(r.x + r.w, tgfEntryY - 2.8, 16, 5.6);
+        this.drawFlowArrow(ctx, r.x + r.w + 15, tgfEntryY, r.x + r.w + 2, tgfEntryY, '#0284c7', 1.2);
+        this.heliosTgfEntryY = tgfEntryY;
 
         this.heliosInletTopY = inTopY;
         this.heliosInletBotY = inBotY;
@@ -2569,124 +2623,291 @@
         drawLinearLampBank(uLampTopY, uLampH, topGlow, true);
         drawLinearLampBank(lLampTopY, lLampH, botGlow, false);
 
-        // 2. Upper & Lower Thin Transparent Quartz Chamber Walls
-        const drawQuartzWall = (jBot, jTop) => {
-          const qyTop = r.y + (s.ny - 1 - jTop) * cellH;
-          const qyBot = r.y + (s.ny - jBot) * cellH;
-          const qH = Math.max(4, qyBot - qyTop);
-          const qGrad = ctx.createLinearGradient(chamL, qyTop, chamL, qyBot);
+        // 2. Upper (6) & Lower (7) Thin Transparent Quartz Chamber Walls
+        //    Lower Quartz Wall (7) has a central opening at r = 0 for Central Shaft (32) + Central Cage/Ball Bearing
+        const bearL = Number.isFinite(g.iBearL) ? (r.x + g.iBearL * cellW) : this.physToCanvas(g.xCenter - 0.014, 0).cx;
+        const bearR = Number.isFinite(g.iBearR) ? (r.x + (g.iBearR + 1) * cellW) : this.physToCanvas(g.xCenter + 0.014, 0).cx;
+
+        const drawQuartzWallSeg = (x0, x1, qyTop, qH) => {
+          const segW = x1 - x0;
+          if (segW < 2) return;
+          const qGrad = ctx.createLinearGradient(x0, qyTop, x0, qyTop + qH);
           qGrad.addColorStop(0, '#bae6fd');
           qGrad.addColorStop(0.5, '#f0f9ff');
           qGrad.addColorStop(1, '#93c5fd');
           ctx.fillStyle = qGrad;
-          ctx.fillRect(chamL, qyTop, chamW, qH);
+          ctx.fillRect(x0, qyTop, segW, qH);
           ctx.strokeStyle = '#0284c7';
           ctx.lineWidth = 1.05;
-          ctx.strokeRect(chamL, qyTop, chamW, qH);
+          ctx.strokeRect(x0, qyTop, segW, qH);
 
-          // Crisp optical glass refraction ticks
           ctx.save();
           ctx.strokeStyle = 'rgba(2, 132, 199, 0.34)';
           ctx.lineWidth = 0.75;
-          for (let gx = chamL + 12; gx < chamR - 10; gx += 26) {
+          for (let gx = x0 + 10; gx < x1 - 8; gx += 26) {
             ctx.beginPath();
-            ctx.moveTo(gx, qyBot - 1);
+            ctx.moveTo(gx, qyTop + qH - 1);
             ctx.lineTo(gx + 5, qyTop + 1);
             ctx.stroke();
           }
           ctx.restore();
+        };
+
+        const drawQuartzWall = (jBot, jTop, hasCenterOpening) => {
+          const qyTop = r.y + (s.ny - 1 - jTop) * cellH;
+          const qyBot = r.y + (s.ny - jBot) * cellH;
+          const qH = Math.max(4, qyBot - qyTop);
+          if (hasCenterOpening) {
+            drawQuartzWallSeg(chamL, bearL, qyTop, qH);
+            drawQuartzWallSeg(bearR, chamR, qyTop, qH);
+          } else {
+            drawQuartzWallSeg(chamL, chamR, qyTop, qH);
+          }
           return { qyTop, qyBot, qH };
         };
 
-        const uQzRect = drawQuartzWall(g.jUpperQzBot, g.jUpperQzTop);
-        const lQzRect = drawQuartzWall(g.jLowerQzBot, g.jLowerQzTop);
+        const uQzRect = drawQuartzWall(g.jUpperQzBot, g.jUpperQzTop, false);
+        const lQzRect = drawQuartzWall(g.jLowerQzBot, g.jLowerQzTop, true);
 
-        // 2a. Upper Liner Plate (薄型石英上內襯板): directly beneath Upper Quartz Wall, above the TGF Tube.
-        //     Stack: Upper Lamps -> Upper Quartz Wall -> Upper Liner Plate -> TGF Tube -> chamber flow.
-        const linerTopY = uQzRect.qyBot;
-        const tgfTopYForLiner = Number.isFinite(g.jTgfTop) ? (r.y + (s.ny - 1 - g.jTgfTop) * cellH) : (linerTopY + 8);
-        const linerGap = Math.max(3.0, tgfTopYForLiner - linerTopY);
-        const linerH = Math.max(2.6, Math.min(4.6, linerGap * 0.46));
+        // 2a. Upper TGF Assembly (WO2009109896A1 Fig. 1, 2, 3, 6 — Parts 24 / 36 / 38 / 40):
+        //     Stack top -> bottom:
+        //       Upper Quartz Wall (6)
+        //       -> Upper Plenum (enclosed by Collar Ring 38 left & right quartz sidewalls)
+        //       -> Porous Quartz Distribution Plate / Liner Plate (36): central porous array (42/44) + solid outer rim (46)
+        //       -> Bent & flattened TGF Tube (40): circular tube (50) -> two ~150° upward bends (52) ->
+        //          trapezoidal transition to wide-flat rectangular outlet (54) entering Collar Ring notch into upper plenum!
+        const linerL = Number.isFinite(g.iLinerL) ? (r.x + g.iLinerL * cellW) : this.physToCanvas(g.xCenter - 0.178, 0).cx;
+        const linerR = Number.isFinite(g.iLinerR) ? (r.x + (g.iLinerR + 1) * cellW) : this.physToCanvas(g.xCenter + 0.178, 0).cx;
+        const porousL = Number.isFinite(g.iPorousL) ? (r.x + g.iPorousL * cellW) : this.physToCanvas(g.xCenter - 0.146, 0).cx;
+        const porousR = Number.isFinite(g.iPorousR) ? (r.x + (g.iPorousR + 1) * cellW) : this.physToCanvas(g.xCenter + 0.146, 0).cx;
+        const collarL0 = Number.isFinite(g.iCollarL0) ? (r.x + g.iCollarL0 * cellW) : this.physToCanvas(g.xCenter - 0.174, 0).cx;
+        const collarL1 = Number.isFinite(g.iCollarL1) ? (r.x + (g.iCollarL1 + 1) * cellW) : this.physToCanvas(g.xCenter - 0.166, 0).cx;
+        const collarR0 = Number.isFinite(g.iCollarR0) ? (r.x + g.iCollarR0 * cellW) : this.physToCanvas(g.xCenter + 0.166, 0).cx;
+        const collarR1 = Number.isFinite(g.iCollarR1) ? (r.x + (g.iCollarR1 + 1) * cellW) : this.physToCanvas(g.xCenter + 0.174, 0).cx;
+
+        const linerTopY = Number.isFinite(g.jLinerTop) ? (r.y + (s.ny - 1 - g.jLinerTop) * cellH) : (uQzRect.qyBot + 11);
+        const linerBotY = Number.isFinite(g.jLinerBot) ? (r.y + (s.ny - g.jLinerBot) * cellH) : (linerTopY + 5);
+        const linerH = Math.max(4.0, linerBotY - linerTopY);
+        const plenTopY = uQzRect.qyBot;
+        const plenH = Math.max(5.0, linerTopY - plenTopY);
+
         ctx.save();
-        const linerGrad = ctx.createLinearGradient(0, linerTopY, 0, linerTopY + linerH);
-        linerGrad.addColorStop(0.0, 'rgba(196, 181, 253, 0.78)');
-        linerGrad.addColorStop(0.5, 'rgba(237, 233, 254, 0.88)');
-        linerGrad.addColorStop(1.0, 'rgba(167, 139, 250, 0.72)');
-        ctx.fillStyle = linerGrad;
-        ctx.fillRect(chamL + 1.0, linerTopY, Math.max(4, chamW - 2.0), linerH);
+        // Subtle plenum gas tint inside Upper Plenum (between Upper Quartz Wall 6 & Liner Plate 36, inside Collar Ring 38)
+        ctx.fillStyle = 'rgba(186, 230, 253, 0.18)';
+        ctx.fillRect(collarL1, plenTopY, Math.max(4, collarR0 - collarL1), plenH);
+
+        // Open-Ring Collar Ring (38) left & right short vertical quartz sidewalls connecting Liner Plate (36) to Upper Quartz Wall (6)
+        const drawCollarWall = (cx0, cx1) => {
+          const cwWall = Math.max(4.0, cx1 - cx0);
+          const cg = ctx.createLinearGradient(cx0, plenTopY, cx0 + cwWall, plenTopY);
+          cg.addColorStop(0.0, 'rgba(147, 197, 253, 0.85)');
+          cg.addColorStop(0.5, 'rgba(240, 249, 255, 0.94)');
+          cg.addColorStop(1.0, 'rgba(96, 165, 250, 0.85)');
+          ctx.fillStyle = cg;
+          ctx.fillRect(cx0, plenTopY, cwWall, plenH);
+          ctx.strokeStyle = '#0369a1';
+          ctx.lineWidth = 1.05;
+          ctx.strokeRect(cx0, plenTopY, cwWall, plenH);
+        };
+        drawCollarWall(collarL0, collarL1);
+        drawCollarWall(collarR0, collarR1);
+
+        // Porous Quartz Distribution Plate / Liner Plate (36):
+        //   - Solid outer rim (46): left (linerL..porousL) & right (porousR..linerR) — solid translucent quartz, ZERO holes
+        const drawSolidRim = (rx0, rx1) => {
+          const rw = Math.max(3, rx1 - rx0);
+          const rg = ctx.createLinearGradient(0, linerTopY, 0, linerTopY + linerH);
+          rg.addColorStop(0.0, 'rgba(196, 181, 253, 0.84)');
+          rg.addColorStop(0.5, 'rgba(237, 233, 254, 0.94)');
+          rg.addColorStop(1.0, 'rgba(167, 139, 250, 0.84)');
+          ctx.fillStyle = rg;
+          ctx.fillRect(rx0, linerTopY, rw, linerH);
+          ctx.strokeStyle = '#5b21b6';
+          ctx.lineWidth = 1.0;
+          ctx.strokeRect(rx0, linerTopY, rw, linerH);
+        };
+        drawSolidRim(linerL, porousL);
+        drawSolidRim(porousR, linerR);
+
+        //   - Central porous array (42/44): porousL..porousR with crisp regular vertical pores + downward blue arrows
+        const pGrad = ctx.createLinearGradient(0, linerTopY, 0, linerTopY + linerH);
+        pGrad.addColorStop(0.0, 'rgba(221, 214, 254, 0.72)');
+        pGrad.addColorStop(0.5, 'rgba(245, 243, 255, 0.86)');
+        pGrad.addColorStop(1.0, 'rgba(196, 181, 253, 0.72)');
+        ctx.fillStyle = pGrad;
+        ctx.fillRect(porousL, linerTopY, Math.max(6, porousR - porousL), linerH);
         ctx.strokeStyle = '#6d28d9';
-        ctx.lineWidth = 0.9;
-        ctx.strokeRect(chamL + 1.0, linerTopY, Math.max(4, chamW - 2.0), linerH);
-        ctx.restore();
-        this.heliosLinerTopY = linerTopY;
-        this.heliosLinerBotY = linerTopY + linerH;
+        ctx.lineWidth = 0.95;
+        ctx.strokeRect(porousL, linerTopY, Math.max(6, porousR - porousL), linerH);
 
-        // 2b. Upper TGF Tube (Top Gas Flow Quartz Tube) beneath Upper Liner Plate
-        //     Horizontal semi-transparent quartz tube along x from right inlet side over wafer,
-        //     with multi-hole downward injection orifices & blue downward flow arrows.
-        const tgfL = Number.isFinite(g.iTgfL) ? (r.x + g.iTgfL * cellW) : this.physToCanvas(g.xCenter - 0.110, 0).cx;
-        const tgfR = Number.isFinite(g.iTgfR) ? (r.x + (g.iTgfR + 1) * cellW) : chamR;
-        const tgfTopY = Number.isFinite(g.jTgfTop) ? (r.y + (s.ny - 1 - g.jTgfTop) * cellH) : (uQzRect.qyBot + 3.5);
-        const tgfBotY = Number.isFinite(g.jTgfBot) ? (r.y + (s.ny - g.jTgfBot) * cellH) : (tgfTopY + 6.5);
-        const tgfH = Math.max(5.5, tgfBotY - tgfTopY);
-        const tgfRadEnd = tgfH * 0.5;
+        // Render exact porous hole slots (42/44) + fine blue downward flow arrows (14 evenly distributed across porous zone)
+        const linerHoleXs = Array.isArray(g.linerHoleXMm) && g.linerHoleXMm.length > 0
+          ? g.linerHoleXMm.map((mm) => this.physToCanvas(g.xCenter + mm * 1e-3, 0).cx)
+          : (g.tgfPorousHoles || []).map(([i0, i1]) => this.physToCanvas(0.5 * (i0 + i1 + 1) * s.dx, 0).cx);
+        for (const hx of linerHoleXs) {
+          if (hx < porousL + 2 || hx > porousR - 2) continue;
+          // Open vertical pore slot through Porous Quartz Distribution Plate (36)
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(hx - 1.1, linerTopY - 0.3, 2.2, linerH + 0.6);
+          ctx.strokeStyle = '#0284c7';
+          ctx.lineWidth = 0.75;
+          ctx.beginPath();
+          ctx.moveTo(hx - 1.1, linerTopY);
+          ctx.lineTo(hx - 1.1, linerTopY + linerH);
+          ctx.moveTo(hx + 1.1, linerTopY);
+          ctx.lineTo(hx + 1.1, linerTopY + linerH);
+          ctx.stroke();
+          // Fine blue downward arrow beneath each pore blowing uniformly onto wafer
+          this.drawFlowArrow(ctx, hx, linerTopY + linerH + 0.8, hx, linerTopY + linerH + 9.2, '#0284c7', 1.0);
+        }
 
+        // 2b. Bent & Flattened TGF Inlet Tube (40, WO2009109896A1 Fig. 6a side view):
+        //     Right wall round tube (50) -> two ~150° upward bends (52) -> trapezoidal flattened outlet (54) into upper plenum.
+        const tgfEntryCy = linerBotY + Math.max(11.0, (this.heliosWaferTopY ? (this.heliosWaferTopY - linerBotY) * 0.42 : 14));
+        const plenMidY = plenTopY + plenH * 0.50;
+        const rRound = 5.4;
+        const rFlat = Math.max(1.6, Math.min(2.4, plenH * 0.28));
+        const xWallIn = chamR - 1.0;
+        const span = Math.max(28, xWallIn - collarR1);
+        const xBend1 = xWallIn - span * 0.42;
+        const xBend2 = collarR1 + Math.max(6, span * 0.16);
+        const xTransEnd = collarR0 - 8.0;
+
+        const tubeTop = [
+          [xWallIn, tgfEntryCy - rRound],
+          [xBend1, tgfEntryCy - rRound],
+          [xBend2, plenMidY - rRound * 0.72],
+          [collarR1 + 1.5, plenMidY - rFlat - 0.6],
+          [xTransEnd, plenMidY - rFlat]
+        ];
+        const tubeBot = [
+          [xTransEnd, plenMidY + rFlat],
+          [collarR1 + 1.5, plenMidY + rFlat + 0.6],
+          [xBend2 + 1.0, plenMidY + rRound * 0.72],
+          [xBend1 + 1.2, tgfEntryCy + rRound],
+          [xWallIn, tgfEntryCy + rRound]
+        ];
         ctx.save();
-        // Semi-transparent quartz cylindrical tube body with rounded sealed left tip
-        const tgfGrad = ctx.createLinearGradient(0, tgfTopY, 0, tgfTopY + tgfH);
-        tgfGrad.addColorStop(0.0, 'rgba(186, 230, 253, 0.72)');
-        tgfGrad.addColorStop(0.30, 'rgba(240, 249, 255, 0.90)');
-        tgfGrad.addColorStop(0.68, 'rgba(147, 197, 253, 0.56)');
-        tgfGrad.addColorStop(1.0, 'rgba(56, 189, 248, 0.74)');
-
         ctx.beginPath();
-        ctx.moveTo(tgfR, tgfTopY);
-        ctx.lineTo(tgfL + tgfRadEnd, tgfTopY);
-        ctx.arc(tgfL + tgfRadEnd, tgfTopY + tgfH * 0.5, tgfH * 0.5, -Math.PI * 0.5, Math.PI * 0.5, true);
-        ctx.lineTo(tgfR, tgfTopY + tgfH);
+        ctx.moveTo(tubeTop[0][0], tubeTop[0][1]);
+        for (let k = 1; k < tubeTop.length; k++) ctx.lineTo(tubeTop[k][0], tubeTop[k][1]);
+        for (let k = 0; k < tubeBot.length; k++) ctx.lineTo(tubeBot[k][0], tubeBot[k][1]);
         ctx.closePath();
-        ctx.fillStyle = tgfGrad;
+        const tgfTubeGrad = ctx.createLinearGradient(0, plenTopY - 2, 0, tgfEntryCy + rRound + 2);
+        tgfTubeGrad.addColorStop(0.0, 'rgba(240, 249, 255, 0.96)');
+        tgfTubeGrad.addColorStop(0.45, 'rgba(186, 230, 253, 0.94)');
+        tgfTubeGrad.addColorStop(1.0, 'rgba(56, 189, 248, 0.90)');
+        ctx.fillStyle = tgfTubeGrad;
         ctx.fill();
-        ctx.strokeStyle = '#0284c7';
-        ctx.lineWidth = 1.05;
+        ctx.strokeStyle = '#075985';
+        ctx.lineWidth = 1.7;
+        ctx.lineJoin = 'round';
         ctx.stroke();
 
-        // Crisp specular quartz glass highlight stripe along upper tube wall
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
-        ctx.lineWidth = 1.0;
+        // Inner quartz wall lines so the tube reads as a hollow quartz pipe
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.95)';
+        ctx.lineWidth = 1.15;
         ctx.beginPath();
-        ctx.moveTo(tgfL + tgfRadEnd + 2, tgfTopY + tgfH * 0.28);
-        ctx.lineTo(tgfR - 2, tgfTopY + tgfH * 0.28);
+        ctx.moveTo(xWallIn - 1.0, tgfEntryCy - rRound * 0.38);
+        ctx.lineTo(xBend1 - 0.4, tgfEntryCy - rRound * 0.38);
+        ctx.lineTo(xBend2, plenMidY - rRound * 0.22);
+        ctx.lineTo(xTransEnd + 1.2, plenMidY - rFlat * 0.15);
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(3, 105, 161, 0.55)';
+        ctx.lineWidth = 0.8;
+        ctx.beginPath();
+        ctx.moveTo(xWallIn - 1.0, tgfEntryCy + rRound * 0.42);
+        ctx.lineTo(xBend1 + 0.6, tgfEntryCy + rRound * 0.42);
+        ctx.lineTo(xBend2 + 0.6, plenMidY + rRound * 0.28);
+        ctx.lineTo(xTransEnd + 1.2, plenMidY + rFlat * 0.25);
         ctx.stroke();
 
-        // Right-wall quartz feed-through collar where TGF Tube enters from inlet side
-        ctx.fillStyle = '#dbeafe';
+        // Round-tube end ellipse at the right wall (50)
+        ctx.strokeStyle = '#075985';
+        ctx.lineWidth = 1.3;
+        ctx.fillStyle = 'rgba(224, 242, 254, 0.95)';
+        ctx.beginPath();
+        ctx.ellipse(xWallIn, tgfEntryCy, 2.1, rRound, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Bend knuckles (52) marking the two ~150° bends
+        ctx.fillStyle = '#e0f2fe';
+        ctx.strokeStyle = '#0c4a6e';
+        ctx.lineWidth = 1.15;
+        for (const [kx, ky] of [[xBend1, tgfEntryCy], [xBend2, plenMidY]]) {
+          ctx.beginPath();
+          ctx.arc(kx, ky, 2.3, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+
+        // Flattened rectangular outlet face (54) inside the upper plenum
+        ctx.strokeStyle = '#0c4a6e';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(xTransEnd, plenMidY - rFlat - 0.4);
+        ctx.lineTo(xTransEnd, plenMidY + rFlat + 0.4);
+        ctx.stroke();
+        this.drawFlowArrow(ctx, xTransEnd - 2.0, plenMidY, Math.max(collarL1 + 16, xTransEnd - 26), plenMidY, '#0369a1', 1.25);
+        ctx.restore();
+
+        // 2c. Right-Side Multi-Zone Porous Quartz Main Gas Inlet Plate (26 / 60 / 61) inside right chamber wall
+        const sideInTopY = this.heliosInletTopY || (linerTopY + linerH + 4);
+        const sideInBotY = this.heliosInletBotY || (lQzRect.qyTop - 4);
+        const sidePlateW = 5.5;
+        const sidePlateX = chamR - sidePlateW;
+        ctx.save();
+        const spGrad = ctx.createLinearGradient(sidePlateX, sideInTopY, chamR, sideInTopY);
+        spGrad.addColorStop(0.0, 'rgba(186, 230, 253, 0.78)');
+        spGrad.addColorStop(0.5, 'rgba(240, 249, 255, 0.88)');
+        spGrad.addColorStop(1.0, 'rgba(147, 197, 253, 0.80)');
+        ctx.fillStyle = spGrad;
+        ctx.fillRect(sidePlateX, sideInTopY, sidePlateW, Math.max(12, sideInBotY - sideInTopY));
         ctx.strokeStyle = '#0369a1';
         ctx.lineWidth = 0.95;
-        ctx.fillRect(chamR - 2.2, tgfTopY - 1.4, 5.4, tgfH + 2.8);
-        ctx.strokeRect(chamR - 2.2, tgfTopY - 1.4, 5.4, tgfH + 2.8);
+        ctx.strokeRect(sidePlateX, sideInTopY, sidePlateW, Math.max(12, sideInBotY - sideInTopY));
 
-        // Multi-hole downward injection micro-orifices along bottom edge of TGF Tube + blue flow arrows
-        const tgfHoleXs = Array.isArray(g.tgfHoleXMm) && g.tgfHoleXMm.length > 0
-          ? g.tgfHoleXMm.map((mm) => this.physToCanvas(g.xCenter + mm * 1e-3, 0).cx)
-          : (g.tgfPorts || []).map(([i0, i1]) => this.physToCanvas(0.5 * (i0 + i1 + 1) * s.dx, 0).cx);
-        for (const hx of tgfHoleXs) {
-          if (hx < tgfL + 2 || hx > tgfR - 2) continue;
+        // Zone dividers & porous dots along the 3 vertical zones (66 / 67 / 68)
+        const inZonesDraw = Array.isArray(g.heliosInletZones) ? g.heliosInletZones : [];
+        for (let zk = 0; zk < inZonesDraw.length; zk++) {
+          const zDef = inZonesDraw[zk];
+          const zt = this.physToCanvas(s.W, (zDef.jTop + 1) * s.dy).cy;
+          const zb = this.physToCanvas(s.W, zDef.jBot * s.dy).cy;
+          if (zk > 0) {
+            ctx.strokeStyle = '#1e3a8a';
+            ctx.lineWidth = 1.1;
+            ctx.beginPath();
+            ctx.moveTo(sidePlateX, zt - 1.0);
+            ctx.lineTo(chamR, zt - 1.0);
+            ctx.stroke();
+          }
+          const nDots = Math.max(2, Math.min(6, Math.round((zb - zt) / 4.2)));
           ctx.fillStyle = '#0369a1';
-          ctx.fillRect(hx - 1.6, tgfTopY + tgfH - 1.4, 3.2, 2.0);
-          ctx.fillStyle = '#e0f2fe';
-          ctx.fillRect(hx - 0.7, tgfTopY + tgfH - 0.9, 1.4, 1.2);
-          this.drawFlowArrow(ctx, hx, tgfTopY + tgfH + 0.8, hx, tgfTopY + tgfH + 9.5, '#0284c7', 1.12);
+          for (let dk = 0; dk < nDots; dk++) {
+            const dyDot = zt + ((dk + 0.5) / nDots) * (zb - zt);
+            ctx.beginPath();
+            ctx.arc(sidePlateX + sidePlateW * 0.5, dyDot, 0.95, 0, Math.PI * 2);
+            ctx.fill();
+          }
         }
         ctx.restore();
+        ctx.restore(); // close Upper Plenum / Collar Ring (38) / Liner Plate (36) / TGF Tube (40) save
 
-        this.heliosTgfL = tgfL;
-        this.heliosTgfR = tgfR;
-        this.heliosTgfTopY = tgfTopY;
-        this.heliosTgfBotY = tgfTopY + tgfH;
+        this.heliosLinerL = linerL;
+        this.heliosLinerR = linerR;
+        this.heliosLinerTopY = linerTopY;
+        this.heliosLinerBotY = linerTopY + linerH;
+        this.heliosCollarL0 = collarL0;
+        this.heliosCollarR1 = collarR1;
+        this.heliosPlenMidY = plenMidY;
+        this.heliosTgfBendX = xBend1;
+        this.heliosTgfEntryCy = tgfEntryCy;
 
-        // 3. Lower Rotating Support Assembly (Bottom -> Top):
-        //    Lower Quartz Wall track -> Ball Cage + Bearing Balls -> Rotating Quartz Wafer Tray -> Short Sharp Quartz Pins -> 300 mm Wafer
+        // 3. Lower Central Bearing Rotating Support Assembly (WO2009109896A1 Fig. 1 — Parts 7 / 32 / 22 / 29 / 30 / 34):
+        //    Lower Quartz Wall (7) central opening -> Central Cage / Ball Bearing -> Ø~10 mm Central Shaft (32) ->
+        //    Drive Mechanism (34) below & Transparent Rotating Quartz Wafer Tray (22) above -> Short Support Pins (29/30) -> Wafer (2)
+        //    (NO outer-radius Ball Cage or outer Bearing Balls!)
         const wTopY = r.y + (s.ny - 1 - g.jWaferTop) * cellH;
         const wBotY = r.y + (s.ny - g.jWaferBot) * cellH;
         const wH = Math.max(3.5, wBotY - wTopY);
@@ -2700,72 +2921,101 @@
         const trayBotY = Number.isFinite(g.jTrayBot) ? (r.y + (s.ny - g.jTrayBot) * cellH) : (trayTopY + 6.0);
         const trayH = Math.max(4.5, trayBotY - trayTopY);
 
-        // 3a. Ball Cage (保持架) + Bearing Balls (軸承滾珠) rolling on Lower Quartz Wall raceway beneath Wafer Tray
-        const ballPcrM = ((g.geomMm && g.geomMm.heliosBallPcrMm) || 132.0) * 1e-3;
-        const ballXs = [
-          this.physToCanvas(g.xCenter - ballPcrM, 0).cx,
-          this.physToCanvas(g.xCenter + ballPcrM, 0).cx
-        ];
-        const trackTopY = trayTopY + trayH;
-        const trackBotY = lQzRect.qyTop;
-        const trackH = Math.max(6.5, trackBotY - trackTopY);
-        const ballCy = 0.5 * (trackTopY + trackBotY);
-        const ballR = Math.max(3.2, Math.min(7.2, trackH * 0.46));
-        const cageHalfW = ballR + 4.4;
-        const cageH = Math.max(4.4, ballR * 1.12);
+        // 3a. Central Rotating Wafer Tray Shaft (32, Ø~10 mm) passing down through Lower Quartz Wall (7) central opening
+        //     and cleanly between lower lamp #7 & #8 down into Drive Mechanism (34)
+        const shaftCx = this.physToCanvas(g.xCenter, 0).cx;
+        const rawShaftW = (Number.isFinite(g.iShaftL) && Number.isFinite(g.iShaftR))
+          ? ((g.iShaftR - g.iShaftL + 1) * cellW)
+          : Math.max(5.5, (10.0e-3 / s.W) * r.w);
+        const shaftW = Math.max(5.4, Math.min(10.5, rawShaftW));
+        const shaftL = shaftCx - shaftW * 0.5;
+        const shaftTopY = trayTopY + trayH - 0.5;
+        const shaftBotY = typeof this.heliosDriveY === 'number' ? (this.heliosDriveY + 1.0) : (lLampBotY + 12);
 
         ctx.save();
-        for (const bx of ballXs) {
-          // Subtle lower quartz track groove seat highlight on Lower Quartz Wall
-          ctx.strokeStyle = 'rgba(2, 132, 199, 0.55)';
-          ctx.lineWidth = 1.1;
-          ctx.beginPath();
-          ctx.moveTo(bx - cageHalfW - 1.5, trackBotY - 0.5);
-          ctx.lineTo(bx + cageHalfW + 1.5, trackBotY - 0.5);
-          ctx.stroke();
+        const shaftGrad = ctx.createLinearGradient(shaftL, shaftTopY, shaftL + shaftW, shaftTopY);
+        shaftGrad.addColorStop(0.0, '#93c5fd');
+        shaftGrad.addColorStop(0.35, '#f0f9ff');
+        shaftGrad.addColorStop(0.75, '#bae6fd');
+        shaftGrad.addColorStop(1.0, '#0284c7');
+        ctx.fillStyle = shaftGrad;
+        ctx.fillRect(shaftL, shaftTopY, shaftW, Math.max(8, shaftBotY - shaftTopY));
+        ctx.strokeStyle = '#0369a1';
+        ctx.lineWidth = 0.95;
+        ctx.strokeRect(shaftL, shaftTopY, shaftW, Math.max(8, shaftBotY - shaftTopY));
 
-          // Ball Cage retainer ring cross-section (left & right shoulders framing bearing ball equator)
-          const cageGrad = ctx.createLinearGradient(0, ballCy - cageH * 0.5, 0, ballCy + cageH * 0.5);
+        // Central hub fillet joining Shaft (32) cleanly to underside of Wafer Tray (22)
+        ctx.fillStyle = 'rgba(186, 230, 253, 0.90)';
+        ctx.beginPath();
+        ctx.moveTo(shaftL - 3.5, shaftTopY);
+        ctx.lineTo(shaftL + shaftW + 3.5, shaftTopY);
+        ctx.lineTo(shaftL + shaftW, shaftTopY + 4.2);
+        ctx.lineTo(shaftL, shaftTopY + 4.2);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Synchronous rotation shimmer tick on Central Shaft (32)
+        if (s.params.rpm > 0.5) {
+          const sOff = Math.sin(this.rotPhase) * (shaftW * 0.30);
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+          ctx.lineWidth = 1.0;
+          ctx.beginPath();
+          ctx.moveTo(shaftCx + sOff, shaftTopY + 3);
+          ctx.lineTo(shaftCx + sOff, lQzRect.qyBot - 1);
+          ctx.stroke();
+        }
+
+        // 3b. Central Cage / Ball Bearing seated inside Lower Quartz Wall (7) central opening around Shaft (32)
+        const bearTopY = Number.isFinite(g.jBearTop) ? (r.y + (s.ny - 1 - g.jBearTop) * cellH) : (lQzRect.qyTop - 3.5);
+        const bearBotY = lQzRect.qyBot + 0.5;
+        const bearH = Math.max(6.5, bearBotY - bearTopY);
+        const bearCy = 0.5 * (bearTopY + bearBotY);
+        const sideGapW = Math.max(4.5, shaftL - bearL);
+        const cBallR = Math.max(2.1, Math.min(3.6, Math.min(sideGapW * 0.44, bearH * 0.38)));
+
+        for (const side of [-1, 1]) {
+          const bx0 = side < 0 ? bearL : (shaftL + shaftW);
+          const bx1 = side < 0 ? shaftL : bearR;
+          const bw = Math.max(4.5, bx1 - bx0);
+          const bcx = 0.5 * (bx0 + bx1);
+
+          // Metallic bearing cage / race housing inside Lower Quartz Wall central opening
+          const cageGrad = ctx.createLinearGradient(0, bearTopY, 0, bearBotY);
           cageGrad.addColorStop(0.0, '#e2e8f0');
           cageGrad.addColorStop(0.5, '#94a3b8');
           cageGrad.addColorStop(1.0, '#475569');
           ctx.fillStyle = cageGrad;
           ctx.strokeStyle = '#1e293b';
-          ctx.lineWidth = 0.9;
-          this.roundRect(ctx, bx - cageHalfW, ballCy - cageH * 0.5, cageHalfW * 2, cageH, 1.8);
+          ctx.lineWidth = 0.85;
+          this.roundRect(ctx, bx0, bearTopY, bw, bearH, 1.4);
           ctx.fill();
           ctx.stroke();
 
-          // Dark recessed circular pocket window inside Ball Cage
-          ctx.fillStyle = 'rgba(15, 23, 42, 0.28)';
-          ctx.beginPath();
-          ctx.arc(bx, ballCy, ballR + 0.9, 0, Math.PI * 2);
-          ctx.fill();
-
-          // Spherical ceramic / quartz Bearing Ball with 3D specular highlight
+          // Spherical ceramic bearing ball inside central Cage / Ball Bearing
           const ballGrad = ctx.createRadialGradient(
-            bx - ballR * 0.34,
-            ballCy - ballR * 0.34,
-            ballR * 0.10,
-            bx,
-            ballCy,
-            ballR
+            bcx - cBallR * 0.32,
+            bearCy - cBallR * 0.32,
+            cBallR * 0.10,
+            bcx,
+            bearCy,
+            cBallR
           );
           ballGrad.addColorStop(0.0, '#ffffff');
-          ballGrad.addColorStop(0.32, '#e0f2fe');
-          ballGrad.addColorStop(0.72, '#7dd3fc');
+          ballGrad.addColorStop(0.35, '#e0f2fe');
+          ballGrad.addColorStop(0.75, '#7dd3fc');
           ballGrad.addColorStop(1.0, '#0369a1');
           ctx.fillStyle = ballGrad;
           ctx.strokeStyle = '#0f172a';
-          ctx.lineWidth = 0.85;
+          ctx.lineWidth = 0.8;
           ctx.beginPath();
-          ctx.arc(bx, ballCy, ballR, 0, Math.PI * 2);
+          ctx.arc(bcx, bearCy, cBallR, 0, Math.PI * 2);
           ctx.fill();
           ctx.stroke();
         }
         ctx.restore();
 
-        // 3b. Semi-Transparent Rotating Quartz Wafer Tray (synchronous 90 RPM with wafer; transparent to RIPPLE™ pyrometry)
+        // 3c. Semi-Transparent Rotating Quartz Wafer Tray (22, synchronous 90 RPM; transparent to RIPPLE™ pyrometry)
         ctx.save();
         const trayGrad = ctx.createLinearGradient(0, trayTopY, 0, trayTopY + trayH);
         trayGrad.addColorStop(0.0, 'rgba(186, 230, 253, 0.62)');
@@ -2778,7 +3028,7 @@
         ctx.lineWidth = 1.05;
         ctx.stroke();
 
-        // Subtle glass top highlight & synchronous rotation shimmer cues on Wafer Tray
+        // Subtle glass top highlight & synchronous rotation shimmer cues on Wafer Tray (22)
         ctx.strokeStyle = 'rgba(255, 255, 255, 0.76)';
         ctx.lineWidth = 0.85;
         ctx.beginPath();
@@ -2799,7 +3049,7 @@
         }
         ctx.restore();
 
-        // 3c. Short Sharp Quartz Pins (短尖頭石英針) mounted on rotating Wafer Tray, pointing up to wafer backside
+        // 3d. Short Support Pins / Pads (29/30) mounted on rotating Wafer Tray (22), supporting 300 mm Wafer (2) backside
         const pinPcrM = ((g.geomMm && g.geomMm.sharpPinPcrMm) || 105.0) * 1e-3;
         const pinXs = [
           this.physToCanvas(g.xCenter - pinPcrM, 0).cx,
@@ -2807,14 +3057,14 @@
         ];
         ctx.save();
         for (const px of pinXs) {
-          // Small quartz mounting foot seated firmly on Wafer Tray top surface
+          // Small quartz mounting seat (30) firmly on Wafer Tray top surface
           ctx.fillStyle = 'rgba(186, 230, 253, 0.92)';
           ctx.strokeStyle = '#0284c7';
           ctx.lineWidth = 0.85;
           ctx.fillRect(px - 2.8, trayTopY - 1.6, 5.6, 2.0);
           ctx.strokeRect(px - 2.8, trayTopY - 1.6, 5.6, 2.0);
 
-          // Short tapered transparent quartz needle rising from Wafer Tray up to wafer underside
+          // Short tapered transparent quartz pin (29) rising from Wafer Tray up to wafer underside
           ctx.beginPath();
           ctx.moveTo(px, wBotY + 0.2);
           ctx.lineTo(px + 2.1, trayTopY - 1.2);
@@ -2838,11 +3088,10 @@
         this.heliosTrayR = trayR;
         this.heliosTrayTopY = trayTopY;
         this.heliosTrayBotY = trayTopY + trayH;
-        this.heliosBallLeftX = ballXs[0];
-        this.heliosBallRightX = ballXs[1];
-        this.heliosBallCy = ballCy;
-        this.heliosBallR = ballR;
-        this.heliosCageHalfW = cageHalfW;
+        this.heliosShaftCx = shaftCx;
+        this.heliosBearL = bearL;
+        this.heliosBearR = bearR;
+        this.heliosBearCy = bearCy;
 
         // 4. Non-Contact HotShield™ Edge Guard Ring (flanking 300 mm wafer with visible micro-clearance gap)
         const hsL0 = r.x + g.iHsOutL * cellW;
@@ -5550,79 +5799,94 @@
           Math.max(30, topShellY - 9)
         );
 
-        // Subtle Upper Quartz Wall callout inside upper-left corner of chamber (clear of TGF Tube & right inlet)
+        // Subtle Upper Quartz Wall (6) callout inside upper-left corner of chamber
         const uQzY = this.heliosUpperQzY || (r.y + 18);
         ctx.textAlign = 'left';
-        ctx.font = '700 7.4px "SF Mono", "JetBrains Mono", monospace';
+        ctx.font = '700 7.2px "SF Mono", "JetBrains Mono", monospace';
         ctx.fillStyle = '#0369a1';
-        ctx.fillText('Upper Quartz Wall', xChamPx + 6, Math.max(r.y + 12, uQzY - 5));
+        ctx.fillText('Upper Quartz Wall (6)', xChamPx + 5, Math.max(r.y + 12, uQzY - 5));
 
-        // Liner Plate callout at left, on the thin liner band under Upper Quartz Wall (clear of TGF Tube label)
-        if (typeof this.heliosLinerBotY === 'number') {
-          ctx.save();
-          ctx.textAlign = 'left';
-          ctx.font = '700 6.6px "SF Mono", "JetBrains Mono", monospace';
-          ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
-          ctx.lineWidth = 2.4;
-          const linerLblY = 0.5 * (this.heliosLinerTopY + this.heliosLinerBotY) + 1.0;
-          const linerLblX = xChamPx + 6;
-          ctx.strokeText('Liner Plate', linerLblX, linerLblY);
-          ctx.fillStyle = '#5b21b6';
-          ctx.fillText('Liner Plate', linerLblX, linerLblY);
-          ctx.restore();
+        // Helios upper-assembly callouts placed in blank margins with leader lines (zero overlap)
+        {
+          const shellTop = this.upperLidTopY || (r.y - 10);
+          const labelY = Math.max(16, shellTop - 22);
+          const drawLeader = (x1, y1, x2, y2, color) => {
+            ctx.save();
+            ctx.strokeStyle = 'rgba(255,255,255,0.95)';
+            ctx.lineWidth = 3.0;
+            ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+            ctx.strokeStyle = color;
+            ctx.lineWidth = 1.05;
+            ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+            ctx.fillStyle = color;
+            ctx.beginPath(); ctx.arc(x2, y2, 1.7, 0, Math.PI * 2); ctx.fill();
+            ctx.restore();
+          };
+          const drawTag = (text, x, y, align, color) => {
+            ctx.save();
+            ctx.font = '700 8px "Helvetica Neue", "Inter", sans-serif';
+            ctx.textAlign = align;
+            ctx.textBaseline = 'middle';
+            const w = ctx.measureText(text).width;
+            const left = align === 'right' ? x - w : (align === 'center' ? x - w / 2 : x);
+            ctx.fillStyle = 'rgba(255,255,255,0.92)';
+            ctx.fillRect(left - 3, y - 7, w + 6, 14);
+            ctx.strokeStyle = color;
+            ctx.lineWidth = 0.8;
+            ctx.strokeRect(left - 3, y - 7, w + 6, 14);
+            ctx.fillStyle = color;
+            ctx.fillText(text, x, y);
+            ctx.restore();
+            return { left, right: left + w, y };
+          };
+          const collarTargetX = typeof this.heliosCollarL0 === 'number' ? 0.5 * (this.heliosCollarL0 + (this.heliosCollarL0 + 8)) : (xChamPx + 18);
+          const collarTargetY = typeof this.heliosPlenMidY === 'number' ? this.heliosPlenMidY : (uQzY + 8);
+          const collarTag = drawTag('Collar Ring (38)', Math.max(8, xChamPx - 78), labelY, 'left', '#0369a1');
+          drawLeader(collarTag.right + 3, labelY + 6, collarTargetX, collarTargetY, '#0369a1');
+
+          const tgfTargetX = typeof this.heliosTgfBendX === 'number' ? this.heliosTgfBendX : (r.x + r.w - 30);
+          const tgfTargetY = typeof this.heliosTgfEntryCy === 'number' ? this.heliosTgfEntryCy : (collarTargetY + 12);
+          const tgfTag = drawTag('TGF Tube (40)', Math.min(r.x + r.w + 4, (r.x + r.w) + 2), labelY, 'right', '#075985');
+          // If the right margin is narrow, keep the tag just left of the canvas edge.
+          drawLeader(tgfTag.left - 2, labelY + 6, tgfTargetX, tgfTargetY, '#075985');
+
+          const linerTargetX = 0.5 * ((this.heliosLinerL || chamMidX) + (this.heliosLinerR || chamMidX));
+          const linerTargetY = 0.5 * ((this.heliosLinerTopY || collarTargetY) + (this.heliosLinerBotY || collarTargetY + 6));
+          const linerTagY = collarTargetY + 28;
+          const linerTag = drawTag('多孔石英分氣板 / Liner Plate (36)', Math.max(6, xChamPx - 8), linerTagY, 'right', '#5b21b6');
+          drawLeader(linerTag.right + 3, linerTagY, Math.min(linerTargetX, (this.heliosLinerL || linerTargetX) + 18), linerTargetY, '#5b21b6');
         }
 
-        // TGF Tube (Top Gas Flow) callout placed cleanly below TGF downward arrows (well clear of wafer & Upper Quartz Wall)
-        const tgfBotAnnY = this.heliosTgfBotY || (uQzY + 14);
-        const tgfMidAnnX = (typeof this.heliosTgfL === 'number' && typeof this.heliosTgfR === 'number')
-          ? (0.5 * (this.heliosTgfL + this.heliosTgfR))
-          : (chamMidX + 24);
-        const wTopAnnY = this.heliosWaferTopY || (r.y + r.h * 0.48);
-        const tgfLblY = Math.min(wTopAnnY - 6.5, tgfBotAnnY + 15.0);
-        ctx.save();
-        ctx.textAlign = 'center';
-        ctx.font = '700 7.4px "SF Mono", "JetBrains Mono", monospace';
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.88)';
-        ctx.lineWidth = 2.6;
-        ctx.strokeText('TGF Tube (Top Gas Flow)', tgfMidAnnX, tgfLblY);
-        ctx.fillStyle = '#0369a1';
-        ctx.fillText('TGF Tube (Top Gas Flow)', tgfMidAnnX, tgfLblY);
-        ctx.restore();
-
-        // Compact Wafer Tray & Cage + Ball micro-callouts tucked in open lower-left space (clear of pins & RIPPLE™ sightline)
-        if (typeof this.heliosTrayTopY === 'number' && typeof this.heliosBallLeftX === 'number') {
+        // Compact Wafer Tray (22) & Central Shaft (32) / Central Bearing micro-callouts tucked in open lower-left space
+        if (typeof this.heliosTrayTopY === 'number' && typeof this.heliosBearL === 'number') {
           ctx.save();
           ctx.font = '700 6.8px "SF Mono", "JetBrains Mono", monospace';
-          ctx.strokeStyle = 'rgba(255, 255, 255, 0.86)';
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.90)';
           ctx.lineWidth = 2.4;
-          const trayLblX = this.physToCanvas(g.xCenter - 0.042, 0).cx;
-          const trayLblY = Math.max((this.heliosWaferBotY || 0) + 6.5, this.heliosTrayTopY - 5.2);
+          const trayLblX = this.physToCanvas(g.xCenter - 0.056, 0).cx;
+          const trayLblY = Math.max((this.heliosWaferBotY || 0) + 6.2, this.heliosTrayTopY - 5.2);
           ctx.textAlign = 'center';
-          ctx.strokeText('Wafer Tray', trayLblX, trayLblY);
+          ctx.strokeText('Wafer Tray (22)', trayLblX, trayLblY);
           ctx.fillStyle = '#0369a1';
-          ctx.fillText('Wafer Tray', trayLblX, trayLblY);
+          ctx.fillText('Wafer Tray (22)', trayLblX, trayLblY);
 
-          const cageLblX = this.heliosBallLeftX - (this.heliosCageHalfW || 9) - 3.5;
-          if (cageLblX > xChamPx + 36) {
+          const bearLblX = this.heliosBearL - 4.0;
+          if (bearLblX > xChamPx + 58) {
             ctx.textAlign = 'right';
-            ctx.strokeText('Cage+Ball', cageLblX, this.heliosBallCy + 0.5);
+            ctx.strokeText('中心軸心 (32) / 軸承', bearLblX, this.heliosBearCy - 2.0);
             ctx.fillStyle = '#1e293b';
-            ctx.fillText('Cage+Ball', cageLblX, this.heliosBallCy + 0.5);
+            ctx.fillText('中心軸心 (32) / 軸承', bearLblX, this.heliosBearCy - 2.0);
           }
           ctx.restore();
         }
 
         const lQzY = this.heliosLowerQzY || (r.y + r.h - 18);
-        const pyroCheckX = this.heliosPyroX || (chamMidX + 80);
         ctx.textAlign = 'left';
-        ctx.font = '700 7.1px "SF Mono", "JetBrains Mono", monospace';
+        ctx.font = '700 7.0px "SF Mono", "JetBrains Mono", monospace';
         ctx.fillStyle = '#0369a1';
-        const lowerWallTxt = (pyroCheckX - xChamPx) < 198
-          ? 'Lower Qz Wall · Tray + Cage + Ball'
-          : 'Lower Quartz Wall · Wafer Tray + Cage + Ball';
-        ctx.fillText(lowerWallTxt, xChamPx + 6, Math.min(r.y + r.h - 10, lQzY + 6));
+        ctx.fillText('Lower Quartz Wall (7)', xChamPx + 5, Math.min(r.y + r.h - 10, lQzY + 6));
 
-        // LEFT (9 o'clock): Door-side Exhaust Callout (STEAG/AST US5965047A route — undisclosed real exhaust)
+        // LEFT (9 o'clock): Door-side ATM Back-Pressure Exhaust (14)
         const pcvPct = (s.metrics.pcvOpenPct || 0).toFixed(0);
         const pcvStuckOn = !!s.metrics.pcvAlarm;
         const leftExhEdge = (typeof this.svLeftMostX === 'number') ? this.svLeftMostX : (xChamPx - 46);
@@ -5633,49 +5897,48 @@
 
         ctx.textAlign = 'right';
         ctx.fillStyle = pcvStuckOn ? '#dc2626' : '#5b21b6';
-        ctx.font = '700 8.4px "Helvetica Neue", "Inter", sans-serif';
-        ctx.fillText('Door-side Exh', exhLabelX, Math.max(32, exhTopY - 12));
+        ctx.font = '700 8.3px "Helvetica Neue", "Inter", sans-serif';
+        ctx.fillText('Door-side Exh (14)', exhLabelX, Math.max(32, exhTopY - 11));
         ctx.font = '600 7.4px "Helvetica Neue", "Inter", sans-serif';
         ctx.fillStyle = '#475569';
-        ctx.fillText('STEAG/AST 路線', exhLabelX, Math.max(42, exhTopY - 2));
-        ctx.fillText('(實機未揭露)', exhLabelX, Math.max(51, exhTopY + 7));
-        ctx.font = '600 8.0px "SF Mono", "JetBrains Mono", monospace';
+        ctx.fillText('常壓門端排氣', exhLabelX, Math.max(42, exhTopY - 1));
+        ctx.font = '600 7.8px "SF Mono", "JetBrains Mono", monospace';
         ctx.fillStyle = pcvStuckOn ? '#dc2626' : '#047857';
-        ctx.fillText(`${Math.round(effP)}T ATM`, exhLabelX, exhMidY + 12);
+        ctx.fillText(`${Math.round(effP)}T ATM`, exhLabelX, exhMidY + 11);
         ctx.fillStyle = pcvStuckOn ? '#dc2626' : '#334155';
-        ctx.fillText(pcvStuckOn ? `閥卡滯 ${pcvPct}%` : `節流閥 ${pcvPct}%`, exhLabelX, exhMidY + 23);
+        ctx.fillText(pcvStuckOn ? `背壓閥鎖定 ${pcvPct}%` : '常壓背壓控制', exhLabelX, exhMidY + 22);
 
-        // RIGHT (3 o'clock): ATM Gas Inlet Callout
+        // RIGHT (3 o'clock): Multi-Zone Porous Quartz Main Gas Inlet Plate (26/60/61, Zones 66/67/68)
         const inTopY = this.heliosInletTopY || (r.y + r.h * 0.28);
         const inBotY = this.heliosInletBotY || (r.y + r.h * 0.72);
         const inLabelX = Math.min((cw || 500) - 6, r.x + r.w + 4);
         ctx.textAlign = 'left';
         ctx.fillStyle = '#1d4ed8';
-        ctx.font = '700 8.6px "Helvetica Neue", "Inter", sans-serif';
-        ctx.fillText('ATM Gas Inlet', inLabelX, Math.max(32, inTopY - 16));
-        ctx.font = '600 7.8px "SF Mono", "JetBrains Mono", monospace';
+        ctx.font = '700 8.1px "Helvetica Neue", "Inter", sans-serif';
+        ctx.fillText('側進氣板 (26/60/61)', inLabelX, Math.max(32, inTopY - 22));
+        ctx.font = '600 7.5px "SF Mono", "JetBrains Mono", monospace';
         ctx.fillStyle = '#111827';
-        ctx.fillText(`${s.params.carrierFlowSlm.toFixed(1)} SLM ${s.params.gasId}`, inLabelX, Math.max(43, inTopY - 5));
+        ctx.fillText(`${s.params.carrierFlowSlm.toFixed(1)} SLM ${s.params.gasId}`, inLabelX, Math.max(42, inTopY - 12));
         ctx.fillStyle = '#047857';
-        ctx.fillText('O₂ < 1 ppm', inLabelX, inBotY + 11);
+        ctx.fillText('O₂ < 1 ppm', inLabelX, inBotY + 10);
 
-        // Compact hardware legend tucked cleanly at lower-right below right ATM Gas Inlet (zero overlap!)
+        // Compact hardware legend tucked cleanly at lower-right below right Multi-Zone Inlet (zero overlap!)
         const helLegItems = [
-          { label: '300mm 旋轉晶圓', fill: '#f59e0b', stroke: '#1e293b' },
+          { label: '300mm 旋轉晶圓 (2)', fill: '#f59e0b', stroke: '#1e293b' },
           { label: 'HotShield™ (非接觸)', fill: '#ea580c', stroke: '#431407' },
-          { label: 'Liner Plate (上內襯)', fill: '#c4b5fd', stroke: '#6d28d9' },
-          { label: 'TGF Tube (上進氣管)', fill: '#7dd3fc', stroke: '#0284c7' },
-          { label: 'Tray / Cage / Ball', fill: '#cbd5e1', stroke: '#0f172a' },
-          { label: '薄型石英壁 / 短針', fill: '#e0f2fe', stroke: '#0284c7' },
+          { label: '分氣板 / Collar (36/38)', fill: '#c4b5fd', stroke: '#5b21b6' },
+          { label: '折彎 TGF Tube (40)', fill: '#7dd3fc', stroke: '#0284c7' },
+          { label: '側進氣板 (26/60/61)', fill: '#dbeafe', stroke: '#1d4ed8' },
+          { label: 'Tray / 中心軸承 (22/32)', fill: '#cbd5e1', stroke: '#0f172a' },
           { label: '雙面線性鹵素燈', fill: '#fde047', stroke: '#78350f' }
         ];
         const rowH = 9.2;
         const padV = 3.0;
         const legH = helLegItems.length * rowH + padV * 2;
-        const availRightW = Math.max(76, (cw || 500) - (r.x + r.w) - 6);
-        const legW = Math.min(100, availRightW);
+        const availRightW = Math.max(78, (cw || 500) - (r.x + r.w) - 6);
+        const legW = Math.min(104, availRightW);
         const legX = Math.min((cw || 500) - legW - 4, r.x + r.w + 3);
-        const legY = Math.min((chH || 450) - legH - 4, Math.max(inBotY + 17, r.y + r.h - legH + 14));
+        const legY = Math.min((chH || 450) - legH - 4, Math.max(inBotY + 16, r.y + r.h - legH + 14));
 
         ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
         ctx.strokeStyle = '#cbd5e1';
@@ -5685,7 +5948,7 @@
         ctx.stroke();
 
         ctx.textAlign = 'left';
-        ctx.font = '600 6.9px "Helvetica Neue", "Inter", sans-serif';
+        ctx.font = '600 6.8px "Helvetica Neue", "Inter", sans-serif';
         for (let k = 0; k < helLegItems.length; k++) {
           const item = helLegItems[k];
           const iy = legY + padV + (k + 0.5) * rowH;
@@ -5698,22 +5961,22 @@
           ctx.fillText(item.label, legX + 10.6, iy + 0.3);
         }
 
-        // Bottom caption strictly BELOW lower reflector shell & Ripple™ housing (zero overlap!)
+        // Bottom caption strictly BELOW lower reflector shell, Drive (34) & Ripple™ housing (zero overlap!)
         const minBotY = (this.bottomHardwareY || (r.y + r.h + 30)) + 10;
         const botY1 = Math.min((chH || 450) - 18, minBotY);
         const botY2 = Math.min((chH || 450) - 6, botY1 + 11.5);
         ctx.textAlign = 'center';
         ctx.fillStyle = '#9a3412';
-        ctx.font = '700 8.0px "Helvetica Neue", "Inter", sans-serif';
+        ctx.font = '700 7.7px "Helvetica Neue", "Inter", sans-serif';
         ctx.fillText(
-          `Lower Linear Halogen Lamp Bank (DTEC 下 ${botPct}%) · TGF Tube · Wafer Tray + Cage + Ball · ${Math.round(s.params.rpm)} RPM`,
+          `Lower Lamps (DTEC 下 ${botPct}%) · 中心軸心 (32)/驅動 (34) · ${Math.round(s.params.rpm)} RPM · 依實機確認之 WO2009109896A1 (Fig. 1–6)`,
           chamMidX,
           botY1
         );
         ctx.fillStyle = '#1e40af';
-        ctx.font = '600 8.0px "SF Mono", "JetBrains Mono", monospace';
+        ctx.font = '600 7.7px "SF Mono", "JetBrains Mono", monospace';
         ctx.fillText(
-          `Ripple™ Pyrometer (Wafer Pyro + Lamp Pyro) · Active Emissivity Comp. (${rippleT}°C) · MBC`,
+          `Ripple™ Pyrometer (Wafer Pyro + Lamp Pyro，安裝位置未揭露) · Active ε (${rippleT}°C) · MBC`,
           chamMidX,
           botY2
         );

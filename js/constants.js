@@ -1,7 +1,8 @@
 /**
- * AMAT Vantage® Vulcan® / Radiance® RTP Chamber CFD Simulator
+ * AMAT Vantage® Vulcan® / Radiance® RTP Chamber CFD Simulator (v75)
  * Physical constants, temperature-dependent gas properties,
- * chamber geometries (based on US7414224B2 Vulcan backside RTP, US6280183B1, US10128144B2 & US6897131B2 Radiance specs),
+ * chamber geometries (based on US7414224B2 Vulcan backside RTP, US6280183B1, US10128144B2 & US6897131B2 Radiance specs,
+ * and WO2009109896A1 Fig. 1–6 confirmed Mattson Helios® XP structure),
  * and standard RTP process presets.
  */
 (function (global) {
@@ -444,7 +445,7 @@
       pressureTag: '常壓',
       image: 'assets/tools/mattson_helios.jpg',
       shortSpecs: ['300 mm', '雙面線性燈', '常壓 ATM', 'HotShield™', 'DTEC', 'Ripple™'],
-      summary: '雙面線性鹵素燈 RTP、薄型石英反應腔、上方 Liner Plate 石英上內襯板與 TGF Tube 石英進氣管、下方旋轉 Wafer Tray + Cage + Ball 與短尖頭石英針、HotShield™、DTEC 與 Ripple™/MBC。',
+      summary: '雙面線性鹵素燈 RTP、薄型石英反應腔、上方多孔石英分氣板 / Liner Plate (36) + 開口 Collar Ring (38) + 折彎壓扁 TGF Tube (40)、右側多層分區多孔側進氣板 (26/60/61)、下方中央軸承旋轉 Wafer Tray (22/32/34) 與 HotShield™、DTEC、Ripple™/MBC（依實機確認之 WO2009109896A1 Fig. 1–6）。',
       chamberArch: 'mattson_helios',
       isAtmospheric: true,
       pressureRangeTorr: [740, 780],
@@ -464,40 +465,42 @@
       dtecTopRatioRange: [0.30, 0.70],
       defaultLowerPurgeSlm: 0,
       waferDiaMm: 300,
-      chamberDiaMm: 430,             // 工程可調參數：薄型石英反應腔水平有效寬度（非實測機台尺寸）
-      reflectorDiaMm: 380,           // 工程可調參數：上下冷卻反射罩與雙面線性鹵素燈陣列跨度
-      upperLampBoxMm: 10.0,          // 工程可調參數：上方線性鹵素燈與冷卻反射罩區高度（非流體區）
-      lowerLampBoxMm: 10.0,          // 工程可調參數：下方線性鹵素燈與冷卻反射罩區高度（非流體區）
-      quartzWallThickMm: 3.0,        // 工程可調參數：上／下薄型透明石英壁厚度
-      upperGapMm: 16.0,              // 工程可調參數：薄型石英腔內晶圓上方水平流道高度
+      chamberDiaMm: 430,             // 薄型石英反應腔水平有效寬度（mm）
+      reflectorDiaMm: 380,           // 上下冷卻反射罩與雙面線性鹵素燈陣列跨度
+      upperLampBoxMm: 10.0,          // 上方線性鹵素燈與冷卻反射罩區高度（非流體區）
+      lowerLampBoxMm: 10.0,          // 下方線性鹵素燈與冷卻反射罩區高度（非流體區）
+      quartzWallThickMm: 3.0,        // 上／下薄型透明石英壁（6/7）厚度
+      upperGapMm: 16.0,              // 薄型石英腔內晶圓上方流道＋上氣室／分氣板高度
       waferThickMm: 2.5,             // 2D CFD 網格視覺厚度表示（熱模型採用標準 0.775 mm）
-      lowerGapMm: 16.0,              // 工程可調參數：薄型石英腔內晶圓下方水平流道高度（容納短石英針＋Wafer Tray＋Cage＋Ball 與下腔流道）
-      hotShieldGapMm: 2.5,           // 工程可調參數：非接觸式 HotShield™ 邊緣保護環與晶圓外緣微間隙
-      hotShieldWidthMm: 22.0,        // 工程可調參數：HotShield™ 邊緣保護環徑向寬度
-      sharpPinPcrMm: 105.0,          // 工程可調參數：固定於旋轉 Wafer Tray 上之短尖頭石英針（Sharp Quartz Pins）支撐半徑
-      heliosTgfTubeXStartMm: -110.0, // 工程示意參數（公開未揭露）：上方 TGF 石英進氣管左端（晶圓上方區域，相對晶圓中心）
-      heliosTgfTubeXEndMm: 215.0,    // 工程示意參數（公開未揭露）：上方 TGF 石英進氣管右端（自右側進氣端引入）
-      heliosTgfTubeDiaMm: 2.6,       // 工程示意參數（公開未揭露）：TGF 石英圓管外徑
-      heliosTgfTubeTopGapMm: 1.6,    // 工程示意參數（公開未揭露）：TGF 石英管頂面距 Upper Quartz Wall 內壁間隙
-      heliosTgfHoleCount: 8,         // 工程示意參數（公開未揭露）：TGF 石英管下緣向下噴氣微孔數
-      heliosTgfHoleXMinMm: -98.0,    // 工程示意參數（公開未揭露）：TGF 最左側微孔位置（相對晶圓中心）
-      heliosTgfHoleXMaxMm: 140.0,    // 工程示意參數（公開未揭露）：TGF 最右側微孔位置（相對晶圓中心）
-      heliosTrayRadiusMm: 162.0,     // 工程示意參數（公開未揭露）：旋轉石英托盤（Wafer Tray）外半徑（涵蓋短針與滾珠，略超晶圓但小於 HotShield 外緣）
-      heliosTrayThickMm: 2.4,        // 工程示意參數（公開未揭露）：薄型石英旋轉托盤厚度
-      heliosBallPcrMm: 132.0,        // 工程示意參數（公開未揭露）：軸承滾珠（Bearing Balls）與滾珠保持架（Ball Cage）分佈半徑（Pitch Radius）
-      heliosCageHalfWidthMm: 8.0,    // 工程示意參數（公開未揭露）：滾珠保持架環帶半寬
-      heliosBallCount: 14,           // 工程示意參數（公開未揭露）：沿 pitch circle 均佈滾珠數量
+      lowerGapMm: 16.0,              // 薄型石英腔內晶圓下方流道高度（容納短支撐針＋Wafer Tray＋中央軸心與軸承）
+      hotShieldGapMm: 2.5,           // 非接觸式 HotShield™ 邊緣保護環與晶圓外緣微間隙
+      hotShieldWidthMm: 22.0,        // HotShield™ 邊緣保護環徑向寬度
+      sharpPinPcrMm: 105.0,          // 固定於旋轉 Wafer Tray 上之短支撐針／座（29/30）分佈半徑
+      // 上方 TGF 總成（依實機確認之 WO2009109896A1 Fig. 1–3, 6 結構）
+      heliosLinerRadMm: 178.0,       // 多孔石英分氣板 / Liner Plate (36) 外半徑（大於晶圓、近 HotShield 外緣，不觸及左右腔壁）
+      heliosLinerPorousRadMm: 146.0, // 分氣板中心多孔陣列 (42/44) 半徑；外圈 146–178 mm 為實心環緣 (46)
+      heliosLinerHoleCount: 14,      // 剖面多孔陣列 (42/44) 開孔數
+      heliosCollarInRadMm: 166.0,    // 開口環形 Collar Ring (38) 內半徑
+      heliosCollarOutRadMm: 174.0,   // 開口環形 Collar Ring (38) 外半徑（於右上方 1–2 點鐘留缺口 48）
+      heliosCollarNotchDegStart: 22, // Collar Ring 缺口 (48) 起始角（上視圖自 3 點鐘逆時針計，度）
+      heliosCollarNotchDegEnd: 54,   // Collar Ring 缺口 (48) 結束角（1–2 點鐘方向）
+      // 下方中心軸承旋轉總成（依實機確認之 WO2009109896A1 Fig. 1 結構）
+      heliosTrayRadiusMm: 162.0,     // 旋轉透明石英托盤 Wafer Tray (22) 外半徑
+      heliosTrayThickMm: 2.4,        // 透明石英托盤厚度
+      heliosShaftDiaMm: 10.0,        // Wafer Tray 中央軸心 (32) 直徑（約 10 mm，穿過下石英壁 7 中央開孔接驅動機構 34）
+      heliosBearingOutRadMm: 14.0,   // 下石英壁中央開孔內中心 Cage / Ball 軸承外半徑
+      heliosBearingBallCount: 10,    // 中央軸承滾珠數量
       inletSlitHeightMm: 24,
       inletArcDeg: 28,
       exhaustMode: 'door_side',
       exhaustArcDeg: 24,
       slitValveType: 'vulcan_lmotion',
-      pyrometerCount: 0,             // 不虛構感測器數量或波長（採用 Ripple™ Wafer Pyro + Lamp Pyro 抽象回授）
+      pyrometerCount: 0,             // 不虛構感測器數量或波長（採用 Ripple™ Wafer Pyro + Lamp Pyro，安裝位置未揭露）
       pumpSpeedLps: 2.8,
       valveCmaxLps: 4.2,
       mwbcCoverThickMm: 0,
       hasLiftPins: false,            // 公開資料未揭露 Helios XP 頂針數量與取放機構，故不套用 AMAT 三頂針升降
-      description: '300mm Mattson Helios® XP 雙面線性鹵素燈常壓 RTP（ATM 740–780 Torr、預設 760 Torr、O₂ < 1 ppm、200–1300°C、升溫 5–250 °C/s）：採薄型石英反應腔（上／下石英壁），上下外側配置雙面線性鹵素燈與冷卻反射罩；Upper Quartz Wall 下方配置薄型石英上內襯板（Upper Liner Plate），其下配置水平透明石英 TGF Tube（Top Gas Flow，約 18% 總流量經管底多孔向下注入晶圓上方）；下方採完整旋轉承載總成——由下而上依序為 Lower Quartz Wall 軌道上之滾珠保持架與軸承滾珠（Ball Cage + Bearing Balls）→ 隨晶圓同步旋轉之透明石英托盤（Wafer Tray，預設 90 rpm）→ 固定於托盤上之短尖頭石英針（Sharp Quartz Pins）→ 300 mm 晶圓與外圍非接觸式 HotShield™ 邊緣保護環；並以 DTEC 上／下燈功率比（預設 50% / 50%，範圍 30%–70%）與 Ripple™ Pyrometer（Wafer Pyro + Lamp Pyro，光路透射下石英壁與透明石英托盤至晶圓背面）主動放射率補償／MBC 控溫。註：Liner Plate、TGF Tube 與 Wafer Tray / Cage / Ball 的細部尺寸為依實機回饋繪製之工程示意（公開資料未揭露尺寸）；公開資料亦未揭露頂針取放機構（不套用 AMAT 三頂針）、上下燈管方向（上視假設正交 90°）與實機排氣位置（氣流依 STEAG/AST US5965047A 路線建置右進左排，82% 右側主進氣＋18% TGF Tube 注入）。'
+      description: '300mm Mattson Helios® XP 雙面線性鹵素燈常壓 RTP（ATM 740–780 Torr、預設 760 Torr、O₂ < 1 ppm、200–1300°C、升溫 5–250 °C/s），依實機確認之 WO2009109896A1（Fig. 1–6）結構繪製：採薄型石英反應腔（上／下石英壁 6/7）與上下雙面線性鹵素燈陣列；上方配置由開口環形 Collar Ring (38) 與多孔石英分氣板 / Liner Plate (36，中心多孔陣列 42/44＋外圈實心環緣 46) 圍成之上分配氣室，由右側引入經折彎壓扁成寬扁矩形出口之 TGF Tube (40/50/52/54) 偏心斜插進缺口 (48) 均壓後經孔陣垂直向下吹拂晶圓（約 18% 流量）；右側配置多層分區多孔石英主進氣板 (26/60/61，上中下分區 66/67/68，約 82% 流量) 水平掃過晶圓流向左側門端 (14) 常壓背壓控制排氣；下方採 Lower Quartz Wall (7) 正中央開孔內置中心 Cage / Ball 軸承，承載 Ø~10 mm 中心軸心 (32) 與下方驅動機構 (34) 同步 90 RPM 帶動透明石英 Wafer Tray (22) 與短支撐針 (29/30) 托載 300 mm 晶圓 (2) 及外圍非接觸式 HotShield™ 保護環；並以 DTEC（預設 50%/50%）與 Ripple™ Pyrometer（Wafer Pyro + Lamp Pyro，安裝位置未揭露）主動放射率補償／MBC 控溫。註：上下燈管排列方向採上視正交 90° 假設；頂針取放機構與 Pyrometer 波段／數量未揭露。'
     },
     screen_la3000_300: {
       id: 'screen_la3000_300',
@@ -914,27 +917,26 @@
       const hotShieldOutRadMm = Math.min(chamberRadMm - 16.0, hotShieldInRadMm + hotShieldWidthMm);
       const sharpPinPcrMm = ch.sharpPinPcrMm !== undefined ? ch.sharpPinPcrMm : 105.0;
 
-      // TGF Tube (Top Gas Flow Quartz Tube) & Lower Rotating Stack (Wafer Tray + Cage + Ball)
-      // 工程示意參數（依實機回饋繪製，公開資料未揭露尺寸），剖面與上視共用同一組參數
-      const heliosTgfTubeXStartMm = ch.heliosTgfTubeXStartMm !== undefined ? ch.heliosTgfTubeXStartMm : -110.0;
-      const heliosTgfTubeXEndMm = ch.heliosTgfTubeXEndMm !== undefined ? ch.heliosTgfTubeXEndMm : chamberRadMm;
-      const heliosTgfTubeDiaMm = ch.heliosTgfTubeDiaMm !== undefined ? ch.heliosTgfTubeDiaMm : 2.6;
-      const heliosTgfTubeTopGapMm = ch.heliosTgfTubeTopGapMm !== undefined ? ch.heliosTgfTubeTopGapMm : 1.6;
-      const heliosTgfHoleCount = Math.max(6, Math.min(10, Math.round(ch.heliosTgfHoleCount || 8)));
-      const heliosTgfHoleXMinMm = ch.heliosTgfHoleXMinMm !== undefined ? ch.heliosTgfHoleXMinMm : -98.0;
-      const heliosTgfHoleXMaxMm = ch.heliosTgfHoleXMaxMm !== undefined ? ch.heliosTgfHoleXMaxMm : 140.0;
-      const heliosTgfHoleXMm = [];
-      for (let hk = 0; hk < heliosTgfHoleCount; hk++) {
-        const frac = heliosTgfHoleCount > 1 ? (hk / (heliosTgfHoleCount - 1)) : 0.5;
-        heliosTgfHoleXMm.push(+(heliosTgfHoleXMinMm + frac * (heliosTgfHoleXMaxMm - heliosTgfHoleXMinMm)).toFixed(2));
+      // Upper TGF Assembly (WO2009109896A1 Fig. 1–3, 6) & Lower Central Bearing Assembly (Fig. 1)
+      // 依實機確認之 WO2009109896A1 結構，剖面與上視共用同一組參數
+      const heliosLinerRadMm = Math.min(chamberRadMm - 26.0, ch.heliosLinerRadMm !== undefined ? ch.heliosLinerRadMm : 178.0);
+      const heliosLinerPorousRadMm = Math.min(heliosLinerRadMm - 18.0, ch.heliosLinerPorousRadMm !== undefined ? ch.heliosLinerPorousRadMm : 146.0);
+      const heliosLinerHoleCount = Math.max(10, Math.min(18, Math.round(ch.heliosLinerHoleCount || 14)));
+      const heliosCollarOutRadMm = Math.min(heliosLinerRadMm - 2.0, ch.heliosCollarOutRadMm !== undefined ? ch.heliosCollarOutRadMm : 174.0);
+      const heliosCollarInRadMm = Math.max(heliosLinerPorousRadMm + 6.0, ch.heliosCollarInRadMm !== undefined ? ch.heliosCollarInRadMm : 166.0);
+      const heliosCollarNotchDegStart = ch.heliosCollarNotchDegStart !== undefined ? ch.heliosCollarNotchDegStart : 22;
+      const heliosCollarNotchDegEnd = ch.heliosCollarNotchDegEnd !== undefined ? ch.heliosCollarNotchDegEnd : 54;
+      const heliosLinerHoleXMm = [];
+      const holeSpanRad = heliosLinerPorousRadMm - 8.0;
+      for (let hk = 0; hk < heliosLinerHoleCount; hk++) {
+        const frac = heliosLinerHoleCount > 1 ? (hk / (heliosLinerHoleCount - 1)) : 0.5;
+        heliosLinerHoleXMm.push(+((-holeSpanRad) + frac * (2.0 * holeSpanRad)).toFixed(2));
       }
       const heliosTrayRadiusMm = Math.min(chamberRadMm - 24.0, ch.heliosTrayRadiusMm !== undefined ? ch.heliosTrayRadiusMm : 162.0);
       const heliosTrayThickMm = ch.heliosTrayThickMm !== undefined ? ch.heliosTrayThickMm : 2.4;
-      const heliosBallPcrMm = Math.min(heliosTrayRadiusMm - 14.0, ch.heliosBallPcrMm !== undefined ? ch.heliosBallPcrMm : 132.0);
-      const heliosCageHalfWidthMm = ch.heliosCageHalfWidthMm !== undefined ? ch.heliosCageHalfWidthMm : 8.0;
-      const heliosCageInRadMm = Math.max(sharpPinPcrMm + 6.0, heliosBallPcrMm - heliosCageHalfWidthMm);
-      const heliosCageOutRadMm = Math.min(heliosTrayRadiusMm - 4.0, heliosBallPcrMm + heliosCageHalfWidthMm);
-      const heliosBallCount = Math.max(12, Math.min(16, Math.round(ch.heliosBallCount || 14)));
+      const heliosShaftDiaMm = ch.heliosShaftDiaMm !== undefined ? ch.heliosShaftDiaMm : 10.0;
+      const heliosBearingOutRadMm = ch.heliosBearingOutRadMm !== undefined ? ch.heliosBearingOutRadMm : 14.0;
+      const heliosBearingBallCount = Math.max(8, Math.min(14, Math.round(ch.heliosBearingBallCount || 10)));
 
       return {
         isMattsonHelios: true,
@@ -970,7 +972,7 @@
         outerBaffleThickMm: 0,
         outerBaffleTopMm: 0,
         outerBaffleBotMm: 0,
-        // Mattson Helios® XP specific dimensions (mm, 工程可調／示意參數)
+        // Mattson Helios® XP specific dimensions (mm, WO2009109896A1 Fig. 1–6)
         upperLampBoxMm,
         lowerLampBoxMm,
         quartzWallThickMm,
@@ -985,21 +987,19 @@
         hotShieldInRadMm,
         hotShieldOutRadMm,
         sharpPinPcrMm,
-        heliosTgfTubeXStartMm,
-        heliosTgfTubeXEndMm,
-        heliosTgfTubeDiaMm,
-        heliosTgfTubeTopGapMm,
-        heliosTgfHoleCount,
-        heliosTgfHoleXMinMm,
-        heliosTgfHoleXMaxMm,
-        heliosTgfHoleXMm,
+        heliosLinerRadMm,
+        heliosLinerPorousRadMm,
+        heliosLinerHoleCount,
+        heliosLinerHoleXMm,
+        heliosCollarInRadMm,
+        heliosCollarOutRadMm,
+        heliosCollarNotchDegStart,
+        heliosCollarNotchDegEnd,
         heliosTrayRadiusMm,
         heliosTrayThickMm,
-        heliosBallPcrMm,
-        heliosCageHalfWidthMm,
-        heliosCageInRadMm,
-        heliosCageOutRadMm,
-        heliosBallCount,
+        heliosShaftDiaMm,
+        heliosBearingOutRadMm,
+        heliosBearingBallCount,
         // Safe numeric placeholders for shared consumers
         uniRingWidthMm: 0,
         uniRingLedgeOverlapMm: 0,
@@ -1915,7 +1915,7 @@
       windowTempC: 60,
       rpm: 90,
       dtecTopRatio: 0.50,
-      note: 'Mattson Helios® XP 雙面尖峰退火（1050°C、760 Torr ATM、N₂、O₂ < 1 ppm、90 rpm、DTEC 上/下燈 50%/50%）：上下兩組線性鹵素燈同步快速升溫（最高 250 °C/s），搭配非接觸式 HotShield™ 邊緣保護環抑制邊緣輻射熱損，並以 Ripple™ Pyrometer 主動放射率補償與 MBC 達成高重複性 USJ 活化。'
+      note: 'Mattson Helios® XP 雙面尖峰退火（1050°C 零平頂尖峰、Soak = 0 s、峰溫下 50°C 有效峰寬 FWHM 約 1.2–1.5 s、760 Torr ATM、N₂、O₂ < 1 ppm、90 rpm、DTEC 50%/50%）：上下線性鹵素燈同步快速升溫（~220 °C/s）至單一尖峰隨即輻射衰減降溫，搭配非接觸式 HotShield™ 與 Ripple™ Pyrometer 主動放射率補償／MBC 達成高重複性 USJ 活化。'
     },
     helios_nisi_lowt: {
       id: 'helios_nisi_lowt',
@@ -1935,7 +1935,7 @@
       windowTempC: 45,
       rpm: 60,
       dtecTopRatio: 0.50,
-      note: 'Mattson Helios® XP 超低溫 NiSi 矽化物退火（280°C、760 Torr ATM、N₂、O₂ < 1 ppm、60 rpm、DTEC 50%/50%）：於 200–400°C 超低溫段透過 Ripple™ Pyrometer（Wafer Pyro + Lamp Pyro）主動放射率補償與 MBC 精準穩控相變溫度，同時以薄型石英腔常壓超低氧環境防止 Ni 表面氧化。'
+      note: 'Mattson Helios® XP 超低溫 NiSi 矽化物退火（280°C、760 Torr ATM、N₂、O₂ < 1 ppm、60 rpm、DTEC 50%/50%）：於 200–400°C 低溫測溫區間中，矽對近紅外半透明，需搭配 Low Temp Controller 與 Ripple™ Pyrometer（Wafer Pyro + Lamp Pyro，安裝位置未揭露）主動放射率補償與 MBC 精準穩控相變溫度，同時以常壓超低氧環境防止 Ni 表面氧化。'
     },
     helios_hkmg_soak: {
       id: 'helios_hkmg_soak',
@@ -1975,7 +1975,7 @@
       windowTempC: 65,
       rpm: 120,
       dtecTopRatio: 0.50,
-      note: 'Mattson Helios® XP 超高溫晶圓基材退火（1250°C、760 Torr ATM、N₂、O₂ < 1 ppm、120 rpm、DTEC 50%/50%）：於 1250°C 超高溫下以雙面線性鹵素燈均勻供熱降低晶圓正背面熱應力梯度，搭配 HotShield™ 邊緣輻射補償與 120 rpm 旋轉抑制高溫滑移線風險。'
+      note: 'Mattson Helios® XP 超高溫晶圓基材退火（1250°C、760 Torr ATM、N₂、O₂ < 1 ppm、120 rpm、DTEC 50%/50%）：以雙面線性鹵素燈均勻供熱搭配 HotShield™ 邊緣輻射補償與 120 rpm 旋轉。注意：高溫使用 N₂ 時有表面氮化（Nitridation）與高溫熱應力滑移（Slip）風險；實務基材高溫退火常用 Ar／H₂。'
     },
 
     // --- SCREEN LA-3000-F 300mm XENON FLASH LAMP ANNEALER (FLA) PRESETS (ATM Low-O2 N2) ---
@@ -2990,8 +2990,10 @@
     helios_usj_spike: {
       title: 'USJ 雙面尖峰退火 (Mattson Helios® XP)',
       category: 'Double-Sided Linear Halogen Lamp USJ Spike RTP',
-      peakSpec: '1050 °C · Spike 1.5 s',
-      rampSpec: '+220 / −85 °C/s (Double-Sided)',
+      peakSpec: '1050 °C · Spike 1.5 s (FWHM · Soak 0s)',
+      peakChartLabel: '1050°C Spike（零平頂）',
+      isZeroSoakSpike: true,
+      rampSpec: '+220 / −75 °C/s 輻射衰減 (Double-Sided)',
       ambientSpec: '760 Torr ATM · N₂ 18 SLM · O₂ < 1 ppm',
       targetMetric: 'DTEC 50/50 · HotShield™ · 90 RPM',
       points: [
@@ -2999,15 +3001,21 @@
         [3.0, 220, 'O₂ < 1 ppm'],
         [5.5, 620, 'Preheat'],
         [8.5, 620, 'MBC Stabilize'],
-        [10.5, 1050, 'Double-Sided Ramp'],
-        [12.0, 1050, '1050°C Spike'],
-        [19.0, 450, 'Cool-Down'],
-        [22.0, 250, 'Unload']
+        [10.2, 994, 'Double-Sided Ramp'],
+        [10.8, 1050, '1050°C Spike（零平頂）'],
+        [11.6, 990, 'Radiative Cool'],
+        [12.8, 912, 'Radiative Cool'],
+        [14.4, 826, 'Radiative Cool'],
+        [16.4, 738, 'Radiative Cool'],
+        [18.8, 652, 'Radiative Cool'],
+        [21.6, 570, 'Cool-Down'],
+        [24.8, 495, 'Cool-Down'],
+        [28.0, 430, 'Unload']
       ],
-      soakWindow: [10.5, 12.0],
-      coolStart: 12.0,
-      objective: '於 Mattson Helios® XP 常壓薄型石英腔執行 1050°C 雙面尖峰退火，藉由上下線性鹵素燈（DTEC 50/50）與 Ripple™ 主動放射率補償／MBC 快速活化超淺接面摻質並抑制熱擴散。',
-      flowRationale: '主製程氣流依 STEAG/AST (US5965047A) 路線由右側水平進入薄型石英腔，同步流經旋轉晶圓（90 rpm）與非接觸式 HotShield™ 上下方流道後往左側門側排氣排出，穩定維持 O₂ < 1 ppm。'
+      soakWindow: [10.8, 10.8],
+      coolStart: 10.8,
+      objective: '於 Mattson Helios® XP 常壓薄型石英腔執行 1050°C 零平頂雙面尖峰退火（Soak = 0 s，1.5 s 代表峰溫下 50°C 即 ≥1000°C 之有效峰寬 FWHM，約 1.2 s），以 ~220 °C/s 快速升溫至單一尖峰隨即進入高溫快、低溫漸緩之輻射衰減降溫，藉由 DTEC 50/50、HotShield™ 與 Ripple™ 主動放射率補償／MBC 活化超淺接面並抑制熱擴散。',
+      flowRationale: '依實機確認之 WO2009109896A1（Fig. 1–6）結構：約 82% 常壓 N₂ 經右側多層分區多孔石英側進氣板 (26/60/61，分區 66/67/68) 水平掃過旋轉晶圓 (90 rpm) 與 HotShield™ 上下方流道，另約 18% 經折彎壓扁 TGF Tube (40) 注入上氣室均壓後經多孔石英分氣板 (36) 孔陣垂直向下吹拂晶圓，匯流至左側門端 (14) 常壓背壓控制排出。'
     },
     helios_nisi_lowt: {
       title: '超低溫 NiSi 矽化物退火 (Mattson Helios® XP)',
@@ -3015,7 +3023,7 @@
       peakSpec: '280 °C · Soak 20 s',
       rampSpec: '+35 / −25 °C/s (MBC Controlled)',
       ambientSpec: '760 Torr ATM · N₂ 15 SLM · O₂ < 1 ppm',
-      targetMetric: 'Ripple™ Active ε Comp. · 60 RPM',
+      targetMetric: 'Low Temp Controller · Ripple™ Active ε · 60 RPM',
       points: [
         [0, 120, 'ATM Purge'],
         [4.0, 120, 'O₂ < 1 ppm'],
@@ -3026,8 +3034,8 @@
       ],
       soakWindow: [8.5, 28.5],
       coolStart: 28.5,
-      objective: '針對先進 NiSi 矽化物於 280°C 超低溫段進行穩定相變退火，利用 Ripple™ Pyrometer（Wafer + Lamp Pyro）主動放射率補償克服低溫段熱輻射微弱之測溫挑戰。',
-      flowRationale: '薄型石英腔低容積設計配合 15 SLM 常壓 N₂ 水平雙面流場，快速置換至 O₂ < 1 ppm 並避免低溫 Ni 層氧化；60 rpm 旋轉進一步消除邊界層方位角偏差。'
+      objective: '針對先進 NiSi 矽化物於 280°C 超低溫段進行穩定相變退火。於此低溫測溫區間中，矽對近紅外半透明，需搭配 Low Temp Controller 與 Ripple™ Pyrometer（Wafer Pyro + Lamp Pyro，安裝位置未揭露）主動放射率補償克服低溫段熱輻射微弱與晶圓透光之測溫挑戰。',
+      flowRationale: '薄型石英腔低容積設計配合右側多層分區多孔側進氣板 (26/60/61) 與上方多孔石英分氣板 (36) 共 15 SLM 常壓 N₂ 流場，快速置換至 O₂ < 1 ppm 並避免低溫 Ni 層氧化；60 rpm 中心軸承旋轉進一步消除邊界層方位角偏差。'
     },
     helios_hkmg_soak: {
       title: 'HKMG 高介電層均熱退火 (Mattson Helios® XP)',
@@ -3048,7 +3056,7 @@
       soakWindow: [9.8, 24.8],
       coolStart: 24.8,
       objective: '於 950°C、15 s 均熱視窗下緻密化 HKMG 高介電薄膜並降低介面缺陷密度，以雙面線性燈均勻輻射與 HotShield™ 維持跨 300 mm 晶圓之超低徑向溫差。',
-      flowRationale: '薄型石英腔壓縮垂直流道高度（降低 Ra ∝ H³ 浮力捲曲），使常壓 950°C 下仍維持平順的右進左排層流場並結合 90 rpm 旋轉均勻沖刷晶圓上下表面。'
+      flowRationale: '薄型石英腔壓縮垂直流道高度（降低 Ra ∝ H³ 浮力捲曲），結合右側多層分區多孔進氣板 (26/60/61) 水平掃氣與上方多孔分氣板 (36) 垂直吹拂及 90 rpm 旋轉，維持平順層流場並流向左側門端 (14) 常壓背壓控制排出。'
     },
     helios_uht_wafer: {
       title: '超高溫晶圓基材退火 (Mattson Helios® XP)',
@@ -3068,8 +3076,8 @@
       ],
       soakWindow: [9.2, 19.2],
       coolStart: 19.2,
-      objective: '在 1250°C 超高溫區間執行基材修復與高溫均熱退火，藉由上下雙面等比輻射（DTEC 50/50）與非接觸式 HotShield™ 減少軸向與徑向熱應力，降低高溫滑移風險。',
-      flowRationale: '22 SLM 常壓 N₂ 由右側進入薄型石英腔上下流道並往左側排出，配合 120 rpm 較高轉速強化周向勻場，有效平抑 1250°C 超高溫常壓浮力效應。'
+      objective: '在 1250°C 超高溫區間執行基材修復與高溫均熱退火，藉由上下雙面等比輻射（DTEC 50/50）與非接觸式 HotShield™ 減少軸向與徑向熱應力。風險註記：高溫使用 N₂ 時有表面氮化（Nitridation）與高溫熱應力滑移（Slip）風險；實務基材高溫退火常用 Ar／H₂。',
+      flowRationale: '22 SLM 常壓氣流經右側多層分區多孔進氣板 (26/60/61) 與上方多孔石英分氣板 (36) 進入薄型石英腔並流向左側門端 (14) 常壓背壓控制排出，配合 120 rpm 較高轉速強化周向勻場，有效平抑 1250°C 超高溫常壓浮力效應。'
     },
     fla_usj_single: {
       title: 'USJ 超淺接面單脈衝閃光退火 (SCREEN LA-3000-F)',

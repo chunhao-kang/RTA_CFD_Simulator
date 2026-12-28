@@ -1,4 +1,4 @@
-# RTA / RTP / FLA / LSA — 2D Coupled CFD Workbench · v74
+# RTA / RTP / FLA / LSA — 2D Coupled CFD Workbench · v75
 
 [![Live Demo (GitHub Pages)](https://img.shields.io/badge/Live_Demo-GitHub_Pages-1d4ed8?style=flat-square)](https://chunhao-kang.github.io/amat-rtp-cfd-simulator/)
 
@@ -38,7 +38,7 @@
 | **Radiance® (300 mm 真空正照式)** | `1 – 900 Torr`（主力 `4 – 100 Torr`） | 上置蜂巢燈頭與水冷石英窗；下置反射板與 7 點下視光管高溫計（`P1–P7`）；**單片階梯式 Edge Ring** 具內側 `2.0 mm` 承載台階與外側 `2.21 mm` 向下遮光肩部，套合 `4.0 mm` 旋轉石英支撐筒外側並與同心對稱 **Rotor Cover** 保留 `3.0 mm` 窄間隙（參考 `US6897131B2`、`US6280183B1`、`US10128144B2`、`US5226632A`） | 左側多孔 Gas Insert（固定 30 孔、Ø1.0 mm、單端進氣）＋ Centura 45° 斜向閥座與波紋管推桿；右側 `Port 32` 下接 PCV 84 蝶閥與乾式真空幫浦；下腔轉子井底部設惰氣 Purge 進氣口 | 下反射板上方透明石英反射防護蓋板（`28`）＋`P1–P7` 盲孔設計（**無 MWBC 排氣 Liner**） |
 | **Vantage® Astra™ DSA (300 mm 毫秒雷射退火)** | 差壓控壓：環境大氣壓 `740 – 780 Torr`（預設 `760.0 Torr`）＋正壓差壓 `0.0 – +10.0 Torr`（預設 `+2.0 Torr`）→ 絕對腔壓 `762.0 Torr` | 頂部 **Laser Optics Head & Window**（連續波二極體線光束掃描，`<1 ms` Dwell）；300 mm 晶圓平放並由 **Heated Vacuum Chuck（100–500°C 預熱、內嵌加熱元素、頂面真空吸附溝槽與抽氣通道，`Chuck Vac: ON (Clamped)`）** 均勻背面真空吸附於 **X-Y Scanning Stage** 上（`0 RPM` 不旋轉，無 Rotor / 支撐環 / 7 區燈頭 / 高溫計）；剖面中 Chuck 左右兩側與 Vacuum Chuck 頂面齊平為實體金屬腔底（無左右下凹槽死角）（參考 `US7494272B2`、Sharma et al. 2018、`US20230411183A1`；未公開細部尺寸與背面接觸熱導 $h_c$ 為文獻／工程可調參數） | **右側（門的對面，3 點鐘方向）主製程進氣（Gas Inlet）→ 左側 Door 端（傳片門側，9 點鐘方向）排氣（Door-side Exhaust）＋出口端多孔整流 Exhaust Insert**，平滑出口流速分佈並抑制邊角回流渦流，形成乾淨的右進左排層流場；**沒有 Shield Exhaust**，無上下兩層遮罩圓周進氣與外周對稱排氣；頂部雷射光學視窗僅保留微量 **Window Purge** 保護視窗 | 不適用（自動隱藏） |
 | **Producer® Pyra® Anneal (Gershwin, 300 mm MOL/BEOL 低中溫退火)** | 減壓 / 常壓：`18 – 760 Torr`（預設 `530 Torr`） | **Producer® Twin Chamber® (GT3) 完整 Twin Site（Site A + Site B 並排）**；每站各自配備下置 **雙區電阻式陶瓷加熱盤（Dual-Zone Resistive Heater Pedestal）**，分內區（`Inner Coil, r = 0–95 mm`）與外區（`Outer Coil, r = 95–155 mm`）獨立電阻加熱與中心陶瓷支撐軸（Pedestal Stem）；搭配 **Vacuum Chuck** 吸附固定（`0 RPM` 不旋轉）與雙站同步 **3×120° Lift Pins**（穿過加熱盤導孔升降）；各站側壁具 **雙層石英／陶瓷 Emissive Liners**（參考 AMAT 公開產品頁與 `US20260028689A1`；未公開細部尺寸為文獻／工程可調參數，非實測機台尺寸） | 上方共用進氣總管（Common Gas Delivery）50%/50% 分流至 Site A 與 Site B 雙組頂部 **Matte Showerhead（Ø316 mm，工程可調參數）** 均勻垂直向下進氣（兩站晶圓上方皆 $v < 0$），氣流經兩站內側環狀抽氣道匯流進入兩站正中央之 **共用排氣通道（Center Common Exhaust Plenum）**，由中央底部接控壓閥（PCV）＋真空泵排出（兩站最外側底部不設排氣口）；雙傳片口（Dual Slit Valves）位於正面，左右剖面外牆對稱無側邊傳片口（無 Gas Insert） | 不適用（自動隱藏） |
-| **Mattson Helios® XP (300 mm 雙面線性鹵素燈常壓 RTP · v74)** | 常壓 ATM：`740 – 780 Torr`（預設 `760 Torr`、`O₂ < 1 ppm`） | **上下雙面線性鹵素燈陣列＋冷卻反射罩**（`200–1300°C`、`5–250 °C/s`）包覆**薄型透明石英反應腔（Upper / Lower Quartz Walls）**；Upper Quartz Wall 下方配置**薄型石英上內襯板（Upper Liner Plate）**，其下為水平透明石英 **TGF Tube（Top Gas Flow）**；下方採完整旋轉承載總成：**Lower Quartz Wall 軌道 → 滾珠保持架與軸承滾珠（Ball Cage + Bearing Balls）→ 隨晶圓同步旋轉之透明石英托盤（Wafer Tray，預設 `90 rpm`）→ 固定於托盤上之短尖頭石英針（Sharp Quartz Pins）→ 300 mm 晶圓與外圍非接觸式 HotShield™ 邊緣保護環**（不套用 AMAT Edge Ring / Uni Ring / 三頂針升降）；以 **DTEC 上／下燈功率比（預設 50%/50%，範圍 30%–70%）** 與 **Ripple™ Pyrometer（Wafer Pyro + Lamp Pyro，透射下石英壁與透明石英托盤測溫）主動放射率補償＋MBC** 控溫（Liner Plate、TGF Tube 與 Wafer Tray / Cage / Ball 細部尺寸為依實機回饋繪製之工程示意，公開未揭露） | 依 **STEAG/AST (`US5965047A`)** 技術路線建模：約 **82%** 常壓主製程氣流由右側（門對面）水平進入薄型石英腔流經晶圓上下與托盤上下流道，另約 **18%** 經由上腔頂部水平透明石英 **TGF Tube（Top Gas Flow）** 下緣多孔向下注入晶圓上方，匯流後往左側（門側）排氣口排出 | 不適用（自動隱藏） |
+| **Mattson Helios® XP (300 mm 雙面線性鹵素燈常壓 RTP · v75)** | 常壓 ATM：`740 – 780 Torr`（預設 `760 Torr`、`O₂ < 1 ppm`） | 依實機確認之 **`WO2009109896A1`（Fig. 1–6）** 結構繪製：**上下雙面線性鹵素燈陣列＋冷卻反射罩**（`200–1300°C`、`5–250 °C/s`）包覆**薄型透明石英反應腔（Upper / Lower Quartz Walls 6/7）**；上方配置 **開口環形 Collar Ring（38）＋多孔石英分氣板 / Liner Plate（36，中心多孔陣列 42/44＋外圈實心環緣 46）＋折彎壓扁矩形出口 TGF 進氣管（40/50/52/54，偏心斜插進入缺口 48 導入上氣室）**；下方 **Lower Quartz Wall（7）正中央開孔** 容置 **中心 Cage/Ball 軸承＋直徑約 10 mm 中心軸心（32）** 往下連接 **驅動機構（34）**、向上同步驅動透明石英 **Wafer Tray（22，預設 `90 rpm`）＋短支撐針（29/30）** 承載 300 mm 晶圓（2）與外圍非接觸式 **HotShield™** 邊緣保護環（不套用 AMAT Edge Ring / Uni Ring / 三頂針升降）；以 **DTEC 上／下燈功率比（預設 50%/50%）** 與 **Ripple™ Pyrometer（Wafer Pyro + Lamp Pyro，安裝位置未揭露）主動放射率補償＋MBC** 控溫 | 依實機確認之 **`WO2009109896A1`（Fig. 1–6）** 與 STEAG/AST 路線：約 **82%** 常壓主製程氣流經右側 **多層分區多孔石英側進氣板（26/60/61，上中下分區 66/67/68）** 水平掃過晶圓與托盤上下流道；另約 **18%** 經折彎壓扁 **TGF 管（40）** 導入上氣室均壓後，穿透 **多孔石英分氣板（36）** 中心孔陣（42/44）垂直均勻下吹晶圓表面，匯流後由左側 **門端（14）常壓背壓控制** 排出 | 不適用（自動隱藏） |
 | **SCREEN LA-3000-F (300 mm 氙氣閃光燈退火 FLA · v71)** | 常壓低氧 N₂：`740 – 780 Torr`（預設 `760 Torr`；量產機腔壓與氣體流量未揭露，依 `US8229290B2` 採常壓低氧 N₂ 建模） | 兩段式加熱：**上方氙氣閃光燈陣列（Xenon Flash Lamp Array）＋鏡面反射板（Reflector）＋上方透明石英腔窗（Upper Quartz Window）** 觸發 `0.5–10 ms` 毫秒高能閃光（Single / Long / Soak Pulse），將表層瞬時加熱至 `850–1200°C` 後靠本體自淬冷；**下方輔助預熱（Assist Heating，200–600°C）** 預設繪製下方鹵素燈＋石英 Susceptor 與支撐針（`0 RPM` 靜止晶圓，不旋轉、無 AMAT 三頂針；早期 2003 報導與 `US7381928B2` 為加熱盤，實機配置待確認）；實機測溫配置未揭露（專利參考 `US20050063448A1` / `US20180337076A1`） | 依 **SCREEN `US8229290B2`** 建模：左側壁進氣緩衝區（Inlet Buffer）＋多孔供氣孔導入低氧 N₂ → 水平掃過晶圓表面與上方石英窗之間 → 右側對側常壓排氣口排出（非真空腔）；左側壁標示晶圓傳送閘閥（Gate Valve） | 不適用（自動隱藏） |
 | **Veeco LSA101® (300 mm 開放式常壓 CO₂ 10.6 µm LSA · v73)** | Open ATM (`~760 Torr`) 開放式常壓周圍氣氛 | 上方 **固定式 CO₂ 光學頭** 以 **10.6 µm p 偏振線光束於布魯斯特角（`~74°–75°`）** 斜向入射，鄰接 **10 kHz 熱發射偵測器閉迴路測溫（`~±10°C`，Ultratech 2011 JTG）**；下方 **加熱晶圓吸盤（150–450°C）** 裝載於 **XY 雙軸精密掃描平台** 帶動 300 mm 晶圓往復 Raster 掃描（`0.2–40 ms` 駐留、峰溫最高 `1350°C`、`0 RPM` 不旋轉、無頂針、無燈管／支撐環）；標準預設單光束（Single Beam），支援切換 **選配雙光束預熱（Optional Dual-Beam Preheat）** | **開放式常壓周圍氣氛（Open ATM Ambient, ~760 Torr）受加熱 Chuck 浮力自然對流與平台掃描帶動**；公開資料未揭露主動氣簾配置；無 LSA201 微腔與真空系統（無真空泵、無節流閥、無主動氣簾噴嘴） | 不適用（自動隱藏） |
 
@@ -69,28 +69,25 @@
 | `pyra_mol_silicide` | MOL 接觸層低溫長溫退火 | `420°C` | `760 Torr` | `N₂`（`18 SLM`） | `90 s` | MOL 接觸介面低溫矽化物／金屬長溫退火 |
 | `pyra_lowk_soak` | Low-k 介電層除氣穩定化 | `300°C` | `500 Torr` | `He/N₂`（主載氣 `He`, `14 SLM`） | `120 s` | BEOL Low-k 介電層微減壓除氣與結構固化 |
 
-### 1d. Mattson Helios® XP（v74）雙面線性鹵素燈、Liner Plate、TGF Tube、Wafer Tray + Cage + Ball、DTEC 與 Ripple™/MBC 模型（`js/heliosThermalModel.js`、`js/solver.js`、`js/topSolver.js`）
-* **硬體事實與實機回饋幾何**：
-  * **雙面線性鹵素燈加熱（200–1300°C、升溫速率 5–250 °C/s）**：上下兩組線性鹵素燈陣列與冷卻反射罩配置於薄型透明石英反應腔（Upper / Lower Quartz Walls）上下外側，透過 **DTEC 上／下燈功率比（`dtecTopRatio`，預設 `50% / 50%`，範圍 `30%–70%`）** 控制上下輻射熱通量平衡（不虛構實體多區硬體）。
-  * **上方 Liner Plate（薄型石英上內襯板）**：位於 Upper Quartz Wall 與 TGF Tube／上方反應腔流場之間，沿腔體水平延伸，與 TGF Tube 層次分明（Upper Linear Halogen Lamps → Upper Quartz Wall → Upper Liner Plate → TGF Tube → 反應腔流場）。
-  * **上方 TGF Tube（Top Gas Flow Quartz Tube）**：配置於 Upper Liner Plate 下方之上腔流場區內，沿左右 x 軸（3 點鐘–9 點鐘方向）自右側進氣端水平延伸至晶圓上方，管身下緣設 8 孔向下微孔注入約 **18%** 總製程氣流，其餘 **82%** 由右側主進氣水平進入並流經晶圓與托盤上下流道往左側門側排氣排出（剖面與上視幾何與流量分佈完全對齊）。
-  * **常壓 ATM（740–780 Torr，預設 760 Torr）與超低氧（`O₂ < 1 ppm`）**：非真空／非減壓腔體，維持常壓低氧穩定製程氛圍。
-  * **下方旋轉承載總成（Wafer Tray + Ball Cage + Bearing Balls + 短尖頭石英針）與非接觸式 HotShield™**：由下而上為 Lower Quartz Wall 軌道 → 滾珠保持架（Ball Cage）與軸承滾珠（Bearing Balls，14 顆均佈於 pitch radius）→ 隨晶圓同步旋轉之透明石英托盤（Wafer Tray，預設 `90 rpm`，可調，對高溫計波段透光）→ 固定於托盤上之短尖頭石英針（Sharp Quartz Pins）→ 300 mm 晶圓與外圍非接觸式 **HotShield™** 邊緣保護環，**完全不套用 AMAT Edge Ring / Uni Ring / Rotor Cover / 三頂針升降**。
-  * **Ripple™ Pyrometer（Wafer Pyro + Lamp Pyro）＋主動放射率補償（Active Emissivity Compensation）＋MBC（Model Based Temperature Control）**：光學取光管由下燈管間隙穿入，Wafer Pyro 光路向上透射 Lower Quartz Wall 與半透明 Wafer Tray 直達晶圓背面，於 `js/heliosThermalModel.js` 模擬 Wafer Pyro / Lamp Pyro 漣波分離提取有效放射率與 MBC 閉迴路溫控，輸出雙面總功率（kW）、上／下燈佔比（%）、Ripple™ 補償溫度、徑向 ΔT、HotShield™ 環溫、ATM 壓力與 O₂ ppm。
-* **假設／未揭露項目清單（透明標註）**：
-  1. **Liner Plate、TGF Tube 與 Wafer Tray / Cage / Ball 細部尺寸**：依實機擴散製程回饋繪製之工程示意幾何（包含管徑、多孔間距、托盤外徑與滾珠 pitch radius 等），公開資料未揭露確切實測尺寸。
-  2. **上下燈管排列方向**：公開資料未揭露實機上下線性燈管夾角，上視圖採 **正交 90°（假設，公開未揭露）** 示意並於畫面圖例明確標註。
-  3. **實機排氣位置與氣流分配**：公開資料未揭露 Helios® XP 實機排氣口確切幾何位置，本模擬依 **STEAG/AST（`US5965047A`）** 技術路線建置右側（門對面）水平進氣（82%，同步流經晶圓與托盤上下流道）＋上方 TGF Tube 多孔注入（18%）→ 左側（門側）排氣。
-  4. **頂針數量與取放機構**：公開資料未揭露 Helios® XP 頂針數量與取放機構，因此 `hasLiftPins: false` 並自動隱藏 Lift Pins 控制列，不套用 AMAT 三頂針升降。
-  5. **Pyrometer 波長與感測器數量**：公開資料未揭露具體光學波長與感測器數量，本模擬不虛構數值，僅呈現 Ripple™（Wafer Pyro + Lamp Pyro）主動放射率補償與 MBC 抽象物理模型。
+### 1d. Mattson Helios® XP（v75）依實機確認 WO2009109896A1（Fig. 1–6）重構上方 TGF 總成、下方中心軸承、DTEC 與 Ripple™/MBC 模型（`js/heliosThermalModel.js`、`js/solver.js`、`js/topSolver.js`）
+* **實機確認之硬體幾何（`WO2009109896A1` Fig. 1–6，剖面與上視 100% 幾何一致）**：
+  * **雙面線性鹵素燈加熱（200–1300°C、升溫速率 5–250 °C/s）**：上下兩組線性鹵素燈陣列與冷卻反射罩配置於薄型透明石英反應腔（Upper / Lower Quartz Walls 6/7）上下外側，透過 **DTEC 上／下燈功率比（`dtecTopRatio`，預設 `50% / 50%`，範圍 `30%–70%`）** 控制上下輻射熱通量平衡（不虛構實體多區硬體）。
+  * **上方 TGF 分配總成（件號 24 / 36 / 38 / 40）**：Upper Quartz Wall（6）下方由開口環形 **Collar Ring（38）** 側壁與 **多孔石英分氣板 / Liner Plate（36）** 圍成上方均壓分配氣室（plenum）。分氣板（36）外圈為實心環緣（46，CFD 真實固體邊界，杜絕氣流穿板），中心為規則多孔陣列（42/44，具真實孔口與多孔阻力）。約 **18%** TGF 氣體經由 **折彎壓扁 TGF 進氣管（40，圓管 50 → ~150°/145° 折彎 52 → 梯形過渡壓扁寬扁矩形出口 54）** 自右側偏心／切向斜插進入 Collar Ring 缺口（48）注入上氣室均壓後，再穿透中心孔陣垂直均勻下吹晶圓表面。
+  * **右側多層分區多孔石英側進氣板（26 / 60 / 61）與左側門端常壓背壓排氣（14）**：約 **82%** 常壓主氣流（740–780 Torr ATM，預設 760 Torr、`O₂ < 1 ppm`）經右側直立多層分區多孔石英進氣板（上／中／下分區進氣口 66/67/68）水平掃過晶圓上下與托盤流道，匯流後經左側門端（14）常壓背壓控制排出。
+  * **下方中心軸承旋轉總成（件號 7 / 32 / 22 / 29 / 30 / 34）與非接觸式 HotShield™**：Lower Quartz Wall（7）正中央（`r = 0`）開孔容置 **中心 Cage / Ball 軸承** 與直徑約 **10 mm 中心軸心（32）**，向下連接位於下燈區之 **驅動機構（34）**，向上同步帶動透明石英 **Wafer Tray（22，預設 `90 rpm`）** 與短支撐針（29/30）承載 300 mm 晶圓（2），外圍配置非接觸式 **HotShield™** 邊緣保護環，**完全不套用 AMAT Edge Ring / Uni Ring / Rotor Cover / 三頂針升降**。
+  * **Ripple™ Pyrometer（Wafer Pyro + Lamp Pyro，安裝位置未揭露）＋主動放射率補償＋MBC**：光學取光管由下燈管間隙穿入（避開中心軸心），透射下石英壁與透明石英托盤測溫；`js/heliosThermalModel.js` 在 1050°C 穩態與尖峰附近（HotShield™ + 90 RPM）將徑向 ΔT 收斂於 **1.5–3.0 °C**，並與頂部時間軸 `t` 及 Fig. 2 零平頂 Spike 曲線即時同步。
+* **保留揭露說明**：
+  1. **上下燈管排列方向**：公開資料未揭露實機上下線性燈管夾角，上視圖採 **正交 90°（假設）** 示意。
+  2. **頂針數量與取放機構**：公開資料未揭露 Helios® XP 頂針取放機構，因此 `hasLiftPins: false` 並自動隱藏 Lift Pins 控制列，不套用 AMAT 三頂針升降。
+  3. **Ripple™ Pyrometer（Wafer Pyro + Lamp Pyro）**：實機含 Wafer Pyro + Lamp Pyro，其確切安裝位置、光學波長與感測器數量未揭露，本模擬以主動放射率補償與 MBC 物理模型呈現。
 * **Mattson Helios® XP 4 組預設製程（`js/constants.js`）**：
 
-| Preset ID | 製程名稱 | 溫度 (°C) | 腔壓 (Torr) | 氣氛 / 轉速 / DTEC | 應用說明 |
-| :--- | :--- | :---: | :---: | :--- | :--- |
-| `helios_usj_spike` | USJ 雙面尖峰退火 | `1050°C` | `760 Torr ATM` | `N₂` · `90 rpm` · `DTEC 50/50` | 雙面線性燈快速尖峰退火活化 USJ 摻質（預設配方） |
-| `helios_nisi_lowt` | 超低溫 NiSi 矽化物退火 | `280°C` | `760 Torr ATM` | `N₂` · `60 rpm` · `DTEC 50/50` | 超低溫段 Ripple™ 主動放射率補償穩定 NiSi 相變 |
+| Preset ID | 製程名稱 | 溫度 (°C) | 腔壓 (Torr) | 氣氛 / 轉速 / DTEC | 應用與風險說明 |
+| :--- | :--- | :---: | :---: | :---: | :--- |
+| `helios_usj_spike` | USJ 雙面尖峰退火 | `1050°C` | `760 Torr ATM` | `N₂` · `90 rpm` · `DTEC 50/50` | 零平頂 Spike（Soak = 0 s，峰溫下 50°C 有效峰寬 FWHM ≈ 1.2 s，輻射衰減非線性降溫，預設配方） |
+| `helios_nisi_lowt` | 超低溫 NiSi 矽化物退火 | `280°C` | `760 Torr ATM` | `N₂` · `60 rpm` · `DTEC 50/50` | 低溫測溫區間矽對近紅外半透明，需搭配 Low Temp Controller 與 Ripple™ 主動放射率補償 |
 | `helios_hkmg_soak` | HKMG 高介電層均熱退火 | `950°C` | `760 Torr ATM` | `N₂` · `90 rpm` · `DTEC 50/50` | HKMG 薄膜緻密化均熱與 HotShield™ 邊緣補償 |
-| `helios_uht_wafer` | 超高溫晶圓基材退火 | `1250°C` | `760 Torr ATM` | `N₂` · `120 rpm` · `DTEC 50/50` | 超高溫雙面等比加熱降低正背面應力與滑移風險 |
+| `helios_uht_wafer` | 超高溫晶圓基材退火 | `1250°C` | `760 Torr ATM` | `N₂` · `120 rpm` · `DTEC 50/50` | 高溫使用 N₂ 具表面氮化（Nitridation）與高溫熱應力滑移（Slip）風險；實務基材高溫退火常用 Ar／H₂ |
 
 ### 1e. SCREEN LA-3000-F（v71）兩段式氙氣閃光燈退火（FLA）毫秒 1D 深度熱模型與流場（`js/flaThermalModel.js`、`js/solver.js`、`js/topSolver.js`）
 * **一手專利與文獻依據**：

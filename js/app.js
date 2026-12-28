@@ -474,8 +474,10 @@
     kpiTau: document.getElementById('kpiTau'),
     kpiPurgeEst: document.getElementById('kpiPurgeEst'),
     kpiNu: document.getElementById('kpiNu'),
+    kpiNuLabel: document.getElementById('kpiNu') ? document.getElementById('kpiNu').previousElementSibling : null,
     kpiHeatFlux: document.getElementById('kpiHeatFlux'),
     kpiPump: document.getElementById('kpiPump'),
+    kpiPumpLabel: document.getElementById('kpiPump') ? document.getElementById('kpiPump').previousElementSibling : null,
     kpiPcvSub: document.getElementById('kpiPcvSub'),
     kpiLowerDp: document.getElementById('kpiLowerDp'),
     kpiBackstream: document.getElementById('kpiBackstream'),
@@ -1040,7 +1042,7 @@
       el.pcvLabelText.textContent = isFla
         ? '常壓對側排氣節流閥 (ATM Exhaust)'
         : (isHelios
-          ? '常壓排氣節流閥 (ATM Door-side Exhaust)'
+          ? '常壓排氣背壓控制 (ATM Door-side Exhaust)'
           : (isPyra
             ? '控壓閥 PCV (Center Common Exhaust → Pump)'
             : (ch.isAtmospheric
@@ -2776,6 +2778,7 @@
   // Event Listeners — Thermal & RPM
   el.waferTempSlider.addEventListener('input', () => {
     spikeActive = false;
+    if (isHeliosChamber()) recipeChart.playbackTime = -1;
     el.btnSpikeRun.classList.remove('running');
     if (el.btnRunRecipe) {
       el.btnRunRecipe.classList.remove('running');
@@ -2788,6 +2791,7 @@
   });
   el.waferTempInput.addEventListener('change', () => {
     spikeActive = false;
+    if (isHeliosChamber()) recipeChart.playbackTime = -1;
     el.btnSpikeRun.classList.remove('running');
     if (el.btnRunRecipe) {
       el.btnRunRecipe.classList.remove('running');
@@ -3119,6 +3123,7 @@
     if (isHeliosChamber() && heliosThermalModel) {
       heliosThermalModel.reset(startSample.tempC, startSample.tempC);
       solver.heliosState = heliosThermalModel.getState();
+      if (solver.metrics) solver.metrics.helios = solver.heliosState;
       solver.applyScalarBC();
     } else if (isPyraChamber() && pyraThermalModel) {
       pyraThermalModel.reset(startSample.tempC, startSample.tempC);
@@ -3341,8 +3346,11 @@
   function updateTelemetry() {
     const m = solver.metrics;
     const p = solver.params;
+    const isHeliosNow = isHeliosChamber();
 
-    el.simTimeDisplay.textContent = `${solver.simTime.toFixed(2)} s`;
+    el.simTimeDisplay.textContent = (isHeliosNow && spikeActive)
+      ? `${spikeElapsed.toFixed(2)} s`
+      : `${solver.simTime.toFixed(2)} s`;
 
     // Regime card
     el.kpiRegime.textContent = m.regime;
@@ -3360,9 +3368,14 @@
     const o2Str = m.o2MeanPpm < 10 ? m.o2MeanPpm.toFixed(1) : Math.round(m.o2MeanPpm);
     el.kpiPurgeEst.textContent = `<5ppm≈${m.estPurge5ppmSec.toFixed(1)}s · O₂ ${o2Str}`;
 
-    // Uniformity
+    // Uniformity (Helios mode distinguishes convective gas heat-flux 1σ from annealing WiW temperature uniformity)
     el.kpiNu.textContent = `${m.wiwnuPct.toFixed(1)}%`;
-    el.kpiHeatFlux.textContent = `${p.rpm > 0 ? '旋轉1σ' : '靜止1σ'} · ${(m.qMeanFlux / 1000).toFixed(1)}kW/m²`;
+    if (el.kpiNuLabel) {
+      el.kpiNuLabel.textContent = isHeliosNow ? '氣體對流熱通量 1σ' : '晶圓熱通量均勻性';
+    }
+    el.kpiHeatFlux.textContent = isHeliosNow
+      ? '對流熱通量，非退火 WiW 溫度均勻性'
+      : `${p.rpm > 0 ? '旋轉1σ' : '靜止1σ'} · ${(m.qMeanFlux / 1000).toFixed(1)}kW/m²`;
 
     // Pump / Atmospheric Exhaust & PCV (cooled manifold flow + equal-percentage butterfly angle + Stuck PCV alarm)
     const pcvDeg = (m.pcvAngleDeg || m.pcvOpenPct * 0.9).toFixed(0);
@@ -3371,9 +3384,16 @@
     const pDrift = Number.isFinite(m.pressureDriftTorr) ? m.pressureDriftTorr : 0;
     const driftSign = pDrift >= 0 ? '+' : '';
     el.kpiPump.textContent = m.qTotalLps < 2 ? `${m.qTotalLps.toFixed(2)} L/s` : `${m.qTotalLps.toFixed(1)} L/s`;
-    el.kpiPcvSub.textContent = m.pcvAlarm
-      ? `PCV 鎖定 ${m.pcvOpenPct.toFixed(0)}% · P ${pActStr}T`
-      : `PCV ${m.pcvOpenPct.toFixed(0)}%(${pcvDeg}°) / ${m.maxPumpLps}L/s`;
+    if (el.kpiPumpLabel) {
+      el.kpiPumpLabel.textContent = isHeliosNow ? '常壓排氣 / 背壓控制' : '實際抽氣流量 / PCV';
+    }
+    el.kpiPcvSub.textContent = isHeliosNow
+      ? (m.pcvAlarm
+        ? `背壓閥鎖定 ${m.pcvOpenPct.toFixed(0)}% · P ${pActStr}T`
+        : `${pActStr}T ATM 背壓控制 (${m.pcvOpenPct.toFixed(0)}%)`)
+      : (m.pcvAlarm
+        ? `PCV 鎖定 ${m.pcvOpenPct.toFixed(0)}% · P ${pActStr}T`
+        : `PCV ${m.pcvOpenPct.toFixed(0)}%(${pcvDeg}°) / ${m.maxPumpLps}L/s`);
     el.kpiPcvSub.className = m.pcvAlarm ? 'kpi-sub mono alert' : 'kpi-sub mono';
     el.pcvPctText.textContent = m.pcvAlarm
       ? `鎖定 ${m.pcvOpenPct.toFixed(0)}% (${pcvDeg}°)`
@@ -3410,7 +3430,6 @@
     // Lower-Cavity Purge Pressure Balance (RTP) OR Differential Gauge Pressure (Astra DSA) OR Vacuum Chuck / Dual-Zone (Pyra) OR DTEC / Ripple™ (Helios) OR FLA Flash Peak (SCREEN) OR Open ATM LSA (Veeco)
     const isDsaNow = isDsaChamber();
     const isPyraNow = isPyraChamber();
-    const isHeliosNow = isHeliosChamber();
     const isFlaNow = isScreenFlaChamber();
     const isLsaNow = isVeecoLsaChamber();
     const ambTorr = Number.isFinite(m.ambientAtmTorr) ? m.ambientAtmTorr : (Number.isFinite(p.ambientAtmTorr) ? p.ambientAtmTorr : 760.0);
@@ -3577,9 +3596,9 @@
         el.heliosKpiO2.textContent = `O₂ ${o2Disp} ppm (< 1 ppm 規格)`;
       }
       if (el.heliosKpiRpm) el.heliosKpiRpm.textContent = `${Math.round(p.rpm)} RPM`;
-      if (el.heliosKpiSupport) el.heliosKpiSupport.textContent = `尖頭石英針 · 200–1300°C`;
+      if (el.heliosKpiSupport) el.heliosKpiSupport.textContent = `中心軸承 Tray (22/32) · 200–1300°C`;
       if (el.heliosRippleInfo) {
-        el.heliosRippleInfo.textContent = `Wafer+Lamp Pyro · ${hel.rippleActiveComp ? 'Active' : '固定'} ε_eff ${hel.emissivityEff.toFixed(2)} · 誤差 ${hel.emissivityCompErrC >= 0 ? '+' : ''}${hel.emissivityCompErrC.toFixed(1)}°C · MBC`;
+        el.heliosRippleInfo.textContent = `Wafer+Lamp Pyro (安裝位置未揭露) · ${hel.rippleActiveComp ? 'Active' : '固定'} ε_eff ${hel.emissivityEff.toFixed(2)} · 誤差 ${hel.emissivityCompErrC >= 0 ? '+' : ''}${hel.emissivityCompErrC.toFixed(1)}°C · MBC`;
       }
     }
 

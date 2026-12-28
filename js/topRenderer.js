@@ -3101,7 +3101,7 @@
 
       // AMAT MWBC Kit (US9449858B2) Top-Down Overlay:
       //   Transparent Quartz Reflector Cover perimeter ring + 4 Ceramic Standoff Pins (33) clear of P1-P7, He1/He2 & lift pins (no exhaust liner)
-      if (s.hasMwbc) {
+      if (s.hasMwbc && !(s.params && s.params.chamberId === 'radiance_300')) {
         ctx.save();
         // Flush Full-Width Quartz Reflector Cover perimeter + 4 standoff pins (angles 30°, 135°, 225°, 340° — 100% clear of all sensors/pins!)
         const covR = isNestedTop ? (c.rad - 3.5) : (edgeR * 0.99);
@@ -4279,7 +4279,7 @@
           ? (s.hasMwbc
             ? `晶圓 · Uni/Support Ring · 3×頂針(r=${pinRLabel}mm·120°) · MWBC 蓋板 · P1–P7`
             : `晶圓 · Uni/Support Ring · 3×頂針(r=${pinRLabel}mm·120°) · Support Cyl/Rotor · P1–P7`)
-          : (s.hasMwbc
+          : (s.hasMwbc && chCfg.id !== 'radiance_300'
             ? `晶圓 · Edge Ring/支撐筒 · Rotor Cover · 3×頂針孔(r=${pinRLabel}mm) · MWBC · P1–P7`
             : `晶圓與定位缺口 · Edge Ring · Rotor Cover · 3×頂針孔(r=${pinRLabel}mm·120°) · P1–P7`));
       const botY = Math.min(ch - 8, c.cy + c.rad + 18);

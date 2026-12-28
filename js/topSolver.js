@@ -109,6 +109,11 @@
         pcvStuckOpenPct: 50
       }, params || {});
       this.params.chamberId = C.normalizeChamberId(this.params.chamberId);
+      if (this.params.chamberId === 'radiance_300') {
+        this.params.mwbcKit = false;
+        this.params.lowerPurgeSlm = 0;
+      }
+      if (this.params.chamberId === 'vulcan_300') this.params.lowerPurgeSlm = 0;
       this.params.slitValveType = C.normalizeSlitValveType(this.params.slitValveType, initCh.slitValveType);
       this.params.liftPinsRaised = !!(initCh.hasLiftPins && initCh.chamberArch !== 'laser_dsa' && this.params.liftPinsRaised);
       if (this.params.dsaThermalModel) delete this.params.dsaThermalModel;
@@ -274,7 +279,7 @@
       this.RshldIn = gMm.shoulderInRadMm * 1e-3;
       this.RshldOut = (gMm.shoulderOutRadMm || gMm.edgeOutRadMm) * 1e-3;
       this.Redge = gMm.edgeOutRadMm * 1e-3;
-      const hasMwbc = !this.isLaserDsa && !this.isPyraAnneal && !this.isMattsonHelios && !this.isScreenFla && !this.isVeecoLsa && (this.params.mwbcKit !== false);
+      const hasMwbc = this.params.chamberId !== 'radiance_300' && !this.isLaserDsa && !this.isPyraAnneal && !this.isMattsonHelios && !this.isScreenFla && !this.isVeecoLsa && (this.params.mwbcKit !== false);
       this.hasMwbc = hasMwbc;
       this.RbaffleIn = gMm.outerBaffleInRadMm * 1e-3;
       this.RrcIn = this.RbaffleIn;
@@ -823,7 +828,7 @@
       const o2Frac = Math.min(0.5, Math.max(0, p.o2SetPpm * 1e-6));
       const o2FlowSlm = p.carrierFlowSlm * (o2Frac / Math.max(0.5, 1 - o2Frac));
       const totalTopSlm = Math.max(0.05, p.carrierFlowSlm + o2FlowSlm);
-      const lowerPurgeSlm = (this.isLaserDsa || this.isPyraAnneal || this.isMattsonHelios || this.isScreenFla) ? 0 : Math.max(0, Math.min(20, Number(p.lowerPurgeSlm !== undefined ? p.lowerPurgeSlm : (ch.defaultLowerPurgeSlm || 2.0)) || 0));
+      const lowerPurgeSlm = (ch.id === 'radiance_300' || ch.id === 'vulcan_300' || this.isLaserDsa || this.isPyraAnneal || this.isMattsonHelios || this.isScreenFla) ? 0 : Math.max(0, Math.min(20, Number(p.lowerPurgeSlm !== undefined ? p.lowerPurgeSlm : (ch.defaultLowerPurgeSlm || 2.0)) || 0));
       const heQuenchSccm = (ch.heatingSide === 'bottom') ? Math.max(0, Math.min(500, p.heQuenchSccm || 0)) : 0;
       const heQuenchSlm = heQuenchSccm / 1000.0;
       const heMoleFrac = heQuenchSlm / Math.max(1e-6, totalTopSlm + heQuenchSlm);
@@ -1521,8 +1526,21 @@
       const prevSvType = this.params.slitValveType;
       const prevSvFace = this.params.slitValveDoorFace;
       const prevMwbc = this.params.mwbcKit !== false;
+      if (prevChamber !== 'radiance_300' && newParams && newParams.chamberId === 'radiance_300') {
+        this._savedBeforeRadiance = { mwbcKit: this.params.mwbcKit, lowerPurgeSlm: this.params.lowerPurgeSlm };
+      }
       Object.assign(this.params, newParams);
       this.params.chamberId = C.normalizeChamberId(this.params.chamberId);
+      if (this.params.chamberId === 'radiance_300') {
+        // Radiance has neither lower-cavity purge nor an MWBC cover.
+        this.params.mwbcKit = false;
+        this.params.lowerPurgeSlm = 0;
+      } else if (prevChamber === 'radiance_300') {
+        const saved = this._savedBeforeRadiance || { mwbcKit: true, lowerPurgeSlm: C.getChamber(this.params.chamberId).defaultLowerPurgeSlm };
+        if (newParams.mwbcKit === undefined) this.params.mwbcKit = saved.mwbcKit;
+        if (newParams.lowerPurgeSlm === undefined) this.params.lowerPurgeSlm = saved.lowerPurgeSlm;
+      }
+      if (this.params.chamberId === 'vulcan_300') this.params.lowerPurgeSlm = 0;
       const ch = this.getChamber();
       if (this.params.rpm > ch.maxRpm) this.params.rpm = ch.maxRpm;
       if (this.params.lowerPurgeSlm === undefined || !Number.isFinite(Number(this.params.lowerPurgeSlm))) {

@@ -180,6 +180,11 @@
         pcvStuckOpenPct: 50    // 5..100% locked PCV opening when pcvStuckEnabled === true
       }, params || {});
       this.params.chamberId = C.normalizeChamberId(this.params.chamberId);
+      if (this.params.chamberId === 'radiance_300') {
+        this.params.mwbcKit = false;
+        this.params.lowerPurgeSlm = 0;
+      }
+      if (this.params.chamberId === 'vulcan_300') this.params.lowerPurgeSlm = 0;
       this.params.slitValveType = C.normalizeSlitValveType(this.params.slitValveType, initCh.slitValveType);
       this.params.liftPinsRaised = !!(initCh.hasLiftPins && initCh.chamberArch !== 'laser_dsa' && this.params.liftPinsRaised);
       if (this.params.thermalModel) delete this.params.thermalModel;
@@ -2242,7 +2247,7 @@
         return;
       }
 
-      const hasMwbc = this.params.mwbcKit !== false;
+      const hasMwbc = this.params.chamberId !== 'radiance_300' && this.params.mwbcKit !== false;
 
       // Upper cooling plate (Vulcan) & MWBC cover vertical cell spans
       const coolPlateCellsY = Math.max(3, Math.round(3.4e-3 / this.dy));
@@ -2567,17 +2572,17 @@
       }
 
       // 下腔保護區惰性氣體 Purge 進氣口（工程可調參數：對稱雙口設於 j = 0 底面）：
-      //   - Vulcan：位於內嵌下石英窗／燈頭外壁旁與轉子內徑之間的下腔保護區，經轉子底部與 Support Ring—腔壁 3 mm 旋轉間隙往上排氣；
-      //   - Radiance：位於轉子井外側壁旁底部，經轉子周邊與 Edge Ring—Rotor Cover 3 mm 旋轉間隙往上形成正壓防倒灌屏障。
+      //   - Vulcan：無下腔 Purge，底面維持封閉。
+      //   - Radiance：無下腔 Purge，底面維持封閉。
       const lowerPurgePorts = [];
-      if (isNested) {
+      if (isNested && ch.id !== 'vulcan_300') {
         const iPurgeL1 = Math.max(iRotorL1 + 2, iLampL - 2);
         const iPurgeL0 = Math.max(iRotorL1 + 1, iPurgeL1 - 5);
         const iPurgeR0 = Math.min(iRotorR0 - 2, iLampR + 2);
         const iPurgeR1 = Math.min(iRotorR0 - 1, iPurgeR0 + 5);
         if (iPurgeL1 >= iPurgeL0) lowerPurgePorts.push([iPurgeL0, iPurgeL1]);
         if (iPurgeR1 >= iPurgeR0) lowerPurgePorts.push([iPurgeR0, iPurgeR1]);
-      } else {
+      } else if (!isNested && ch.id !== 'radiance_300') {
         const iPurgeL0 = iChamL + 1;
         const iPurgeL1 = Math.max(iPurgeL0, Math.min(iRotorL0 - 1, iChamL + 4));
         const iPurgeR1 = nx - 2;
@@ -2810,7 +2815,7 @@
       const o2Fraction = Math.min(0.5, Math.max(0, p.o2SetPpm * 1e-6));
       const o2FlowSlm = p.carrierFlowSlm * (o2Fraction / Math.max(0.5, 1.0 - o2Fraction));
       const totalTopSlm = Math.max(0.05, p.carrierFlowSlm + o2FlowSlm);
-      const lowerPurgeSlm = (g.isLaserDsa || g.isPyraAnneal || g.isMattsonHelios || g.isScreenFla || g.isVeecoLsa) ? 0 : Math.max(0, Math.min(20, Number(p.lowerPurgeSlm !== undefined ? p.lowerPurgeSlm : (ch.defaultLowerPurgeSlm || 2.0)) || 0));
+      const lowerPurgeSlm = (ch.id === 'radiance_300' || ch.id === 'vulcan_300' || g.isLaserDsa || g.isPyraAnneal || g.isMattsonHelios || g.isScreenFla || g.isVeecoLsa) ? 0 : Math.max(0, Math.min(20, Number(p.lowerPurgeSlm !== undefined ? p.lowerPurgeSlm : (ch.defaultLowerPurgeSlm || 2.0)) || 0));
       const windowPurgeSlm = g.isLaserDsa ? Math.max(0, Number(ch.windowPurgeSlm !== undefined ? ch.windowPurgeSlm : 2.5)) : 0;
       const heQuenchSccm = (ch.heatingSide === 'bottom') ? Math.max(0, Math.min(500, p.heQuenchSccm || 0)) : 0;
       const heQuenchSlm = heQuenchSccm / 1000.0;
@@ -3611,10 +3616,23 @@
       const prevSvFace = this.params.slitValveDoorFace;
       const prevMwbc = this.params.mwbcKit !== false;
       const prevPcvStuck = !!this.params.pcvStuckEnabled;
+      if (prevChamber !== 'radiance_300' && newParams && newParams.chamberId === 'radiance_300') {
+        this._savedBeforeRadiance = { mwbcKit: this.params.mwbcKit, lowerPurgeSlm: this.params.lowerPurgeSlm };
+      }
       Object.assign(this.params, newParams);
 
       // Normalize legacy chamber/valve keys for seamless compatibility
       this.params.chamberId = C.normalizeChamberId(this.params.chamberId);
+      if (this.params.chamberId === 'radiance_300') {
+        // Radiance has neither lower-cavity purge nor an MWBC cover.
+        this.params.mwbcKit = false;
+        this.params.lowerPurgeSlm = 0;
+      } else if (prevChamber === 'radiance_300') {
+        const saved = this._savedBeforeRadiance || { mwbcKit: true, lowerPurgeSlm: C.getChamber(this.params.chamberId).defaultLowerPurgeSlm };
+        if (newParams.mwbcKit === undefined) this.params.mwbcKit = saved.mwbcKit;
+        if (newParams.lowerPurgeSlm === undefined) this.params.lowerPurgeSlm = saved.lowerPurgeSlm;
+      }
+      if (this.params.chamberId === 'vulcan_300') this.params.lowerPurgeSlm = 0;
       const ch = this.getChamber();
       if (prevChamber !== this.params.chamberId && newParams.slitValveType === undefined) {
         this.params.slitValveType = ch.slitValveType || 'vulcan_lmotion';

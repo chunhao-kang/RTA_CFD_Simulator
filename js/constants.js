@@ -1,5 +1,5 @@
 /**
- * AMAT Vantage® Vulcan® / Radiance® RTP Chamber CFD Simulator (v76)
+ * AMAT Vantage® Vulcan® / Radiance® RTP Chamber CFD Simulator (v78)
  * Physical constants, temperature-dependent gas properties,
  * chamber geometries (based on US7414224B2 Vulcan backside RTP, US10845249B2 FIG. 1 / US6280183B1 / US10128144B2 / US6897131B2 Radiance specs,
  * and WO2009109896A1 Fig. 1–6 confirmed Mattson Helios® XP structure),
@@ -215,7 +215,7 @@
       maxPressureTorr: 800,
       defaultPressureTorr: 760,
       defaultPresetId: 'us7414224',
-      heatingSide: 'bottom', // Nested bottom honeycomb lamphead (106) + lower quartz window (114) & lift pins (144); upper cooling/reflector plate (180) + P1-P7 pyrometers
+      heatingSide: 'bottom', // Nested bottom honeycomb lamphead (106) + continuous lower quartz window (114) & fixed quartz pins (144); upper cooling/reflector plate (180) + P1-P7 pyrometers
       waferDiaMm: 300,
       chamberDiaMm: 430,     // Cylindrical chamber body (102)
       reflectorDiaMm: 294,   // Upper cooling/reflector plate (180) sensing/quench span
@@ -239,7 +239,7 @@
       rotorBotMm: 3.0,                 // 可調參數，非實測機台尺寸（磁浮轉子 Rotor 底部距腔底懸浮高度）
       rotorTopMm: 20.5,                // 可調參數，非實測機台尺寸（磁浮轉子 Rotor 上緣／Support Cylinder 下緣交界高度）
       maxRpm: 240,
-      defaultLowerPurgeSlm: 2.0,       // 工程可調參數：下腔保護區惰性氣體 Purge 預設流量 (SLM，範圍 0–20 SLM，非實測機台常數)
+      defaultLowerPurgeSlm: 0,         // Vulcan 實機無下腔吹掃（Low Purge）
       inletSlitHeightMm: 11,
       exhaustMode: 'side',   // Opposite upper-right side exhaust (166, US8939760B2 Fig. 1A) down to atmospheric throttle valve (164)
       exhaustArcDeg: 16,     // ~118 mm exhaust flange width
@@ -255,7 +255,7 @@
       liftPinDiaMm: 3.2,               // 工程可調參數，非實測機台尺寸（石英／陶瓷頂針桿徑）
       liftPinTubeDiaMm: 6.0,           // 工程可調參數，非實測機台尺寸（下石英窗／燈頭內側 Lift Pin 導管／套筒外徑）
       liftPinAnglesDeg: [90, 210, 330],// 工程可調參數，非實測機台尺寸（120° 均佈方位角，避開 P1–P7 與 2 孔 He 急冷口）
-      description: '300mm AMAT Vantage® Vulcan® 常壓背照內嵌式 RTP（~760 Torr，US7414224B2 / US6280183B1 / US8939760B2）：下蜂巢燈頭（106）與下石英窗／3 頂針（114/144）內嵌於四層旋轉支撐結構內徑中央——由下而上依序為寬環磁浮轉子（Rotor）→ 旋轉石英支撐筒（Support Cylinder）→ 外延階梯式支撐環（Support Ring，承載 Uni Ring 並一路向外延伸覆蓋整個外側環狀區域至距腔壁 3 mm 旋轉間隙，無固定式外側遮板，外側並具向下遮光肩部套住支撐筒外緣）→ 均勻環（Uni Ring，內側 2 mm 台階承載晶圓且上表面與晶圓齊平）；上置全寬平齊水冷反射急冷板（180）含 7 點上視高溫計、2 孔微量 He 急冷（50–500 sccm）與可選配 MWBC 透明石英反射防護蓋板（US9449858B2）。'
+      description: '300mm AMAT Vantage® Vulcan® 常壓背照內嵌式 RTP（~760 Torr，US7414224B2 / US6280183B1 / US8939760B2）：下蜂巢燈頭（106）與完整無穿孔下石英窗（114）內嵌於四層旋轉支撐結構內徑中央——由下而上依序為寬環磁浮轉子（Rotor）→ 旋轉石英支撐筒（Support Cylinder）→ 外延階梯式支撐環（Support Ring，承載 Uni Ring 並一路向外延伸覆蓋整個外側環狀區域至距腔壁 3 mm 旋轉間隙，無固定式外側遮板，外側並具向下遮光肩部套住支撐筒外緣）→ 均勻環（Uni Ring，內側 2 mm 台階承載晶圓且上表面與晶圓齊平）；上置全寬平齊水冷反射急冷板（180）含 7 點上視高溫計、2 孔微量 He 急冷（50–500 sccm）與可選配 MWBC 透明石英反射防護蓋板（US9449858B2）；實機無下腔吹掃（Low Purge）。3 支固定式石英頂針（144）立於下石英窗上方，晶圓交接靠旋轉支撐總成／磁浮轉子升降完成。'
     },
     radiance_300: {
       id: 'radiance_300',
@@ -269,7 +269,7 @@
       pressureTag: '真空',
       image: 'assets/tools/radiance.jpg',
       shortSpecs: ['300 mm', '正照', '真空'],
-      summary: '上置蜂巢燈頭搭配 1–900 Torr 真空／全壓反應腔與下置 7 點光管測溫，主力覆蓋低壓 USJ、ISSG 與 RTN 製程。',
+      summary: '上置蜂巢燈頭搭配 1–900 Torr 真空／全壓反應腔與下置 7 點光管測溫，主力覆蓋低壓 USJ、ISSG 與 RTN 製程；無下腔吹掃（Low Purge）。',
       chamberArch: 'radiance_top',
       isAtmospheric: false,  // Full vacuum-to-atmospheric RTP chamber (1–900 Torr, primary 4–100 Torr USJ / ISSG / RTN)
       minPressureTorr: 1,
@@ -293,7 +293,7 @@
       rotorCoverGapMm: 3.0,         // 專利推估／可調參數，非實測機台尺寸（同心 Rotor Cover 與 Edge Ring／肩部間之窄間隙）
       rotorCoverThickMm: 6.2,       // 專利推估／可調參數，非實測機台尺寸（同心 Rotor Cover 垂直厚度，涵蓋晶圓至肩部下緣）
       maxRpm: 240,
-      defaultLowerPurgeSlm: 2.0,       // 工程可調參數：下腔保護區惰性氣體 Purge 預設流量 (SLM，範圍 0–20 SLM，非實測機台常數)
+      defaultLowerPurgeSlm: 0,         // Radiance 實機無下腔吹掃（Low Purge）
       inletSlitHeightMm: 12,
       exhaustMode: 'side',
       exhaustArcDeg: 14,     // ~104 mm Centura 300mm exhaust manifold port
@@ -301,7 +301,9 @@
       pyrometerCount: 7,
       pumpSpeedLps: 185,     // Centura 300mm cluster dry vacuum pump class (~665 m^3/h)
       valveCmaxLps: 380,     // ISO63 butterfly PCV conductance (L/s)
-      mwbcCoverThickMm: 1.95,// US9449858B2 transparent quartz reflector cover + standoff gap thickness
+      hasMwbc: false,
+      mwbcEnabled: false,
+      mwbcCoverThickMm: 0,   // Radiance 實機無 MWBC；反射板直接對向晶圓背面
       // Lift Pins（頂針）結構配置（工程可調參數，非實測機台尺寸）
       hasLiftPins: true,               // 工程可調參數，非實測機台尺寸（配置 3 根 120° 均佈石英／陶瓷頂針）
       liftPinCount: 3,                 // 工程可調參數，非實測機台尺寸（頂針數量）
@@ -309,7 +311,7 @@
       liftPinDiaMm: 3.2,               // 工程可調參數，非實測機台尺寸（石英／陶瓷頂針桿徑）
       liftPinTubeDiaMm: 6.0,           // 工程可調參數，非實測機台尺寸（底部反射板與下腔升降套筒導管外徑）
       liftPinAnglesDeg: [90, 210, 330],// 工程可調參數，非實測機台尺寸（120° 均佈方位角，避開 P1–P7 光管孔位）
-      description: '300mm AMAT Vantage® / Centura® Radiance® 真空／全壓正照式 RTP 腔體（1–760 Torr，主力 4–100 Torr 低壓 USJ / ISSG / RTN，US10845249B2 FIG. 1 / US6897131B2 / US6280183B1 / US10128144B2）：上方配置高聳水冷蜂巢燈頭陣列（310/311/313/314）與水冷上石英窗（312），左側保留 Centura 45° 斜向傳片閥座與 30 孔下噴式 Gas Insert；下方中央水冷反射基座（330/335）抬升至晶圓背面僅 ~5 mm 緊湊反射腔間隙（專利範圍 3–9 mm）並貫穿 7 點光管高溫計（P1–P7, 334）與 3×120° 頂針套筒；外側環狀轉子井容置單片階梯式 Edge Ring、旋轉石英支撐筒、同心 Rotor Cover 與磁浮轉子（可選配 US9449858B2 MWBC 透明石英反射防護蓋板）。'
+      description: '300mm AMAT Vantage® / Centura® Radiance® 真空／全壓正照式 RTP 腔體（1–760 Torr，主力 4–100 Torr 低壓 USJ / ISSG / RTN，US10845249B2 FIG. 1 / US6897131B2 / US6280183B1 / US10128144B2）：上方配置高聳水冷蜂巢燈頭陣列（310/311/313/314）與水冷上石英窗（312），左側保留 Centura 45° 斜向傳片閥座與 30 孔下噴式 Gas Insert；下方中央水冷反射基座（330/335）抬升至晶圓背面僅 ~5 mm 緊湊反射腔間隙（專利範圍 3–9 mm）並貫穿 7 點光管高溫計（P1–P7, 334）與 3×120° 頂針套筒；外側環狀轉子井容置單片階梯式 Edge Ring、旋轉石英支撐筒、同心 Rotor Cover 與磁浮轉子；反射板直接對向晶圓背面，形成 5 mm 反射腔。實機無下腔吹掃（Low Purge）。'
     },
     astra_dsa_300: {
       id: 'astra_dsa_300',
@@ -446,7 +448,7 @@
       pressureTag: '常壓',
       image: 'assets/tools/mattson_helios.jpg',
       shortSpecs: ['300 mm', '雙面線性燈', '常壓 ATM', 'HotShield™', 'DTEC', 'Ripple™'],
-      summary: '雙面線性鹵素燈 RTP、薄型石英反應腔、上方多孔石英分氣板 / Liner Plate (36) + 開口 Collar Ring (38) + 折彎壓扁 TGF Tube (40)、右側多層分區多孔側進氣板 (26/60/61)、下方中央軸承旋轉 Wafer Tray (22/32/34) 與 HotShield™、DTEC、Ripple™/MBC（依實機確認之 WO2009109896A1 Fig. 1–6）。',
+      summary: '雙面線性鹵素燈 RTP、薄型石英反應腔、上方多孔石英分氣板 / Liner Plate (36) + 開口 Collar Ring (38) + 折彎壓扁 TGF Tube (40)、右側多層分區多孔側進氣板 (26/60/61)、下方 Lower Quartz (7) 上表面不貫穿中心盲孔軸承座承載 Wafer Tray (22/32) 與 HotShield™、DTEC、Ripple™/MBC（依實機確認之 WO2009109896A1 Fig. 1–6）。',
       chamberArch: 'mattson_helios',
       isAtmospheric: true,
       pressureRangeTorr: [740, 780],
@@ -488,8 +490,8 @@
       // 下方中心軸承旋轉總成（依實機確認之 WO2009109896A1 Fig. 1 結構）
       heliosTrayRadiusMm: 162.0,     // 旋轉透明石英托盤 Wafer Tray (22) 外半徑
       heliosTrayThickMm: 2.4,        // 透明石英托盤厚度
-      heliosShaftDiaMm: 10.0,        // Wafer Tray 中央軸心 (32) 直徑（約 10 mm，穿過下石英壁 7 中央開孔接驅動機構 34）
-      heliosBearingOutRadMm: 14.0,   // 下石英壁中央開孔內中心 Cage / Ball 軸承外半徑
+      heliosShaftDiaMm: 10.0,        // Wafer Tray 中央短軸心 (32) 直徑（約 10 mm，向下座落於下石英壁 7 上表面不貫穿中心盲孔／凹座內）
+      heliosBearingOutRadMm: 14.0,   // 下石英壁上表面不貫穿中心盲孔內 Cage / Ball 軸承外半徑
       heliosBearingBallCount: 10,    // 中央軸承滾珠數量
       inletSlitHeightMm: 24,
       inletArcDeg: 28,
@@ -501,7 +503,7 @@
       valveCmaxLps: 4.2,
       mwbcCoverThickMm: 0,
       hasLiftPins: false,            // 公開資料未揭露 Helios XP 頂針數量與取放機構，故不套用 AMAT 三頂針升降
-      description: '300mm Mattson Helios® XP 雙面線性鹵素燈常壓 RTP（ATM 740–780 Torr、預設 760 Torr、O₂ < 1 ppm、200–1300°C、升溫 5–250 °C/s），依實機確認之 WO2009109896A1（Fig. 1–6）結構繪製：採薄型石英反應腔（上／下石英壁 6/7）與上下雙面線性鹵素燈陣列；上方配置由開口環形 Collar Ring (38) 與多孔石英分氣板 / Liner Plate (36，中心多孔陣列 42/44＋外圈實心環緣 46) 圍成之上分配氣室，由右側引入經折彎壓扁成寬扁矩形出口之 TGF Tube (40/50/52/54) 偏心斜插進缺口 (48) 均壓後經孔陣垂直向下吹拂晶圓（約 18% 流量）；右側配置多層分區多孔石英主進氣板 (26/60/61，上中下分區 66/67/68，約 82% 流量) 水平掃過晶圓流向左側門端 (14) 常壓背壓控制排氣；下方採 Lower Quartz Wall (7) 正中央開孔內置中心 Cage / Ball 軸承，承載 Ø~10 mm 中心軸心 (32) 與下方驅動機構 (34) 同步 90 RPM 帶動透明石英 Wafer Tray (22) 與短支撐針 (29/30) 托載 300 mm 晶圓 (2) 及外圍非接觸式 HotShield™ 保護環；並以 DTEC（預設 50%/50%）與 Ripple™ Pyrometer（Wafer Pyro + Lamp Pyro，安裝位置未揭露）主動放射率補償／MBC 控溫。註：上下燈管排列方向採上視正交 90° 假設；頂針取放機構與 Pyrometer 波段／數量未揭露。'
+      description: '300mm Mattson Helios® XP 雙面線性鹵素燈常壓 RTP（ATM 740–780 Torr、預設 760 Torr、O₂ < 1 ppm、200–1300°C、升溫 5–250 °C/s），依實機確認之 WO2009109896A1（Fig. 1–6）結構繪製：採薄型石英反應腔（上／下石英壁 6/7）與上下雙面線性鹵素燈陣列；上方配置由開口環形 Collar Ring (38) 與多孔石英分氣板 / Liner Plate (36，中心多孔陣列 42/44＋外圈實心環緣 46) 圍成之上分配氣室，由右側引入經折彎壓扁成寬扁矩形出口之 TGF Tube (40/50/52/54) 偏心斜插進缺口 (48) 均壓後經孔陣垂直向下吹拂晶圓（約 18% 流量）；右側配置多層分區多孔石英主進氣板 (26/60/61，上中下分區 66/67/68，約 82% 流量) 水平掃過晶圓流向左側門端 (14) 常壓背壓控制排氣；下方採 Lower Quartz (7) 正中央上方不貫穿中心軸承盲孔／凹座，內置 Cage / Ball 軸承承載 Ø~10 mm Wafer Tray 中心軸心 (32) 旋轉，下石英壁底面保持完整氣密，以 90 RPM 帶動透明石英 Wafer Tray (22) 與短支撐針 (29/30) 托載 300 mm 晶圓 (2) 及外圍非接觸式 HotShield™ 保護環；並以 DTEC（預設 50%/50%）與 Ripple™ Pyrometer（Wafer Pyro + Lamp Pyro，安裝位置未揭露）主動放射率補償／MBC 控溫。註：上下燈管排列方向採上視正交 90° 假設；頂針取放機構與 Pyrometer 波段／數量未揭露。'
     },
     screen_la3000_300: {
       id: 'screen_la3000_300',

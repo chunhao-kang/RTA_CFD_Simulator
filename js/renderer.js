@@ -151,7 +151,7 @@
         const heActive = heSccm > 0.5 && g.hePorts && g.hePorts.length > 0;
         const heProb = heActive ? (0.06 + 0.10 * Math.min(1, heSccm / 500)) : 0;
         const purgeSlm = s.lowerPurgeSlm || 0;
-        const purgeActive = purgeSlm > 0.05 && g.lowerPurgePorts && g.lowerPurgePorts.length > 0;
+        const purgeActive = s.params.chamberId !== 'radiance_300' && s.params.chamberId !== 'vulcan_300' && purgeSlm > 0.05 && g.lowerPurgePorts && g.lowerPurgePorts.length > 0;
         const purgeProb = purgeActive ? (0.05 + 0.08 * Math.min(1, purgeSlm / 10)) : 0;
         const rnd = Math.random();
         if (heActive && rnd < heProb) {
@@ -421,6 +421,43 @@
         tubeBotY = reflY + (hasRaisedPed ? 22 : (9 + 22)) + 2; // Stops cleanly above P1–P7 bottom label tier
         // Retracted flush / slightly recessed at raised Reflector Plate (or MWBC) surface
         retractedTipY = tubeTopY + 1.2;
+      }
+
+      if (s.getChamber().id === 'vulcan_300') {
+        // Vulcan: three fixed quartz pins standing on the continuous Lower Quartz Window (114).
+        // Wafer transfer is performed by raising/lowering the rotating support assembly / magnetic rotor.
+        const winTopY = Number.isFinite(g.jWindowTop) && g.jWindowTop >= 0
+          ? (r.y + (s.ny - 1 - g.jWindowTop) * cellH)
+          : (r.y + r.h - 16);
+        const span = Math.max(4, winTopY - lpSpec.wBotY0);
+        const fixedTipY = lpSpec.wBotY0 + Math.min(3.5, span * 0.15);
+        const fixedW = Math.max(2.6, Math.min(4.2, lpSpec.pinDiaMm * cellW));
+        ctx.save();
+        ctx.setLineDash([]);
+        for (const pin of lpSpec.pins) {
+          const px = pin.cx;
+          const grad = ctx.createLinearGradient(px - fixedW, 0, px + fixedW, 0);
+          grad.addColorStop(0, '#bae6fd');
+          grad.addColorStop(0.45, '#ffffff');
+          grad.addColorStop(1, '#7dd3fc');
+          ctx.fillStyle = grad;
+          ctx.strokeStyle = '#0369a1';
+          ctx.lineWidth = 0.9;
+          ctx.beginPath();
+          ctx.moveTo(px - fixedW * 0.85, winTopY);
+          ctx.lineTo(px - fixedW * 0.45, fixedTipY + 1.5);
+          ctx.quadraticCurveTo(px, fixedTipY - 1.0, px + fixedW * 0.45, fixedTipY + 1.5);
+          ctx.lineTo(px + fixedW * 0.85, winTopY);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          // Small quartz foot resting entirely on the upper surface of the window
+          ctx.fillStyle = '#e0f2fe';
+          ctx.fillRect(px - fixedW * 1.15, winTopY - 2.0, fixedW * 2.3, 2.0);
+          ctx.strokeRect(px - fixedW * 1.15, winTopY - 2.0, fixedW * 2.3, 2.0);
+        }
+        ctx.restore();
+        return;
       }
 
       if (!Number.isFinite(tubeTopY) || !Number.isFinite(tubeBotY) || tubeBotY <= tubeTopY) return;
@@ -1116,24 +1153,6 @@
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText('RIPPLE™', pyroX, pyroY + pyroH * 0.5 + 0.3);
-
-        // Central Rotary Drive Mechanism (34) centered at r = 0 strictly BELOW lower reflector shell (clear of RIPPLE™)
-        const driveCx = this.physToCanvas(g.xCenter, 0).cx;
-        const driveW = 28;
-        const driveH = 13;
-        const driveY = botShellY + shellH + pyroGap;
-        ctx.fillStyle = '#e2e8f0';
-        ctx.strokeStyle = '#334155';
-        ctx.lineWidth = 1.1;
-        this.roundRect(ctx, driveCx - driveW * 0.5, driveY, driveW, driveH, 2);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = '#0f172a';
-        ctx.font = '700 6.8px "SF Mono", "JetBrains Mono", monospace';
-        ctx.fillText('Drive 34', driveCx, driveY + driveH * 0.5 + 0.3);
-        this.heliosDriveCx = driveCx;
-        this.heliosDriveY = driveY;
-        this.heliosDriveH = driveH;
 
         this.heliosPyroX = pyroX;
         this.heliosPyroY = pyroY;
@@ -2722,7 +2741,7 @@
         drawLinearLampBank(lLampTopY, lLampH, botGlow, false);
 
         // 2. Upper (6) & Lower (7) Thin Transparent Quartz Chamber Walls
-        //    Lower Quartz Wall (7) has a central opening at r = 0 for Central Shaft (32) + Central Cage/Ball Bearing
+        //    Lower Quartz Wall (7) is continuous and sealed; a non-penetrating blind pocket holds the central bearing
         const bearL = Number.isFinite(g.iBearL) ? (r.x + g.iBearL * cellW) : this.physToCanvas(g.xCenter - 0.014, 0).cx;
         const bearR = Number.isFinite(g.iBearR) ? (r.x + (g.iBearR + 1) * cellW) : this.physToCanvas(g.xCenter + 0.014, 0).cx;
 
@@ -2765,7 +2784,7 @@
         };
 
         const uQzRect = drawQuartzWall(g.jUpperQzBot, g.jUpperQzTop, false);
-        const lQzRect = drawQuartzWall(g.jLowerQzBot, g.jLowerQzTop, true);
+        const lQzRect = drawQuartzWall(g.jLowerQzBot, g.jLowerQzTop, false);
 
         // 2a. Upper TGF Assembly (WO2009109896A1 Fig. 1, 2, 3, 6 — Parts 24 / 36 / 38 / 40):
         //     Stack top -> bottom:
@@ -3002,10 +3021,10 @@
         this.heliosTgfBendX = xBend1;
         this.heliosTgfEntryCy = tgfEntryCy;
 
-        // 3. Lower Central Bearing Rotating Support Assembly (WO2009109896A1 Fig. 1 — Parts 7 / 32 / 22 / 29 / 30 / 34):
-        //    Lower Quartz Wall (7) central opening -> Central Cage / Ball Bearing -> Ø~10 mm Central Shaft (32) ->
-        //    Drive Mechanism (34) below & Transparent Rotating Quartz Wafer Tray (22) above -> Short Support Pins (29/30) -> Wafer (2)
-        //    (NO outer-radius Ball Cage or outer Bearing Balls!)
+        // 3. Lower Central Bearing Rotating Support Assembly (Parts 7 / 32 / 22 / 29 / 30):
+        //    Lower Quartz Wall (7) upper-surface blind pocket -> Central Cage / Ball Bearing -> Ø~10 mm short shaft (32)
+        //    -> Transparent Rotating Quartz Wafer Tray (22) -> Short Support Pins (29/30) -> Wafer (2)
+        //    The underside of Lower Quartz Wall (7) remains continuous, flat and airtight.
         const wTopY = r.y + (s.ny - 1 - g.jWaferTop) * cellH;
         const wBotY = r.y + (s.ny - g.jWaferBot) * cellH;
         const wH = Math.max(3.5, wBotY - wTopY);
@@ -3019,98 +3038,138 @@
         const trayBotY = Number.isFinite(g.jTrayBot) ? (r.y + (s.ny - g.jTrayBot) * cellH) : (trayTopY + 6.0);
         const trayH = Math.max(4.5, trayBotY - trayTopY);
 
-        // 3a. Central Rotating Wafer Tray Shaft (32, Ø~10 mm) passing down through Lower Quartz Wall (7) central opening
-        //     and cleanly between lower lamp #7 & #8 down into Drive Mechanism (34)
+        // 3a. Non-penetrating blind bearing pocket on the upper surface of Lower Quartz Wall (7)
         const shaftCx = this.physToCanvas(g.xCenter, 0).cx;
         const rawShaftW = (Number.isFinite(g.iShaftL) && Number.isFinite(g.iShaftR))
           ? ((g.iShaftR - g.iShaftL + 1) * cellW)
           : Math.max(5.5, (10.0e-3 / s.W) * r.w);
         const shaftW = Math.max(5.4, Math.min(10.5, rawShaftW));
         const shaftL = shaftCx - shaftW * 0.5;
+        const shaftR = shaftCx + shaftW * 0.5;
         const shaftTopY = trayTopY + trayH - 0.5;
-        const shaftBotY = typeof this.heliosDriveY === 'number' ? (this.heliosDriveY + 1.0) : (lLampBotY + 12);
+
+        const qTop = lQzRect.qyTop;
+        const qBottom = qTop + lQzRect.qH;
+        const pocketBotY = qTop + lQzRect.qH * 0.58; // leave the lower portion of the quartz solid
+        const trayClearance = Math.max(0, qTop - shaftTopY);
+        const seatTopY = qTop - Math.min(5.0, trayClearance * 0.38);
+        const seatHalfW = shaftW * 0.5 + 8.2;
+        const pocketHalfW = shaftW * 0.5 + 5.6;
+        const seatL = shaftCx - seatHalfW;
+        const seatR = shaftCx + seatHalfW;
+        const pocketL = shaftCx - pocketHalfW;
+        const pocketR = shaftCx + pocketHalfW;
+        const shaftBotY = pocketBotY - 1.0;
+        const bearCy = 0.5 * (seatTopY + pocketBotY);
 
         ctx.save();
-        const shaftGrad = ctx.createLinearGradient(shaftL, shaftTopY, shaftL + shaftW, shaftTopY);
+        ctx.setLineDash([]);
+        // Integrated quartz bearing seat: raised side lips above the wall, recess only into its upper thickness
+        ctx.beginPath();
+        ctx.moveTo(seatL, qTop);
+        ctx.lineTo(seatL, seatTopY);
+        ctx.lineTo(pocketL, seatTopY);
+        ctx.lineTo(pocketL, pocketBotY);
+        ctx.lineTo(pocketR, pocketBotY);
+        ctx.lineTo(pocketR, seatTopY);
+        ctx.lineTo(seatR, seatTopY);
+        ctx.lineTo(seatR, qTop);
+        ctx.closePath();
+        ctx.fillStyle = '#bae6fd';
+        ctx.fill();
+        ctx.strokeStyle = '#0369a1';
+        ctx.lineWidth = 0.9;
+        ctx.stroke();
+
+        // Dark blind cavity makes the closed bottom of the recess clearly visible
+        ctx.fillStyle = '#334155';
+        ctx.fillRect(pocketL, seatTopY, pocketR - pocketL, pocketBotY - seatTopY);
+
+        // 3b. Cage / Ball bearing inside the blind pocket, on both sides of the short shaft
+        const cageTopY = seatTopY + 0.8;
+        const cageBotY = pocketBotY - 0.6;
+        const cageH = Math.max(2, cageBotY - cageTopY);
+        const cageCy = 0.5 * (cageTopY + cageBotY);
+        for (const side of [-1, 1]) {
+          const bx0 = side < 0 ? pocketL + 0.4 : shaftR;
+          const bx1 = side < 0 ? shaftL : pocketR - 0.4;
+          const bw = bx1 - bx0;
+          const bcx = 0.5 * (bx0 + bx1);
+          const cageGrad = ctx.createLinearGradient(0, cageTopY, 0, cageBotY);
+          cageGrad.addColorStop(0.0, '#e2e8f0');
+          cageGrad.addColorStop(0.5, '#94a3b8');
+          cageGrad.addColorStop(1.0, '#64748b');
+          ctx.fillStyle = cageGrad;
+          ctx.strokeStyle = '#1e293b';
+          ctx.lineWidth = 0.65;
+          this.roundRect(ctx, bx0, cageTopY, bw, cageH, 1.0);
+          ctx.fill();
+          ctx.stroke();
+
+          const cBallR = Math.max(1.0, Math.min(2.3, bw * 0.43, cageH * 0.43));
+          const ballGrad = ctx.createRadialGradient(bcx - cBallR * 0.32, cageCy - cBallR * 0.32, cBallR * 0.1, bcx, cageCy, cBallR);
+          ballGrad.addColorStop(0.0, '#ffffff');
+          ballGrad.addColorStop(0.4, '#e0f2fe');
+          ballGrad.addColorStop(0.8, '#7dd3fc');
+          ballGrad.addColorStop(1.0, '#0369a1');
+          ctx.fillStyle = ballGrad;
+          ctx.strokeStyle = '#0f172a';
+          ctx.lineWidth = 0.7;
+          ctx.beginPath();
+          ctx.arc(bcx, cageCy, cBallR, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+
+        // Short central shaft (32, Ø~10 mm), ending inside the blind pocket
+        const shaftGrad = ctx.createLinearGradient(shaftL, shaftTopY, shaftR, shaftTopY);
         shaftGrad.addColorStop(0.0, '#93c5fd');
         shaftGrad.addColorStop(0.35, '#f0f9ff');
         shaftGrad.addColorStop(0.75, '#bae6fd');
         shaftGrad.addColorStop(1.0, '#0284c7');
         ctx.fillStyle = shaftGrad;
-        ctx.fillRect(shaftL, shaftTopY, shaftW, Math.max(8, shaftBotY - shaftTopY));
         ctx.strokeStyle = '#0369a1';
         ctx.lineWidth = 0.95;
-        ctx.strokeRect(shaftL, shaftTopY, shaftW, Math.max(8, shaftBotY - shaftTopY));
+        ctx.fillRect(shaftL, shaftTopY, shaftW, Math.max(1, shaftBotY - shaftTopY));
+        ctx.strokeRect(shaftL, shaftTopY, shaftW, Math.max(1, shaftBotY - shaftTopY));
 
-        // Central hub fillet joining Shaft (32) cleanly to underside of Wafer Tray (22)
+        // Central hub fillet joining the short shaft to the underside of Wafer Tray (22)
+        const filletH = Math.min(4.2, trayClearance * 0.4);
         ctx.fillStyle = 'rgba(186, 230, 253, 0.90)';
         ctx.beginPath();
         ctx.moveTo(shaftL - 3.5, shaftTopY);
-        ctx.lineTo(shaftL + shaftW + 3.5, shaftTopY);
-        ctx.lineTo(shaftL + shaftW, shaftTopY + 4.2);
-        ctx.lineTo(shaftL, shaftTopY + 4.2);
+        ctx.lineTo(shaftR + 3.5, shaftTopY);
+        ctx.lineTo(shaftR, shaftTopY + filletH);
+        ctx.lineTo(shaftL, shaftTopY + filletH);
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
 
-        // Synchronous rotation shimmer tick on Central Shaft (32)
         if (s.params.rpm > 0.5) {
           const sOff = Math.sin(this.rotPhase) * (shaftW * 0.30);
           ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
           ctx.lineWidth = 1.0;
           ctx.beginPath();
-          ctx.moveTo(shaftCx + sOff, shaftTopY + 3);
-          ctx.lineTo(shaftCx + sOff, lQzRect.qyBot - 1);
+          ctx.moveTo(shaftCx + sOff, shaftTopY + Math.min(3, filletH));
+          ctx.lineTo(shaftCx + sOff, shaftBotY - 1.0);
           ctx.stroke();
         }
 
-        // 3b. Central Cage / Ball Bearing seated inside Lower Quartz Wall (7) central opening around Shaft (32)
-        const bearTopY = Number.isFinite(g.jBearTop) ? (r.y + (s.ny - 1 - g.jBearTop) * cellH) : (lQzRect.qyTop - 3.5);
-        const bearBotY = lQzRect.qyBot + 0.5;
-        const bearH = Math.max(6.5, bearBotY - bearTopY);
-        const bearCy = 0.5 * (bearTopY + bearBotY);
-        const sideGapW = Math.max(4.5, shaftL - bearL);
-        const cBallR = Math.max(2.1, Math.min(3.6, Math.min(sideGapW * 0.44, bearH * 0.38)));
-
-        for (const side of [-1, 1]) {
-          const bx0 = side < 0 ? bearL : (shaftL + shaftW);
-          const bx1 = side < 0 ? shaftL : bearR;
-          const bw = Math.max(4.5, bx1 - bx0);
-          const bcx = 0.5 * (bx0 + bx1);
-
-          // Metallic bearing cage / race housing inside Lower Quartz Wall central opening
-          const cageGrad = ctx.createLinearGradient(0, bearTopY, 0, bearBotY);
-          cageGrad.addColorStop(0.0, '#e2e8f0');
-          cageGrad.addColorStop(0.5, '#94a3b8');
-          cageGrad.addColorStop(1.0, '#475569');
-          ctx.fillStyle = cageGrad;
-          ctx.strokeStyle = '#1e293b';
-          ctx.lineWidth = 0.85;
-          this.roundRect(ctx, bx0, bearTopY, bw, bearH, 1.4);
-          ctx.fill();
-          ctx.stroke();
-
-          // Spherical ceramic bearing ball inside central Cage / Ball Bearing
-          const ballGrad = ctx.createRadialGradient(
-            bcx - cBallR * 0.32,
-            bearCy - cBallR * 0.32,
-            cBallR * 0.10,
-            bcx,
-            bearCy,
-            cBallR
-          );
-          ballGrad.addColorStop(0.0, '#ffffff');
-          ballGrad.addColorStop(0.35, '#e0f2fe');
-          ballGrad.addColorStop(0.75, '#7dd3fc');
-          ballGrad.addColorStop(1.0, '#0369a1');
-          ctx.fillStyle = ballGrad;
-          ctx.strokeStyle = '#0f172a';
-          ctx.lineWidth = 0.8;
-          ctx.beginPath();
-          ctx.arc(bcx, bearCy, cBallR, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.stroke();
-        }
+        // Closed U-shaped pocket boundary and continuous sealed underside of Lower Quartz Wall (7)
+        ctx.strokeStyle = '#075985';
+        ctx.lineWidth = 1.0;
+        ctx.beginPath();
+        ctx.moveTo(pocketL, seatTopY);
+        ctx.lineTo(pocketL, pocketBotY);
+        ctx.lineTo(pocketR, pocketBotY);
+        ctx.lineTo(pocketR, seatTopY);
+        ctx.stroke();
+        ctx.strokeStyle = '#0284c7';
+        ctx.lineWidth = 1.15;
+        ctx.beginPath();
+        ctx.moveTo(chamL, qBottom);
+        ctx.lineTo(chamR, qBottom);
+        ctx.stroke();
         ctx.restore();
 
         // 3c. Semi-Transparent Rotating Quartz Wafer Tray (22, synchronous 90 RPM; transparent to RIPPLE™ pyrometry)
@@ -3187,8 +3246,8 @@
         this.heliosTrayTopY = trayTopY;
         this.heliosTrayBotY = trayTopY + trayH;
         this.heliosShaftCx = shaftCx;
-        this.heliosBearL = bearL;
-        this.heliosBearR = bearR;
+        this.heliosBearL = seatL;
+        this.heliosBearR = seatR;
         this.heliosBearCy = bearCy;
 
         // 4. Non-Contact HotShield™ Edge Guard Ring (flanking 300 mm wafer with visible micro-clearance gap)
@@ -4630,79 +4689,7 @@
           this.radiancePedestalRect = null;
         }
 
-        // AMAT MWBC KIT (US9449858B2 FIG. 4, ASSEMBLY 25) ON RADIANCE RAISED REFLECTOR PLATE:
-        // Transparent quartz reflector cover plate (28) on ceramic standoffs (33) seated directly atop
-        // the raised Reflector Plate surface (pedTopY), with backside multilayer dielectric mirror (35)
-        // & blind pyrometer apertures for P1-P7 (42)!
-        if (g.hasMwbc && g.iMwbcL >= 0 && g.iMwbcR >= g.iMwbcL) {
-          const covL = r.x + g.iMwbcL * cellW;
-          const covR = r.x + (g.iMwbcR + 1) * cellW;
-          const covBotY = hasRaisedPed ? pedTopY : (r.y + r.h);
-          const rawCovTopY = r.y + (s.ny - 1 - g.jMwbcTop) * cellH;
-          const wBotYRef = r.y + (s.ny - g.jWaferBot) * cellH;
-          const covTopY = hasRaisedPed
-            ? Math.max(wBotYRef + 3.0, Math.min(covBotY - 4.2, rawCovTopY))
-            : rawCovTopY;
-          const covH = Math.max(4.2, covBotY - covTopY);
-          const gapH = Math.max(1.5, covH * 0.30);
-          const qzBotY = covBotY - gapH;
-          const qzH = Math.max(2.6, qzBotY - covTopY);
-
-          // Thermal-isolation standoff gap (44) right above Reflector Plate surface
-          ctx.fillStyle = '#f8fafc';
-          ctx.fillRect(covL, qzBotY, covR - covL, gapH);
-
-          // 4 Ceramic Standoff Pins (33)
-          ctx.fillStyle = '#475569';
-          for (const sf of [0.05, 0.34, 0.66, 0.95]) {
-            const sx = covL + sf * (covR - covL);
-            ctx.fillRect(sx - 2.0, qzBotY - 0.8, 4.0, gapH + 0.8);
-          }
-
-          // Translucent Quartz Reflector Cover Body (28) facing upward toward wafer backside
-          const qCovGrad = ctx.createLinearGradient(covL, covTopY, covL, qzBotY);
-          qCovGrad.addColorStop(0, '#bae6fd');
-          qCovGrad.addColorStop(0.5, '#f0f9ff');
-          qCovGrad.addColorStop(1, '#e0f2fe');
-          ctx.fillStyle = qCovGrad;
-          ctx.fillRect(covL, covTopY, covR - covL, qzH);
-          ctx.strokeStyle = '#0284c7';
-          ctx.lineWidth = 1.05;
-          ctx.strokeRect(covL, covTopY, covR - covL, qzH);
-
-          // Subtle diagonal glass refraction hatches
-          ctx.save();
-          ctx.strokeStyle = 'rgba(2, 132, 199, 0.32)';
-          ctx.lineWidth = 0.75;
-          for (let gx = covL + 10; gx < covR - 8; gx += 22) {
-            ctx.beginPath();
-            ctx.moveTo(gx, qzBotY - 1);
-            ctx.lineTo(gx + 4, covTopY + 1);
-            ctx.stroke();
-          }
-          ctx.restore();
-
-          // Backside Multilayer Dielectric Mirror Coating (35) on bottom side of quartz cover
-          ctx.strokeStyle = '#d97706';
-          ctx.lineWidth = 1.6;
-          ctx.beginPath();
-          ctx.moveTo(covL + 1, qzBotY);
-          ctx.lineTo(covR - 1, qzBotY);
-          ctx.stroke();
-
-          // Blind pyrometer apertures in backside coating (35) aligned with P1-P7 light pipes (42)
-          const probesRad = (global.RTPConstants && global.RTPConstants.PYROMETER_PROBES) || [];
-          const waferHalfMRad = (s.getChamber().waferDiaMm * 1e-3) * 0.5;
-          for (const pr of probesRad) {
-            const px = this.physToCanvas(g.xCenter + pr.rFrac * waferHalfMRad, 0).cx;
-            if (px > covL + 2 && px < covR - 2) {
-              ctx.fillStyle = '#1d4ed8';
-              ctx.fillRect(px - 1.1, qzBotY, 2.2, covBotY - qzBotY);
-              ctx.fillStyle = '#e0f2fe';
-              ctx.fillRect(px - 1.5, qzBotY - 1.0, 3.0, 2.0);
-            }
-          }
-        }
+        // Radiance: exposed Reflector Plate (335) directly faces the wafer backside across the 5 mm cavity.
       }
 
       // Draw Rotating Wafer-Support Rings (exact solver-aligned polygons):
@@ -4959,7 +4946,7 @@
       }
 
       // Lower-Cavity Inert Gas Purge Inlet Ports (j = 0 floor, symmetric pair in lower protection zone)
-      if (g.lowerPurgePorts && g.lowerPurgePorts.length > 0) {
+      if (s.params.chamberId !== 'radiance_300' && s.params.chamberId !== 'vulcan_300' && g.lowerPurgePorts && g.lowerPurgePorts.length > 0) {
         const purgeSlm = s.lowerPurgeSlm || 0;
         const purgeOn = purgeSlm > 0.05;
         const purgeFrac = Math.min(1, purgeSlm / 12);
@@ -6054,9 +6041,9 @@
           const bearLblX = this.heliosBearL - 4.0;
           if (bearLblX > xChamPx + 58) {
             ctx.textAlign = 'right';
-            ctx.strokeText('中心軸心 (32) / 軸承', bearLblX, this.heliosBearCy - 2.0);
+            ctx.strokeText('中心軸心 (32) / Cage-Ball', bearLblX, this.heliosBearCy - 2.0);
             ctx.fillStyle = '#1e293b';
-            ctx.fillText('中心軸心 (32) / 軸承', bearLblX, this.heliosBearCy - 2.0);
+            ctx.fillText('中心軸心 (32) / Cage-Ball', bearLblX, this.heliosBearCy - 2.0);
           }
           ctx.restore();
         }
@@ -6142,7 +6129,7 @@
           ctx.fillText(item.label, legX + 10.6, iy + 0.3);
         }
 
-        // Bottom caption strictly BELOW lower reflector shell, Drive (34) & Ripple™ housing (zero overlap!)
+        // Bottom caption strictly BELOW lower reflector shell & Ripple™ housing (zero overlap!)
         const minBotY = (this.bottomHardwareY || (r.y + r.h + 30)) + 10;
         const botY1 = Math.min((chH || 450) - 18, minBotY);
         const botY2 = Math.min((chH || 450) - 6, botY1 + 11.5);
@@ -6150,7 +6137,7 @@
         ctx.fillStyle = '#9a3412';
         ctx.font = '700 7.7px "Helvetica Neue", "Inter", sans-serif';
         ctx.fillText(
-          `Lower Lamps (DTEC 下 ${botPct}%) · 中心軸心 (32)/驅動 (34) · ${Math.round(s.params.rpm)} RPM · 依實機確認之 WO2009109896A1 (Fig. 1–6)`,
+          `Lower Lamps (DTEC 下 ${botPct}%) · 中心盲孔軸承座 (32) · ${Math.round(s.params.rpm)} RPM · 依實機確認之 WO2009109896A1 (Fig. 1–6)`,
           chamMidX,
           botY1
         );
@@ -6746,7 +6733,7 @@
       ctx.fillText(sinkTxt, Math.min(cw - 30, pumpCx), pumpY);
 
       // Lower-Cavity Inert Gas Purge Inlet Callout (clear of bottom caption, lead screw, and P1–P7 pyrometers!)
-      if (g.lowerPurgePorts && g.lowerPurgePorts.length > 0) {
+      if (s.params.chamberId !== 'radiance_300' && s.params.chamberId !== 'vulcan_300' && g.lowerPurgePorts && g.lowerPurgePorts.length > 0) {
         const pSlm = s.lowerPurgeSlm || 0;
         const pOn = pSlm > 0.05;
         const leftPort = g.lowerPurgePorts[0];
@@ -6771,7 +6758,7 @@
         const leftPinPx = this.physToCanvas(g.xCenter - ((ch.liftPinPcrMm || 95) * 0.8660254) * 1e-3, 0).cx;
         const centerPx = this.physToCanvas(g.xCenter, 0).cx;
         const slotW = centerPx - leftPinPx - 10;
-        const pedLblTxt = g.hasMwbc ? 'MWBC · 5mm 腔' : '5mm 反射板(335)';
+        const pedLblTxt = ch.id === 'radiance_300' ? '5 mm 反射腔' : (g.hasMwbc ? 'MWBC · 5mm 腔' : '5mm 反射板(335)');
         ctx.save();
         ctx.font = '700 7.5px "Helvetica Neue", "Inter", "PingFang TC", sans-serif';
         const tw = ctx.measureText(pedLblTxt).width + 8;
@@ -6833,9 +6820,9 @@
         const pinRLabel = Math.round(ch.liftPinPcrMm || 95);
         const botLabel = g.isNestedBackside
           ? (g.hasMwbc
-            ? `內嵌下燈頭(106) · 四層旋轉支撐 · 3×頂針(r=${pinRLabel}mm) · MWBC 蓋板`
-            : `內嵌下燈頭(106) · 四層旋轉支撐 · 3×頂針(r=${pinRLabel}mm) · 上冷卻板`)
-          : (g.hasMwbc
+            ? `內嵌下燈頭(106) · 四層旋轉支撐 · 3×固定石英頂針(r=${pinRLabel}mm) · MWBC 蓋板`
+            : `內嵌下燈頭(106) · 四層旋轉支撐 · 3×固定石英頂針(r=${pinRLabel}mm) · 上冷卻板`)
+          : (g.hasMwbc && ch.id !== 'radiance_300'
             ? `水冷蜂巢燈頭(310) · 階梯 Edge Ring/支撐筒 · 5mm 反射腔+MWBC · 3×頂針 · P1–P7`
             : `水冷蜂巢燈頭(310) · 階梯 Edge Ring/支撐筒 · 5mm 水冷反射台座(330/335) · 3×頂針 · P1–P7`);
         const minBotY = (this.bottomHardwareY || (r.y + r.h + 38)) + 13;

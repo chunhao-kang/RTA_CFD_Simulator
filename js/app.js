@@ -1203,9 +1203,9 @@
     if (el.rtpThermalMechanicalSection) el.rtpThermalMechanicalSection.classList.toggle('hidden', isLsa);
     if (el.transientStudiesSection) el.transientStudiesSection.classList.toggle('hidden', isLsa);
     if (el.faultSection) el.faultSection.classList.toggle('hidden', isLsa);
-    if (el.mwbcRow) el.mwbcRow.classList.toggle('hidden', isDsa || isPyra || isHelios || isFla || isLsa);
-    if (el.mwbcInfoLine) el.mwbcInfoLine.classList.toggle('hidden', isDsa || isPyra || isHelios || isFla || isLsa);
-    if (el.lowerPurgeGroup) el.lowerPurgeGroup.classList.toggle('hidden', isDsa || isPyra || isHelios || isFla || isLsa);
+    if (el.mwbcRow) el.mwbcRow.classList.toggle('hidden', ch.id === 'radiance_300' || isDsa || isPyra || isHelios || isFla || isLsa);
+    if (el.mwbcInfoLine) el.mwbcInfoLine.classList.toggle('hidden', ch.id === 'radiance_300' || isDsa || isPyra || isHelios || isFla || isLsa);
+    if (el.lowerPurgeGroup) el.lowerPurgeGroup.classList.toggle('hidden', ch.id === 'radiance_300' || ch.id === 'vulcan_300' || isDsa || isPyra || isHelios || isFla || isLsa);
     if (el.dsaControlSection) el.dsaControlSection.classList.toggle('hidden', !isDsa);
     if (el.heliosControlSection) el.heliosControlSection.classList.toggle('hidden', !isHelios);
     if (el.flaControlSection) el.flaControlSection.classList.toggle('hidden', !isFla);
@@ -1246,6 +1246,28 @@
             : (ch.heatingSide === 'bottom'
               ? `${cntDisp}×120° 頂針 · r=${pcrDisp} mm · 縮回於下石英窗安全位`
               : `${cntDisp}×120° 頂針 · r=${pcrDisp} mm · 縮回於底反射板安全位`);
+        }
+      }
+    }
+    if (el.liftPinsGroup) {
+      const fixedVulcanPins = !!(ch && ch.id === 'vulcan_300');
+      const pinLabel = el.liftPinsGroup.querySelector('label');
+      if (pinLabel) {
+        if (pinLabel.dataset.defaultTitle === undefined) pinLabel.dataset.defaultTitle = pinLabel.title;
+        pinLabel.textContent = fixedVulcanPins ? '固定式石英頂針' : '頂針狀態 Lift Pins';
+        pinLabel.title = fixedVulcanPins
+          ? '固定式石英頂針立於下石英窗上方，晶圓交接靠旋轉支撐總成／磁浮轉子升降完成'
+          : pinLabel.dataset.defaultTitle;
+      }
+      if (el.liftPinsToggle) el.liftPinsToggle.classList.toggle('hidden', fixedVulcanPins);
+      if (fixedVulcanPins) {
+        if (el.liftPinsStatusBadge) {
+          el.liftPinsStatusBadge.textContent = '固定式';
+          el.liftPinsStatusBadge.className = 'tag tag-blue';
+        }
+        if (el.liftPinsInfoLine) {
+          el.liftPinsInfoLine.classList.remove('warn');
+          el.liftPinsInfoLine.textContent = '固定式石英頂針立於下石英窗上方，晶圓交接靠旋轉支撐總成／磁浮轉子升降完成';
         }
       }
     }
@@ -1391,7 +1413,7 @@
 
     syncBottomPanelsForMode(isDsa, isPyra, isHelios, isFla, isLsa);
 
-    const hasMwbc = p.mwbcKit !== false;
+    const hasMwbc = ch.id !== 'radiance_300' && p.mwbcKit !== false;
     if (el.mwbcToggle) {
       el.mwbcToggle.querySelectorAll('.chip').forEach((b) => {
         b.classList.toggle('active', (b.dataset.val === 'on') === hasMwbc);
@@ -1400,7 +1422,9 @@
     if (el.mwbcInfoLine) {
       const covT = Math.round(Math.min(400, p.windowTempC + 0.17 * Math.max(0, p.waferTempC - p.windowTempC)));
       el.mwbcInfoLine.classList.toggle('off', !hasMwbc);
-      el.mwbcInfoLine.textContent = hasMwbc
+      el.mwbcInfoLine.textContent = ch.id === 'radiance_300'
+        ? ''
+        : hasMwbc
         ? `透明石英反射防護蓋板 (支撐間隙 ~1.3mm · 面溫 ~${covT}°C)`
         : '標準金屬反射板（未安裝透明石英防護蓋板）';
     }
@@ -2119,6 +2143,7 @@
   if (el.mwbcToggle) {
     el.mwbcToggle.addEventListener('click', (e) => {
       if (!e.target.classList.contains('chip')) return;
+      if (solver.params.chamberId === 'radiance_300') return;
       const enableMwbc = e.target.dataset.val === 'on';
       if ((solver.params.mwbcKit !== false) === enableMwbc) return;
       solver.setParams({ mwbcKit: enableMwbc });
@@ -2903,7 +2928,7 @@
   // Event Listeners — Lift Pins State Toggle (Process Retracted / Load-Unload Raised; Radiance, Vulcan & Producer Pyra)
   function setLiftPinsRaised(raised) {
     const ch = solver.getChamber();
-    const nextRaised = !!(ch && ch.hasLiftPins && !isDsaChamber(ch) && raised);
+    const nextRaised = !!(ch && ch.id !== 'vulcan_300' && ch.hasLiftPins && !isDsaChamber(ch) && raised);
     if (isPyraChamber(ch) && pyraThermalModel) {
       pyraThermalModel.setChuckVacClamped(!nextRaised);
     }
@@ -3458,6 +3483,14 @@
         : `${(p.gaugePressureTorr || 0) >= 0 ? '+' : ''}${(p.gaugePressureTorr || 0).toFixed(1)} Torr (Gauge) · ${p.pressureTorr.toFixed(1)} Torr Abs`;
     }
 
+    if (el.kpiLowerPurgeCard) {
+      if (el.kpiLowerPurgeCard.dataset.defaultTitle === undefined) {
+        el.kpiLowerPurgeCard.dataset.defaultTitle = el.kpiLowerPurgeCard.title;
+      }
+      el.kpiLowerPurgeCard.title = (solver.params.chamberId === 'radiance_300' || solver.params.chamberId === 'vulcan_300')
+        ? '封閉隔離腔 · 實機無 Low Purge'
+        : el.kpiLowerPurgeCard.dataset.defaultTitle;
+    }
     if (el.kpiLowerDp && el.kpiBackstream) {
       if (isLsaNow) {
         const lsaNow = m.lsa || (lsaThermalModel ? lsaThermalModel.getState() : null);
@@ -3505,6 +3538,12 @@
         el.kpiLowerDp.className = `kpi-value mono ${diffAlert ? 'alert' : 'good'}`;
         el.kpiBackstream.textContent = `${pAct.toFixed(1)} Torr Abs · Atm ${ambTorr.toFixed(1)}`;
         el.kpiBackstream.className = `kpi-sub mono ${diffAlert ? 'alert' : 'good'}`;
+      } else if (solver.params.chamberId === 'radiance_300' || solver.params.chamberId === 'vulcan_300') {
+        if (el.kpiLowerPurgeLabel) el.kpiLowerPurgeLabel.textContent = '下腔狀態（無 Low Purge）';
+        el.kpiLowerDp.textContent = '無下腔吹掃';
+        el.kpiLowerDp.className = 'kpi-value mono good';
+        el.kpiBackstream.textContent = '封閉隔離腔 · 實機無 Low Purge';
+        el.kpiBackstream.className = 'kpi-sub mono good';
       } else {
         if (el.kpiLowerPurgeLabel) el.kpiLowerPurgeLabel.textContent = '下腔壓差 / 防倒灌';
         const dpUL = Number.isFinite(m.deltaP_upperLowerPa) ? m.deltaP_upperLowerPa : 0;

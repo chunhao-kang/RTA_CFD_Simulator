@@ -325,7 +325,7 @@
       pressureTag: '常壓',
       image: 'assets/tools/astra_dsa.jpg',
       shortSpecs: ['300 mm', '雷射掃描', '常壓 +2T', '<1 ms Dwell'],
-      summary: '連續波二極體線光束掃描退火，Heated Vacuum Chuck 預熱真空吸附搭配右側（門對面）主進氣、左側 Door 側排氣（無 Shield Exhaust）、頂部微量 Window Purge 與相對大氣壓 +2.0 Torr 差壓控制。',
+      summary: '腔外移動式 Gantry 垂直雷射掃描（光學頭於頂部完整連續 Quartz Window 正上方固定高度水平移動，光束始終 90° 垂直穿透石英窗照射晶圓），Heated Vacuum Chuck 預熱真空吸附搭配右側（門對面）主進氣、左側 Door 側排氣（無 Shield Exhaust）與相對大氣壓 +2.0 Torr 差壓控制。',
       chamberArch: 'laser_dsa',
       isAtmospheric: true,
       isDifferentialPressure: true,  // 相對環境大氣壓正壓差壓控制（pressureTorr = ambientAtmTorr + gaugePressureTorr）
@@ -339,19 +339,19 @@
       maxPressureTorr: 790.0,
       defaultPressureTorr: 762.0,
       defaultPresetId: 'dsa_nisi',
-      heatingSide: 'laser_top',      // 頂部雷射光學視窗（微量 Window Purge）＋右側主進氣（門對面 3 點鐘）→ 左側 Door-side Exhaust（9 點鐘）
+      heatingSide: 'laser_top',      // 腔外移動式 Gantry 固定高度水平移動，90° 垂直雷射光束穿透頂部完整連續 Quartz Window＋右側主進氣（門對面 3 點鐘）→ 左側 Door-side Exhaust（9 點鐘）
       waferDiaMm: 300,
       chamberDiaMm: 430,             // 文獻／工程可調參數：300 mm 腔體外徑（非實測機台尺寸）
       reflectorDiaMm: 300,
-      upperGapMm: 26,                // 文獻／工程可調參數：晶圓上表面至頂部雷射光學視窗間距
+      upperGapMm: 26,                // 文獻／工程可調參數：晶圓上表面至頂部完整連續 Quartz Window 間距
       waferThickMm: 2.5,             // 2D CFD 網格視覺厚度表示（1D 雷射熱模型採用精確 775 µm）
       lowerGapMm: 24,                // 文獻／工程可調參數：Heated Vacuum Chuck 與 X-Y Scanning Stage 垂直總高
       chuckDiaMm: 324,               // 文獻／工程可調參數：Heated Vacuum Chuck 真空加熱承載台外徑（完整托住 300 mm 晶圓）
       chuckThickMm: 10.5,            // 文獻／工程可調參數：Heated Vacuum Chuck 垂直厚度（內嵌加熱元素與真空抽氣溝槽）
       stageWidthMm: 256,             // 文獻／工程可調參數：X-Y Scanning Stage 底座寬度
-      laserWindowWidthMm: 144,       // 文獻／工程可調參數：頂部雷射光學視窗寬度
-      laserWindowThickMm: 3.0,       // 文獻／工程可調參數：頂部雷射光學視窗厚度
-      windowPurgeSlm: 1.5,           // 文獻／工程可調參數：頂部雷射光學視窗微量保護氣幕流量（僅保護視窗，非主製程進氣）
+      laserWindowWidthMm: 316,       // 文獻／工程可調參數：頂部完整連續 Quartz Window 寬度（半寬 158 mm，覆蓋整個 300 mm 晶圓掃描寬度）
+      laserWindowThickMm: 3.0,       // 文獻／工程可調參數：頂部完整連續 Quartz Window 厚度
+      windowPurgeSlm: 1.5,           // 保留欄位，求解器已關閉且不當成進氣
       maxRpm: 0,                     // DSA 晶圓由 Heated Vacuum Chuck 真空吸附固定於 X-Y 平台，不旋轉
       defaultLowerPurgeSlm: 0,
       inletSlitHeightMm: 11,
@@ -371,7 +371,7 @@
       defaultBeamWidthUm: 75,
       defaultLaserAbsorptance: 0.55,
       defaultVacuumChuckClamped: true,
-      description: '300mm AMAT Vantage® Astra™ DSA 毫秒級動態表面退火腔體（相對大氣壓 +2.0 Torr 正壓差壓控制，預設 762.0 Torr Abs，參考 US7494272B2 / US20230411183A1）：晶圓由 100–500°C Heated Vacuum Chuck 均勻真空吸附並由 X-Y 平台掃描（0 RPM）；主製程進氣設於右側（門的對面，3 點鐘方向），流經晶圓上方往左側傳片門端（9 點鐘方向）Door-side Exhaust 排出（無 Shield Exhaust、無雙層遮罩圓周進氣），頂部雷射光學視窗僅保留微量 Window Purge 保護視窗（未公開細部尺寸為文獻／工程可調參數）。'
+      description: '300mm AMAT Vantage® Astra™ DSA 毫秒級動態表面退火腔體（相對大氣壓 +2.0 Torr 正壓差壓控制，預設 762.0 Torr Abs，參考 US7494272B2 / US20230411183A1）：採腔外移動式 Gantry 垂直雷射掃描架構——雷射光學頭位於頂部完整連續 Quartz Window（覆蓋整個 300 mm 晶圓掃描寬度）正上方之腔體外部，由可移動 Gantry 在固定高度水平移動，光束始終 90° 垂直穿透石英窗照射晶圓；晶圓由 100–500°C Heated Vacuum Chuck 均勻真空吸附並配置 X-Y 平台（0 RPM）；主製程進氣設於右側（門的對面，3 點鐘方向），流經晶圓上方往左側傳片門端（9 點鐘方向）Door-side Exhaust 排出（無 Shield Exhaust、無雙層遮罩圓周進氣；未公開細部尺寸為文獻／工程可調參數）。'
     },
     producer_pyra_300: {
       id: 'producer_pyra_300',
@@ -1164,7 +1164,7 @@
     if (isLaserDsa) {
       // AMAT Vantage® Astra™ DSA:
       //   - Heated Vacuum Chuck (full 300mm wafer vacuum clamping) + X-Y Stage
-      //   - Top Laser Optics Window with trace protective Window Purge only
+      //   - Continuous wide top Quartz Window (316 mm, covering full 300mm wafer scan width) + external moving Gantry 90° vertical laser scan
       //   - Right-side (3 o'clock, opposite Door) Main Process Gas Inlet -> Left-side (9 o'clock) Door-side Exhaust
       //   - NO Shield Exhaust, NO dual-layer shield circumferential inlets.
       const totalHeightMm = ch.upperGapMm + ch.waferThickMm + ch.lowerGapMm;
@@ -1175,7 +1175,7 @@
       const chuckTopMm = waferBotMm;
       const chuckBotMm = Math.max(4.0, chuckTopMm - chuckThickMm);
       const stageHalfWidthMm = (ch.stageWidthMm || 256) * 0.5;
-      const laserWindowHalfWidthMm = (ch.laserWindowWidthMm || 144) * 0.5;
+      const laserWindowHalfWidthMm = (ch.laserWindowWidthMm || 316) * 0.5;
       const laserWindowThickMm = ch.laserWindowThickMm !== undefined ? ch.laserWindowThickMm : 3.0;
 
       return {
@@ -1744,7 +1744,7 @@
       scanSpeedMmS: 150,
       beamWidthUm: 75,
       laserAbsorptance: 0.55,
-      note: 'NiSi 先進金屬矽化物毫秒退火（+2.0 Torr 差壓 · 762.0 Torr Abs N₂、300°C Heated Vacuum Chuck 真空吸附預熱、0.50 ms 駐留）：表層瞬時加熱至 ~890°C 形成低阻單矽化鎳相，本體低溫熱沉於毫秒內急冷抑制 Ni 異常擴散與團聚；主製程進氣由右側門對面進入、往左側傳片門端 Door-side Exhaust 排出，頂部光學窗保留微量 Window Purge。'
+      note: 'NiSi 先進金屬矽化物毫秒退火（+2.0 Torr 差壓 · 762.0 Torr Abs N₂、300°C Heated Vacuum Chuck 真空吸附預熱、0.50 ms 駐留）：表層瞬時加熱至 ~890°C 形成低阻單矽化鎳相，本體低溫熱沉於毫秒內急冷抑制 Ni 異常擴散與團聚；主製程進氣由右側門對面進入、往左側傳片門端 Door-side Exhaust 排出，並由腔外移動式 Gantry 固定高度水平掃描、90° 垂直光束穿透頂部完整連續 Quartz Window 照射晶圓。'
     },
     dsa_hkmg_nh3: {
       id: 'dsa_hkmg_nh3',
@@ -1770,7 +1770,7 @@
       scanSpeedMmS: 120,
       beamWidthUm: 90,
       laserAbsorptance: 0.58,
-      note: '參考 Sharma et al. (2018) HKMG 毫秒 NH₃ 氮化退火：採 200°C Heated Vacuum Chuck 低預熱搭配 +2.0 Torr 差壓（762.0 Torr Abs）NH₃/N₂ 與 0.75 ms 掃描（峰溫 ~1050°C），由右側門對面主進氣橫掃晶圓至左側 Door-side Exhaust 排出，頂部光學窗以微量 Window Purge 保護。'
+      note: '參考 Sharma et al. (2018) HKMG 毫秒 NH₃ 氮化退火：採 200°C Heated Vacuum Chuck 低預熱搭配 +2.0 Torr 差壓（762.0 Torr Abs）NH₃/N₂ 與 0.75 ms 掃描（峰溫 ~1050°C），由右側門對面主進氣橫掃晶圓至左側 Door-side Exhaust 排出，並由腔外移動式 Gantry 固定高度垂直雷射光束穿透頂部完整連續 Quartz Window 掃描晶圓。'
     },
     dsa_usj_spike: {
       id: 'dsa_usj_spike',
@@ -2879,7 +2879,7 @@
       soakWindow: [0.65, 1.15],
       coolStart: 1.15,
       objective: '以 0.50 ms 連續波線光束於 300°C Heated Vacuum Chuck 均勻真空吸附平台上局部加熱表層至 ~890°C，精準形成低阻單矽化鎳（NiSi）並以晶圓本體自冷抑制高阻 NiSi₂ 相變與異常擴散。',
-      flowRationale: '主製程 N₂ 氣流自右側（門的對面，3 點鐘方向）進入腔體，橫掃 300 mm 晶圓後由左側傳片門端（9 點鐘方向）Door-side Exhaust 排出（無 Shield Exhaust），頂部雷射光學視窗僅保留微量 Window Purge 保護視窗，並維持相對大氣壓 +2.0 Torr 正壓防外氣滲入。'
+      flowRationale: '主製程 N₂ 氣流自右側（門的對面，3 點鐘方向）進入腔體，橫掃 300 mm 晶圓後由左側傳片門端（9 點鐘方向）Door-side Exhaust 排出（無 Shield Exhaust）；頂部採完整連續大寬度 Quartz Window 氣密封頂，由腔外移動式 Gantry 固定高度水平掃描並以 90° 垂直光束穿透石英窗照射晶圓，腔內維持相對大氣壓 +2.0 Torr 正壓防外氣滲入。'
     },
     dsa_hkmg_nh3: {
       title: 'HKMG 毫秒 NH₃ 氮化退火 (Sharma et al. 2018)',
@@ -2898,7 +2898,7 @@
       soakWindow: [1.0, 1.75],
       coolStart: 1.75,
       objective: '參考 Sharma et al. (2018)，於 200°C Heated Vacuum Chuck 低溫真空吸附平台上執行 0.75 ms NH₃ 毫秒退火，僅於表層數十微米內達成 ~1050°C 氮化反應，保護下方金屬閘極與淺接面不受熱預算劣化。',
-      flowRationale: '右側（門對面 3 點鐘）主進氣供應均勻 NH₃ 氮化氣氛，橫向流經晶圓表面後由左側傳片門端 Door-side Exhaust 排出（無 Shield Exhaust），頂部雷射光學窗搭配微量純惰氣 Window Purge 避免反應副產物沉積於視窗。'
+      flowRationale: '右側（門對面 3 點鐘）主進氣供應均勻 NH₃ 氮化氣氛，橫向流經晶圓表面後由左側傳片門端 Door-side Exhaust 排出（無 Shield Exhaust）；頂部由完整連續大寬度 Quartz Window 氣密封頂，腔外移動式 Gantry 於固定高度帶動光學頭水平移動，使 90° 垂直雷射光束穿透石英窗照射晶圓。'
     },
     dsa_usj_spike: {
       title: 'USJ 高溫摻雜活化 DSA (US7494272B2)',
@@ -2917,7 +2917,7 @@
       soakWindow: [0.55, 0.95],
       coolStart: 0.95,
       objective: '參考 US7494272B2（220 kW/cm²、66 µm 線寬）：透過 400°C Heated Vacuum Chuck 均勻背面預熱壓低單次溫升 ΔT 減緩熱衝擊應力，同時於 0.40 ms 駐留內衝上 ~1255°C 極大化超淺接面摻雜電性活化並抑制瞬態增強擴散。',
-      flowRationale: '高溫焦點（~1255°C）激發強局域熱羽流，由右側（門對面）主進氣建立穩定右進左排層流將熱羽流帶往左側傳片門端 Door-side Exhaust 抽除，頂部光學視窗輔以微量 Window Purge 避免熱暈與微粒附著。'
+      flowRationale: '高溫焦點（~1255°C）激發強局域熱羽流，由右側（門對面）主進氣建立穩定右進左排層流將熱羽流帶往左側傳片門端 Door-side Exhaust 抽除；頂部完整連續 Quartz Window 氣密封頂，腔外移動式 Gantry 於固定高度水平掃描，使 90° 垂直光束穿透石英窗穩定聚焦於晶圓表面。'
     },
     dsa_oxy_dopant: {
       title: '含氧毫秒退火 Oxygenated DSA (US20230411183A1)',
@@ -2936,7 +2936,7 @@
       soakWindow: [0.88, 1.52],
       coolStart: 1.52,
       objective: '參考 US20230411183A1 含氧毫秒退火（Oxygenated DSA）：在 250°C Heated Vacuum Chuck 預熱與 +2.0 Torr 正壓差壓 N₂＋微量 O₂ 環境下以 0.64 ms 雷射掃描活化表層摻質並同步修補介面氧空位與抑制表面蝕坑。',
-      flowRationale: '5,000 ppm O₂/N₂ 主製程氣體由右側（門對面 3 點鐘）進氣橫掃晶圓後自左側 Door-side Exhaust 排出（無 Shield Exhaust），頂部雷射光學視窗保留微量純惰氣 Window Purge 保護視窗。'
+      flowRationale: '5,000 ppm O₂/N₂ 主製程氣體由右側（門對面 3 點鐘）進氣橫掃晶圓後自左側 Door-side Exhaust 排出（無 Shield Exhaust）；頂部採完整連續大寬度 Quartz Window 氣密封頂，由腔外移動式 Gantry 固定高度水平帶動光學頭以 90° 垂直光束穿透石英窗掃描晶圓。'
     },
     pyra_cu_reflow: {
       title: 'BEOL Cu/Co 金屬迴流退火 (Producer® Pyra®)',

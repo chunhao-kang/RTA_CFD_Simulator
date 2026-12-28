@@ -2039,7 +2039,8 @@
         // =========================================================================
         const laserWinCellsY = Math.max(3, Math.round(((gMm.laserWindowThickMm || 3.0) * 1e-3) / this.dy));
         const jLaserWinBot = ny - laserWinCellsY;
-        const halfLaserWinCells = Math.min(halfWaferCells - 16, Math.round(((gMm.laserWindowHalfWidthMm || 72.0) * 1e-3) / this.dx));
+        // Wide continuous top Quartz Window covering the full 300 mm wafer scan width (sealed, not interrupted by the external Gantry head)
+        const halfLaserWinCells = Math.min(halfChamCells - 8, Math.round(((gMm.laserWindowHalfWidthMm || 158.0) * 1e-3) / this.dx));
         const iLaserWinL = iMidL - halfLaserWinCells + 1;
         const iLaserWinR = iMidR + halfLaserWinCells - 1;
 
@@ -2054,13 +2055,8 @@
         const iStageL = iMidL - halfStageCells + 1;
         const iStageR = iMidR + halfStageCells - 1;
 
-        // Top Laser Optics Window trace protective Window Purge slots (narrow 4-5 mm slots flanking window ONLY — NOT main process inlet!)
-        const winPurgeWidthCells = Math.max(4, Math.min(6, Math.round(4.5e-3 / this.dx)));
-        const wpL1 = iLaserWinL - 1;
-        const wpL0 = Math.max(iChamL + 20, iLaserWinL - winPurgeWidthCells);
-        const wpR0 = iLaserWinR + 1;
-        const wpR1 = Math.min(nx - 21, iLaserWinR + winPurgeWidthCells);
-        const windowPurgePorts = [[wpL0, wpL1], [wpR0, wpR1]];
+        // Astra DSA has no top Window Purge: sealed continuous Quartz Window, no purge slots.
+        const windowPurgePorts = [];
 
         // Right-side Main Process Gas Inlet (3 o'clock, opposite Door, i = nx)
         // and Left-side Door-side Exhaust (9 o'clock, Door side, i = iChamL)
@@ -2816,7 +2812,7 @@
       const o2FlowSlm = p.carrierFlowSlm * (o2Fraction / Math.max(0.5, 1.0 - o2Fraction));
       const totalTopSlm = Math.max(0.05, p.carrierFlowSlm + o2FlowSlm);
       const lowerPurgeSlm = (ch.id === 'radiance_300' || ch.id === 'vulcan_300' || g.isLaserDsa || g.isPyraAnneal || g.isMattsonHelios || g.isScreenFla || g.isVeecoLsa) ? 0 : Math.max(0, Math.min(20, Number(p.lowerPurgeSlm !== undefined ? p.lowerPurgeSlm : (ch.defaultLowerPurgeSlm || 2.0)) || 0));
-      const windowPurgeSlm = g.isLaserDsa ? Math.max(0, Number(ch.windowPurgeSlm !== undefined ? ch.windowPurgeSlm : 2.5)) : 0;
+      const windowPurgeSlm = 0; // Astra DSA has no top Window Purge
       const heQuenchSccm = (ch.heatingSide === 'bottom') ? Math.max(0, Math.min(500, p.heQuenchSccm || 0)) : 0;
       const heQuenchSlm = heQuenchSccm / 1000.0;
       const heMoleFrac = heQuenchSlm / Math.max(1e-6, totalTopSlm + heQuenchSlm);
@@ -3071,12 +3067,9 @@
       //   - Top Laser Optics Window retains ONLY a trace protective Window Purge (capped <= 15% of main flow, default ~1.5 SLM)
       //   - NO Shield Exhaust, NO dual-layer shield circumferential inlets, NO 360° Perimeter Exhaust.
       if (g.isLaserDsa) {
-        const traceWinPurgeSlm = Math.min(
-          Math.max(0, Number(ch.windowPurgeSlm !== undefined ? ch.windowPurgeSlm : 1.5)),
-          Math.max(0.2, totalTopSlm * 0.15)
-        );
-        const qWinTraceAct = traceWinPurgeSlm * scaleActBulk;
-        const fluxWinTrace2D = qWinTraceAct / this.effDepth;
+        const traceWinPurgeSlm = 0;
+        const qWinTraceAct = 0;
+        const fluxWinTrace2D = 0;
 
         // 1. Right-side Main Process Gas Inlet (i = nx, j = jInletBot..jInletTop, flowing leftward -x!)
         const nInRows = Math.max(1, g.jInletTop - g.jInletBot + 1);
@@ -5676,7 +5669,7 @@
         '支撐環 (Support Ring · 外延覆蓋至腔壁 3mm 間隙＋遮光肩部)',
         '加熱真空吸盤 (Heated Vacuum Chuck · 100–500°C 預熱 / 真空吸附)',
         'X-Y 掃描平台底座 / 齊平腔底 (X-Y Stage & Flush Deck)',
-        '頂部雷射光學視窗 (Laser Optics Window · 微量 Window Purge)',
+        '頂部大寬度連續石英視窗 (Quartz Window · 腔外移動式 Gantry 垂直雷射掃描)',
         '腔體壁面 (Wall)',
         '頂部 Matte Showerhead 均勻進氣盤 (Showerhead Inlet)',
         '雙區電阻式陶瓷加熱盤 + Vacuum Chuck (Inner r=0–95mm / Outer r=95–155mm)',

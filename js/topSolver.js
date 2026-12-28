@@ -261,7 +261,7 @@
       this.RbearingOut = (gMm.heliosBearingOutRadMm || 14.0) * 1e-3;
       this.heliosBearingBallCount = gMm.heliosBearingBallCount || 10;
       this.Rchuck = (gMm.chuckRadMm || gMm.edgeOutRadMm) * 1e-3;
-      this.Rwin = (gMm.laserWindowHalfWidthMm || 72.0) * 1e-3;
+      this.Rwin = (gMm.laserWindowHalfWidthMm || 158.0) * 1e-3;
       this.Rshowerhead = (gMm.showerheadRadMm || 158.0) * 1e-3;
       this.Rpedestal = (gMm.pedestalRadMm || 155.0) * 1e-3;
       this.RinnerZone = (gMm.pedestalInnerZoneRadMm || 95.0) * 1e-3;
@@ -1112,11 +1112,8 @@
           }
         }
 
-        // 2. Trace protective Window Purge around top central Laser Optics Window (pure inert, NOT main inlet)
-        const traceWinPurgeSlm = Math.min(
-          Math.max(0, Number(ch.windowPurgeSlm !== undefined ? ch.windowPurgeSlm : 1.5)),
-          Math.max(0.2, totalTopSlm * 0.15)
-        );
+        // Astra DSA has no top Window Purge source.
+        const traceWinPurgeSlm = 0;
         const qWinTraceAct = traceWinPurgeSlm * scaleAct;
         const fluxWinTrace2D = qWinTraceAct / this.Hgap;
         if (traceWinPurgeSlm > 0.01) {
@@ -2550,7 +2547,7 @@
               : `${pyraSitePrefix}Matte Showerhead 晶圓外區 (Outer Zone)`;
           } else if (isLaserDsa) {
             const rWinMm = gMm.laserWindowHalfWidthMm || 72;
-            if (rMm <= rWinMm) regionName = '中央雷射光學視窗下方 (Optics Window · 微量 Window Purge)';
+            if (rMm <= rWinMm) regionName = '大寬度連續石英視窗下方 (Quartz Window · 腔外移動式 Gantry 垂直雷射掃描)';
             else regionName = '300 mm 晶圓上方層流區 (Over Wafer · 右進左排)';
           } else {
             regionName = '晶圓上方流場 (Over Wafer)';

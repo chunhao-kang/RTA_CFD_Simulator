@@ -142,16 +142,8 @@
           const rad = Math.sqrt(Math.random()) * rMax;
           x = s.cx + rad * Math.cos(ang);
           z = s.cz + rad * Math.sin(ang);
-        } else if (rnd < 0.28) {
-          // Trace protective Window Purge particles near central Laser Optics Window
-          const ang = Math.random() * Math.PI * 2;
-          const rWin = s.Rwin || 0.072;
-          const rad = rWin * (0.82 + 0.28 * Math.random());
-          x = s.cx + rad * Math.cos(ang);
-          z = s.cz + rad * Math.sin(ang);
-          isHe = true;
         } else {
-          // Main Process Gas Inlet along Right 3 o'clock arc (opposite Door), flowing right-to-left
+          // Main Process Gas Inlet along Right 3 o'clock arc (opposite Door), flowing right-to-left (no top Window Purge)
           const inHalfRad = (s.dsaInletArcDeg || 26) * (Math.PI / 180);
           const ang = (Math.random() * 2 - 1) * inHalfRad;
           const rad = rMax - 0.5 * s.dx;
@@ -2370,13 +2362,13 @@
         // =========================================================================
         // AMAT VANTAGE® ASTRA™ DSA TOP-DOWN OVERLAY (Right Inlet -> Left Door-side Exhaust):
         //   - Right 3 o'clock Main Process Gas Inlet arc (opposite Door)
-        //   - Left 9 o'clock Door-side Exhaust arc (NO Shield Exhaust, NO 360° Perimeter Exhaust)
+        //   - Left 9 o'clock Door-side Exhaust arc + 8 mm porous Exhaust Insert (NO Shield Exhaust)
         //   - Heated Vacuum Chuck outer ring supporting stationary 300 mm wafer (0 RPM)
-        //   - Central Laser Optics Window aperture (trace Window Purge only)
-        //   - Multi-pass Raster Scan lanes + bright Laser Line Beam with decaying high-temp trailing wake
+        //   - Wide Continuous Top Quartz Window (Ø316 mm, covering full 300 mm wafer scan width; NO Window Purge)
+        //   - External Moving Gantry optical head track + multi-pass Raster Scan lanes + 90° vertical Laser Line Beam
         // =========================================================================
         const chuckR = c.rad * ((s.Rchuck || (s.Rwafer + 0.012)) / s.R);
-        const winR = c.rad * ((s.Rwin || 0.072) / s.R);
+        const winR = c.rad * ((s.Rwin || 0.158) / s.R);
         const pxPerM = c.rad / s.R;
         const dsa = s.dsaThermalModel ? s.dsaThermalModel.getState() : null;
 
@@ -2471,14 +2463,48 @@
         ctx.lineWidth = 1;
         ctx.stroke();
 
-        // Central Top Laser Optics Window aperture (trace protective Window Purge only — NO Shield Exhaust / Lower Shield Inlet!)
-        ctx.strokeStyle = 'rgba(125, 211, 252, 0.86)';
-        ctx.setLineDash([4, 3]);
-        ctx.lineWidth = 1.35;
+        // Wide Continuous Top Quartz Window spanning entire 300 mm wafer scan width (Ø316 mm, NO Window Purge!)
+        ctx.strokeStyle = 'rgba(125, 211, 252, 0.90)';
+        ctx.setLineDash([6, 3]);
+        ctx.lineWidth = 1.5;
         ctx.beginPath();
         ctx.arc(c.cx, c.cy, winR, 0, Math.PI * 2);
         ctx.stroke();
         ctx.setLineDash([]);
+
+        // Subtle external horizontal Gantry bridge rails & moving optical head footprint synced to scanXMm
+        if (dsa) {
+          const bxG = c.cx + (dsa.scanXMm * 1e-3) * pxPerM;
+          const byG = c.cy - (dsa.scanZMm * 1e-3) * pxPerM;
+          const gRailSpan = Math.min(c.rad * 0.86, winR + 8);
+          const gRailYTop = c.cy - Math.min(c.rad * 0.88, winR + 4);
+          const gRailYBot = c.cy + Math.min(c.rad * 0.88, winR + 4);
+          ctx.save();
+          ctx.strokeStyle = 'rgba(226, 232, 240, 0.36)';
+          ctx.setLineDash([4, 3]);
+          ctx.lineWidth = 1.0;
+          ctx.beginPath();
+          ctx.moveTo(c.cx - gRailSpan, gRailYTop);
+          ctx.lineTo(c.cx + gRailSpan, gRailYTop);
+          ctx.moveTo(c.cx - gRailSpan, gRailYBot);
+          ctx.lineTo(c.cx + gRailSpan, gRailYBot);
+          ctx.stroke();
+          // Vertical Gantry cross-beam tracking scanXMm across continuous Quartz Window
+          ctx.strokeStyle = 'rgba(186, 230, 253, 0.45)';
+          ctx.lineWidth = 1.15;
+          ctx.beginPath();
+          ctx.moveTo(bxG, gRailYTop);
+          ctx.lineTo(bxG, gRailYBot);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          // Compact external optics head carriage box centered over active laser beam
+          const boxW = 14;
+          const boxH = Math.max(18, (dsa.beamLengthMm * 1e-3) * pxPerM + 6);
+          ctx.strokeStyle = 'rgba(125, 211, 252, 0.82)';
+          ctx.lineWidth = 1.1;
+          ctx.strokeRect(bxG - boxW * 0.5, byG - boxH * 0.5, boxW, boxH);
+          ctx.restore();
+        }
 
         // Right 3 o'clock Main Process Gas Inlet Arc (opposite Door) + subtle leftward entry ticks
         const inArcRad = (s.dsaInletArcDeg || 26) * (Math.PI / 180);
@@ -4102,17 +4128,29 @@
         ctx.fillStyle = '#1d4ed8';
         ctx.fillText(`${s.params.gasId}`, rightLblX, c.cy + rightInHalfH + 23);
 
-        // On-circle labels for Central Optical Window (trace Window Purge) & Heated Vacuum Chuck
-        const winR = c.rad * ((s.Rwin || 0.072) / s.R);
-        ctx.font = '700 7.4px "SF Mono", "JetBrains Mono", monospace';
+        // On-circle labels for Wide Continuous Quartz Window / External Moving Gantry & Heated Vacuum Chuck
+        const winR = c.rad * ((s.Rwin || 0.158) / s.R);
+        const chuckRAnn = c.rad * ((s.Rchuck || 0.162) / s.R);
+        ctx.save();
         ctx.textAlign = 'center';
-        ctx.fillStyle = '#e0f2fe';
-        ctx.fillText('OPTICS WINDOW (微量 Purge)', c.cx, c.cy - winR * 0.58);
+        ctx.lineJoin = 'round';
+        ctx.strokeStyle = 'rgba(15, 23, 42, 0.88)';
+        ctx.lineWidth = 2.4;
 
-        const chuckMidR = c.rad * (0.5 * (s.Rwafer + (s.Rchuck || s.R)) / s.R);
-        ctx.font = '700 7.8px "SF Mono", "JetBrains Mono", monospace';
+        ctx.font = '700 7.3px "SF Mono", "JetBrains Mono", "PingFang TC", monospace';
+        const winLblTxt = '連續 Quartz Window · 腔外移動式 Gantry';
+        const winLblY = c.cy - winR * 0.68;
+        const maxWinLblW = Math.max(96, winR * 1.44);
+        ctx.strokeText(winLblTxt, c.cx, winLblY, maxWinLblW);
+        ctx.fillStyle = '#e0f2fe';
+        ctx.fillText(winLblTxt, c.cx, winLblY, maxWinLblW);
+
+        ctx.font = '700 7.5px "SF Mono", "JetBrains Mono", monospace';
+        const chuckLblY = c.cy + Math.min(c.rad - 11, chuckRAnn + 10);
+        ctx.strokeText('VACUUM CHUCK (0 RPM)', c.cx, chuckLblY);
         ctx.fillStyle = '#fef3c7';
-        ctx.fillText('VACUUM CHUCK (0 RPM)', c.cx, c.cy - chuckMidR);
+        ctx.fillText('VACUUM CHUCK (0 RPM)', c.cx, chuckLblY);
+        ctx.restore();
 
         // Compact Exhaust Insert callout cleanly placed in lower-left interior quadrant (zero overlap with Door-side Exh / +2.0T Gauge)
         if (s.hasExhaustInsert && Number.isFinite(this.dsaTopExhInsRIn)) {
@@ -4152,13 +4190,14 @@
         // Bottom caption strictly below circular chamber
         ctx.textAlign = 'center';
         ctx.fillStyle = '#4b5563';
-        ctx.font = '500 8.5px "Helvetica Neue", "Inter", sans-serif';
+        ctx.font = '500 8.3px "Helvetica Neue", "Inter", "PingFang TC", sans-serif';
         const dsaSt = s.dsaThermalModel ? s.dsaThermalModel.getState() : null;
         const botY = Math.min(ch - 8, c.cy + c.rad + 18);
         ctx.fillText(
-          `右側 Gas Inlet (門對面 3時) → 左側 Exhaust Insert 整流排氣 (9時) · 微量 Window Purge · 光束寬 ${dsaSt ? Math.round(dsaSt.beamWidthUm) : 75}µm`,
+          `腔外移動式 Gantry 垂直雷射掃描 · 右側 Gas Inlet (3時) → 左側 Exhaust Insert 整流排氣 (9時) · 光束寬 ${dsaSt ? Math.round(dsaSt.beamWidthUm) : 75}µm`,
           c.cx,
-          botY
+          botY,
+          Math.max(160, cw - 12)
         );
         ctx.restore();
         return;

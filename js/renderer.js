@@ -133,19 +133,9 @@
         x = (iShL + Math.random() * Math.max(1, iShR - iShL + 1)) * s.dx;
         y = (jShB - 0.35 - Math.random() * 0.65) * s.dy;
       } else if (g.isLaserDsa) {
-        // Astra DSA: Right-side (3 o'clock, opposite Door) Main Process Gas Inlet + trace top Laser Optics Window Purge
-        const rndDsa = Math.random();
-        if (rndDsa < 0.12 && g.windowPurgePorts && g.windowPurgePorts.length > 0) {
-          // Trace protective Window Purge flanking top Laser Optics Window (subtle ice-cyan)
-          const span = g.windowPurgePorts[Math.floor(Math.random() * g.windowPurgePorts.length)];
-          x = (span[0] + Math.random() * (span[1] - span[0] + 1)) * s.dx;
-          y = (s.ny - 0.45 - Math.random() * 0.45) * s.dy;
-          isHe = true;
-        } else {
-          // Main Process Gas Inlet on Right wall (3 o'clock, opposite Door), flowing leftward (-x)
-          x = s.W - (0.35 + Math.random() * 0.65) * s.dx;
-          y = (g.jInletBot + Math.random() * Math.max(1, g.jInletTop - g.jInletBot + 1)) * s.dy;
-        }
+        // Astra DSA: Right-side (3 o'clock, opposite Door) Main Process Gas Inlet only (no top Window Purge)
+        x = s.W - (0.35 + Math.random() * 0.65) * s.dx;
+        y = (g.jInletBot + Math.random() * Math.max(1, g.jInletTop - g.jInletBot + 1)) * s.dy;
       } else {
         const heSccm = s.heQuenchSccm || 0;
         const heActive = heSccm > 0.5 && g.hePorts && g.hePorts.length > 0;
@@ -806,12 +796,13 @@
       const isBottomHeat = activeCh.heatingSide === 'bottom';
       const isPyraSide = activeCh.chamberArch === 'pyra_anneal';
       const isRadianceSide = activeCh.chamberArch === 'radiance_top';
+      const isLaserDsaSide = activeCh.chamberArch === 'laser_dsa';
       const padL = Math.max(88, Math.min(124, cw * 0.20));
       const padR = isPyraSide
         ? Math.max(92, Math.min(112, cw * 0.175))
         : Math.max(80, Math.min(104, cw * 0.17));
-      // Exact hardware heights: Vulcan top=45px / bot=38px; Radiance tall honeycomb top=77px / bot=48px; Pyra Twin top=47px / bot=66px
-      const padT = isRadianceSide ? 112 : (isPyraSide ? 78 : 72);
+      // Exact hardware heights: Vulcan top=45px / bot=38px; Radiance tall honeycomb top=77px / bot=48px; Pyra Twin top=47px / bot=66px; Astra DSA external Gantry top=88px
+      const padT = isRadianceSide ? 112 : (isLaserDsaSide ? 88 : (isPyraSide ? 78 : 72));
       const padB = isPyraSide ? 82 : (isBottomHeat ? 64 : 74);
 
       const availW = Math.max(160, cw - padL - padR);
@@ -1356,75 +1347,71 @@
       } else if (g.isLaserDsa) {
         // =========================================================================
         // AMAT VANTAGE® ASTRA™ DSA CROSS-SECTION EXTERNAL HARDWARE (chamberArch === 'laser_dsa'):
-        //   TOP:    Laser Optics Head housing + Cylindrical Focusing Lens + Window Purge supply manifolds
+        //   TOP:    Airtight continuous wide Quartz Window (316 mm, covering full 300 mm wafer scan width)
+        //           + External horizontal Gantry guide rail at fixed height (moving Optics Head drawn in drawInternalHardware)
+        //           + NO top Window Purge
         //   BODY:   Atmospheric Chamber Body (no maglev stators, no bottom lamphead, no pyrometers)
         //   BOTTOM: Solid Water-Cooled Chamber Base supporting X-Y Scanning Stage
         // =========================================================================
-        const lidH = 14;
+        const lidH = 9;
         const lidTopY = r.y - lidH;
         const winL = this.physToCanvas(g.iLaserWinL * s.dx, 0).cx;
         const winR = this.physToCanvas((g.iLaserWinR + 1) * s.dx, 0).cx;
-        const winW = Math.max(40, winR - winL);
-        const headW = Math.min(chamW - 24, winW + 28);
-        const headX = 0.5 * (winL + winR) - headW * 0.5;
-        const headH = 26;
-        const headY = lidTopY - headH;
-        this.upperLidTopY = headY;
 
-        // Upper chamber lid flanking the Laser Optics Window opening
-        this.drawHatchedRect(ctx, xChamPx - 8, lidTopY, Math.max(10, winL - (xChamPx - 8)), lidH, '#e5e9f0', '#94a3b8', '#334155', 6);
-        this.drawHatchedRect(ctx, winR, lidTopY, Math.max(10, (xChamPx + chamW + 8) - winR), lidH, '#e5e9f0', '#94a3b8', '#334155', 6);
+        // Horizontal Gantry guide rail geometry (strictly external, above continuous Quartz Window)
+        const headBotY = r.y - 10;     // 6 px clear external air gap above continuous Quartz Window top (r.y - 4)
+        const headH = 20;
+        const headTopY = headBotY - headH; // r.y - 30
+        const railH = 7.5;
+        const railTopY = headTopY - railH - 1.5; // r.y - 39
+        const railL = xChamPx - 4;
+        const railR = xChamPx + chamW + 4;
+        const pillarW = 7;
 
-        // Laser Optics Head housing above the top quartz window
-        const headGrad = ctx.createLinearGradient(headX, headY, headX, headY + headH);
-        headGrad.addColorStop(0, '#1e293b');
-        headGrad.addColorStop(0.55, '#334155');
-        headGrad.addColorStop(1, '#475569');
-        ctx.fillStyle = headGrad;
-        ctx.strokeStyle = '#0f172a';
-        ctx.lineWidth = 1.3;
-        this.roundRect(ctx, headX, headY, headW, headH + 2, 2);
-        ctx.fill();
-        ctx.stroke();
+        this.upperLidTopY = railTopY;
+        this.dsaGantryGeom = {
+          lidH,
+          lidTopY,
+          headBotY,
+          headH,
+          headTopY,
+          railTopY,
+          railH,
+          railL,
+          railR
+        };
 
-        // Internal diode laser bar + cylindrical focusing optics icon inside Laser Optics Head
-        const optMidX = 0.5 * (winL + winR);
-        ctx.fillStyle = '#f43f5e';
-        ctx.fillRect(optMidX - winW * 0.28, headY + 4, winW * 0.56, 4.2);
-        ctx.strokeStyle = '#fda4af';
-        ctx.lineWidth = 0.9;
-        ctx.strokeRect(optMidX - winW * 0.28, headY + 4, winW * 0.56, 4.2);
+        // Upper chamber lid flanges clamping the left & right ends of the continuous Quartz Window
+        const leftLidW = Math.max(8, winL - (xChamPx - 8));
+        const rightLidW = Math.max(8, (xChamPx + chamW + 8) - winR);
+        this.drawHatchedRect(ctx, xChamPx - 8, lidTopY, leftLidW, lidH, '#e5e9f0', '#94a3b8', '#334155', 6);
+        this.drawHatchedRect(ctx, winR, lidTopY, rightLidW, lidH, '#e5e9f0', '#94a3b8', '#334155', 6);
 
-        // Cylindrical focusing lens symbol
-        ctx.fillStyle = 'rgba(186, 230, 253, 0.85)';
-        ctx.strokeStyle = '#38bdf8';
-        ctx.lineWidth = 1.1;
+        // External Gantry end-support pillars seated on chamber lid shoulders (left & right, outside chamber)
+        const pillarH = Math.max(12, lidTopY - railTopY);
+        this.drawHatchedRect(ctx, railL, railTopY, pillarW, pillarH, '#cbd5e1', '#64748b', '#1e293b', 4);
+        this.drawHatchedRect(ctx, railR - pillarW, railTopY, pillarW, pillarH, '#cbd5e1', '#64748b', '#1e293b', 4);
+
+        // Horizontal Gantry precision linear guide rail spanning full chamber width above Quartz Window
+        const railGrad = ctx.createLinearGradient(railL, railTopY, railL, railTopY + railH);
+        railGrad.addColorStop(0, '#f1f5f9');
+        railGrad.addColorStop(0.45, '#cbd5e1');
+        railGrad.addColorStop(1, '#64748b');
+        ctx.fillStyle = railGrad;
+        ctx.fillRect(railL + pillarW - 1, railTopY, (railR - railL) - pillarW * 2 + 2, railH);
+        ctx.strokeStyle = '#1e293b';
+        ctx.lineWidth = 1.15;
+        ctx.strokeRect(railL + pillarW - 1, railTopY, (railR - railL) - pillarW * 2 + 2, railH);
+
+        // Twin precision linear-bearing rail track grooves along Gantry beam
+        ctx.strokeStyle = '#334155';
+        ctx.lineWidth = 0.85;
         ctx.beginPath();
-        ctx.ellipse(optMidX, headY + headH - 6.5, winW * 0.24, 3.6, 0, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.moveTo(railL + pillarW + 1, railTopY + railH * 0.34);
+        ctx.lineTo(railR - pillarW - 1, railTopY + railH * 0.34);
+        ctx.moveTo(railL + pillarW + 1, railTopY + railH * 0.68);
+        ctx.lineTo(railR - pillarW - 1, railTopY + railH * 0.68);
         ctx.stroke();
-
-        // Laser Optics Head header caption inside housing
-        ctx.fillStyle = '#f8fafc';
-        ctx.font = '700 8.2px "SF Mono", "JetBrains Mono", monospace';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText('DIODE LASER OPTICS HEAD', optMidX, headY + 13.2);
-
-        // Trace protective Window Purge micro-passages immediately flanking Laser Optics Window (NOT main process inlet)
-        if (g.windowPurgePorts && g.windowPurgePorts.length > 0) {
-          for (const [i0, i1] of g.windowPurgePorts) {
-            const pxL = this.physToCanvas(i0 * s.dx, 0).cx;
-            const pxR = this.physToCanvas((i1 + 1) * s.dx, 0).cx;
-            const pxMid = 0.5 * (pxL + pxR);
-            ctx.fillStyle = '#ecfeff';
-            ctx.strokeStyle = '#0891b2';
-            ctx.lineWidth = 0.9;
-            ctx.fillRect(pxL, lidTopY - 5, Math.max(3.5, pxR - pxL), lidH + 5);
-            ctx.strokeRect(pxL, lidTopY - 5, Math.max(3.5, pxR - pxL), lidH + 5);
-            this.drawFlowArrow(ctx, pxMid, lidTopY - 10, pxMid, lidTopY + 3, '#0891b2', 1.15);
-          }
-        }
 
         // Main chamber body outline
         ctx.strokeStyle = '#1e293b';
@@ -3830,12 +3817,12 @@
       if (g.isLaserDsa) {
         // =========================================================================
         // AMAT VANTAGE® ASTRA™ DSA INTERNAL HARDWARE (Right Inlet -> Left Door-side Exhaust):
-        //   1. Top Laser Optics Window (CELL_LASER_WINDOW) + subtle trace protective Window Purge only
-        //      (NO Shield Exhaust, NO dual-layer shield circumferential inlets, NO Perimeter Exhaust!)
-        //   2. Right-side Main Process Gas Inlet (3 o'clock, opposite Door) -> Left-side Door-side Exhaust (9 o'clock)
-        //   3. Focused Diode Laser Line-Beam Cone tracking scanXMm + glowing focal hotspot
-        //   4. Heated Vacuum Chuck (100–500°C heater coils + top vacuum grooves + suction channels + Chuck Vac status)
-        //   5. Precision X-Y Scanning Stage base with linear guide rails
+        //   1. Complete Continuous Airtight Top Quartz Window (316 mm, covering entire 300 mm wafer scan width; NO Window Purge)
+        //   2. External Moving Gantry Carriage + Diode Laser Optics Head at fixed height tracking scanXMm
+        //   3. 90° Strictly Vertical Laser Beam penetrating continuous Quartz Window straight down to wafer surface
+        //   4. Right-side Main Process Gas Inlet (3 o'clock, opposite Door) -> Left-side Door-side Exhaust + Exhaust Insert
+        //   5. Heated Vacuum Chuck (100–500°C heater coils + top vacuum grooves + suction channels + Chuck Vac status)
+        //   6. Precision X-Y Scanning Stage base with linear guide rails
         // =========================================================================
         const dsa = (s.metrics && s.metrics.dsa) || (s.dsaThermalModel ? s.dsaThermalModel.getState() : null);
         const preheatC = dsa ? dsa.preheatTempC : (s.params.waferTempC || 350);
@@ -3854,26 +3841,7 @@
         const winR = r.x + (g.iLaserWinR + 1) * cellW;
         const winTopY = r.y;
         const winBotY = r.y + (s.ny - g.jLaserWinBot) * cellH;
-        const winH = Math.max(5, winBotY - winTopY);
         const winMidX = 0.5 * (winL + winR);
-
-        // Subtle trace Window Purge protective gas curtain arrows immediately flanking Laser Optics Window
-        if (g.windowPurgePorts && g.windowPurgePorts.length > 0) {
-          ctx.save();
-          for (const [i0, i1] of g.windowPurgePorts) {
-            const pMid = this.physToCanvas(0.5 * (i0 + i1 + 1) * s.dx, 0).cx;
-            const curLen = 13;
-            const curGrad = ctx.createRadialGradient(pMid, r.y + 2, 1, pMid, r.y + curLen * 0.5, curLen);
-            curGrad.addColorStop(0, 'rgba(34, 211, 238, 0.30)');
-            curGrad.addColorStop(1, 'rgba(34, 211, 238, 0)');
-            ctx.fillStyle = curGrad;
-            ctx.beginPath();
-            ctx.arc(pMid, r.y + curLen * 0.4, curLen, 0, Math.PI * 2);
-            ctx.fill();
-            this.drawFlowArrow(ctx, pMid, r.y + 1, pMid, r.y + curLen, '#0891b2', 1.2);
-          }
-          ctx.restore();
-        }
 
         // Crisp blue port lip at Right Main Gas Inlet (i = nx) & violet port lip at Left Door-side Exhaust (i = iChamL)
         const inTopPx = r.y + (s.ny - 1 - g.jInletTop) * cellH;
@@ -3943,31 +3911,56 @@
           this.dsaExhInsL = null;
         }
 
-        // 2. Focused Diode Laser Beam Cone (Laser Optics Window -> moving wafer focal point scanXMm)
+        // 2. 90° Strictly Vertical Laser Beam from External Moving Gantry Optics Head -> Wafer Surface
+        //    (x-coordinate strictly equals moving head center = focalPx; NEVER oblique!)
+        const gantry = this.dsaGantryGeom || {
+          headBotY: r.y - 10,
+          headH: 20,
+          headTopY: r.y - 30,
+          railTopY: r.y - 39,
+          railH: 7.5,
+          railL: xChamPx - 4,
+          railR: r.x + r.w + 4
+        };
         const focalPhysX = g.xCenter + scanXMm * 1e-3;
         const focalPx = Math.max(wL + 2, Math.min(wR - 2, this.physToCanvas(focalPhysX, 0).cx));
-        const beamTopHalfW = Math.min(24, (winR - winL) * 0.22);
-        const beamTopCx = Math.max(winL + beamTopHalfW + 2, Math.min(winR - beamTopHalfW - 2, focalPx * 0.55 + winMidX * 0.45));
+        const headCx = focalPx;
 
         ctx.save();
-        const coneGrad = ctx.createLinearGradient(beamTopCx, winBotY, focalPx, wTopY);
-        coneGrad.addColorStop(0, 'rgba(244, 63, 94, 0.24)');
-        coneGrad.addColorStop(0.65, 'rgba(249, 115, 22, 0.36)');
-        coneGrad.addColorStop(1, 'rgba(254, 240, 138, 0.72)');
-        ctx.fillStyle = coneGrad;
-        ctx.beginPath();
-        ctx.moveTo(beamTopCx - beamTopHalfW, winBotY);
-        ctx.lineTo(beamTopCx + beamTopHalfW, winBotY);
-        ctx.lineTo(focalPx + 4.5, wTopY);
-        ctx.lineTo(focalPx - 4.5, wTopY);
-        ctx.closePath();
-        ctx.fill();
+        const beamOuterHalfW = 4.6;
+        const beamGrad = ctx.createLinearGradient(headCx - beamOuterHalfW, 0, headCx + beamOuterHalfW, 0);
+        beamGrad.addColorStop(0.0, 'rgba(244, 63, 94, 0)');
+        beamGrad.addColorStop(0.24, 'rgba(249, 115, 22, 0.36)');
+        beamGrad.addColorStop(0.50, 'rgba(254, 240, 138, 0.88)');
+        beamGrad.addColorStop(0.76, 'rgba(249, 115, 22, 0.36)');
+        beamGrad.addColorStop(1.0, 'rgba(244, 63, 94, 0)');
+        ctx.fillStyle = beamGrad;
+        ctx.fillRect(headCx - beamOuterHalfW, gantry.headBotY, beamOuterHalfW * 2, Math.max(4, wTopY - gantry.headBotY));
 
-        ctx.strokeStyle = 'rgba(254, 249, 195, 0.92)';
+        // Vertical 90° laser centerline (exact x = headCx = focalPx)
+        ctx.strokeStyle = '#fef08a';
         ctx.lineWidth = 2.0;
         ctx.beginPath();
-        ctx.moveTo(beamTopCx, winBotY);
-        ctx.lineTo(focalPx, wTopY);
+        ctx.moveTo(headCx, gantry.headBotY);
+        ctx.lineTo(headCx, wTopY);
+        ctx.stroke();
+
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
+        ctx.lineWidth = 0.95;
+        ctx.beginPath();
+        ctx.moveTo(headCx, gantry.headBotY);
+        ctx.lineTo(headCx, wTopY);
+        ctx.stroke();
+
+        // Subtle 90° right-angle incidence indicator at wafer surface
+        const sqSz = 5.5;
+        const sqDir = headCx < winMidX ? 1 : -1;
+        ctx.strokeStyle = 'rgba(254, 240, 138, 0.78)';
+        ctx.lineWidth = 0.9;
+        ctx.beginPath();
+        ctx.moveTo(headCx + sqDir * sqSz, wTopY - 0.5);
+        ctx.lineTo(headCx + sqDir * sqSz, wTopY - sqSz);
+        ctx.lineTo(headCx, wTopY - sqSz);
         ctx.stroke();
 
         const hotRad = Math.max(10, Math.min(22, (wR - wL) * 0.06));
@@ -3982,26 +3975,104 @@
         ctx.fill();
         ctx.restore();
 
-        // 3. Top Laser Optics Window (CELL_LASER_WINDOW)
-        const qWinGrad = ctx.createLinearGradient(winL, winTopY, winL, winBotY);
-        qWinGrad.addColorStop(0, '#bae6fd');
-        qWinGrad.addColorStop(0.5, '#f0f9ff');
-        qWinGrad.addColorStop(1, '#7dd3fc');
+        // 3. Complete Continuous Airtight Top Quartz Window (CELL_LASER_WINDOW, 316 mm wide — unbroken & sealed!)
+        const winOuterTopY = winTopY - 4.0;
+        const winDrawH = Math.max(7, winBotY - winOuterTopY);
+        const qWinGrad = ctx.createLinearGradient(winL, winOuterTopY, winL, winBotY);
+        qWinGrad.addColorStop(0, 'rgba(186, 230, 253, 0.76)');
+        qWinGrad.addColorStop(0.45, 'rgba(240, 249, 255, 0.62)');
+        qWinGrad.addColorStop(1, 'rgba(125, 211, 252, 0.78)');
         ctx.fillStyle = qWinGrad;
-        ctx.fillRect(winL, winTopY, winR - winL, winH);
+        ctx.fillRect(winL, winOuterTopY, winR - winL, winDrawH);
         ctx.strokeStyle = '#0284c7';
-        ctx.lineWidth = 1.25;
-        ctx.strokeRect(winL, winTopY, winR - winL, winH);
+        ctx.lineWidth = 1.3;
+        ctx.strokeRect(winL, winOuterTopY, winR - winL, winDrawH);
         ctx.save();
-        ctx.strokeStyle = 'rgba(2, 132, 199, 0.32)';
+        ctx.strokeStyle = 'rgba(2, 132, 199, 0.30)';
         ctx.lineWidth = 0.8;
-        for (let gx = winL + 10; gx < winR - 6; gx += 18) {
+        for (let gx = winL + 10; gx < winR - 6; gx += 20) {
           ctx.beginPath();
           ctx.moveTo(gx, winBotY - 1);
-          ctx.lineTo(gx + 5, winTopY + 1);
+          ctx.lineTo(gx + 5, winOuterTopY + 1);
           ctx.stroke();
         }
+        // Subtle transmitted beam core inside continuous quartz glass thickness
+        ctx.strokeStyle = 'rgba(254, 240, 138, 0.72)';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(headCx, winOuterTopY + 0.5);
+        ctx.lineTo(headCx, winBotY - 0.5);
+        ctx.stroke();
+        // Airtight crimson O-ring seals clamping left & right edges of continuous Quartz Window to chamber lid
+        ctx.fillStyle = '#dc2626';
+        ctx.beginPath();
+        ctx.arc(winL - 0.6, winTopY - 2.0, 1.8, 0, Math.PI * 2);
+        ctx.arc(winR + 0.6, winTopY - 2.0, 1.8, 0, Math.PI * 2);
+        ctx.fill();
         ctx.restore();
+
+        // 3a. External Moving Gantry Carriage + Diode Laser Optics Head (fixed height, strictly OUTSIDE chamber!)
+        ctx.save();
+        const headW = Math.max(46, Math.min(64, (wR - wL) * 0.21));
+        const headX = headCx - headW * 0.5;
+        const carrW = Math.max(24, headW * 0.58);
+        const carrX = headCx - carrW * 0.5;
+        const carrY = gantry.railTopY - 1.5;
+        const carrH = gantry.railH + 3.5;
+
+        // Gantry linear-bearing carriage riding on horizontal guide rail
+        ctx.fillStyle = '#475569';
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 1.1;
+        this.roundRect(ctx, carrX, carrY, carrW, carrH, 1.5);
+        ctx.fill();
+        ctx.stroke();
+
+        // Horizontal motion cue arrow beside carriage showing live scan direction
+        const dirArrX0 = scanDir > 0 ? (carrX + carrW + 3) : (carrX - 3);
+        const dirArrX1 = scanDir > 0 ? Math.min(gantry.railR - 9, carrX + carrW + 15) : Math.max(gantry.railL + 9, carrX - 15);
+        if (Math.abs(dirArrX1 - dirArrX0) >= 6) {
+          this.drawFlowArrow(ctx, dirArrX0, gantry.railTopY + gantry.railH * 0.5, dirArrX1, gantry.railTopY + gantry.railH * 0.5, '#0284c7', 1.35);
+        }
+
+        // Diode Laser Optics Head housing suspended below carriage at fixed height (strictly OUTSIDE chamber!)
+        const headGrad = ctx.createLinearGradient(headX, gantry.headTopY, headX, gantry.headBotY);
+        headGrad.addColorStop(0, '#1e293b');
+        headGrad.addColorStop(0.55, '#334155');
+        headGrad.addColorStop(1, '#475569');
+        ctx.fillStyle = headGrad;
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 1.25;
+        this.roundRect(ctx, headX, gantry.headTopY, headW, gantry.headH, 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Internal diode laser bar + cylindrical focusing lens icon + bottom exit nozzle centered at headCx
+        ctx.fillStyle = '#f43f5e';
+        ctx.fillRect(headCx - headW * 0.30, gantry.headTopY + 3.0, headW * 0.60, 3.2);
+        ctx.fillStyle = 'rgba(186, 230, 253, 0.88)';
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 0.9;
+        ctx.beginPath();
+        ctx.ellipse(headCx, gantry.headBotY - 5.2, headW * 0.24, 2.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#fef08a';
+        ctx.strokeStyle = '#b45309';
+        ctx.lineWidth = 0.8;
+        ctx.fillRect(headCx - 4.5, gantry.headBotY - 1.6, 9.0, 2.4);
+        ctx.strokeRect(headCx - 4.5, gantry.headBotY - 1.6, 9.0, 2.4);
+
+        ctx.fillStyle = '#f8fafc';
+        ctx.font = '700 6.6px "SF Mono", "JetBrains Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('LASER HEAD', headCx, gantry.headTopY + 10.6);
+        ctx.restore();
+
+        this.dsaWinL = winL;
+        this.dsaWinR = winR;
+        this.dsaWinOuterTopY = winOuterTopY;
 
         // 3b. Flush Chamber Floor / Stage Deck (solid metal base flush with Vacuum Chuck top / wBotY; NO side recesses!)
         const stL = r.x + g.iStageL * cellW;
@@ -6346,35 +6417,43 @@
         const vacClamped = dsa ? (dsa.vacuumChuckClamped !== false) : true;
         const vacTxt = vacClamped ? 'Chuck Vac: ON (Clamped)' : 'Chuck Vac: OFF (Unclamped)';
 
-        // Top Laser Optics Head & Window callout
-        const headTopY = this.upperLidTopY || (r.y - 40);
-        const winCx = this.dsaWinMidX || chamMidX;
+        // Top External Gantry callout cleanly above the horizontal Gantry guide rail (zero overlap with Fig. 1(a) header)
+        const railTopY = (this.dsaGantryGeom && Number.isFinite(this.dsaGantryGeom.railTopY))
+          ? this.dsaGantryGeom.railTopY
+          : (this.upperLidTopY || (r.y - 39));
         ctx.textAlign = 'center';
         ctx.fillStyle = '#0f172a';
-        ctx.font = '700 8.5px "Helvetica Neue", "Inter", sans-serif';
-        ctx.fillText('Laser Optics Head & Window', winCx, Math.max(24, headTopY - 6));
+        ctx.font = '700 8.4px "Helvetica Neue", "Inter", "PingFang TC", sans-serif';
+        ctx.fillText(
+          'Gantry (龍門水平導軌) · 固定高度移動式光學頭',
+          chamMidX,
+          Math.max(30, railTopY - 10)
+        );
 
-        // Trace Window Purge callout immediately beside top Laser Optics Window (NOT main process inlet!)
-        if (g.windowPurgePorts && g.windowPurgePorts.length > 0) {
-          const wpLeft = g.windowPurgePorts[0];
-          const wpPxL = this.physToCanvas(0.5 * (wpLeft[0] + wpLeft[1] + 1) * s.dx, 0).cx;
-          const wpSlm = (s.windowPurgeSlm || 1.5).toFixed(1);
-          ctx.textAlign = 'right';
-          ctx.fillStyle = '#0e7490';
-          ctx.font = '600 7.8px "Helvetica Neue", "Inter", sans-serif';
-          ctx.fillText(`Window Purge (${wpSlm} SLM 微量)`, Math.max(xChamPx + 96, wpPxL - 5), Math.max(28, r.y - 25));
+        // Subtle continuous Quartz Window label tucked inside the glass bar on the side opposite the vertical laser beam
+        const focalPx = this.dsaFocalPx || chamMidX;
+        if (Number.isFinite(this.dsaWinL) && Number.isFinite(this.dsaWinR) && Number.isFinite(this.dsaWinBotY)) {
+          const winLblRight = focalPx < chamMidX;
+          const winLblX = winLblRight ? (this.dsaWinR - 6) : (this.dsaWinL + 6);
+          const winLblY = 0.5 * ((this.dsaWinOuterTopY || (r.y - 4)) + this.dsaWinBotY) + 0.4;
+          ctx.save();
+          ctx.textAlign = winLblRight ? 'right' : 'left';
+          ctx.font = '700 6.9px "SF Mono", "JetBrains Mono", monospace';
+          ctx.fillStyle = '#0369a1';
+          const maxWinLblW = Math.max(48, Math.abs(focalPx - winLblX) - 10);
+          ctx.fillText('連續 Quartz Window (316mm)', winLblX, winLblY, maxWinLblW);
+          ctx.restore();
         }
 
-        // Focused Laser Beam live focal callout inside upper chamber (auto-flips side near edges)
-        const focalPx = this.dsaFocalPx || chamMidX;
+        // 90° Vertical Laser Beam live focal callout inside upper chamber (auto-flips side near edges)
         const wTopY = this.dsaWaferTopY || (r.y + r.h * 0.5);
         const calloutRight = focalPx < chamMidX;
         const lblX = calloutRight ? Math.min(r.x + r.w - 8, focalPx + 14) : Math.max(xChamPx + 8, focalPx - 14);
-        const lblY = Math.max(r.y + 18, wTopY - 18);
+        const lblY = Math.max((this.dsaWinBotY || (r.y + 8)) + 11, wTopY - 18);
         ctx.save();
         ctx.textAlign = calloutRight ? 'left' : 'right';
-        ctx.font = '700 8.2px "SF Mono", "JetBrains Mono", monospace';
-        const beamTxt = `雷射光束 · ${peakC}°C (${dwellStr}ms)`;
+        ctx.font = '700 8.0px "SF Mono", "JetBrains Mono", monospace';
+        const beamTxt = `90° 垂直雷射 · ${peakC}°C (${dwellStr}ms)`;
         const tw = ctx.measureText(beamTxt).width + 8;
         const bx = calloutRight ? lblX - 4 : lblX - tw + 4;
         ctx.fillStyle = 'rgba(255, 255, 255, 0.90)';
@@ -6456,14 +6535,15 @@
         ctx.fillStyle = '#111827';
         ctx.fillText(`${s.params.carrierFlowSlm.toFixed(1)} SLM ${s.params.gasId}`, inLabelX, inBotY + 11);
 
-        // Exhaust Flow-Straightening Insert callout cleanly inside upper-left chamber (zero overlap with Door-side Exhaust or Window Purge)
+        // Exhaust Flow-Straightening Insert callout cleanly inside upper-left chamber (strictly below continuous Quartz Window!)
         if (g.hasExhaustInsert && Number.isFinite(this.dsaExhInsR) && Number.isFinite(this.dsaExhInsTopY)) {
           ctx.save();
           const insTxt = 'Exhaust Insert';
           ctx.font = '700 7.7px "SF Mono", "JetBrains Mono", monospace';
           const itw = ctx.measureText(insTxt).width + 8;
           const ibx = Math.min(r.x + r.w - itw - 8, this.dsaExhInsR + 7);
-          const iby = Math.max(r.y + 4, this.dsaExhInsTopY - 17);
+          const minInsPillY = (Number.isFinite(this.dsaWinBotY) ? (this.dsaWinBotY + 3) : (r.y + 10));
+          const iby = Math.max(minInsPillY, this.dsaExhInsTopY - 17);
           const insMidX = 0.5 * (this.dsaExhInsL + this.dsaExhInsR);
 
           ctx.strokeStyle = '#5b21b6';
@@ -6539,16 +6619,27 @@
         ctx.fillText(vacTxt, vbx + vtw * 0.5, vby + 7.0);
         ctx.restore();
 
-        // Bottom architecture caption strictly BELOW bottom hardware
+        // Bottom architecture captions strictly BELOW bottom hardware & exhaust drop-leg (zero overlap)
         ctx.textAlign = 'center';
-        ctx.fillStyle = '#4b5563';
-        ctx.font = '500 8.5px "Helvetica Neue", "Inter", sans-serif';
-        const minBotY = (this.bottomHardwareY || (r.y + r.h + 24)) + 12;
-        const botY = Math.min((chH || 450) - 8, minBotY);
+        const minBotY1 = (this.bottomHardwareY || (r.y + r.h + 24)) + 14;
+        const botY1 = Math.min((chH || 450) - 18, minBotY1);
+        const botY2 = Math.min((chH || 450) - 6, botY1 + 11.5);
+        const maxCapW = Math.max(200, (r.x + r.w - xChamPx) + 28);
+        ctx.fillStyle = '#0f172a';
+        ctx.font = '600 8.1px "Helvetica Neue", "Inter", "PingFang TC", sans-serif';
         ctx.fillText(
-          `Astra™ DSA · 右側進氣 → 左側 Exhaust Insert 整流排氣 · 齊平腔底 · Heated Vacuum Chuck (${preC}°C · x=${scanX >= 0 ? '+' : ''}${Math.round(scanX)}mm)`,
+          'Astra™ DSA · 腔外移動式 Gantry 垂直雷射掃描 · 連續 Quartz Window (316mm)',
           chamMidX,
-          botY
+          botY1,
+          maxCapW
+        );
+        ctx.fillStyle = '#4b5563';
+        ctx.font = '500 7.9px "Helvetica Neue", "Inter", "PingFang TC", sans-serif';
+        ctx.fillText(
+          `右側進氣 → 左側 Exhaust Insert 整流排氣 · 齊平腔底 · Heated Vacuum Chuck (${preC}°C · x=${scanX >= 0 ? '+' : ''}${Math.round(scanX)}mm)`,
+          chamMidX,
+          botY2,
+          maxCapW
         );
         ctx.restore();
         return;

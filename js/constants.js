@@ -1,7 +1,7 @@
 /**
- * AMAT Vantage® Vulcan® / Radiance® RTP Chamber CFD Simulator (v75)
+ * AMAT Vantage® Vulcan® / Radiance® RTP Chamber CFD Simulator (v76)
  * Physical constants, temperature-dependent gas properties,
- * chamber geometries (based on US7414224B2 Vulcan backside RTP, US6280183B1, US10128144B2 & US6897131B2 Radiance specs,
+ * chamber geometries (based on US7414224B2 Vulcan backside RTP, US10845249B2 FIG. 1 / US6280183B1 / US10128144B2 / US6897131B2 Radiance specs,
  * and WO2009109896A1 Fig. 1–6 confirmed Mattson Helios® XP structure),
  * and standard RTP process presets.
  */
@@ -282,7 +282,8 @@
       reflectorDiaMm: 330,   // ~13 inches nickel-plated bottom reflector plate
       upperGapMm: 30,        // Wafer top to upper quartz window
       waferThickMm: 2.5,
-      lowerGapMm: 18,        // Wafer bottom to bottom reflector plate
+      lowerGapMm: 5,         // Authentic US10845249B2 FIG. 1 compact wafer-to-reflector gap (patent range 3–9 mm)
+      rotorWellDepthMm: 18,  // Outer annular groove depth below wafer for quartz Support Cylinder + Maglev Rotor
       edgeRingWidthMm: 14,   // 專利推估／可調參數，非實測機台尺寸（Edge Ring 晶圓外緣徑向寬度）
       edgeRingLedgeOverlapMm: 2.0,  // 專利推估／可調參數，非實測機台尺寸（參考 US6280183B1 / US7414224B2 內側承載台階重疊）
       edgeRingLedgeThickMm: 1.5,    // 專利推估／可調參數，非實測機台尺寸（Edge Ring 內側承載台階垂直厚度）
@@ -308,7 +309,7 @@
       liftPinDiaMm: 3.2,               // 工程可調參數，非實測機台尺寸（石英／陶瓷頂針桿徑）
       liftPinTubeDiaMm: 6.0,           // 工程可調參數，非實測機台尺寸（底部反射板與下腔升降套筒導管外徑）
       liftPinAnglesDeg: [90, 210, 330],// 工程可調參數，非實測機台尺寸（120° 均佈方位角，避開 P1–P7 光管孔位）
-      description: '300mm Centura® Radiance® 真空／全壓正照式 RTP 腔體（1–760 Torr，主力 4–100 Torr 低壓 USJ / ISSG / RTN，US6897131B2 / US6280183B1 / US10128144B2）：上置蜂巢燈頭與水冷石英窗、下置反射板與 7 點下視光管高溫計；單片階梯式 Edge Ring 具內側 2 mm 承載台階與外側 2.21 mm 向下遮光肩部，套合旋轉石英支撐筒外側並與同心 Rotor Cover 保留 3 mm 窄間隙（可選配 US9449858B2 MWBC 透明石英反射防護蓋板）。'
+      description: '300mm AMAT Vantage® / Centura® Radiance® 真空／全壓正照式 RTP 腔體（1–760 Torr，主力 4–100 Torr 低壓 USJ / ISSG / RTN，US10845249B2 FIG. 1 / US6897131B2 / US6280183B1 / US10128144B2）：上方配置高聳水冷蜂巢燈頭陣列（310/311/313/314）與水冷上石英窗（312），左側保留 Centura 45° 斜向傳片閥座與 30 孔下噴式 Gas Insert；下方中央水冷反射基座（330/335）抬升至晶圓背面僅 ~5 mm 緊湊反射腔間隙（專利範圍 3–9 mm）並貫穿 7 點光管高溫計（P1–P7, 334）與 3×120° 頂針套筒；外側環狀轉子井容置單片階梯式 Edge Ring、旋轉石英支撐筒、同心 Rotor Cover 與磁浮轉子（可選配 US9449858B2 MWBC 透明石英反射防護蓋板）。'
     },
     astra_dsa_300: {
       id: 'astra_dsa_300',
@@ -1266,9 +1267,15 @@
     const nestedLampheadRadMm = (ch.nestedLampheadDiaMm || 288) * 0.5;
     const reflectorRadMm = (ch.reflectorDiaMm || 330) * 0.5;
 
-    const totalHeightMm = ch.upperGapMm + ch.waferThickMm + ch.lowerGapMm;
-    const waferBotMm = ch.lowerGapMm;
+    const isRadianceTop = ch.chamberArch === 'radiance_top';
+    const domainLowerDepthMm = isRadianceTop
+      ? (ch.rotorWellDepthMm !== undefined ? ch.rotorWellDepthMm : 18)
+      : ch.lowerGapMm;
+    const totalHeightMm = ch.upperGapMm + ch.waferThickMm + domainLowerDepthMm;
+    const waferBotMm = domainLowerDepthMm;
     const waferTopMm = waferBotMm + ch.waferThickMm;
+    const reflectorGapMm = isRadianceTop ? (ch.lowerGapMm !== undefined ? ch.lowerGapMm : 5) : ch.lowerGapMm;
+    const reflectorPedestalTopMm = isRadianceTop ? Math.max(2, waferBotMm - reflectorGapMm) : 0;
 
     const ledgeThickMm = isFourLayer
       ? (ch.uniRingLedgeThickMm !== undefined ? ch.uniRingLedgeThickMm : 1.6)
@@ -1371,7 +1378,7 @@
     const supportCylBotMm = isFourLayer ? rotorTopMm : 0;
     const supportCylTopMm = supportRingBotMm;
 
-    return {
+    const geomOut = {
       isNested,
       isFourLayer,
       hasOuterBaffle,
@@ -1440,6 +1447,12 @@
         ? ch.liftPinAnglesDeg.slice()
         : (ch.hasLiftPins ? [90, 210, 330] : [])
     };
+    if (isRadianceTop) {
+      geomOut.rotorWellDepthMm = domainLowerDepthMm;
+      geomOut.reflectorGapMm = reflectorGapMm;
+      geomOut.reflectorPedestalTopMm = reflectorPedestalTopMm;
+    }
+    return geomOut;
   }
 
   /**
@@ -1629,7 +1642,7 @@
       waferTempC: 950,
       windowTempC: 55,
       rpm: 240,
-      note: 'Radiance / RadOx 減壓富氫（>65% H₂）選擇氧化：250–600 Torr（最佳 450T）、950°C，只氧化矽而不氧化金屬閘極；H₂ 極低密度亦大幅抑制浮力。'
+      note: 'Radiance / RadOx 減壓富氫（>65% H₂）選擇氧化：250–600 Torr（最佳 450T）、950°C，只氧化矽而不氧化金屬閘極；H₂ 極低密度亦大幅抑制浮力。（安全註記：依半導體晶圓廠安全實務，製程中嚴格控管 H₂/O₂ 混合濃度低於爆炸下限 LEL 或位於可燃性包絡線之外，並搭配氣體互鎖吹掃確保安全。）'
     },
     us7112763: {
       id: 'us7112763',
@@ -2570,8 +2583,10 @@
     us6897131: {
       title: '低壓 USJ 尖峰退火 (Low-P Spike Anneal)',
       category: 'Ultra-Shallow Junction Dopant Activation',
-      peakSpec: '1050 °C · Spike 1.2 s',
-      rampSpec: '+250 / −90 °C/s',
+      peakSpec: '1050 °C · Spike 1.2 s (FWHM · Soak 0s)',
+      peakChartLabel: '1050°C Spike（零平頂）',
+      isZeroSoakSpike: true,
+      rampSpec: '+250 / −90 °C/s 輻射衰減',
       ambientSpec: '10 Torr · N₂ 10 SLM',
       targetMetric: 'O₂ < 5 ppm · 240 RPM',
       points: [
@@ -2579,21 +2594,29 @@
         [3.0, 250, 'Purge'],
         [5.0, 650, 'Preheat'],
         [8.0, 650, 'Stabilize'],
-        [9.6, 1050, 'Ramp-Up'],
-        [10.8, 1050, 'Peak Spike'],
-        [17.5, 420, 'Cool-Down'],
-        [19.5, 350, 'Unload']
+        [9.25, 970, 'Ramp-Up'],
+        [10.0, 1050, '1050°C Spike（零平頂）'],
+        [11.35, 930, 'Radiative Cool'],
+        [12.95, 810, 'Radiative Cool'],
+        [14.85, 700, 'Radiative Cool'],
+        [17.15, 600, 'Radiative Cool'],
+        [19.65, 520, 'Cool-Down'],
+        [22.45, 455, 'Cool-Down'],
+        [25.55, 405, 'Cool-Down'],
+        [29.0, 365, 'Unload']
       ],
-      soakWindow: [9.6, 10.8],
-      coolStart: 10.8,
-      objective: '用於先進 CMOS 源極/汲極延展區（SDE）離子佈植後之超淺接面（USJ）電性活化，以極短尖峰熱預算（< 1.5 s）極大化硼/磷活化率並抑制瞬態增強擴散（TED）。',
+      soakWindow: [10.0, 10.0],
+      coolStart: 10.0,
+      objective: '用於先進 CMOS 源極/汲極延展區（SDE）離子佈植後之超淺接面（USJ）電性活化，採零平頂尖峰退火（Soak = 0 s，峰溫下 50°C 有效峰寬 FWHM ≈ 1.1–1.2 s）與低壓 T⁴ 輻射衰減降溫，極大化硼/磷活化率並抑制瞬態增強擴散（TED）。',
       flowRationale: '10 Torr 低壓將 Grashof 數降至大氣壓的 ~1/5800，徹底消除熱浮力捲曲、3 秒內將殘留 O₂ 吹掃至 < 5 ppm，並結合 240 RPM 旋轉達成極致晶圓溫度均勻性。'
     },
     us6803297: {
       title: '控氧尖峰退火 (Controlled-O₂ Spike)',
       category: 'Oxidation-Protected Spike Anneal',
-      peakSpec: '1050 °C · Spike 1.5 s',
-      rampSpec: '+220 / −80 °C/s',
+      peakSpec: '1050 °C · Spike 1.5 s (FWHM · Soak 0s)',
+      peakChartLabel: '1050°C Spike（零平頂）',
+      isZeroSoakSpike: true,
+      rampSpec: '+220 / −80 °C/s 輻射衰減',
       ambientSpec: '100 Torr · N₂ + 1.5% O₂',
       targetMetric: 'O₂ 15,000 ppm · 抑制矽蝕坑',
       points: [
@@ -2601,14 +2624,20 @@
         [3.0, 250, 'N₂ Purge'],
         [5.0, 600, 'O₂ Mix'],
         [8.5, 600, 'Stabilize'],
-        [10.5, 1050, 'Ramp-Up'],
-        [12.0, 1050, 'Peak Spike'],
-        [19.5, 430, 'Cool-Down'],
-        [21.5, 350, 'Unload']
+        [10.15, 965, 'Ramp-Up'],
+        [11.2, 1050, '1050°C Spike（零平頂）'],
+        [12.75, 930, 'Radiative Cool'],
+        [14.55, 810, 'Radiative Cool'],
+        [16.6, 700, 'Radiative Cool'],
+        [19.0, 600, 'Radiative Cool'],
+        [21.65, 520, 'Cool-Down'],
+        [24.6, 455, 'Cool-Down'],
+        [27.85, 405, 'Cool-Down'],
+        [31.5, 365, 'Unload']
       ],
-      soakWindow: [10.5, 12.0],
-      coolStart: 12.0,
-      objective: '於高溫尖峰退火期間在裸矽表面同步形成奈米級保護氧化層，防止純氮低氧環境下 SiO 揮發造成表面凹坑（Pitting）與接面粗糙化。',
+      soakWindow: [11.2, 11.2],
+      coolStart: 11.2,
+      objective: '於零平頂高溫尖峰退火（Soak = 0 s，峰溫下 50°C 有效峰寬 FWHM ≈ 1.3–1.5 s）期間在裸矽表面同步形成奈米級保護氧化層，防止純氮低氧環境下 SiO 揮發造成表面凹坑（Pitting）與接面粗糙化，並以 T⁴ 輻射衰減快速降溫。',
       flowRationale: '100 Torr 中低壓精準摻入 1.5% O₂（15,000 ppm），兼顧表面氧化鈍化與比大氣壓快 4 倍的腔體吹掃置換效率，避免殘留氧拖尾影響下片製程。'
     },
     us6927169: {
@@ -2675,7 +2704,7 @@
       soakWindow: [12.9, 32.9],
       coolStart: 32.9,
       objective: '用於金屬閘極（W/TiN）蝕刻後之選擇性再氧化（Selective Re-Ox），僅修補暴露矽基底與閘極底角損傷，完全不氧化側壁鎢金屬層。',
-      flowRationale: '450 Torr 高壓搭配高比例富氫還原氛圍（>65% H₂）調控 H₂O/H₂ 化學平衡；因 H₂ 分子量極小且高導熱，即便 450 Torr 仍維持穩定層流不致產生強烈浮力捲曲。'
+      flowRationale: '450 Torr 高壓搭配高比例富氫還原氛圍（>65% H₂）調控 H₂O/H₂ 化學平衡；因 H₂ 分子量極小且高導熱，即便 450 Torr 仍維持穩定層流不致產生強烈浮力捲曲。安全規範註記：依半導體晶圓廠安全實務，H₂/O₂ 混合濃度嚴格控管低於爆炸下限（LEL）或位於可燃性包絡線之外，防止高壓富氫工況發生氣相爆燃。'
     },
     us6828234: {
       title: '正壓高流防漏傳片與退火',

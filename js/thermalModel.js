@@ -32,6 +32,16 @@
   const DEFAULT_PYRO_RADII_MM = [12.2, 25.1, 50.6, 76.2, 101.6, 127.0, 139.7];
   const ZONE_IDS = ['P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7'];
 
+  // Radiance-only (US10845249B2) calibrated radial lamp optical gain, edge radiative-loss profile,
+  // and 5 mm reflector-cavity local view-factor trim (strictly guarded on chamberId === 'radiance_300';
+  // zero numerical impact on vulcan_300 or any other chamber).
+  const RADIANCE_OPTICAL_GAIN = [1.06, 1.04, 1.01, 0.96, 0.945, 0.88, 0.85];
+  const RADIANCE_RAD_LOSS_MULT = [0.96, 0.98, 1.00, 1.03, 1.05, 1.11, 1.15];
+  const RADIANCE_CAVITY_DELTA_ETA = [-0.012, -0.008, -0.004, 0.006, -0.007, -0.006, 0.014];
+  const RADIANCE_RING_INIT_FRAC = 0.978;
+  const RADIANCE_RING_LAMP_GAIN = 0.76;
+  const RADIANCE_RING_SUPPORT_LOSS_WK = 0.30;
+
   // Engineering reference thresholds for wafer slip-line risk (工程參考閾值，非機台實測規範)
   const SLIP_THRESHOLDS_C = {
     lowMax: 15.0,   // ΔT < 15 °C: 低風險
@@ -182,14 +192,15 @@
    *   - When trueEps < setEps -> T_pyro < T_true (pyrometer under-reads; PID drives wafer hotter).
    *   - Higher reflectorReflectivity R_refl suppresses emissivity error via virtual blackbody amplification.
    */
-  function computePyrometerTempK(trueTempK, trueEps, setEps, reflectivity, envTempK, cavityEta, lambdaM) {
+  function computePyrometerTempK(trueTempK, trueEps, setEps, reflectivity, envTempK, cavityEta, lambdaM, setCavityEta) {
     const lam = lambdaM || DEFAULT_CONFIG.pyroWavelengthM;
-    const eta = cavityEta !== undefined ? cavityEta : DEFAULT_CONFIG.cavityEfficiencyEta;
+    const etaTrue = cavityEta !== undefined ? cavityEta : DEFAULT_CONFIG.cavityEfficiencyEta;
+    const etaSet = setCavityEta !== undefined ? setCavityEta : etaTrue;
     const Ttrue = clamp(trueTempK, 220.0, 2200.0);
     const Tenv = clamp(envTempK || 333.15, 220.0, 1000.0);
 
-    const epsCavTrue = computeCavityEmissivity(trueEps, reflectivity, eta);
-    const epsCavSet = computeCavityEmissivity(setEps, reflectivity, eta);
+    const epsCavTrue = computeCavityEmissivity(trueEps, reflectivity, etaTrue);
+    const epsCavSet = computeCavityEmissivity(setEps, reflectivity, etaSet);
 
     if (Math.abs(epsCavTrue - epsCavSet) < 1e-12) {
       return Ttrue;
@@ -296,6 +307,10 @@
       this.reset(initT, this.targetTempC);
     }
 
+    _isRadiance() {
+      return this.cfg.chamberId === 'radiance_300';
+    }
+
     _syncChamberMeta() {
       const chId = this.cfg.chamberId || 'vulcan_300';
       const isVulcan = chId === 'vulcan_300' || chId === 'mozart_300' || this.cfg.heatingSide === 'bottom';
@@ -337,7 +352,10 @@
         totalArea += areaM2;
 
         // Slight outer-zone optical factor (finite lamphead diameter near wafer edge)
-        const opticalGain = k === this.nZones - 1 ? (this.cfg.edgeOpticalFalloff || 0.94) : 1.0;
+        const isRad = this._isRadiance();
+        const opticalGain = isRad
+          ? RADIANCE_OPTICAL_GAIN[k]
+          : (k === this.nZones - 1 ? (this.cfg.edgeOpticalFalloff || 0.94) : 1.0);
 
         this.zonesGeom.push({
           id: ZONE_IDS[k],
@@ -414,7 +432,7 @@
         if (mode === 'fixed') {
           const Tk = this.targetTempC + KELVIN_OFFSET;
           const envK = this.envTempC + KELVIN_OFFSET;
-          const ringRatio = this.heatingSide === 'bottom' ? 0.88 : 0.85;
+          const ringRatio = this._isRadiance() ? RADIANCE_RING_INIT_FRAC : (this.heatingSide === 'bottom' ? 0.88 : 0.85);
           for (let k = 0; k < this.nZones; k++) {
             this.tempK[k] = Tk;
             this.pidIntegral[k] = 0;
@@ -451,7 +469,7 @@
           this.tempK[k] = Tk;
         }
         const envK = this.envTempC + KELVIN_OFFSET;
-        const ringRatio = this.heatingSide === 'bottom' ? 0.88 : 0.85;
+        const ringRatio = this._isRadiance() ? RADIANCE_RING_INIT_FRAC : (this.heatingSide === 'bottom' ? 0.88 : 0.85);
         this.ringTempK = envK + ringRatio * (Tk - envK);
         this._updatePyrometers();
       }
@@ -613,24 +631,87 @@
       }
       const TinitK = tInitC + KELVIN_OFFSET;
       const TenvK = this.envTempC + KELVIN_OFFSET;
-      const ff = this._computeSteadyFeedforward(TinitK);
 
-      for (let k = 0; k < this.nZones; k++) {
-        this.tempK[k] = TinitK;
-        this.lampCmd[k] = ff;
-        this.lampPower[k] = ff;
-        this.pidIntegral[k] = 0.0;
-        this.pidDerivFilt[k] = 0.0;
-        this.qLamp[k] = 0.0;
-        this.qRadLoss[k] = 0.0;
-        this.qConv[k] = 0.0;
-        this.qCond[k] = 0.0;
-        this.qRingExch[k] = 0.0;
+      if (this._isRadiance()) {
+        // Radiance-only steady-state initialization:
+        //   - Radial true wafer profile matching 5 mm cavity pyrometer equilibrium (~1.2–1.5°C WiW ΔT at 1050°C)
+        //   - Zone-specific lamp power distribution (P1–P3 ~46–50%, P4–P5 ~53–56%, P6–P7 ~62–68%)
+        //   - Edge Ring initialized at ~1028°C (at 1050°C wafer setpoint)
+        const rEff = this.getEffectiveReflectorReflectivity();
+        const epsRad = this.getTotalRadLossEmissivity();
+        const alphaLamp = computeLampAbsorptance(this.waferEmissivity, this.cfg.lampSideReflectivity);
+        const qMaxBase = Math.max(1000.0, alphaLamp * this.cfg.lampMaxIncidentFluxWm2);
+        const qConvEst = 0.80 * this.cfg.hConvFallbackWm2K * Math.max(0, TinitK - TenvK);
+        const Tenv4 = Math.pow(TenvK, 4);
+
+        const uTarget = new Float64Array(this.nZones);
+        const uSolve = new Float64Array(this.nZones);
+        for (let k = 0; k < this.nZones; k++) {
+          let tGuessK = TinitK;
+          const etaTrue = this.cfg.cavityEfficiencyEta + RADIANCE_CAVITY_DELTA_ETA[k];
+          for (let it = 0; it < 2; it++) {
+            const tPyroG = computePyrometerTempK(
+              tGuessK,
+              this.waferEmissivity,
+              this.pyroEmissivitySetting,
+              rEff,
+              TenvK,
+              etaTrue,
+              this.cfg.pyroWavelengthM,
+              this.cfg.cavityEfficiencyEta
+            );
+            tGuessK = clamp(tGuessK - (tPyroG - TinitK), 250.0, 1685.0);
+          }
+          this.tempK[k] = tGuessK;
+          const qRadZ = epsRad * RADIANCE_RAD_LOSS_MULT[k] * SIGMA_SB * (Math.pow(tGuessK, 4) - Tenv4);
+          uTarget[k] = clamp((qRadZ + qConvEst) / Math.max(1000.0, qMaxBase * this.zonesGeom[k].opticalGain), 0.0, 1.0);
+          uSolve[k] = uTarget[k];
+        }
+        // Invert crosstalk matrix M * u = uTarget via 6 Jacobi sweeps so initial qLamp matches loss cleanly
+        for (let it = 0; it < 6; it++) {
+          const nextU = new Float64Array(this.nZones);
+          for (let k = 0; k < this.nZones; k++) {
+            const row = this.crosstalkMatrix[k];
+            let offDiag = 0.0;
+            for (let j = 0; j < this.nZones; j++) {
+              if (j !== k) offDiag += row[j] * uSolve[j];
+            }
+            nextU[k] = clamp((uTarget[k] - offDiag) / Math.max(0.25, row[k]), 0.0, 1.0);
+          }
+          uSolve.set(nextU);
+        }
+        for (let k = 0; k < this.nZones; k++) {
+          this.lampCmd[k] = uSolve[k];
+          this.lampPower[k] = uSolve[k];
+          this.pidIntegral[k] = 0.0;
+          this.pidDerivFilt[k] = 0.0;
+          this.qLamp[k] = 0.0;
+          this.qRadLoss[k] = 0.0;
+          this.qConv[k] = 0.0;
+          this.qCond[k] = 0.0;
+          this.qRingExch[k] = 0.0;
+        }
+        this.ringTempK = TenvK + RADIANCE_RING_INIT_FRAC * Math.max(0, TinitK - TenvK);
+      } else {
+        const ff = this._computeSteadyFeedforward(TinitK);
+
+        for (let k = 0; k < this.nZones; k++) {
+          this.tempK[k] = TinitK;
+          this.lampCmd[k] = ff;
+          this.lampPower[k] = ff;
+          this.pidIntegral[k] = 0.0;
+          this.pidDerivFilt[k] = 0.0;
+          this.qLamp[k] = 0.0;
+          this.qRadLoss[k] = 0.0;
+          this.qConv[k] = 0.0;
+          this.qCond[k] = 0.0;
+          this.qRingExch[k] = 0.0;
+        }
+
+        // Initialize ring slightly cooler than wafer to represent realistic ring thermal lag
+        const ringInitFrac = this.heatingSide === 'bottom' ? 0.93 : 0.90;
+        this.ringTempK = TenvK + ringInitFrac * Math.max(0, TinitK - TenvK);
       }
-
-      // Initialize ring slightly cooler than wafer to represent realistic ring thermal lag
-      const ringInitFrac = this.heatingSide === 'bottom' ? 0.93 : 0.90;
-      this.ringTempK = TenvK + ringInitFrac * Math.max(0, TinitK - TenvK);
       this.simTime = 0.0;
       this.targetRampRateCPerSec = 0.0;
 
@@ -665,16 +746,28 @@
     _updatePyrometers() {
       const TenvK = this.envTempC + KELVIN_OFFSET;
       const rEff = this.getEffectiveReflectorReflectivity();
+      const isRad = this._isRadiance();
       for (let k = 0; k < this.nZones; k++) {
-        const basePyroK = computePyrometerTempK(
-          this.tempK[k],
-          this.waferEmissivity,
-          this.pyroEmissivitySetting,
-          rEff,
-          TenvK,
-          this.cfg.cavityEfficiencyEta,
-          this.cfg.pyroWavelengthM
-        );
+        const basePyroK = isRad
+          ? computePyrometerTempK(
+            this.tempK[k],
+            this.waferEmissivity,
+            this.pyroEmissivitySetting,
+            rEff,
+            TenvK,
+            this.cfg.cavityEfficiencyEta + RADIANCE_CAVITY_DELTA_ETA[k],
+            this.cfg.pyroWavelengthM,
+            this.cfg.cavityEfficiencyEta
+          )
+          : computePyrometerTempK(
+            this.tempK[k],
+            this.waferEmissivity,
+            this.pyroEmissivitySetting,
+            rEff,
+            TenvK,
+            this.cfg.cavityEfficiencyEta,
+            this.cfg.pyroWavelengthM
+          );
         // Apply Fault 2: additive single-probe pyrometer drift offset (feeds directly into PID!)
         this.pyroTempK[k] = clamp(basePyroK + this.pyroOffsetC[k], 220.0, 2200.0);
       }
@@ -721,10 +814,11 @@
         const epsRad = this.getTotalRadLossEmissivity();
         const alphaLamp = computeLampAbsorptance(this.waferEmissivity, this.cfg.lampSideReflectivity);
         const qMaxBase = alphaLamp * this.cfg.lampMaxIncidentFluxWm2;
+        const isRad = this._isRadiance();
 
         for (let k = 0; k < this.nZones; k++) {
           this.tempK[k] = TsetK;
-          const qRad = epsRad * SIGMA_SB * (Math.pow(TsetK, 4) - Math.pow(TenvK, 4));
+          const qRad = (isRad ? epsRad * RADIANCE_RAD_LOSS_MULT[k] : epsRad) * SIGMA_SB * (Math.pow(TsetK, 4) - Math.pow(TenvK, 4));
           const qConv = extZoneConv && k < extZoneConv.length
             ? extZoneConv[k]
             : this.cfg.hConvFallbackWm2K * (k === this.nZones - 1 ? this.cfg.edgeConvBoost : 1.0) * (TsetK - TenvK);
@@ -737,7 +831,7 @@
           this.qCond[k] = 0.0;
           this.qRingExch[k] = 0.0;
         }
-        const ringRatio = this.heatingSide === 'bottom' ? 0.88 : 0.85;
+        const ringRatio = isRad ? RADIANCE_RING_INIT_FRAC : (this.heatingSide === 'bottom' ? 0.88 : 0.85);
         this.ringTempK = TenvK + ringRatio * (TsetK - TenvK);
         this.simTime += totalDt;
         this._updatePyrometers();
@@ -788,11 +882,13 @@
           this.prevPyroK[k] = this.pyroTempK[k];
 
           // Zone-specific physics feedforward (radiation + convection + ramp rate)
+          const isRad = this._isRadiance();
+          const qRadSetZone = isRad ? (qRadSet * RADIANCE_RAD_LOSS_MULT[k]) : qRadSet;
           const qConvEst = (extZoneConv && k < extZoneConv.length)
             ? Math.max(0, extZoneConv[k])
             : (cfg.hConvFallbackWm2K * (k === N - 1 ? cfg.edgeConvBoost : 1.0) * Math.max(0, TsetK - TenvK));
           const qZoneMax = Math.max(1000.0, qLampMaxBase * this.zonesGeom[k].opticalGain);
-          const uFf = clamp((qRadSet + qConvEst + qRampFf) / qZoneMax, 0.0, 1.0);
+          const uFf = clamp((qRadSetZone + qConvEst + qRampFf) / qZoneMax, 0.0, 1.0);
 
           const uP = cfg.kp * err;
           const uD = -cfg.kd * this.pidDerivFilt[k];
@@ -865,10 +961,11 @@
       this.qRingExch[N - 1] = QringToW6 / this.zonesGeom[N - 1].areaM2;
 
       // 7. Radiative loss & convective loss + Wafer zone temperature update
+      const isRadSub = this._isRadiance();
       const nextTempK = new Float64Array(N);
       for (let k = 0; k < N; k++) {
         const Tk = this.tempK[k];
-        const qRad = epsRad * SIGMA_SB * (Math.pow(Tk, 4) - Tenv4);
+        const qRad = (isRadSub ? epsRad * RADIANCE_RAD_LOSS_MULT[k] : epsRad) * SIGMA_SB * (Math.pow(Tk, 4) - Tenv4);
         let qConv;
         if (extZoneConv && k < extZoneConv.length && Number.isFinite(extZoneConv[k])) {
           qConv = clamp(extZoneConv[k], -25000.0, 200000.0);
@@ -889,7 +986,9 @@
       const ringLampPower = 0.80 * (this.lampPower[N - 1] * this.lampZoneEfficiency[N - 1])
         + 0.20 * (this.lampPower[N - 2] * this.lampZoneEfficiency[N - 2]);
       const alphaRing = computeLampAbsorptance(cfg.ringEmissivity, cfg.lampSideReflectivity);
-      const qLampRing = ringLampPower * alphaRing * cfg.lampMaxIncidentFluxWm2 * cfg.ringLampGain;
+      const ringLampGainEff = isRadSub ? RADIANCE_RING_LAMP_GAIN : cfg.ringLampGain;
+      const ringSupportLossEff = isRadSub ? RADIANCE_RING_SUPPORT_LOSS_WK : cfg.ringSupportLossWK;
+      const qLampRing = ringLampPower * alphaRing * cfg.lampMaxIncidentFluxWm2 * ringLampGainEff;
       const epsRadRing = computeNetRadEmissivity(cfg.ringEmissivity, this.getEffectiveReflectorReflectivity())
         + computeNetRadEmissivity(cfg.ringEmissivity, cfg.lampSideReflectivity);
       const qRadRing = epsRadRing * SIGMA_SB * (Math.pow(Tr, 4) - Tenv4);
@@ -897,7 +996,7 @@
         ? clamp(extRingConv, -25000.0, 200000.0)
         : (cfg.hConvFallbackWm2K * 1.15 * (Tr - TenvK));
       const qWaferExchRing = -QringToW6 / this.ringAreaM2;
-      const qSupportLossRing = (cfg.ringSupportLossWK * (Tr - TenvK)) / this.ringAreaM2;
+      const qSupportLossRing = (ringSupportLossEff * (Tr - TenvK)) / this.ringAreaM2;
 
       const qNetRing = qLampRing - qRadRing - qConvRing + qWaferExchRing - qSupportLossRing;
       const capAreaRing = cfg.ringDensity * sicRingCp(Tr) * cfg.ringThickM;

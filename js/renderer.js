@@ -407,13 +407,19 @@
         const clearSpan = Math.max(4, winTopY - lpSpec.wBotY0);
         retractedTipY = Math.max(lpSpec.wBotY0 + 3.5, winTopY - Math.max(3.5, clearSpan * 0.34));
       } else {
-        // Radiance: Lift Pin guide tubes/sleeves pierce Bottom Reflector Plate (22) & water-cooled baseplate (23)
+        // Radiance (US10845249B2 FIG. 1): Lift Pin guide tubes/sleeves pass through raised central
+        // Reflector Pedestal (330/335) & water-cooled baseplate, flush-recessed at raised Reflector Plate surface
         const reflY = r.y + r.h;
+        const hasRaisedPed = !!(g.hasRaisedReflectorPedestal && Number.isFinite(g.jReflPedTop) && g.jReflPedTop >= 0);
+        const pedTopY = hasRaisedPed ? (r.y + (s.ny - 1 - g.jReflPedTop) * cellH) : reflY;
         const hasMwbcCov = !!(g.hasMwbc && Number.isFinite(g.jMwbcTop) && g.jMwbcTop >= 0);
-        const covTopY = hasMwbcCov ? (r.y + (s.ny - 1 - g.jMwbcTop) * cellH) : reflY;
-        tubeTopY = hasMwbcCov ? covTopY : (reflY - 1.0);
-        tubeBotY = reflY + 9 + 22 + 2; // Stops cleanly above P1–P7 bottom label tier
-        // Retracted flush / slightly recessed at Bottom Reflector Plate surface
+        const rawCovTopY = hasMwbcCov ? (r.y + (s.ny - 1 - g.jMwbcTop) * cellH) : pedTopY;
+        const covTopY = (hasMwbcCov && hasRaisedPed)
+          ? Math.max(lpSpec.wBotY0 + 3.0, Math.min(pedTopY - 4.2, rawCovTopY))
+          : rawCovTopY;
+        tubeTopY = hasMwbcCov ? covTopY : (hasRaisedPed ? pedTopY : (reflY - 1.0));
+        tubeBotY = reflY + (hasRaisedPed ? 22 : (9 + 22)) + 2; // Stops cleanly above P1–P7 bottom label tier
+        // Retracted flush / slightly recessed at raised Reflector Plate (or MWBC) surface
         retractedTipY = tubeTopY + 1.2;
       }
 
@@ -762,12 +768,13 @@
       const activeCh = this.solver.getChamber();
       const isBottomHeat = activeCh.heatingSide === 'bottom';
       const isPyraSide = activeCh.chamberArch === 'pyra_anneal';
+      const isRadianceSide = activeCh.chamberArch === 'radiance_top';
       const padL = Math.max(88, Math.min(124, cw * 0.20));
       const padR = isPyraSide
         ? Math.max(92, Math.min(112, cw * 0.175))
         : Math.max(80, Math.min(104, cw * 0.17));
-      // Exact hardware heights: Vulcan top=45px / bot=38px; Radiance top=43px / bot=48px; Pyra Twin top=47px / bot=66px
-      const padT = isPyraSide ? 78 : 72;
+      // Exact hardware heights: Vulcan top=45px / bot=38px; Radiance tall honeycomb top=77px / bot=48px; Pyra Twin top=47px / bot=66px
+      const padT = isRadianceSide ? 112 : (isPyraSide ? 78 : 72);
       const padB = isPyraSide ? 82 : (isBottomHeat ? 64 : 74);
 
       const availW = Math.max(160, cw - padL - padR);
@@ -1540,47 +1547,132 @@
 
       } else {
         // =========================================================================
-        // RADIANCE FRONTSIDE-HEATED RTP ARCHITECTURE (AMAT US6897131B2 FIG. 1):
-        //   TOP:    Honeycomb Lamphead (16) + Water-Cooled Upper Quartz Window (18)
-        //   BOTTOM: Bottom Reflector Plate (22) + Water-Cooled Base (23) + 7 Pyrometers
+        // RADIANCE FRONTSIDE-HEATED RTP ARCHITECTURE (AMAT US10845249B2 FIG. 1 / US6897131B2):
+        //   TOP:    Tall Water-Cooled Honeycomb Lamphead Array (310/311/313/314) + Upper Quartz Window (312)
+        //   BOTTOM: Water-Cooled Baseplate + Raised Central Reflector Pedestal (330/335, drawn inside chamber) + 7 Pyrometers (334)
         // =========================================================================
 
-        // --- A. Honeycomb Lamphead Assembly (16) above Main Chamber Quartz Window ---
-        const qzH = 12;
+        // --- A. Tall Water-Cooled Honeycomb Lamphead Assembly (310/311/313/314) above Upper Quartz Window (312) ---
+        const qzH = 11;
         const qzY = r.y - qzH;
-        const lampH = 29;
+        const lampH = 64;
         const lampY = qzY - lampH - 2;
+        const headerH = 12;
+        this.radianceLampTopY = lampY;
 
-        ctx.fillStyle = '#eef2f6';
+        // Outer water-cooled lamphead manifold housing (310)
+        const housingX = xChamPx - 8;
+        const housingW = chamW + 16;
+        const hGrad = ctx.createLinearGradient(housingX, lampY, housingX, lampY + lampH);
+        hGrad.addColorStop(0, '#e2e8f0');
+        hGrad.addColorStop(0.22, '#f1f5f9');
+        hGrad.addColorStop(1, '#dbe3ec');
+        ctx.fillStyle = hGrad;
         ctx.strokeStyle = '#334155';
-        ctx.lineWidth = 1.3;
-        this.roundRect(ctx, xChamPx - 8, lampY, chamW + 16, lampH, 2);
+        ctx.lineWidth = 1.35;
+        this.roundRect(ctx, housingX, lampY, housingW, lampH, 2.5);
         ctx.fill();
         ctx.stroke();
 
-        for (let k = 0; k < nLamps; k++) {
-          const lx = xChamPx + 7 + (k + 0.5) * lampStep;
-          const tubeW = Math.max(6, lampStep * 0.64);
-          const pwr = lampPowerAtPx(lx);
-          const [gR, gG, gB] = lampRgbFromPower(pwr);
-          if (pwr > 0.04) {
-            const grad = ctx.createLinearGradient(lx, lampY + lampH - 4, lx, r.y + 12);
-            grad.addColorStop(0, `rgba(${gR},${gG},${gB},${0.10 + 0.28 * pwr})`);
-            grad.addColorStop(1, `rgba(${gR},${gG},${gB},0)`);
-            ctx.fillStyle = grad;
-            ctx.fillRect(lx - tubeW * 0.6, lampY + lampH - 4, tubeW * 1.2, qzH + 16);
-          }
+        // Top water-cooling jacket header bar + side jacket channels
+        const hdrGrad = ctx.createLinearGradient(housingX, lampY, housingX, lampY + headerH);
+        hdrGrad.addColorStop(0, '#dbeafe');
+        hdrGrad.addColorStop(1, '#e2e8f0');
+        ctx.fillStyle = hdrGrad;
+        ctx.fillRect(housingX + 1, lampY + 1, housingW - 2, headerH - 1);
+        ctx.strokeStyle = '#64748b';
+        ctx.lineWidth = 0.85;
+        ctx.beginPath();
+        ctx.moveTo(housingX + 1, lampY + headerH);
+        ctx.lineTo(housingX + housingW - 1, lampY + headerH);
+        ctx.stroke();
 
-          ctx.fillStyle = '#cbd5e1';
-          ctx.strokeStyle = '#64748b';
-          ctx.lineWidth = 0.8;
-          ctx.fillRect(lx - tubeW * 0.5, lampY + 5, tubeW, lampH - 9);
-          ctx.strokeRect(lx - tubeW * 0.5, lampY + 5, tubeW, lampH - 9);
-          ctx.fillStyle = `rgb(${gR},${gG},${gB})`;
-          ctx.fillRect(lx - tubeW * 0.22, lampY + 9, tubeW * 0.44, lampH - 15);
+        // Subtle vertical side water-cooling jacket rails inside left/right manifold walls
+        ctx.fillStyle = 'rgba(191, 219, 254, 0.72)';
+        ctx.fillRect(housingX + 2.2, lampY + headerH + 2, 4.2, lampH - headerH - 4.5);
+        ctx.fillRect(housingX + housingW - 6.4, lampY + headerH + 2, 4.2, lampH - headerH - 4.5);
+        ctx.strokeStyle = '#3b82f6';
+        ctx.lineWidth = 0.65;
+        ctx.strokeRect(housingX + 2.2, lampY + headerH + 2, 4.2, lampH - headerH - 4.5);
+        ctx.strokeRect(housingX + housingW - 6.4, lampY + headerH + 2, 4.2, lampH - headerH - 4.5);
+
+        // Cooling water port circles at left & right ends of top manifold header
+        for (const wpx of [housingX + 8.5, housingX + 18.5, housingX + housingW - 18.5, housingX + housingW - 8.5]) {
+          ctx.fillStyle = '#eff6ff';
+          ctx.strokeStyle = '#1d4ed8';
+          ctx.lineWidth = 0.95;
+          ctx.beginPath();
+          ctx.arc(wpx, lampY + headerH * 0.52, 2.7, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
         }
 
-        // --- B. Water-Cooled Quartz Window (18) ---
+        // Dense array of tall vertical silver/steel honeycomb reflective tubes (311/313) & slender tungsten-halogen lamps (314)
+        const radLamps = ch.waferDiaMm >= 300 ? 21 : 15;
+        const radSpan = chamW - 12;
+        const radStep = radSpan / radLamps;
+        const tubeTopY = lampY + headerH + 2.5;
+        const tubeBotY = lampY + lampH - 3.0;
+        const tubeH = Math.max(24, tubeBotY - tubeTopY);
+
+        for (let k = 0; k < radLamps; k++) {
+          const lx = xChamPx + 6 + (k + 0.5) * radStep;
+          const tubeW = Math.max(5.5, radStep * 0.74);
+          const pwr = lampPowerAtPx(lx);
+          const [gR, gG, gB] = lampRgbFromPower(pwr);
+
+          // Downward radiant glow cone through Upper Quartz Window (312) into 30 mm upper process zone
+          if (pwr > 0.04) {
+            const grad = ctx.createLinearGradient(lx, tubeBotY - 2, lx, r.y + 15);
+            grad.addColorStop(0, `rgba(${gR},${gG},${gB},${0.12 + 0.30 * pwr})`);
+            grad.addColorStop(1, `rgba(${gR},${gG},${gB},0)`);
+            ctx.fillStyle = grad;
+            ctx.fillRect(lx - tubeW * 0.58, tubeBotY - 2, tubeW * 1.16, qzH + 19);
+          }
+
+          // Tall vertical reflective honeycomb tube (311/313)
+          const tGrad = ctx.createLinearGradient(lx - tubeW * 0.5, tubeTopY, lx + tubeW * 0.5, tubeTopY);
+          tGrad.addColorStop(0, '#94a3b8');
+          tGrad.addColorStop(0.28, '#f1f5f9');
+          tGrad.addColorStop(0.55, '#e2e8f0');
+          tGrad.addColorStop(1, '#64748b');
+          ctx.fillStyle = tGrad;
+          ctx.strokeStyle = '#475569';
+          ctx.lineWidth = 0.75;
+          ctx.fillRect(lx - tubeW * 0.5, tubeTopY, tubeW, tubeH);
+          ctx.strokeRect(lx - tubeW * 0.5, tubeTopY, tubeW, tubeH);
+
+          // Ceramic lamp socket cap at top of each tall reflective tube
+          ctx.fillStyle = '#475569';
+          ctx.fillRect(lx - tubeW * 0.28, tubeTopY + 1, tubeW * 0.56, 4.5);
+
+          // Slender vertical tungsten-halogen lamp bulb & glowing filament (314)
+          const bulbW = Math.max(2.2, tubeW * 0.36);
+          const bulbTop = tubeTopY + 6.5;
+          const bulbH = Math.max(12, tubeH - 10.5);
+          ctx.fillStyle = `rgb(${gR},${gG},${gB})`;
+          ctx.fillRect(lx - bulbW * 0.5, bulbTop, bulbW, bulbH);
+
+          // Bright filament core highlight when powered
+          if (pwr > 0.12) {
+            ctx.fillStyle = `rgba(255, 251, 235, ${0.42 + 0.48 * pwr})`;
+            ctx.fillRect(lx - bulbW * 0.18, bulbTop + 2, Math.max(0.8, bulbW * 0.36), Math.max(6, bulbH - 4));
+          }
+        }
+
+        // Crisp water-cooled honeycomb lamphead label centered cleanly inside top cooling header (zero collision!)
+        ctx.save();
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#1e293b';
+        ctx.font = '700 8.1px "Helvetica Neue", "Inter", "PingFang TC", sans-serif';
+        const lampTitleTxt = chamW >= 290
+          ? '水冷蜂巢燈頭陣列 · Honeycomb Lamphead (310/314)'
+          : 'Honeycomb Lamphead (310/314)';
+        ctx.fillText(lampTitleTxt, xChamPx + chamW * 0.5, lampY + headerH * 0.54);
+        ctx.restore();
+
+        // --- B. Water-Cooled Upper Quartz Window (312) ---
         const qGrad = ctx.createLinearGradient(xChamPx, qzY, xChamPx, qzY + qzH);
         qGrad.addColorStop(0, '#dbeafe');
         qGrad.addColorStop(0.5, '#eff6ff');
@@ -1607,12 +1699,16 @@
         ctx.lineWidth = 2.4;
         ctx.strokeRect(xChamPx - 1.2, r.y - 1.2, chamW + 2.4, r.h + 2.4);
 
-        // --- D. Bottom Reflector Plate (22) + Water-Cooled Base (23) + 7 Pyrometers ---
-        const reflH = 9;
+        // --- D. Water-Cooled Bottom Baseplate + 7 Optical Pyrometer Fiber Exits (P1–P7, 334) ---
+        // Note: On Radiance (US10845249B2 FIG. 1), the polished nickel-plated Reflector Plate (335) sits
+        // inside the chamber atop the raised central Reflector Pedestal (330), ~5 mm below the wafer backside!
+        const hasRaisedPed = !!g.hasRaisedReflectorPedestal;
+        const reflH = hasRaisedPed ? 0 : 9;
         const baseH = 22;
         const reflY = r.y + r.h;
+        const baseY = reflY + reflH;
 
-        this.drawHatchedRect(ctx, xChamPx - 8, reflY + reflH, chamW + 16, baseH, '#e5e9f0', '#94a3b8', '#334155', 7);
+        this.drawHatchedRect(ctx, xChamPx - 8, baseY, chamW + 16, baseH, '#e5e9f0', '#94a3b8', '#334155', 7);
 
         for (let k = 0; k < 6; k++) {
           const wx = xChamPx + 22 + k * ((chamW - 44) / 5);
@@ -1620,21 +1716,23 @@
           ctx.strokeStyle = '#1d4ed8';
           ctx.lineWidth = 1.1;
           ctx.beginPath();
-          ctx.arc(wx, reflY + reflH + baseH * 0.55, 3.3, 0, Math.PI * 2);
+          ctx.arc(wx, baseY + baseH * 0.52, 3.2, 0, Math.PI * 2);
           ctx.fill();
           ctx.stroke();
         }
 
-        const rGrad = ctx.createLinearGradient(pReflL, reflY, pReflR, reflY);
-        const contamOn = !!(thState && thState.reflectorContamEnabled);
-        rGrad.addColorStop(0, contamOn ? '#92400e' : '#cbd5e1');
-        rGrad.addColorStop(0.5, contamOn ? '#d97706' : '#f8fafc');
-        rGrad.addColorStop(1, contamOn ? '#92400e' : '#cbd5e1');
-        ctx.fillStyle = rGrad;
-        ctx.fillRect(pReflL, reflY, pReflR - pReflL, reflH);
-        ctx.strokeStyle = contamOn ? '#b45309' : '#334155';
-        ctx.lineWidth = 1.1;
-        ctx.strokeRect(pReflL, reflY, pReflR - pReflL, reflH);
+        if (!hasRaisedPed) {
+          const rGrad = ctx.createLinearGradient(pReflL, reflY, pReflR, reflY);
+          const contamOn = !!(thState && thState.reflectorContamEnabled);
+          rGrad.addColorStop(0, contamOn ? '#92400e' : '#cbd5e1');
+          rGrad.addColorStop(0.5, contamOn ? '#d97706' : '#f8fafc');
+          rGrad.addColorStop(1, contamOn ? '#92400e' : '#cbd5e1');
+          ctx.fillStyle = rGrad;
+          ctx.fillRect(pReflL, reflY, pReflR - pReflL, reflH);
+          ctx.strokeStyle = contamOn ? '#b45309' : '#334155';
+          ctx.lineWidth = 1.1;
+          ctx.strokeRect(pReflL, reflY, pReflR - pReflL, reflH);
+        }
 
         const compactPyroRad = (this.chamberRect.w < 340);
         ctx.font = compactPyroRad
@@ -1650,16 +1748,16 @@
           ctx.fillStyle = '#ffffff';
           ctx.strokeStyle = '#1d4ed8';
           ctx.lineWidth = 1.1;
-          ctx.fillRect(px - 3.5, reflY + reflH + baseH + 2, 7, 5);
-          ctx.strokeRect(px - 3.5, reflY + reflH + baseH + 2, 7, 5);
+          ctx.fillRect(px - 3.5, baseY + baseH + 2, 7, 5);
+          ctx.strokeRect(px - 3.5, baseY + baseH + 2, 7, 5);
 
           const tierOffset = (k % 2 === 1) ? 10 : 0;
-          const lblY = reflY + reflH + baseH + 8 + tierOffset;
+          const lblY = baseY + baseH + 8 + tierOffset;
           if (tierOffset > 0) {
             ctx.strokeStyle = 'rgba(29, 78, 216, 0.45)';
             ctx.lineWidth = 0.7;
             ctx.beginPath();
-            ctx.moveTo(px, reflY + reflH + baseH + 7);
+            ctx.moveTo(px, baseY + baseH + 7);
             ctx.lineTo(px, lblY - 0.5);
             ctx.stroke();
           }
@@ -1673,8 +1771,8 @@
           ctx.fillText(lblTxt, px, lblY);
         }
 
-        dropEndY = reflY + reflH + baseH + 4;
-        this.bottomHardwareY = reflY + reflH + baseH + 26;
+        dropEndY = baseY + baseH + 4;
+        this.bottomHardwareY = baseY + baseH + 26;
       }
 
       // --- E. Right Maglev Stator Coil (Skipped on Astra DSA, Producer Pyra, Mattson Helios® XP, SCREEN FLA & Veeco LSA!) ---
@@ -4465,20 +4563,92 @@
         ctx.strokeRect(cylL0, suppTopY, cylL1 - cylL0, suppH);
         ctx.strokeRect(cylR0, suppTopY, cylR1 - cylR0, suppH);
 
-        // AMAT MWBC KIT (US9449858B2 FIG. 4, ASSEMBLY 25) ON RADIANCE BOTTOM REFLECTOR:
-        // Transparent quartz reflector cover plate (28) on ceramic standoffs (33) above bottom baseplate (19),
-        // with backside multilayer dielectric mirror (35) & blind pyrometer apertures for P1-P7 (42)!
+        // AMAT VANTAGE® RADIANCE® (US10845249B2 FIG. 1 ITEMS 330/334/335):
+        // Raised Central Water-Cooled Reflector Pedestal (iCylInL+1..iCylInR-1, y=0..jReflPedTop),
+        // placing the polished nickel-plated Reflector Plate (335) ~5 mm beneath the wafer backside while
+        // keeping the outer annular groove open down to y=0 for Support Cylinder, Maglev Rotor & Lower Purge!
+        const hasRaisedPed = !!(g.hasRaisedReflectorPedestal && Number.isFinite(g.jReflPedTop) && g.jReflPedTop >= 0);
+        let pedTopY = r.y + r.h;
+        if (hasRaisedPed) {
+          const pedL = r.x + (g.iCylInL + 1) * cellW;
+          const pedR = r.x + g.iCylInR * cellW;
+          const pedW = Math.max(8, pedR - pedL);
+          pedTopY = r.y + (s.ny - 1 - g.jReflPedTop) * cellH;
+          const pedBotY = r.y + r.h;
+          const pedH = Math.max(8, pedBotY - pedTopY);
+          const plateH = Math.min(5.5, Math.max(3.5, pedH * 0.16));
+          const bodyTopY = pedTopY + plateH;
+          const bodyH = Math.max(4, pedBotY - bodyTopY);
+          this.radiancePedestalRect = { x: pedL, y: pedTopY, w: pedW, h: pedH, plateH };
+
+          // 1. Hatched water-cooled stainless/aluminum central pedestal body (330)
+          this.drawHatchedRect(ctx, pedL, bodyTopY, pedW, bodyH, '#e5e9f0', '#94a3b8', '#334155', 7);
+
+          // 2. Neat circular cooling water channels inside the raised pedestal body
+          if (bodyH >= 10 && pedW >= 80) {
+            const nCh = 5;
+            const chR = Math.min(3.1, Math.max(1.8, bodyH * 0.16));
+            const chY = pedBotY - Math.max(chR + 2.5, bodyH * 0.28);
+            for (let k = 0; k < nCh; k++) {
+              const cx = pedL + 18 + k * ((pedW - 36) / (nCh - 1));
+              ctx.fillStyle = '#eff6ff';
+              ctx.strokeStyle = '#1d4ed8';
+              ctx.lineWidth = 1.0;
+              ctx.beginPath();
+              ctx.arc(cx, chY, chR, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.stroke();
+            }
+          }
+
+          // 3. Polished nickel-plated Reflector Plate top surface (335, ~5 mm below wafer backside)
+          const thPedState = (s.metrics && s.metrics.thermal) || null;
+          const contamOnPed = !!(thPedState && thPedState.reflectorContamEnabled);
+          const reflTopGrad = ctx.createLinearGradient(pedL, pedTopY, pedR, pedTopY);
+          reflTopGrad.addColorStop(0, contamOnPed ? '#92400e' : '#cbd5e1');
+          reflTopGrad.addColorStop(0.5, contamOnPed ? '#d97706' : '#f8fafc');
+          reflTopGrad.addColorStop(1, contamOnPed ? '#92400e' : '#cbd5e1');
+          ctx.fillStyle = reflTopGrad;
+          ctx.fillRect(pedL, pedTopY, pedW, plateH);
+          ctx.strokeStyle = contamOnPed ? '#b45309' : '#334155';
+          ctx.lineWidth = 1.05;
+          ctx.strokeRect(pedL, pedTopY, pedW, plateH);
+
+          // 4. 7 Optical Pyrometer Light Pipes (P1–P7, item 334) rising through pedestal up to Reflector Plate surface
+          const probesPed = (global.RTPConstants && global.RTPConstants.PYROMETER_PROBES) || [];
+          const waferHalfMPed = (s.getChamber().waferDiaMm * 1e-3) * 0.5;
+          for (const pr of probesPed) {
+            const px = this.physToCanvas(g.xCenter + pr.rFrac * waferHalfMPed, 0).cx;
+            if (px > pedL + 2 && px < pedR - 2) {
+              ctx.fillStyle = '#1d4ed8';
+              ctx.fillRect(px - 1.15, pedTopY - 0.5, 2.3, pedH + 1.0);
+              ctx.fillStyle = '#e0f2fe';
+              ctx.fillRect(px - 1.45, pedTopY - 0.5, 2.9, 1.8);
+            }
+          }
+        } else {
+          this.radiancePedestalRect = null;
+        }
+
+        // AMAT MWBC KIT (US9449858B2 FIG. 4, ASSEMBLY 25) ON RADIANCE RAISED REFLECTOR PLATE:
+        // Transparent quartz reflector cover plate (28) on ceramic standoffs (33) seated directly atop
+        // the raised Reflector Plate surface (pedTopY), with backside multilayer dielectric mirror (35)
+        // & blind pyrometer apertures for P1-P7 (42)!
         if (g.hasMwbc && g.iMwbcL >= 0 && g.iMwbcR >= g.iMwbcL) {
           const covL = r.x + g.iMwbcL * cellW;
           const covR = r.x + (g.iMwbcR + 1) * cellW;
-          const covTopY = r.y + (s.ny - 1 - g.jMwbcTop) * cellH;
-          const covBotY = r.y + r.h;
-          const covH = Math.max(6, covBotY - covTopY);
-          const gapH = Math.max(2.2, covH * 0.34);
+          const covBotY = hasRaisedPed ? pedTopY : (r.y + r.h);
+          const rawCovTopY = r.y + (s.ny - 1 - g.jMwbcTop) * cellH;
+          const wBotYRef = r.y + (s.ny - g.jWaferBot) * cellH;
+          const covTopY = hasRaisedPed
+            ? Math.max(wBotYRef + 3.0, Math.min(covBotY - 4.2, rawCovTopY))
+            : rawCovTopY;
+          const covH = Math.max(4.2, covBotY - covTopY);
+          const gapH = Math.max(1.5, covH * 0.30);
           const qzBotY = covBotY - gapH;
-          const qzH = Math.max(3.6, qzBotY - covTopY);
+          const qzH = Math.max(2.6, qzBotY - covTopY);
 
-          // Thermal-isolation standoff gap (44) right above water-cooled baseplate (19)
+          // Thermal-isolation standoff gap (44) right above Reflector Plate surface
           ctx.fillStyle = '#f8fafc';
           ctx.fillRect(covL, qzBotY, covR - covL, gapH);
 
@@ -4486,7 +4656,7 @@
           ctx.fillStyle = '#475569';
           for (const sf of [0.05, 0.34, 0.66, 0.95]) {
             const sx = covL + sf * (covR - covL);
-            ctx.fillRect(sx - 2.0, qzBotY - 1.0, 4.0, gapH + 1.0);
+            ctx.fillRect(sx - 2.0, qzBotY - 0.8, 4.0, gapH + 0.8);
           }
 
           // Translucent Quartz Reflector Cover Body (28) facing upward toward wafer backside
@@ -4512,9 +4682,9 @@
           }
           ctx.restore();
 
-          // Backside Multilayer Dielectric Mirror Coating (35) on bottom side of quartz cover (facing baseplate 19)
+          // Backside Multilayer Dielectric Mirror Coating (35) on bottom side of quartz cover
           ctx.strokeStyle = '#d97706';
-          ctx.lineWidth = 1.8;
+          ctx.lineWidth = 1.6;
           ctx.beginPath();
           ctx.moveTo(covL + 1, qzBotY);
           ctx.lineTo(covR - 1, qzBotY);
@@ -4794,7 +4964,7 @@
         const purgeOn = purgeSlm > 0.05;
         const purgeFrac = Math.min(1, purgeSlm / 12);
         const botWallY = r.y + r.h;
-        const stubDepth = isBottomHeat ? 14 : 26;
+        const stubDepth = isBottomHeat ? 14 : (g.hasRaisedReflectorPedestal ? 22 : 26);
         ctx.save();
         for (const [i0, i1] of g.lowerPurgePorts) {
           const pxL = r.x + i0 * cellW;
@@ -4833,6 +5003,17 @@
       const probes = (global.RTPConstants && global.RTPConstants.PYROMETER_PROBES) || [];
       const waferHalfM = (s.getChamber().waferDiaMm * 1e-3) * 0.5;
       const centerX = g.xCenter;
+      const hasRaisedPedSight = !!(g.hasRaisedReflectorPedestal && Number.isFinite(g.jReflPedTop) && g.jReflPedTop >= 0);
+      let radSightBotY = r.y + r.h;
+      if (hasRaisedPedSight) {
+        const pedTopYSight = r.y + (s.ny - 1 - g.jReflPedTop) * cellH;
+        if (g.hasMwbc && Number.isFinite(g.jMwbcTop) && g.jMwbcTop >= 0) {
+          const rawCovTopYSight = r.y + (s.ny - 1 - g.jMwbcTop) * cellH;
+          radSightBotY = Math.max(wBotY + 3.0, Math.min(pedTopYSight - 4.2, rawCovTopYSight));
+        } else {
+          radSightBotY = pedTopYSight;
+        }
+      }
       ctx.save();
       ctx.strokeStyle = 'rgba(29, 78, 216, 0.36)';
       ctx.setLineDash([3, 3]);
@@ -4845,7 +5026,7 @@
             ctx.moveTo(px, heExitY);
             ctx.lineTo(px, waferTopYDraw);
           } else {
-            ctx.moveTo(px, r.y + r.h);
+            ctx.moveTo(px, radSightBotY);
             ctx.lineTo(px, waferBotYDraw);
           }
           ctx.stroke();
@@ -6572,7 +6753,7 @@
         const portCx = this.physToCanvas((0.5 * (leftPort[0] + leftPort[1] + 1)) * s.dx, 0).cx;
         const purgeLblY = isBottomHeat
           ? (r.y + r.h + 21)
-          : (r.y + r.h + 36);
+          : (g.hasRaisedReflectorPedestal ? (r.y + r.h + 29) : (r.y + r.h + 36));
         ctx.textAlign = isBottomHeat ? 'center' : 'left';
         ctx.fillStyle = pOn ? '#047857' : '#b91c1c';
         ctx.font = '700 8.3px "SF Mono", "JetBrains Mono", monospace';
@@ -6582,6 +6763,36 @@
           purgeLblX,
           purgeLblY
         );
+      }
+
+      // Radiance Raised Reflector Pedestal / 5 mm Reflector Plate compact label (strictly between left lift pin & center, zero overlap!)
+      if (!isBottomHeat && g.hasRaisedReflectorPedestal && this.radiancePedestalRect && this.radiancePedestalRect.h >= 20) {
+        const prRect = this.radiancePedestalRect;
+        const leftPinPx = this.physToCanvas(g.xCenter - ((ch.liftPinPcrMm || 95) * 0.8660254) * 1e-3, 0).cx;
+        const centerPx = this.physToCanvas(g.xCenter, 0).cx;
+        const slotW = centerPx - leftPinPx - 10;
+        const pedLblTxt = g.hasMwbc ? 'MWBC · 5mm 腔' : '5mm 反射板(335)';
+        ctx.save();
+        ctx.font = '700 7.5px "Helvetica Neue", "Inter", "PingFang TC", sans-serif';
+        const tw = ctx.measureText(pedLblTxt).width + 8;
+        if (slotW >= 42) {
+          const pillW = Math.min(tw, Math.max(42, slotW));
+          const pillH = 11.5;
+          const pillCx = 0.5 * (leftPinPx + centerPx);
+          const pillXPed = Math.max(prRect.x + 4, pillCx - pillW * 0.5);
+          const pillYPed = prRect.y + prRect.plateH + 2.5;
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+          ctx.strokeStyle = g.hasMwbc ? '#0284c7' : '#475569';
+          ctx.lineWidth = 0.85;
+          this.roundRect(ctx, pillXPed, pillYPed, pillW, pillH, 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = g.hasMwbc ? '#0369a1' : '#1e293b';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(pedLblTxt, pillXPed + pillW * 0.5, pillYPed + pillH * 0.52, pillW - 4);
+        }
+        ctx.restore();
       }
 
       // Bottom architecture caption strictly BELOW bottom hardware (guaranteed zero overlap with lamphead/pyrometers/pump)
@@ -6625,8 +6836,8 @@
             ? `內嵌下燈頭(106) · 四層旋轉支撐 · 3×頂針(r=${pinRLabel}mm) · MWBC 蓋板`
             : `內嵌下燈頭(106) · 四層旋轉支撐 · 3×頂針(r=${pinRLabel}mm) · 上冷卻板`)
           : (g.hasMwbc
-            ? `階梯 Edge Ring/支撐筒 · 3×頂針套筒(r=${pinRLabel}mm) · MWBC 蓋板 · P1–P7`
-            : `階梯 Edge Ring/支撐筒 · 3×頂針套筒(r=${pinRLabel}mm) · 反射板 Ø${ch.reflectorDiaMm}mm · P1–P7`);
+            ? `水冷蜂巢燈頭(310) · 階梯 Edge Ring/支撐筒 · 5mm 反射腔+MWBC · 3×頂針 · P1–P7`
+            : `水冷蜂巢燈頭(310) · 階梯 Edge Ring/支撐筒 · 5mm 水冷反射台座(330/335) · 3×頂針 · P1–P7`);
         const minBotY = (this.bottomHardwareY || (r.y + r.h + 38)) + 13;
         const botY = Math.min((chH || 450) - 8, minBotY);
         ctx.fillText(botLabel, chamMidX, botY);

@@ -2415,6 +2415,8 @@
       let iLampL = -1, iLampR = -1, jWindowBot = -1, jWindowTop = -1;
       let iCoolL = -1, iCoolR = -1;
       let jMwbcBot = jCoolBot, jMwbcTop = -1, iMwbcL = -1, iMwbcR = -1;
+      let jReflPedTop = -1;
+      const isRadianceTop = !isNested && (ch.chamberArch || 'radiance_top') === 'radiance_top';
 
       if (isNested) {
         // =========================================================================
@@ -2513,12 +2515,33 @@
           }
         }
 
-        // MWBC Kit (US9449858B2 Fig. 4): Transparent Quartz Reflector Cover (28) + Standoffs (33) above bottom baseplate (19)
+        // AMAT Vantage® Radiance® (US10845249B2 FIG. 1 items 330/335):
+        // Raised central Water-Cooled Reflector Pedestal inside Support Cylinder ID (iCylInL+1..iCylInR-1),
+        // leaving a compact ~5 mm wafer-to-reflector gap beneath the wafer backside while keeping the outer
+        // annular groove open down to y = 0 for the quartz Support Cylinder, Maglev Rotor & lower purge ports!
+        if (isRadianceTop && Number.isFinite(gMm.reflectorPedestalTopMm)) {
+          jReflPedTop = Math.max(1, Math.min(jWaferBot - 3, Math.round((gMm.reflectorPedestalTopMm * 1e-3) / this.dy)));
+          for (let j = 0; j <= jReflPedTop; j++) {
+            for (let i = iCylInL + 1; i <= iCylInR - 1; i++) {
+              this.cellType[this.idx(i, j)] = CELL_COOL_PLATE;
+            }
+          }
+        }
+
+        // MWBC Kit (US9449858B2 Fig. 4): Transparent Quartz Reflector Cover (28) + Standoffs (33)
+        // On Radiance with raised reflector pedestal, seat MWBC right atop the raised pedestal while
+        // guaranteeing >= 2 fluid cells beneath jWaferBot so CFD stays strictly stable (0 NaN).
         if (hasMwbc) {
           iMwbcL = Math.max(iReflL, iCylInL + 1);
           iMwbcR = Math.min(iReflR, iCylInR - 1);
-          jMwbcBot = 0;
-          jMwbcTop = mwbcCellsY - 1;
+          if (isRadianceTop && jReflPedTop >= 1) {
+            jMwbcBot = jReflPedTop + 1;
+            jMwbcTop = Math.min(jWaferBot - 3, jReflPedTop + Math.max(1, Math.min(2, mwbcCellsY)));
+            if (jMwbcTop < jMwbcBot) jMwbcTop = jMwbcBot;
+          } else {
+            jMwbcBot = 0;
+            jMwbcTop = mwbcCellsY - 1;
+          }
           for (let j = jMwbcBot; j <= jMwbcTop; j++) {
             for (let i = iMwbcL; i <= iMwbcR; i++) {
               this.cellType[this.idx(i, j)] = CELL_MWBC_COVER;
@@ -2584,6 +2607,8 @@
         lowerPurgePorts,
         iLampL, iLampR, jWindowBot, jWindowTop,
         iCoolL, iCoolR, jCoolBot,
+        jReflPedTop,
+        hasRaisedReflectorPedestal: isRadianceTop && jReflPedTop >= 1,
         iChamL,
         iIns0, iIns1,
         iSvFlange,
@@ -3287,8 +3312,8 @@
             const isWin = j >= g.jWindowBot;
             this.T[id] = isWin ? (Twin + 0.24 * (Tw - Twin)) : (Twin + 25);
           } else if (ct === CELL_COOL_PLATE) {
-            // Water-cooled recessed upper cooling/reflector plate (180)
-            this.T[id] = TtopWall;
+            // Water-cooled upper cooling/reflector plate (Vulcan 180) OR raised central Reflector Pedestal (Radiance 330/335)
+            this.T[id] = g.hasRaisedReflectorPedestal ? TbotWall : TtopWall;
           } else if (ct === CELL_MWBC_COVER) {
             // US9449858B2: thermally isolated doped transparent quartz cover runs hotter (<400°C) to prevent condensation
             this.T[id] = Math.min(673.15, Twin + 0.17 * Math.max(0, Tw - Twin));
@@ -3851,7 +3876,7 @@
             const isWin = j >= g.jWindowBot;
             this.T[id] = isWin ? (Twin + 0.24 * (Tw - Twin)) : (Twin + 25.0);
           } else if (ct === CELL_COOL_PLATE) {
-            this.T[id] = Math.max(293.15, Twin);
+            this.T[id] = g.hasRaisedReflectorPedestal ? TbotBase : Math.max(293.15, Twin);
           } else if (ct === CELL_MWBC_COVER) {
             this.T[id] = Math.min(673.15, Twin + 0.17 * Math.max(0, Tw - Twin));
           } else if (ct === CELL_HEATED_CHUCK) {
@@ -5627,7 +5652,7 @@
         '轉子蓋環 (Rotor Cover)',
         this.geom.isNestedBackside ? '磁浮轉子 (Rotor · 寬環磁浮轉子)' : '磁浮轉子 (Magnetic Rotor)',
         '內嵌下燈頭 / 下石英窗 (106/114)',
-        '上水冷反射急冷板 (180)',
+        this.geom.hasRaisedReflectorPedestal ? '中央水冷反射台座與鍍鎳反射板 (330/335 · 5 mm 反射腔)' : '上水冷反射急冷板 (180)',
         'MWBC 透明石英反射防護蓋板 (US9449858B2)',
         '均勻環 (Uni Ring · 晶圓承載台階)',
         '支撐環 (Support Ring · 外延覆蓋至腔壁 3mm 間隙＋遮光肩部)',

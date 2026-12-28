@@ -827,10 +827,12 @@
       ctx.font = '600 9px "SF Mono", "JetBrains Mono", monospace';
       if (rec.soakWindow && rec.soakWindow.length === 2) {
         const peakMidX = mapX(0.5 * (rec.soakWindow[0] + rec.soakWindow[1]));
-        const labelX = Math.max(padL + 42, Math.min(padL + pw - 42, peakMidX));
+        const peakLblTxt = rec.peakChartLabel || rec.peakSpec;
+        const halfLblW = Math.max(42, ctx.measureText(peakLblTxt).width * 0.5 + 4);
+        const labelX = Math.max(padL + halfLblW, Math.min(padL + pw - halfLblW, peakMidX));
         ctx.fillStyle = '#991b1b';
         ctx.textAlign = 'center';
-        ctx.fillText(rec.peakChartLabel || rec.peakSpec, labelX, Math.max(padT + 11, yPeak - 6));
+        ctx.fillText(peakLblTxt, labelX, Math.max(padT + 11, yPeak - 6));
       }
       // Subtle step labels near bottom of Purge & Cool zones
       ctx.fillStyle = '#64748b';

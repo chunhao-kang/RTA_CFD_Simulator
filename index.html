@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>300mm RTA / RTP / DSA / Pyra / Helios / FLA / Veeco LSA101® — 2D Coupled CFD Solver (v75)</title>
-  <link rel="stylesheet" href="styles.css?v=75" />
+  <title>300mm RTA / RTP / DSA / Pyra / Helios / FLA / Veeco LSA101® — 2D Coupled CFD Solver (v76)</title>
+  <link rel="stylesheet" href="styles.css?v=76" />
 </head>
 <body>
   <div class="app-shell">
@@ -31,7 +31,7 @@
       <div class="header-actions">
         <button type="button" id="faultActiveBanner" class="fault-active-badge hidden" title="點擊展開異常／故障注入面板">⚠ 故障注入中 (Fault Active)</button>
         <div class="sim-clock">
-          <span class="clock-label">t =</span>
+          <span id="simTimeLabel" class="clock-label">CFD t =</span>
           <span id="simTimeDisplay" class="mono">0.00 s</span>
         </div>
         <div class="btn-group">
@@ -1208,19 +1208,19 @@
   </div>
 
   <!-- Scripts loaded in clean dependency order (works over both HTTP and direct file://) -->
-  <script src="js/constants.js?v=75"></script>
-  <script src="js/colormaps.js?v=75"></script>
-  <script src="js/thermalModel.js?v=75"></script>
-  <script src="js/dsaThermalModel.js?v=75"></script>
-  <script src="js/pyraThermalModel.js?v=75"></script>
-  <script src="js/heliosThermalModel.js?v=75"></script>
-  <script src="js/flaThermalModel.js?v=75"></script>
-  <script src="js/lsaThermalModel.js?v=75"></script>
-  <script src="js/solver.js?v=75"></script>
-  <script src="js/topSolver.js?v=75"></script>
-  <script src="js/renderer.js?v=75"></script>
-  <script src="js/topRenderer.js?v=75"></script>
-  <script src="js/charts.js?v=75"></script>
-  <script src="js/app.js?v=75"></script>
+  <script src="js/constants.js?v=76"></script>
+  <script src="js/colormaps.js?v=76"></script>
+  <script src="js/thermalModel.js?v=76"></script>
+  <script src="js/dsaThermalModel.js?v=76"></script>
+  <script src="js/pyraThermalModel.js?v=76"></script>
+  <script src="js/heliosThermalModel.js?v=76"></script>
+  <script src="js/flaThermalModel.js?v=76"></script>
+  <script src="js/lsaThermalModel.js?v=76"></script>
+  <script src="js/solver.js?v=76"></script>
+  <script src="js/topSolver.js?v=76"></script>
+  <script src="js/renderer.js?v=76"></script>
+  <script src="js/topRenderer.js?v=76"></script>
+  <script src="js/charts.js?v=76"></script>
+  <script src="js/app.js?v=76"></script>
 </body>
 </html>

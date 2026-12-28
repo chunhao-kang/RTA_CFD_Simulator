@@ -430,6 +430,7 @@
     btnSpikeRun: document.getElementById('btnSpikeRun'),
     experimentStatus: document.getElementById('experimentStatus'),
 
+    simTimeLabel: document.getElementById('simTimeLabel'),
     simTimeDisplay: document.getElementById('simTimeDisplay'),
     perspectiveTabs: document.getElementById('perspectiveTabs'),
     cfdSplitPanes: document.getElementById('cfdSplitPanes'),
@@ -3347,10 +3348,15 @@
     const m = solver.metrics;
     const p = solver.params;
     const isHeliosNow = isHeliosChamber();
+    const isRadianceNow = solver.params.chamberId === 'radiance_300';
 
-    el.simTimeDisplay.textContent = (isHeliosNow && spikeActive)
-      ? `${spikeElapsed.toFixed(2)} s`
-      : `${solver.simTime.toFixed(2)} s`;
+    if (spikeActive) {
+      if (el.simTimeLabel) el.simTimeLabel.textContent = 'Recipe t =';
+      el.simTimeDisplay.textContent = `${spikeElapsed.toFixed(2)} s`;
+    } else {
+      if (el.simTimeLabel) el.simTimeLabel.textContent = 'CFD t =';
+      el.simTimeDisplay.textContent = `${solver.simTime.toFixed(2)} s（穩態目標溫）`;
+    }
 
     // Regime card
     el.kpiRegime.textContent = m.regime;
@@ -3366,14 +3372,15 @@
     // Residence time & O2
     el.kpiTau.textContent = `${m.tauUpper.toFixed(2)} s`;
     const o2Str = m.o2MeanPpm < 10 ? m.o2MeanPpm.toFixed(1) : Math.round(m.o2MeanPpm);
-    el.kpiPurgeEst.textContent = `<5ppm≈${m.estPurge5ppmSec.toFixed(1)}s · O₂ ${o2Str}`;
+    el.kpiPurgeEst.textContent = `<5ppm≈${m.estPurge5ppmSec.toFixed(1)}s · O₂ ${o2Str} ppm`;
 
-    // Uniformity (Helios mode distinguishes convective gas heat-flux 1σ from annealing WiW temperature uniformity)
+    // Uniformity (Helios & Radiance distinguish convective gas heat-flux 1σ from annealing WiW temperature uniformity)
+    const isConvFluxClarified = isHeliosNow || isRadianceNow;
     el.kpiNu.textContent = `${m.wiwnuPct.toFixed(1)}%`;
     if (el.kpiNuLabel) {
-      el.kpiNuLabel.textContent = isHeliosNow ? '氣體對流熱通量 1σ' : '晶圓熱通量均勻性';
+      el.kpiNuLabel.textContent = isConvFluxClarified ? '氣體對流熱通量 1σ' : '晶圓熱通量均勻性';
     }
-    el.kpiHeatFlux.textContent = isHeliosNow
+    el.kpiHeatFlux.textContent = isConvFluxClarified
       ? '對流熱通量，非退火 WiW 溫度均勻性'
       : `${p.rpm > 0 ? '旋轉1σ' : '靜止1σ'} · ${(m.qMeanFlux / 1000).toFixed(1)}kW/m²`;
 

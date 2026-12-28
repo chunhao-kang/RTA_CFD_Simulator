@@ -600,32 +600,25 @@
       const outerR = c.rad + 7;
       const pxPerM = c.rad / s.R;
 
-      // VEECO LSA101®: Open Atmospheric XY Scanning Platform (NO sealed circular wall, NO ducts, NO N2 purge curtain!)
+      // VEECO LSA101® (v80): Open Atmospheric XY Scanning Platform (NO sealed wall, NO granite base, NO ducts, NO N2 curtain)
       if (s.isVeecoLsa) {
         const platL = c.cx - c.rad;
         const platT = c.cy - c.rad;
         const platW = c.rad * 2;
         const platH = c.rad * 2;
 
-        // Granite base frame outline around XY Dual-Axis Precision Scanning Stage
-        ctx.fillStyle = '#f1f5f9';
-        ctx.fillRect(platL - 7, platT - 7, platW + 14, platH + 14);
-        ctx.strokeStyle = '#64748b';
-        ctx.lineWidth = 1.4;
-        ctx.setLineDash([5, 4]);
-        ctx.strokeRect(platL - 7, platT - 7, platW + 14, platH + 14);
-        ctx.setLineDash([]);
-
-        // Dual-axis X/Y precision guide rails along platform perimeter
-        ctx.fillStyle = '#cbd5e1';
-        ctx.fillRect(platL - 5, platT - 5, platW + 10, 4);
-        ctx.fillRect(platL - 5, platT + platH + 1, platW + 10, 4);
-        ctx.fillRect(platL - 5, platT - 5, 4, platH + 10);
-        ctx.fillRect(platL + platW + 1, platT - 5, 4, platH + 10);
-
         // Inner open-ambient air field backdrop
         ctx.fillStyle = '#0f172a';
         ctx.fillRect(platL, platT, platW, platH);
+
+        // Clean dashed Open ATM Boundary framing the atmospheric scanning domain (~760 Torr)
+        ctx.save();
+        ctx.strokeStyle = '#475569';
+        ctx.lineWidth = 1.6;
+        ctx.setLineDash([6, 4]);
+        ctx.strokeRect(platL - 5, platT - 5, platW + 10, platH + 10);
+        ctx.setLineDash([]);
+        ctx.restore();
 
         this.insertBox = { x: platL - 28, y: c.cy - 40, w: 20, h: 80, svDoorPx: platL, svHalfPx: 40 };
         this.lsaPlatRect = { x: platL, y: platT, w: platW, h: platH };
@@ -1262,24 +1255,24 @@
         //   - Open Atmospheric XY Scanning Platform (NO circular vacuum wall, NO N2 purge curtain!)
         //   - Moving Heated Wafer Chuck + 300 mm Wafer translating live at (stageOffsetXMm, stageOffsetZMm)
         //     with raster scan lanes, 0 RPM static orientation notch & crisp XY scan velocity arrow (v_x)
-        //   - Upper FIXED CO2 Optical Head Gantry Bridge + FIXED 10.6 µm p-polarized Line Beam at world center (c.cx, c.cy)
-        //   - Adjacent 10 kHz Thermal Emission Detector target reticle aimed at heated line zone
-        //   - Optional Leading Wider Preheat Beam drawn ONLY when lsaDualBeam === true (upstream -stageVelDir)
+        //   - Pure Single-Beam Rofin CO2 10.6 µm Line Beam entering from left Optical Module at Brewster angle
+        //   - Right-side Brewster 10 kHz Emission sightline aimed at fixed Line Image at world center (c.cx, c.cy)
+        //   - Moving 300 mm Wafer + annular Water-Cooled Skirt (500) + 4-Layer Heated Chuck on XY Scanning Stage
         // =========================================================================
         const lsa = s.lsaThermalModel ? s.lsaThermalModel.getState() : null;
-        const dualBeam = !!(lsa ? lsa.lsaDualBeam : s.params.lsaDualBeam);
         const offXMm = lsa ? lsa.stageOffsetXMm : 0;
         const offZMm = lsa ? lsa.stageOffsetZMm : 0;
         const velDir = lsa ? (lsa.stageVelDir || 1) : 1;
-        const dwellMs = lsa ? lsa.dwellTimeMs : 0.4;
         const scanSpeedMmS = lsa ? lsa.scanSpeedMmS : 250;
         const beamLenMm = lsa ? (lsa.beamLengthMm || 26.0) : 26.0;
 
         const pxPerM = c.rad / s.R;
         const pxPerMm = pxPerM * 1e-3;
-        const chuckR = c.rad * ((s.Rchuck || 0.159) / s.R);
+        const gMm = s.geomMm || (global.RTPConstants ? global.RTPConstants.computeChamberGeometryMm(s.getChamber()) : null);
+        const skirtInR = c.rad * ((((gMm && gMm.skirtInRadMm) || 152.0) * 1e-3) / s.R);
+        const skirtOutR = c.rad * ((((gMm && gMm.skirtOutRadMm) || 174.0) * 1e-3) / s.R);
 
-        // Moving Heated Wafer Chuck + 300 mm Wafer live center on XY Dual-Axis Scanning Stage!
+        // Moving 4-Layer Chuck + Water-Cooled Skirt (500) + 300 mm Wafer live center on XY Scanning Stage
         const movCx = c.cx + offXMm * pxPerMm;
         const movCy = c.cy - offZMm * pxPerMm; // +Z up -> -Y canvas
 
@@ -1288,27 +1281,36 @@
         ctx.rect(c.cx - c.rad, c.cy - c.rad, c.rad * 2, c.rad * 2);
         ctx.clip();
 
-        // 1. Subtle XY stage sub-carriage crossbars linked to moving chuck
-        ctx.strokeStyle = 'rgba(203, 213, 225, 0.34)';
-        ctx.lineWidth = 2.0;
+        // 1. Subtle XY stage guide crossbars linked to moving chuck
+        ctx.strokeStyle = 'rgba(203, 213, 225, 0.30)';
+        ctx.lineWidth = 1.8;
         ctx.beginPath();
         ctx.moveTo(c.cx - c.rad, movCy); ctx.lineTo(c.cx + c.rad, movCy);
         ctx.moveTo(movCx, c.cy - c.rad); ctx.lineTo(movCx, c.cy + c.rad);
         ctx.stroke();
 
-        // 2. Moving Heated Wafer Chuck outer ring (waferR -> chuckR)
+        // 2. Peripheral Annular Water-Cooled Skirt (500) surrounding wafer outer edge (US7731798B2 FIG. 2)
         ctx.beginPath();
-        ctx.arc(movCx, movCy, chuckR, 0, Math.PI * 2);
-        ctx.arc(movCx, movCy, waferR, 0, Math.PI * 2, true);
-        ctx.fillStyle = 'rgba(217, 119, 6, 0.28)';
+        ctx.arc(movCx, movCy, skirtOutR, 0, Math.PI * 2);
+        ctx.arc(movCx, movCy, skirtInR, 0, Math.PI * 2, true);
+        ctx.fillStyle = 'rgba(59, 130, 246, 0.34)';
         ctx.fill('evenodd');
-        ctx.strokeStyle = 'rgba(251, 146, 60, 0.88)';
-        ctx.lineWidth = 1.4;
+        ctx.strokeStyle = 'rgba(147, 197, 253, 0.92)';
+        ctx.lineWidth = 1.45;
         ctx.beginPath();
-        ctx.arc(movCx, movCy, chuckR, 0, Math.PI * 2);
+        ctx.arc(movCx, movCy, skirtOutR, 0, Math.PI * 2);
         ctx.stroke();
+        // Dashed internal water-cooling channel ring inside Water-Cooled Skirt (500)
+        ctx.save();
+        ctx.strokeStyle = 'rgba(224, 242, 254, 0.72)';
+        ctx.lineWidth = 1.0;
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        ctx.arc(movCx, movCy, 0.5 * (skirtInR + skirtOutR), 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
 
-        // 3. Moving 300 mm Silicon Wafer perimeter + faint serpentine raster lanes (moves WITH wafer!)
+        // 3. Moving 300 mm Silicon Wafer perimeter + faint serpentine raster lanes
         ctx.save();
         ctx.beginPath();
         ctx.arc(movCx, movCy, waferR, 0, Math.PI * 2);
@@ -1328,7 +1330,7 @@
         ctx.restore();
 
         ctx.strokeStyle = 'rgba(254, 240, 138, 0.94)';
-        ctx.lineWidth = 1.85;
+        ctx.lineWidth = 1.8;
         ctx.beginPath();
         ctx.arc(movCx, movCy, waferR, 0, Math.PI * 2);
         ctx.stroke();
@@ -1342,23 +1344,32 @@
         ctx.lineWidth = 0.9;
         ctx.stroke();
 
-        // Crisp XY Stage scan velocity vector arrow on moving wafer/chuck (v_x, dwell = w / v_x)
+        // Water-Cooled Skirt (500) crisp callout along top of annular skirt ring
+        ctx.font = '700 7.0px "SF Mono", "JetBrains Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.strokeStyle = 'rgba(15, 23, 42, 0.90)';
+        ctx.lineWidth = 2.4;
+        const skirtLblY = Math.max(c.cy - c.rad + 10, movCy - skirtOutR - 7);
+        ctx.strokeText('Water-Cooled Skirt (500)', movCx, skirtLblY);
+        ctx.fillStyle = '#bfdbfe';
+        ctx.fillText('Water-Cooled Skirt (500)', movCx, skirtLblY);
+
+        // Crisp XY Stage scan velocity vector arrow on moving wafer/chuck
         const vArrowLen = Math.max(20, Math.min(34, waferR * 0.36));
         const vAy = movCy + waferR * 0.56;
         const vAx0 = movCx - velDir * (vArrowLen * 0.5);
         const vAx1 = movCx + velDir * (vArrowLen * 0.5);
         this.drawFlowArrow(ctx, vAx0, vAy, vAx1, vAy, '#38bdf8', 2.2);
-        ctx.font = '700 7.6px "SF Mono", "JetBrains Mono", monospace';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
+        ctx.font = '700 7.3px "SF Mono", "JetBrains Mono", monospace';
         ctx.strokeStyle = 'rgba(15, 23, 42, 0.90)';
-        ctx.lineWidth = 2.6;
-        const stageLbl = `晶圓/Chuck 移動 ${velDir > 0 ? '→' : '←'} vₓ=${Math.round(scanSpeedMmS)}mm/s`;
+        ctx.lineWidth = 2.5;
+        const stageLbl = `晶圓/Chuck ${velDir > 0 ? '→' : '←'} vₓ=${Math.round(scanSpeedMmS)}mm/s`;
         ctx.strokeText(stageLbl, movCx, vAy + 11);
         ctx.fillStyle = '#e0f2fe';
         ctx.fillText(stageLbl, movCx, vAy + 11);
 
-        // 4. Trailing thermal cooling wake downstream (+velDir) from FIXED CO2 line beam at center (c.cx, c.cy)
+        // 4. Trailing thermal cooling wake downstream (+velDir) from fixed CO2 line beam at center (c.cx, c.cy)
         const halfBeamPx = Math.max(10, 0.5 * beamLenMm * pxPerMm);
         const wakeLenPx = Math.max(22, Math.min(48, 36.0 * pxPerMm));
         const wakeGrad = ctx.createLinearGradient(c.cx, c.cy, c.cx + velDir * wakeLenPx, c.cy);
@@ -1369,34 +1380,33 @@
         const wakeX = velDir > 0 ? c.cx : (c.cx - wakeLenPx);
         ctx.fillRect(wakeX, c.cy - halfBeamPx, wakeLenPx, halfBeamPx * 2);
 
-        // 5. Optional Leading Wider Preheat Beam (ONLY drawn when lsaDualBeam === true, strictly upstream -velDir!)
-        if (dualBeam) {
-          const preLeadPx = Math.max(16, Math.min(34, 26.0 * pxPerMm));
-          const preX = c.cx - velDir * preLeadPx;
-          const preW = Math.max(10, 15.0 * pxPerMm);
-          const preHalfH = halfBeamPx + 5;
-          const pGrad = ctx.createRadialGradient(preX, c.cy, 2, preX, c.cy, Math.max(preW, preHalfH));
-          pGrad.addColorStop(0, 'rgba(253, 224, 71, 0.72)');
-          pGrad.addColorStop(0.55, 'rgba(245, 158, 11, 0.40)');
-          pGrad.addColorStop(1, 'rgba(245, 158, 11, 0)');
-          ctx.fillStyle = pGrad;
-          ctx.fillRect(preX - preW, c.cy - preHalfH - 4, preW * 2, (preHalfH + 4) * 2);
-
-          ctx.strokeStyle = 'rgba(251, 191, 36, 0.92)';
-          ctx.lineWidth = 1.25;
-          ctx.setLineDash([3, 2]);
-          ctx.strokeRect(preX - preW * 0.5, c.cy - preHalfH, preW, preHalfH * 2);
-          ctx.setLineDash([]);
-        }
-
-        // 6. Upper FIXED CO2 Optical Head Gantry Bridge outline (fixed vertical bridge spanning center x = c.cx)
-        ctx.strokeStyle = 'rgba(148, 163, 184, 0.42)';
-        ctx.lineWidth = 1.1;
+        // 5. Left incoming Rofin CO2 10.6 µm Brewster beam projection ray -> Center Line Beam
+        ctx.strokeStyle = 'rgba(239, 68, 68, 0.38)';
+        ctx.lineWidth = 5.0;
+        ctx.beginPath();
+        ctx.moveTo(c.cx - c.rad, c.cy);
+        ctx.lineTo(c.cx, c.cy);
+        ctx.stroke();
+        ctx.strokeStyle = '#f87171';
+        ctx.lineWidth = 1.4;
         ctx.setLineDash([4, 3]);
-        ctx.strokeRect(c.cx - 18, c.cy - c.rad + 2, 36, c.rad * 2 - 4);
+        ctx.beginPath();
+        ctx.moveTo(c.cx - c.rad, c.cy);
+        ctx.lineTo(c.cx - 4, c.cy);
+        ctx.stroke();
         ctx.setLineDash([]);
 
-        // 7. FIXED CO2 10.6 µm Line Beam at center (c.cx, c.cy) — NEVER moves!
+        // 6. Right-side Brewster 10 kHz Thermal Emission collection sightline -> Right Detector
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 1.35;
+        ctx.setLineDash([4, 2.5]);
+        ctx.beginPath();
+        ctx.moveTo(c.cx + 5, c.cy);
+        ctx.lineTo(c.cx + c.rad, c.cy);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // 7. FIXED Rofin CO2 10.6 µm Line Beam at center (c.cx, c.cy)
         ctx.strokeStyle = 'rgba(239, 68, 68, 0.55)';
         ctx.lineWidth = 6.5;
         ctx.beginPath();
@@ -1418,26 +1428,27 @@
         ctx.lineTo(c.cx, c.cy + halfBeamPx - 1);
         ctx.stroke();
 
-        // 8. Adjacent 10 kHz Thermal Emission Detector target reticle locked on fixed beam center
+        // 8. 10 kHz Emission Detector target reticle locked on fixed Line Beam center
         ctx.strokeStyle = '#38bdf8';
         ctx.lineWidth = 1.2;
         ctx.beginPath();
         ctx.arc(c.cx, c.cy, 6.2, 0, Math.PI * 2);
         ctx.stroke();
-        ctx.beginPath();
-        ctx.moveTo(c.cx - 9, c.cy); ctx.lineTo(c.cx - 4.5, c.cy);
-        ctx.moveTo(c.cx + 4.5, c.cy); ctx.lineTo(c.cx + 9, c.cy);
-        ctx.stroke();
 
-        // Compact fixed-beam callout directly above fixed line beam
-        ctx.font = '700 7.4px "SF Mono", "JetBrains Mono", monospace';
+        // Crisp labels for Rofin CO2 10.6 µm Line Beam & Right-side Brewster 10 kHz Emission
+        ctx.font = '700 7.1px "SF Mono", "JetBrains Mono", monospace';
         ctx.textAlign = 'center';
-        ctx.strokeStyle = 'rgba(15, 23, 42, 0.90)';
-        ctx.lineWidth = 2.4;
-        const beamLbl = dualBeam ? '固定 CO₂ 10.6µm + 選配預熱' : '固定 CO₂ 10.6µm 線光束';
-        ctx.strokeText(beamLbl, c.cx, c.cy - halfBeamPx - 9);
+        ctx.strokeStyle = 'rgba(15, 23, 42, 0.92)';
+        ctx.lineWidth = 2.5;
+        ctx.strokeText('Rofin CO₂ 10.6 µm Line Beam', c.cx, c.cy - halfBeamPx - 9);
         ctx.fillStyle = '#fecaca';
-        ctx.fillText(beamLbl, c.cx, c.cy - halfBeamPx - 9);
+        ctx.fillText('Rofin CO₂ 10.6 µm Line Beam', c.cx, c.cy - halfBeamPx - 9);
+
+        ctx.font = '700 6.8px "SF Mono", "JetBrains Mono", monospace';
+        ctx.textAlign = 'right';
+        ctx.strokeText('Brewster 10 kHz Emission →', c.cx + c.rad - 6, c.cy - 9);
+        ctx.fillStyle = '#7dd3fc';
+        ctx.fillText('Brewster 10 kHz Emission →', c.cx + c.rad - 6, c.cy - 9);
 
         ctx.restore();
         return;
@@ -3678,55 +3689,73 @@
         ctx.fillText('Fig. 1(b)  Top View', titleX, 14);
       }
 
-      // VEECO LSA101® Top-Down Annotations
+      // VEECO LSA101® (v80) Pure Single-Beam Top-Down Annotations
       if (isVeecoLsaAnn) {
         const lsa = s.lsaThermalModel ? s.lsaThermalModel.getState() : null;
-        const dualBeam = !!(lsa ? lsa.lsaDualBeam : s.params.lsaDualBeam);
         const peakC = Math.round(lsa ? lsa.T_peak_surface : 1300);
         const chuckC = Math.round(lsa ? lsa.T_chuck : 400);
         const dwellMs = lsa ? lsa.dwellTimeMs : 0.4;
         const speedMmS = Math.round(lsa ? lsa.scanSpeedMmS : 250);
+        const fluJ = lsa && Number.isFinite(lsa.absorbedFluenceJCm2) ? lsa.absorbedFluenceJCm2.toFixed(1) : '15.4';
 
-        const lsaPillTxt = dualBeam
-          ? `Dual-Beam · Chuck ${chuckC}°C → ${peakC}°C · ${dwellMs >= 1 ? dwellMs.toFixed(1) : dwellMs.toFixed(2)}ms`
-          : `Single Beam · Chuck ${chuckC}°C → ${peakC}°C · ${dwellMs >= 1 ? dwellMs.toFixed(1) : dwellMs.toFixed(2)}ms`;
-        ctx.font = '700 7.9px "SF Mono", "JetBrains Mono", monospace';
+        const lsaPillTxt = `Single Beam · ${chuckC}→${peakC}°C · ${fluJ} J/cm² abs · ${dwellMs >= 1 ? dwellMs.toFixed(1) : dwellMs.toFixed(2)}ms`;
+        ctx.font = '700 7.7px "SF Mono", "JetBrains Mono", monospace';
         const lpw = ctx.measureText(lsaPillTxt).width + 10;
-        ctx.fillStyle = dualBeam ? '#fffbeb' : '#fef2f2';
-        ctx.strokeStyle = dualBeam ? '#d97706' : '#dc2626';
+        ctx.fillStyle = '#fef2f2';
+        ctx.strokeStyle = '#dc2626';
         ctx.lineWidth = 1.0;
         this.roundRect(ctx, cw - lpw - 8, 5, lpw, 17, 2.5);
         ctx.fill();
         ctx.stroke();
-        ctx.fillStyle = dualBeam ? '#b45309' : '#b91c1c';
+        ctx.fillStyle = '#b91c1c';
         ctx.textAlign = 'center';
         ctx.fillText(lsaPillTxt, cw - lpw * 0.5 - 8, 13.8);
 
-        // Top bridge note above rectangular open platform
+        // Top Open ATM Boundary caption cleanly above dashed frame
         ctx.textAlign = 'center';
         ctx.fillStyle = '#334155';
-        ctx.font = '600 7.8px "Helvetica Neue", "Inter", sans-serif';
+        ctx.font = '600 7.6px "Helvetica Neue", "Inter", sans-serif';
         ctx.fillText(
-          `XY 雙軸掃描平台 (0 RPM · vₓ=${speedMmS} mm/s) · 中央固定 CO₂ 10.6 µm 光束＋10 kHz 偵測器`,
+          `Open ATM Boundary (~760 Torr) · XY Scanning Stage (0 RPM · vₓ=${speedMmS} mm/s)`,
           c.cx,
           Math.max(27, c.cy - c.rad - 12)
         );
 
-        // Bottom honest open-atmospheric disclosure captions (zero overlap)
+        // Left / Right side margin badges indicating Left Optical Module & Right Brewster 10 kHz Emission
+        if (c.cx - c.rad > 54) {
+          ctx.save();
+          ctx.textAlign = 'right';
+          ctx.fillStyle = '#b91c1c';
+          ctx.font = '700 7.1px "SF Mono", "JetBrains Mono", monospace';
+          ctx.fillText('Rofin CO₂', c.cx - c.rad - 10, c.cy - 6);
+          ctx.fillText('10.6 µm →', c.cx - c.rad - 10, c.cy + 5);
+          ctx.restore();
+        }
+        if (cw - (c.cx + c.rad) > 54) {
+          ctx.save();
+          ctx.textAlign = 'left';
+          ctx.fillStyle = '#0369a1';
+          ctx.font = '700 7.1px "SF Mono", "JetBrains Mono", monospace';
+          ctx.fillText('Brewster', c.cx + c.rad + 10, c.cy - 6);
+          ctx.fillText('10 kHz L2', c.cx + c.rad + 10, c.cy + 5);
+          ctx.restore();
+        }
+
+        // Bottom concise engineering captions (zero overlap)
         const botY1 = Math.min(ch - 18, c.cy + c.rad + 16);
         const botY2 = Math.min(ch - 7, botY1 + 11);
         ctx.textAlign = 'center';
         ctx.fillStyle = '#334155';
-        ctx.font = '600 7.6px "Helvetica Neue", "Inter", "PingFang TC", sans-serif';
+        ctx.font = '600 7.4px "Helvetica Neue", "Inter", "PingFang TC", sans-serif';
         ctx.fillText(
-          '開放式常壓周圍氣氛（Open ATM Ambient, ~760 Torr）受加熱 Chuck 浮力自然對流與平台掃描帶動',
+          '純單光束 Rofin CO₂ 10.6 µm Line Beam · 外圍環狀 Water-Cooled Skirt (500) · 右側 Brewster 10 kHz Emission',
           c.cx,
           botY1
         );
         ctx.fillStyle = '#64748b';
-        ctx.font = '500 7.2px "Helvetica Neue", "Inter", "PingFang TC", sans-serif';
+        ctx.font = '500 7.1px "Helvetica Neue", "Inter", "PingFang TC", sans-serif';
         ctx.fillText(
-          '公開資料未揭露主動氣簾配置；無 LSA201 微腔與真空系統 · 選配雙光束預熱可於左側切換',
+          '開放式常壓周圍氣氛（Open ATM Boundary, ~760 Torr），無真空腔與無 LSA201 微腔',
           c.cx,
           botY2
         );

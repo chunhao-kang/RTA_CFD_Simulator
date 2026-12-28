@@ -571,8 +571,8 @@
       pressureTag: '開放常壓',
       pressureRangeLabel: 'Open ATM (~760T)',
       image: 'assets/tools/veeco_lsa101.jpg',
-      shortSpecs: ['300 mm', 'CO₂ 10.6µm', '0.2–40 ms', '10 kHz 閉迴路'],
-      summary: '300mm 開放式常壓 CO₂ 10.6 µm 布魯斯特角雷射尖峰退火：固定式光學頭＋XY 雙軸掃描加熱吸盤（0.2–40 ms、峰溫至 1350°C、10 kHz 閉迴路測溫、選配雙光束預熱）。',
+      shortSpecs: ['300 mm', 'Rofin CO₂ 10.6µm', '0.2–40 ms', 'L1/L2 10 kHz'],
+      summary: '300mm 開放式常壓純單光束 Rofin CO₂ 10.6 µm 布魯斯特角雷射尖峰退火：左側獨立折疊光路模組（內迴路 L1 HgCdTe）＋右側 10 kHz 熱發射外迴路 L2 PID＋4 層加熱吸盤／水冷 Skirt (500)／Lift Pins (700) 與 XY 掃描平台。',
       chamberArch: 'veeco_lsa',
       isAtmospheric: true,
       isOpenAmbient: true,
@@ -581,38 +581,39 @@
       maxPressureTorr: 760,
       defaultPressureTorr: 760,
       defaultPresetId: 'lsa_usj_single',
-      heatingSide: 'co2_laser_top',    // Fixed upper CO2 10.6 µm Brewster-angle optical head + moving heated chuck on XY stage
+      heatingSide: 'co2_laser_top',    // Left independent Rofin CO2 10.6 µm optical module + 4-layer heated chuck on XY scanning stage
       rotationSupported: false,        // 0 RPM (XY raster scanning stage, no wafer rotation)
       defaultRpm: 0,
       maxRpm: 0,
       defaultLowerPurgeSlm: 0,
       waferDiaMm: 300,
-      chamberDiaMm: 520,               // 開放式常壓掃描域寬度（工程視覺域，容納 300 mm 晶圓於 XY 平台水平往復掃描）
-      chuckDiaMm: 318,                 // 移動式加熱晶圓吸盤直徑（工程可調參數）
-      chuckThickMm: 9.0,               // 加熱吸盤厚度（工程可調參數）
-      xyStageThickMm: 10.0,            // XY 雙軸精密掃描平台底座高度（工程可調參數）
+      chamberDiaMm: 520,               // 開放式常壓掃描域寬度（工程視覺域，容納 300 mm 晶圓與外圍水冷 Skirt 500 往復掃描）
+      chuckDiaMm: 318,                 // 4 層移動式加熱晶圓吸盤直徑（US7731798B2 FIG. 2）
+      chuckThickMm: 16.0,              // 4 層加熱吸盤剖面厚度（Top Plate / Heater Module / Insulator / Cooling Plate）
+      skirtInRadMm: 152.0,             // 外圍水冷保護裙 Water-Cooled Skirt (500) 內半徑（晶圓外緣外側）
+      skirtOutRadMm: 174.0,            // 外圍水冷保護裙 Water-Cooled Skirt (500) 外半徑
+      xyStageThickMm: 10.0,            // XY Scanning Stage (25–1000 mm/s) 底座高度
       waferThickMm: 2.5,               // 2D CFD 網格視覺厚度（1D LSA 熱模型採用精確 775 µm）
-      openAirGapMm: 42.0,              // 晶圓表層至上方固定式 CO₂ 光學頭底面之開放常壓空氣域高度
-      upperGapMm: 42.0,                // 等效上開放空氣域高度（供無因次 Ra/Gr/Kn 計算）
-      lowerGapMm: 19.0,                // 等效加熱吸盤＋XY 掃描平台高度
-      opticsHeadBoxMm: 16.0,           // 上方固定式 CO₂ 光學頭＋10 kHz 偵測器外罩高度
-      opticsHeadWidthMm: 168.0,        // 上方固定式光學頭跨度（含斜射布魯斯特角出光口與 10 kHz 偵測器）
+      openAirGapMm: 46.0,              // 晶圓表層上方開放式常壓空氣流場域高度（虛線開放邊界，無上方遮擋黑盒）
+      upperGapMm: 46.0,                // 等效上開放空氣域高度（供無因次 Ra/Gr/Kn 計算）
+      lowerGapMm: 26.0,                // 等效 4 層加熱吸盤＋XY 掃描平台高度
+      opticsHeadBoxMm: 0.0,            // v80：光學模組移至左側獨立外框，開放常壓流場區正上方完全無懸浮黑盒
+      opticsHeadWidthMm: 0.0,
       inletSlitHeightMm: 0,
       inletArcDeg: 0,
       exhaustMode: 'open_ambient',     // 開放式常壓周圍氣氛（Open ATM Ambient, ~760 Torr），無真空泵與無主動氣簾
       exhaustArcDeg: 0,
       slitValveType: 'vulcan_lmotion',
-      pyrometerCount: 0,               // 採用 10 kHz Thermal Emission Detector 閉迴路測溫（~±10°C，Ultratech 2011 JTG）
+      pyrometerCount: 0,               // 採用右側 Brewster 10 kHz Thermal Emission Detector 外迴路 L2 閉迴路測溫（~±10°C）
       pumpSpeedLps: 0,
       valveCmaxLps: 0,
       mwbcCoverThickMm: 0,
-      hasLiftPins: false,              // 隱藏頂針控制
-      // Veeco LSA101 預設熱模型參數
+      hasLiftPins: false,              // 隱藏 AMAT 三頂針切換（Veeco LSA101 採 Chuck 外緣 Lift Pins 700 示意）
+      // Veeco LSA101 純單光束預設熱模型參數（opticalCouplingFactor = 1.0 校準後）
       defaultChuckTempC: 400,
       defaultDwellTimeMs: 0.4,
-      defaultLaserPowerDensityKwCm2: 194,
-      defaultLsaDualBeam: false,       // 標準預設：單光束（Single Beam）
-      description: '300mm Veeco LSA101®（原 Ultratech LSA101）開放式常壓 CO₂ 10.6 µm 雷射尖峰退火平台（Laser Spike Anneal, LSA；參考 US20060113290A1、Ultratech Datasheet / 2011 JTG Presentation、Semiconductor Digest 2014）：開放式常壓周圍氣氛（Open ATM Ambient, ~760 Torr）受加熱 Chuck 浮力自然對流與平台掃描帶動；公開資料未揭露主動氣簾配置；無 LSA201 微腔與真空系統。上方為固定式 CO₂ 光學頭以 p 偏振 10.6 µm 線光束於布魯斯特角（~74°–75° 斜向入射矽表面法線）聚焦，並配置 10 kHz 熱發射偵測器（Thermal Emission Detector）進行閉迴路控溫（穩定度 ~±10°C）；下方為裝載於 XY 雙軸精密掃描平台上的加熱晶圓吸盤（Heated Wafer Chuck），帶動 300 mm 晶圓往復 Raster 掃描（駐留 0.2–40 ms、峰溫可達 1350°C、0 RPM 不旋轉）。標準預設為單光束（Single Beam），可切換選配雙光束預熱（Optional Dual-Beam Preheat）。Chuck 溫度來源：專利實施例 US20060113290A1 約 400°C、低溫雙光束應用（Ultratech 2011）約 150–250°C；標準量產機官方範圍未揭露（絕非 300–450°C 官方規格）。'
+      defaultLaserPowerDensityKwCm2: 58.5,
+      description: '300mm Veeco LSA101®（純單光束 Rofin CO₂ 10.6 µm 開放式常壓雷射尖峰退火平台；依 US8014427B1 FIG. 1A/1C、US7744274B1 FIG. 1、US8691598B1 FIG. 1、US7731798B2 FIG. 2/7C、US20060113290A1）：開放式常壓周圍氣氛（Open ATM Ambient, ~760 Torr，虛線開放邊界），無真空腔與無 LSA201 微腔。左側外部為獨立光學模組框（Rofin CO₂ 10.6 µm → FM1–FM4 折疊鏡 → CL1 → SF1 空間濾波器 → CL2 → Knife-Edge Aperture → CRL → CFL），以接近 74°–75° p 偏振布魯斯特角斜射聚焦於晶圓表面形成 Line Image；折疊鏡具微量分光至 HgCdTe 功率偵測器構成內迴路 L1。右側以 65°–75° 布魯斯特角經 P-polarizer → Relay Lens → Fiber Bundle → 10 kHz Emission Detector 構成外迴路 L2 PID 雙迴路抑噪控溫（~±10°C）。晶圓下方為 4 層加熱 Chuck（Top Plate / Heater Module ~400–450°C / Insulator / Cooling Plate）、外緣水冷 Skirt (500)、底部中央驅動外緣伸出 Lift Pins (700) 與 XY Scanning Stage (25–1000 mm/s)。'
     }
   };
 
@@ -676,17 +677,19 @@
     const waferRadMm = ch.waferDiaMm * 0.5;
 
     if (isVeecoLsa) {
-      // Veeco LSA101® (300 mm Open Atmospheric CO2 10.6 µm Laser Spike Anneal):
-      //   - Open Atmospheric Ambient (~760 Torr): NO vacuum chamber, NO pump, NO throttle valve, NO N2 purge curtain
-      //   - Upper FIXED CO2 Optical Head (p-polarized 10.6 µm line beam at Brewster angle ~74°–75°) + 10 kHz Thermal Emission Detector
-      //   - Lower Heated Wafer Chuck carrying 300 mm wafer mounted on XY Dual-Axis Precision Scanning Stage
+      // Veeco LSA101® (300 mm Open Atmospheric Pure Single-Beam Rofin CO2 10.6 µm LSA):
+      //   - Open Atmospheric Ambient (~760 Torr, dashed Open ATM Boundary): NO overhead floating black box!
+      //   - Left external Independent Optical Module (US8014427B1 + US8691598B1 L1) + Right Brewster 10 kHz Emission (US7744274B1 L2)
+      //   - 4-Layer Heated Wafer Chuck (US7731798B2 FIG. 2) + peripheral Water-Cooled Skirt (500) + Lift Pins (700) on XY Scanning Stage
       const xyStageThickMm = ch.xyStageThickMm !== undefined ? ch.xyStageThickMm : 10.0;
-      const chuckThickMm = ch.chuckThickMm !== undefined ? ch.chuckThickMm : 9.0;
+      const chuckThickMm = ch.chuckThickMm !== undefined ? ch.chuckThickMm : 16.0;
       const waferThickMm = ch.waferThickMm !== undefined ? ch.waferThickMm : 2.5;
-      const openAirGapMm = ch.openAirGapMm !== undefined ? ch.openAirGapMm : 42.0;
-      const opticsHeadBoxMm = ch.opticsHeadBoxMm !== undefined ? ch.opticsHeadBoxMm : 16.0;
-      const opticsHeadHalfWidthMm = (ch.opticsHeadWidthMm || 168.0) * 0.5;
+      const openAirGapMm = ch.openAirGapMm !== undefined ? ch.openAirGapMm : 46.0;
+      const opticsHeadBoxMm = ch.opticsHeadBoxMm !== undefined ? ch.opticsHeadBoxMm : 0.0;
+      const opticsHeadHalfWidthMm = (ch.opticsHeadWidthMm || 0.0) * 0.5;
       const chuckRadMm = (ch.chuckDiaMm || 318.0) * 0.5;
+      const skirtInRadMm = ch.skirtInRadMm !== undefined ? ch.skirtInRadMm : 152.0;
+      const skirtOutRadMm = ch.skirtOutRadMm !== undefined ? ch.skirtOutRadMm : 174.0;
 
       const stageBotMm = 0.0;
       const stageTopMm = xyStageThickMm;
@@ -741,6 +744,8 @@
         chuckThickMm,
         chuckBotMm,
         chuckTopMm,
+        skirtInRadMm,
+        skirtOutRadMm,
         openAirGapMm,
         opticsHeadBoxMm,
         opticsBotMm,
@@ -2091,14 +2096,14 @@
       note: 'Ge / 先進通道 Soak Pulse 退火（SCREEN 2015 JTG）：下方輔助預熱維持 350°C 平台，上方閃光採 1.4 ms 主脈衝搭配 4.0 ms 維持段（Soak Pulse，46.0 J/cm²）將表層溫控於 ~850°C（低於 Ge 熔點 938°C）達成高電性活化與低缺陷密度；量產機腔壓與氣體流量未揭露，以常壓低氧 N₂ 氣氛建模。'
     },
 
-    // --- VEECO LSA101® 300mm CO2 10.6 µm OPEN ATMOSPHERIC LASER SPIKE ANNEAL (LSA) PRESETS ---
+    // --- VEECO LSA101® 300mm PURE SINGLE-BEAM ROFIN CO2 10.6 µm OPEN ATMOSPHERIC LSA PRESETS ---
     lsa_usj_single: {
       id: 'lsa_usj_single',
       patentId: 'US20060113290A1',
       year: 'LSA',
-      patentTitle: 'CO₂ 10.6 µm Single-Beam Brewster-Angle USJ Laser Spike Anneal (Chuck 400°C → Peak ~1300°C, 0.4 ms)',
+      patentTitle: 'Rofin CO₂ 10.6 µm Single-Beam Brewster-Angle USJ Laser Spike Anneal (Chuck 400°C → Peak ~1300°C, 0.4 ms)',
       patentUrl: 'https://patents.google.com/patent/US20060113290A1/en',
-      tag: 'US20060113290A1',
+      tag: 'USJ · 0.4 ms',
       name: 'USJ 單光束 CO₂ 雷射尖峰退火 (400→1300°C · 0.4ms)',
       chamberId: 'veeco_lsa101_300',
       gasId: 'N2',
@@ -2111,16 +2116,15 @@
       rpm: 0,
       chuckTempC: 400,
       dwellTimeMs: 0.4,
-      laserPowerDensityKwCm2: 194,
-      lsaDualBeam: false,
-      note: '標準單光束 USJ 雷射尖峰退火（參考 US20060113290A1 實施例約 400°C 加熱吸盤、Ultratech Datasheet / 2011 JTG Presentation）：固定式 CO₂ 10.6 µm p 偏振線光束以布魯斯特角（~74°–75°）斜向照射，XY 雙軸掃描平台以 250 mm/s（0.4 ms 駐留）帶動 300 mm 晶圓掃描，表層尖峰達 ~1300°C 後經矽本體自淬冷並由 10 kHz 熱發射偵測器閉迴路穩控（~±10°C）。開放式常壓周圍氣氛（Open ATM Ambient, ~760 Torr），公開資料未揭露主動氣簾配置；無 LSA201 微腔與真空系統。'
+      laserPowerDensityKwCm2: 58.5,
+      note: '標準純單光束 USJ 雷射尖峰退火（參考 US20060113290A1、US8014427B1、US8691598B1、US7744274B1）：左側獨立光學模組由 Rofin CO₂ 10.6 µm 雷射經 FM1–FM4 / CL1 / SF1 / CL2 / Knife-Edge / CRL / CFL 以布魯斯特角（~74°–75° p 偏振）斜射聚焦，入射功率密度 ~58.5 kW/cm²（吸收能量密度 ~15.4 J/cm²），XY 平台以 250 mm/s（0.4 ms 駐留）帶動 4 層加熱吸盤（400°C）與晶圓掃描，表層尖峰達 ~1300°C 並由內迴路 L1 (HgCdTe) 與右側外迴路 L2 (10 kHz Emission Detector) 雙迴路 PID 穩控（~±10°C）。開放式常壓周圍氣氛（Open ATM ~760 Torr）。'
     },
     lsa_ultrashort_200us: {
       id: 'lsa_ultrashort_200us',
       patentId: 'Ultratech Datasheet',
       year: 'LSA',
-      patentTitle: 'Ultra-Short 200 µs Low-Thermal-Budget CO₂ Laser Spike Anneal (Chuck 350°C → Peak ~1350°C, 0.2 ms)',
-      patentUrl: 'https://patents.google.com/patent/US20060113290A1/en',
+      patentTitle: 'Ultra-Short 200 µs Low-Thermal-Budget Single-Beam CO₂ LSA (Chuck 350°C → Peak ~1350°C, 0.2 ms)',
+      patentUrl: 'https://patents.google.com/patent/US8014427B1/en',
       tag: '200 µs · 1350°C',
       name: '超短 200 µs 低熱預算退火 (350→1350°C · 0.2ms)',
       chamberId: 'veeco_lsa101_300',
@@ -2134,39 +2138,37 @@
       rpm: 0,
       chuckTempC: 350,
       dwellTimeMs: 0.2,
-      laserPowerDensityKwCm2: 303,
-      lsaDualBeam: false,
-      note: '超短 200 µs 極低熱預算退火（參考 Ultratech Datasheet / 2011 JTG Presentation、Semiconductor Digest 2014）：採用 LSA101 最短駐留時間 0.2 ms（200 µs，XY 平台高速 500 mm/s 掃描）與單光束 CO₂ 10.6 µm 布魯斯特角照射，於 350°C 加熱吸盤基準下瞬間升溫至 ~1350°C 達成極致近無擴散（Diffusionless）活化並將熱擴散深度壓縮至數十微米內；10 kHz 閉迴路測溫穩控（~±10°C）。開放式常壓周圍氣氛（Open ATM Ambient, ~760 Torr），無 LSA201 微腔與真空系統。'
+      laserPowerDensityKwCm2: 91,
+      note: '超短 200 µs 極低熱預算純單光束退火（參考 Ultratech Datasheet、Semiconductor Digest 2014）：採用 LSA101 最短駐留 0.2 ms（200 µs，XY 平台高速 500 mm/s 掃描）與純單光束 Rofin CO₂ 10.6 µm 布魯斯特角照射（入射 ~91 kW/cm²，吸收 ~12.0 J/cm²），於 350°C 加熱吸盤基準下瞬間升溫至 ~1350°C 達成近無擴散（Diffusionless）活化並壓縮熱擴散深度至數十微米內；由雙迴路 L1/L2 10 kHz 閉迴路穩控（~±10°C）。開放式常壓周圍氣氛（Open ATM ~760 Torr）。'
     },
-    lsa_dualbeam_lowtemp: {
-      id: 'lsa_dualbeam_lowtemp',
-      patentId: 'Ultratech 2011 JTG',
+    lsa_nisi_contact: {
+      id: 'lsa_nisi_contact',
+      patentId: 'US7744274B1',
       year: 'LSA',
-      patentTitle: 'Optional Low-Temperature Dual-Beam Preheat CO₂ LSA (Chuck 200°C → Preheat ~400°C → Peak ~1150°C, 1.0 ms)',
-      patentUrl: 'https://patents.google.com/patent/US20060113290A1/en',
-      tag: 'Dual-Beam 選配',
-      name: '低溫雙光束選配退火 (200→1150°C · 1.0ms)',
+      patentTitle: 'Low-Temp Single-Beam NiSi / FinFET Contact CO₂ LSA (Chuck 250°C → Peak ~950°C, 1.0 ms)',
+      patentUrl: 'https://patents.google.com/patent/US7744274B1/en',
+      tag: 'NiSi · 1.0 ms',
+      name: '低溫單光束 NiSi / Contact 退火 (250→950°C · 1.0ms)',
       chamberId: 'veeco_lsa101_300',
       gasId: 'N2',
       pressureTorr: 760,
       carrierFlowSlm: 0,
       lowerPurgeSlm: 0,
       o2SetPpm: 0,
-      waferTempC: 200,
+      waferTempC: 250,
       windowTempC: 25,
       rpm: 0,
-      chuckTempC: 200,
+      chuckTempC: 250,
       dwellTimeMs: 1.0,
-      laserPowerDensityKwCm2: 112,
-      lsaDualBeam: true,
-      note: '低溫雙光束選配退火（參考 Ultratech 2011 JTG Presentation 低溫雙光束應用 Chuck ~150–250°C）：啟用選配前導寬幅預熱光束（Optional Dual-Beam Preheat），先在 200°C 低溫加熱吸盤上將矽表層局部預熱至 ~400°C 平台以開啟 10.6 µm 自由載子吸收並緩衝熱應力梯度，再由主 CO₂ 10.6 µm 線光束以 1.0 ms 駐留（100 mm/s）加熱至 ~1150°C。開放式常壓周圍氣氛（Open ATM Ambient, ~760 Torr），公開資料未揭露主動氣簾配置。'
+      laserPowerDensityKwCm2: 37,
+      note: '純單光束低溫 NiSi 矽化物 / FinFET 接觸層退火（無 Dual-Beam）：將 4 層加熱吸盤維持於 250°C 低熱預算基準保護金屬閘極與矽化物介面，由純單光束 Rofin CO₂ 10.6 µm 以 1.0 ms 駐留（100 mm/s，入射 ~37 kW/cm²，吸收 ~21.8 J/cm²）將表層精準升溫至 ~950°C 降低接觸電阻並抑制金屬團聚；右側 10 kHz Brewster 發射偵測器外迴路 L2 閉迴路穩控。開放式常壓周圍氣氛（Open ATM ~760 Torr）。'
     },
     lsa_millisecond_soak: {
       id: 'lsa_millisecond_soak',
       patentId: 'Semiconductor Digest 2014',
       year: 'LSA',
-      patentTitle: 'Extended Millisecond-Regime CO₂ Laser Spike Anneal (Chuck 400°C → Peak ~1200°C, 5.0 ms)',
-      patentUrl: 'https://patents.google.com/patent/US20060113290A1/en',
+      patentTitle: 'Extended Millisecond-Regime Single-Beam CO₂ LSA (Chuck 400°C → Peak ~1200°C, 5.0 ms)',
+      patentUrl: 'https://patents.google.com/patent/US7731798B2/en',
       tag: '5.0 ms · Soak',
       name: '毫秒級延伸退火 (400→1200°C · 5.0ms)',
       chamberId: 'veeco_lsa101_300',
@@ -2180,9 +2182,8 @@
       rpm: 0,
       chuckTempC: 400,
       dwellTimeMs: 5.0,
-      laserPowerDensityKwCm2: 50,
-      lsaDualBeam: false,
-      note: '毫秒級延伸退火（參考 Semiconductor Digest 2014、US20060113290A1）：單光束 CO₂ 10.6 µm 以 5.0 ms 較長駐留（XY 平台 20 mm/s 掃描）於 400°C 加熱吸盤基準下加熱表層至 ~1200°C，適度加深熱擴散深度以充分修復深佈植晶格損傷與降低接面漏電，同時由 10 kHz 發射偵測器閉迴路穩控峰溫。開放式常壓周圍氣氛（Open ATM Ambient, ~760 Torr），無真空系統與無 LSA201 微腔。'
+      laserPowerDensityKwCm2: 15,
+      note: '毫秒級延伸純單光束退火（參考 Semiconductor Digest 2014、US7731798B2）：純單光束 Rofin CO₂ 10.6 µm 以 5.0 ms 較長駐留（XY 平台 20 mm/s 掃描，入射 ~15 kW/cm²，吸收 ~49.5 J/cm²）於 400°C 4 層加熱吸盤基準下加熱表層至 ~1200°C，適度加深熱擴散深度以修復深佈植晶格損傷與降低接面漏電，同時由雙迴路 L1/L2 10 kHz 閉迴路穩控峰溫。開放式常壓周圍氣氛（Open ATM ~760 Torr）。'
     }
   };
 
@@ -3188,14 +3189,14 @@
       flowRationale: '常壓低氧 N₂ 由左側進氣緩衝區（Buffer）＋多孔供氣孔水平流過靜止晶圓與上方透光石英窗之間並自右側排氣口排出（US8229290B2）；測溫配置未揭露（專利參考 US20050063448A1 導光棒熱量計 / US20180337076A1 背面輻射溫度計）。'
     },
 
-    // --- VEECO LSA101® 300mm CO2 10.6 µm OPEN ATMOSPHERIC LASER SPIKE ANNEAL RECIPE SPECS ---
+    // --- VEECO LSA101® 300mm PURE SINGLE-BEAM ROFIN CO2 10.6 µm OPEN ATMOSPHERIC LSA RECIPE SPECS ---
     lsa_usj_single: {
-      title: 'USJ 單光束 CO₂ 雷射尖峰退火 (Single Beam)',
-      category: 'CO₂ 10.6 µm Brewster-Angle Laser Spike Anneal (US20060113290A1)',
+      title: 'USJ 單光束 Rofin CO₂ 雷射尖峰退火 (Single Beam)',
+      category: 'CO₂ 10.6 µm Brewster-Angle Laser Spike Anneal (US8014427B1 / US20060113290A1)',
       peakSpec: 'Chuck 400°C → ~1300°C · 0.4 ms (250 mm/s)',
-      rampSpec: 'Single Beam · 10.6 µm p-pol (~74°–75°)',
+      rampSpec: '58.5 kW/cm² · ~15.4 J/cm² abs · p-pol (~74°–75°)',
       ambientSpec: '開放式常壓周圍氣氛 Open ATM (~760 Torr)',
-      targetMetric: '10 kHz 閉迴路測溫 (~±10°C) · XY 平台掃描',
+      targetMetric: 'L1 (HgCdTe) + L2 (10 kHz PID, ~±10°C)',
       points: [
         [0, 400, 'Chuck Base'],
         [0.6, 400, 'Approach'],
@@ -3205,16 +3206,16 @@
       ],
       soakWindow: [0.6, 1.0],
       coolStart: 1.0,
-      objective: '參考 US20060113290A1（Chuck 約 400°C 實施例）與 Ultratech Datasheet / 2011 JTG Presentation：上方固定式 CO₂ 10.6 µm 光學頭以布魯斯特角（~74°–75°）p 偏振線光束聚焦，下方 XY 雙軸精密掃描平台帶動加熱吸盤與 300 mm 晶圓以 0.4 ms 駐留快速掃過，將表層加熱至 ~1300°C 活化超淺接面摻質並由 10 kHz 發射偵測器閉迴路穩控（~±10°C）。',
-      flowRationale: '開放式常壓周圍氣氛（Open ATM Ambient, ~760 Torr）受加熱 Chuck 浮力自然對流與平台掃描帶動；公開資料未揭露主動氣簾配置；無 LSA201 微腔與真空系統。Chuck 溫度來源：US20060113290A1 約 400°C、低溫雙光束（Ultratech 2011）約 150–250°C，標準量產機官方範圍未揭露。'
+      objective: '參考 US20060113290A1、US8014427B1（FIG. 1A/1C）與 US8691598B1（FIG. 1）：左側獨立光學模組由 Rofin CO₂ 10.6 µm 雷射經 FM1–FM4 / CL1 / SF1 / CL2 / Knife-Edge / CRL / CFL 以布魯斯特角（~74°–75° p 偏振）斜射聚焦形成 Line Image（入射 ~58.5 kW/cm²，吸收 ~15.4 J/cm²）；下方 XY 掃描平台帶動 4 層加熱吸盤（400°C）與晶圓以 0.4 ms 駐留快速掃過，將表層加熱至 ~1300°C 活化超淺接面摻質，並由內迴路 L1 (HgCdTe) 與右側外迴路 L2 (10 kHz Emission Detector) 雙迴路穩控（~±10°C）。',
+      flowRationale: '開放式常壓周圍氣氛（Open ATM Boundary, ~760 Torr）受 4 層加熱 Chuck 浮力自然對流與 XY 平台掃描帶動；晶圓外圍配置水冷保護裙 Water-Cooled Skirt (500) 承接超掃 CO₂ 光束；無真空系統與無 LSA201 微腔。'
     },
     lsa_ultrashort_200us: {
       title: '超短 200 µs 低熱預算退火 (200 µs Minimum Dwell)',
-      category: 'Sub-Millisecond CO₂ 10.6 µm Laser Spike Anneal (Ultratech Datasheet / 2011 JTG)',
+      category: 'Sub-Millisecond Pure Single-Beam CO₂ 10.6 µm LSA (Ultratech Datasheet)',
       peakSpec: 'Chuck 350°C → ~1350°C · 0.2 ms (500 mm/s)',
-      rampSpec: 'Single Beam · 200 µs 極窄熱預算',
+      rampSpec: '91 kW/cm² · ~12.0 J/cm² abs · 200 µs 極窄熱預算',
       ambientSpec: '開放式常壓周圍氣氛 Open ATM (~760 Torr)',
-      targetMetric: '10 kHz 閉迴路測溫 (~±10°C) · 近無擴散活化',
+      targetMetric: 'L1 + L2 (10 kHz PID) · 近無擴散活化',
       points: [
         [0, 350, 'Chuck Base'],
         [0.3, 350, 'Approach'],
@@ -3224,35 +3225,35 @@
       ],
       soakWindow: [0.3, 0.5],
       coolStart: 0.5,
-      objective: '參考 Ultratech Datasheet / 2011 JTG Presentation 與 Semiconductor Digest 2014：於 200 µs（0.2 ms）最短駐留與 500 mm/s 高速 XY 平台掃描下，將表層推升至 ~1350°C 上限並將熱擴散深度壓縮至數十微米內，最大限度抑制先進 FinFET / USJ 摻質擴散。',
-      flowRationale: '開放式常壓周圍氣氛（Open ATM Ambient, ~760 Torr）受加熱 Chuck 浮力自然對流與平台掃描帶動；公開資料未揭露主動氣簾配置；無 LSA201 微腔與真空系統。'
+      objective: '參考 Ultratech Datasheet 與 Semiconductor Digest 2014：於 200 µs（0.2 ms）最短駐留與 500 mm/s 高速 XY 平台掃描下，純單光束 Rofin CO₂ 10.6 µm（入射 ~91 kW/cm²，吸收 ~12.0 J/cm²）將表層推升至 ~1350°C 上限並將熱擴散深度壓縮至數十微米內，最大限度抑制先進 FinFET / USJ 摻質擴散。',
+      flowRationale: '開放式常壓周圍氣氛（Open ATM Boundary, ~760 Torr）受 4 層加熱 Chuck 浮力自然對流與平台掃描帶動；無真空系統與無 LSA201 微腔。'
     },
-    lsa_dualbeam_lowtemp: {
-      title: '低溫雙光束選配退火 (Optional Dual-Beam Preheat)',
-      category: 'Low-Temp Dual-Beam Preheat + CO₂ 10.6 µm LSA (Ultratech 2011 JTG)',
-      peakSpec: 'Chuck 200°C → 預熱 ~400°C → ~1150°C · 1.0 ms',
-      rampSpec: 'Dual-Beam 選配 · 降熱應力梯度',
+    lsa_nisi_contact: {
+      title: '低溫單光束 NiSi / FinFET Contact 退火 (Single Beam)',
+      category: 'Low-Temp Single-Beam CO₂ 10.6 µm Contact / Silicide LSA (US7744274B1)',
+      peakSpec: 'Chuck 250°C → ~950°C · 1.0 ms (100 mm/s)',
+      rampSpec: '37 kW/cm² · ~21.8 J/cm² abs · 純單光束低溫吸盤',
       ambientSpec: '開放式常壓周圍氣氛 Open ATM (~760 Torr)',
-      targetMetric: '10 kHz 閉迴路測溫 (~±10°C) · 低溫吸盤保護',
+      targetMetric: 'L1 + L2 (10 kHz PID) · 抑金屬矽化物團聚',
       points: [
-        [0, 200, 'Low Chuck'],
-        [2.8, 405, 'Preheat Shoulder'],
-        [6.7, 1150, '1.0 ms CO₂ Spike'],
-        [9.0, 480, 'Self-Quench'],
-        [12.0, 300, 'Bulk Sink']
+        [0, 250, 'Low Chuck'],
+        [1.5, 250, 'Approach'],
+        [2.2, 950, '1.0 ms CO₂ Spike'],
+        [4.0, 440, 'Self-Quench'],
+        [7.0, 300, 'Bulk Sink']
       ],
-      soakWindow: [5.9, 6.9],
-      coolStart: 6.9,
-      objective: '參考 Ultratech 2011 JTG Presentation 低溫雙光束應用（Chuck 約 150–250°C）：在低溫加熱吸盤（200°C）條件下啟用選配前導預熱光束，先於主光束前方將矽表層局部預熱至 ~400°C 以開啟 10.6 µm 自由載子吸收並顯著降低瞬時熱應力梯度，再由主 CO₂ 線光束於 1.0 ms 駐留加熱至 ~1150°C。',
-      flowRationale: '開放式常壓周圍氣氛（Open ATM Ambient, ~760 Torr）受加熱 Chuck 浮力自然對流與平台掃描帶動；公開資料未揭露主動氣簾配置；無 LSA201 微腔與真空系統。'
+      soakWindow: [1.5, 2.5],
+      coolStart: 2.5,
+      objective: '針對先進 NiSi 矽化物與 FinFET 接觸層退火（純單光束、無 Dual-Beam）：將 4 層加熱 Chuck 維持於 250°C 低溫基準保護金屬閘極與下層元件，以 Rofin CO₂ 10.6 µm 單光束 1.0 ms 駐留（入射 ~37 kW/cm²，吸收 ~21.8 J/cm²）將表層精準加熱至 ~950°C 降低接觸電阻並抑制金屬團聚，由雙迴路 L1/L2 10 kHz PID 穩控。',
+      flowRationale: '開放式常壓周圍氣氛（Open ATM Boundary, ~760 Torr）受加熱 Chuck 自然對流與 XY 平台掃描帶動；外圍水冷 Skirt (500) 保護外緣；無真空系統與無 LSA201 微腔。'
     },
     lsa_millisecond_soak: {
       title: '毫秒級延伸退火 (5.0 ms Extended Dwell)',
-      category: 'Millisecond-Regime CO₂ 10.6 µm LSA (Semiconductor Digest 2014)',
+      category: 'Millisecond-Regime Single-Beam CO₂ 10.6 µm LSA (Semiconductor Digest 2014)',
       peakSpec: 'Chuck 400°C → ~1200°C · 5.0 ms (20 mm/s)',
-      rampSpec: 'Single Beam · 5.0 ms 延伸熱擴散修復',
+      rampSpec: '15 kW/cm² · ~49.5 J/cm² abs · 延伸熱擴散修復',
       ambientSpec: '開放式常壓周圍氣氛 Open ATM (~760 Torr)',
-      targetMetric: '10 kHz 閉迴路測溫 (~±10°C) · 深層缺陷修復',
+      targetMetric: 'L1 + L2 (10 kHz PID) · 深層缺陷修復',
       points: [
         [0, 400, 'Chuck Base'],
         [7.5, 400, 'Approach'],
@@ -3262,8 +3263,8 @@
       ],
       soakWindow: [7.5, 12.5],
       coolStart: 12.5,
-      objective: '參考 Semiconductor Digest 2014 與 US20060113290A1：將 CO₂ 10.6 µm 單光束駐留延展至 5.0 ms（XY 掃描速度 20 mm/s）並於 400°C 加熱吸盤基準下達 ~1200°C 峰溫，增加熱擴散深度以修復深佈植晶格損傷並降低接面漏電流。',
-      flowRationale: '開放式常壓周圍氣氛（Open ATM Ambient, ~760 Torr）受加熱 Chuck 浮力自然對流與平台掃描帶動；公開資料未揭露主動氣簾配置；無 LSA201 微腔與真空系統。'
+      objective: '參考 Semiconductor Digest 2014 與 US7731798B2：將純單光束 Rofin CO₂ 10.6 µm 駐留延展至 5.0 ms（XY 掃描速度 20 mm/s，入射 ~15 kW/cm²，吸收 ~49.5 J/cm²）並於 400°C 4 層加熱吸盤基準下達 ~1200°C 峰溫，適度加深熱擴散深度以修復深佈植晶格損傷並降低接面漏電流。',
+      flowRationale: '開放式常壓周圍氣氛（Open ATM Boundary, ~760 Torr）受 4 層加熱 Chuck 浮力自然對流與平台掃描帶動；無真空系統與無 LSA201 微腔。'
     }
   };
 

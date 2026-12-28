@@ -1,29 +1,33 @@
 /**
  * 1D Depth-Resolved Microsecond/Millisecond CO2 Laser Spike Anneal (LSA) Thermal Model
- * for Veeco LSA101® 300 mm Open Atmospheric Scanning Platform.
+ * for Veeco LSA101® 300 mm Open Atmospheric Single-Beam Scanning Platform.
  *
- * Physical Model & Hardware Authenticity:
- *   - 10.6 µm p-polarized CO2 line beam incident at Brewster angle (~74°–75° to Si surface normal)
- *     from an upper FIXED Optical Head, with an adjacent 10 kHz Thermal Emission Detector
- *     (closed-loop pyrometry, ~±10°C stability per Ultratech 2011 JTG presentation).
- *   - Moving 300 mm silicon wafer mounted on a Heated Wafer Chuck (150–450°C) carried by an
- *     XY Dual-Axis Precision Scanning Stage performing serpentine raster scan beneath the fixed beam
- *     (dwell = beamWidth / scanSpeed, 0.2–40 ms; peak surface temp up to ~1350°C).
- *   - Optional Dual-Beam Preheat (lsaDualBeam: true; default false = Standard Single Beam):
- *     leading wider, lower-power preheat beam elevates Si surface locally toward ~400°C ahead of
- *     the main 10.6 µm CO2 line beam to enable free-carrier CO2 absorption at low Chuck temp
- *     (e.g., 150–250°C per Ultratech 2011) and reduce thermal stress gradient.
+ * Physical Model & Hardware Authenticity (Pure Single-Beam Rofin CO2 10.6 µm):
+ *   - Left-side Independent Optical Module (US8014427B1 FIG. 1A/1C, US8691598B1 FIG. 1):
+ *     Rofin CO2 Laser (10.6 µm) -> FM1–FM4 folded optical path -> CL1 -> SF1 (Spatial Filter) -> CL2
+ *     -> Knife-Edge Aperture -> CRL -> CFL, entering the open ATM air domain at p-polarized Brewster
+ *     angle (~74°–75° to Si surface normal) to form a sharp Line Image on the 300 mm wafer.
+ *   - Dual-Loop Closed-Loop Noise Suppression & Temperature Control (US8691598B1 & US7744274B1):
+ *     * Inner Loop L1: Weak grating / tap off fold mirror -> HgCdTe Power Detector -> CO2 laser power PID.
+ *     * Outer Loop L2: Right-side Brewster (65°–75°) thermal emission pickup -> P-polarizer -> Relay Lens
+ *       -> Fiber Bundle -> 10 kHz Emission Detector (~±10°C stability) -> outer PID feedback to CO2 laser.
+ *   - 4-Layer Heated Wafer Chuck (US7731798B2 FIG. 2 & 7C: Top Plate, Heater Module, Insulator,
+ *     Cooling Plate) + peripheral Water-Cooled Skirt (500) + outer-edge Lift Pins (700), carried on an
+ *     XY Scanning Stage (25–1000 mm/s) performing serpentine raster scans (dwell 0.2–40 ms).
  *   - 1D Non-Uniform Finite-Volume Depth Conduction (0–775 µm):
  *       rho_Si * cp(T) * dT/dt = d/dz ( k_Si(T) * dT/dz )
  *     with Implicit Backward Euler + harmonic interface conductance + Thomas tridiagonal solver
  *     (strict diagonally dominant M-matrix, guaranteed 0 NaN).
- *   - Open Atmospheric Ambient (~760 Torr): natural convection above heated chuck + mild stage entrainment.
+ *   - Normalized Optical Coupling (opticalCouplingFactor = 1.0): absorbed peak flux computed directly
+ *     from physical incident power density (laserPowerDensityKwCm2 * 1e7 * effAbs), outputting exact
+ *     Gaussian FWHM absorbed fluence (J/cm² abs).
  *
- * Sources cited (verified public references only):
- *   - US20060113290A1 (Chuck ~400°C embodiment, CO2 10.6 µm Brewster-angle LSA)
- *   - Ultratech LSA101 Datasheet / 2011 JTG Presentation (200 µs–40 ms dwell, 10 kHz emission detector ~±10°C,
- *     optional low-temp Dual-Beam 150–250°C chuck application)
- *   - Semiconductor Digest 2014 (LSA101 millisecond / sub-millisecond laser spike anneal)
+ * Sources cited (verified public patents & references only):
+ *   - US8014427B1 (FIG. 1A/1C: CO2 laser folded optics FM1–FM4, CL1, SF1, CL2, Knife-Edge, CRL, CFL)
+ *   - US7744274B1 (FIG. 1: Brewster thermal emission collection P-polarizer, Relay Lens, Fiber Bundle, 10 kHz Detector)
+ *   - US8691598B1 (FIG. 1: Dual-loop control — Inner Loop L1 HgCdTe power detector + Outer Loop L2 PID)
+ *   - US7731798B2 (FIG. 2 & 7C: 4-layer Heated Chuck, Water-Cooled Skirt 500, Lift Pins 700)
+ *   - US20060113290A1 / Ultratech LSA101 Datasheet / Semiconductor Digest 2014
  */
 (function (global) {
   'use strict';
@@ -31,6 +35,7 @@
   const SIGMA_SB = 5.670374419e-8;   // Stefan-Boltzmann constant [W/(m^2·K^4)]
   const KELVIN_OFFSET = 273.15;
   const SI_MELT_TEMP_C = 1414.0;     // Crystalline silicon melting point [°C]
+  const GAUSS_FWHM_INT = Math.sqrt(Math.PI / (4.0 * Math.LN2)); // ~1.06446701943
 
   const DEFAULT_CONFIG = {
     waferDiaMm: 300.0,
@@ -40,30 +45,29 @@
     nBulkCells: 28,                  // Stretched bulk cells in 150–775 µm
     rhoSi: 2329.0,                   // Crystalline silicon density [kg/m^3]
 
-    // Adjustable Veeco LSA101 process parameters
-    chuckTempC: 400.0,               // Heated Chuck temp (150–450°C; US20060113290A1 ~400°C / Ultratech 2011 dual-beam 150–250°C)
+    // Adjustable Veeco LSA101 pure Single-Beam process parameters
+    chuckTempC: 400.0,               // Heated Chuck temp (150–450°C; US20060113290A1 ~400°C)
     dwellTimeMs: 0.4,                // Laser dwell time (0.2–40.0 ms; min 200 µs)
-    laserPowerDensityKwCm2: 194.0,   // Main 10.6 µm CO2 line beam power density [kW/cm²]
-    lsaDualBeam: false,              // Standard default: Single Beam (false); Optional Dual-Beam Preheat (true)
+    laserPowerDensityKwCm2: 58.5,    // Physical incident 10.6 µm Rofin CO2 line beam power density [kW/cm²] (~15.4 J/cm² abs @ 0.4 ms)
 
-    // Fixed CO2 optical & closed-loop pyrometry parameters
-    wavelengthUm: 10.6,              // CO2 laser wavelength [µm]
+    // Fixed Rofin CO2 optical & dual-loop closed-loop pyrometry parameters
+    wavelengthUm: 10.6,              // Rofin CO2 laser wavelength [µm]
     brewsterAngleDeg: 74.5,          // p-polarized Brewster incidence angle to Si normal (~74°–75°)
     beamWidthUm: 100.0,              // Narrow 10.6 µm line beam short-axis width [µm] (v_x = w / dwell)
     beamLengthMm: 26.0,              // Line beam long-axis visual footprint [mm]
-    pyroRateKhz: 10.0,               // 10 kHz Thermal Emission Detector closed-loop sampling rate
-    pyroStabilityC: 10.0,            // ~±10°C closed-loop stability (Ultratech 2011 JTG)
+    pyroRateKhz: 10.0,               // 10 kHz Thermal Emission Detector closed-loop sampling rate (Outer Loop L2)
+    pyroStabilityC: 10.0,            // ~±10°C closed-loop stability
 
-    // Optical & thermal boundary parameters (engineering representative)
+    // Optical & thermal boundary parameters (normalized opticalCouplingFactor = 1.0)
     co2AbsorptanceBase: 0.62,        // p-polarized 10.6 µm Brewster absorptance on heated/doped Si
-    opticalCouplingFactor: 0.30,     // Optical delivery + 2D lateral conduction effective coupling factor
+    opticalCouplingFactor: 1.0,      // Normalized unity coupling: q_abs = P_inc * effAbs
     surfaceEmissivity: 0.65,         // Silicon surface thermal emissivity
     ambientConvCoeffWm2K: 16.0,      // Open ATM (~760 Torr) natural convection + mild stage motion [W/(m^2·K)]
     chuckContactConductanceWm2K: 8000.0, // Heated Wafer Chuck backside contact heat-sink conductance [W/(m^2·K)]
     envTempC: 25.0,                  // Open atmospheric cleanroom ambient temperature [°C]
 
-    // XY Dual-Axis Scanning Stage raster geometry (wafer moves under fixed optical head at x=0, z=0)
-    stageStrokeXMm: 72.0,            // Bounded X-stage translation stroke (±72 mm, keeps 300 mm wafer in 520 mm open frame & under beam)
+    // XY Scanning Stage raster geometry (wafer moves under fixed Line Image at x=0, z=0)
+    stageStrokeXMm: 72.0,            // Bounded X-stage translation stroke (±72 mm)
     rasterPitchMm: 22.0,             // Y/Z-stage raster step pitch between passes [mm]
     stageMaxZMm: 44.0                // Bounded Z-stage cross-scan stroke (±44 mm)
   };
@@ -170,8 +174,7 @@
 
       this.chuckTempC = clamp(this.cfg.chuckTempC, 150.0, 450.0);
       this.dwellTimeMs = clamp(this.cfg.dwellTimeMs, 0.2, 40.0);
-      this.laserPowerDensityKwCm2 = clamp(this.cfg.laserPowerDensityKwCm2, 15.0, 420.0);
-      this.lsaDualBeam = !!this.cfg.lsaDualBeam;
+      this.laserPowerDensityKwCm2 = clamp(this.cfg.laserPowerDensityKwCm2, 10.0, 150.0);
       this.beamWidthUm = clamp(this.cfg.beamWidthUm || 100.0, 40.0, 200.0);
       this.envTempC = clamp(this.cfg.envTempC !== undefined ? this.cfg.envTempC : 25.0, 15.0, 60.0);
 
@@ -239,16 +242,14 @@
     }
 
     /**
-     * Effective CO2 10.6 µm p-polarized Brewster-angle absorptance.
-     * Above ~300°C (or whenever Dual-Beam Preheat locally elevates Si toward ~400°C), thermal
-     * free-carrier absorption reaches the base Brewster absorptance (~0.62). Below 300°C in
-     * Single-Beam mode, free-carrier concentration drops so 10.6 µm absorption rolls off smoothly.
+     * Effective CO2 10.6 µm p-polarized Brewster-angle absorptance (pure Single-Beam Rofin CO2).
+     * Above ~300°C, thermal free-carrier absorption reaches the base Brewster absorptance (~0.62).
+     * Below 300°C, free-carrier concentration drops so 10.6 µm absorption rolls off smoothly.
      */
     computeEffectiveCo2Absorptance() {
       const baseAbs = this.cfg.co2AbsorptanceBase || 0.62;
-      if (this.lsaDualBeam) return baseAbs;
       if (this.chuckTempC >= 300.0) return baseAbs;
-      // Smooth free-carrier roll-off from 300°C down to 150°C in single-beam mode
+      // Smooth free-carrier roll-off from 300°C down to 150°C
       const frac = clamp((this.chuckTempC - 150.0) / 150.0, 0.0, 1.0);
       return baseAbs * (0.68 + 0.32 * frac);
     }
@@ -272,15 +273,11 @@
         }
       }
       if (typeof opts.laserPowerDensityKwCm2 === 'number' && Number.isFinite(opts.laserPowerDensityKwCm2)) {
-        const val = clamp(opts.laserPowerDensityKwCm2, 15.0, 420.0);
+        const val = clamp(opts.laserPowerDensityKwCm2, 10.0, 150.0);
         if (Math.abs(val - this.laserPowerDensityKwCm2) > 1e-9) {
           this.laserPowerDensityKwCm2 = val;
           changed = true;
         }
-      }
-      if (typeof opts.lsaDualBeam === 'boolean' && opts.lsaDualBeam !== this.lsaDualBeam) {
-        this.lsaDualBeam = opts.lsaDualBeam;
-        changed = true;
       }
       if (typeof opts.beamWidthUm === 'number' && Number.isFinite(opts.beamWidthUm)) {
         const val = clamp(opts.beamWidthUm, 40.0, 200.0);
@@ -308,12 +305,12 @@
     }
 
     /**
-     * Solve 1D depth-resolved nonlinear transient heat conduction across one LSA laser pass:
+     * Solve 1D depth-resolved nonlinear transient heat conduction across one single-beam LSA laser pass:
      *   - Backside (z = 775 µm): Heated Wafer Chuck heat-sink Robin BC at T_chuck (150–450°C)
      *   - Surface (z = 0 µm):
-     *       * Optional leading wider, lower-power Preheat Beam (when lsaDualBeam === true)
-     *         elevating Si locally toward ~400°C ahead of main spike
-     *       * Main 10.6 µm p-polarized CO2 line beam Gaussian spike (FWHM = dwellTimeMs)
+     *       * Pure Single-Beam Rofin CO2 10.6 µm p-polarized line beam Gaussian spike (FWHM = dwellTimeMs)
+     *       * Absorbed heat flux: qMainPeakWm2 = laserPowerDensityKwCm2 * 1e7 * effAbs (opticalCouplingFactor = 1.0)
+     *       * Absorbed fluence: qMainPeakWm2 * 1e-4 * sqrt(pi / (4 ln 2)) * dwellSec [J/cm²]
      *       * Radiative + open-atmospheric natural convection cooling + rapid Si bulk self-quench
      */
     solvePulse() {
@@ -324,14 +321,11 @@
 
       const dwellMs = this.dwellTimeMs;
       const dwellSec = dwellMs * 1e-3;
-      const dualBeam = !!this.lsaDualBeam;
 
-      // Time window layout (in multiples of main CO2 dwell time)
-      const tPreCenterSec = dualBeam ? (2.8 * dwellSec) : -1e9;
-      const dwellPreSec = dualBeam ? (4.0 * dwellSec) : dwellSec;
-      const tMainCenterSec = dualBeam ? (6.4 * dwellSec) : (2.0 * dwellSec);
-      const tTotalSec = dualBeam ? (12.0 * dwellSec) : (7.0 * dwellSec);
-      const nSteps = dualBeam ? 360 : 280;
+      // Time window layout (in multiples of CO2 dwell time)
+      const tMainCenterSec = 2.0 * dwellSec;
+      const tTotalSec = 7.0 * dwellSec;
+      const nSteps = 280;
       const dt = tTotalSec / nSteps;
 
       const TchuckK = this.chuckTempC + KELVIN_OFFSET;
@@ -341,19 +335,10 @@
       const hChuck = Math.max(500.0, this.cfg.chuckContactConductanceWm2K || 8000.0);
 
       const effAbs = this.computeEffectiveCo2Absorptance();
-      const optFactor = this.cfg.opticalCouplingFactor || 0.30;
+      const optFactor = this.cfg.opticalCouplingFactor !== undefined ? this.cfg.opticalCouplingFactor : 1.0;
       const qMainPeakWm2 = this.laserPowerDensityKwCm2 * 1e7 * effAbs * optFactor;
-
-      // Optional leading Dual-Beam Preheat flux:
-      // Locally preheats silicon surface toward ~400–420°C ahead of the main 10.6 µm CO2 beam
-      // (at low Chuck 150–250°C raises ~200–260°C; at high Chuck 400°C gives ~55°C gentle thermal-stress shoulder)
-      let qPrePeakWm2 = 0.0;
-      if (dualBeam) {
-        const preheatLiftTargetC = clamp(420.0 - this.chuckTempC, 55.0, 260.0);
-        const TmidPreK = (this.chuckTempC + 0.58 * preheatLiftTargetC) + KELVIN_OFFSET;
-        const ePre = Math.sqrt(rhoSi * siliconCp(TmidPreK) * siliconK(TmidPreK));
-        qPrePeakWm2 = (preheatLiftTargetC * ePre) / (0.935 * Math.sqrt(Math.max(1e-9, dwellPreSec)));
-      }
+      const absorbedFluenceJCm2 = qMainPeakWm2 * 1e-4 * GAUSS_FWHM_INT * dwellSec;
+      const incidentFluenceJCm2 = this.laserPowerDensityKwCm2 * 1e3 * GAUSS_FWHM_INT * dwellSec;
 
       const gaussCoeff = 4.0 * Math.LN2;
 
@@ -380,26 +365,16 @@
       let peakSurfaceK = TchuckK;
       let peakBacksideK = TchuckK;
       let peakTimeMs = tMainCenterSec * 1000.0;
-      let preheatShoulderK = TchuckK;
       let maxRampRateCPerS = 0.0;
       const peakDepthTempK = new Float64Array(N);
       peakDepthTempK.set(T);
-
-      const preheatMeasureEndSec = tMainCenterSec - 1.2 * dwellSec;
 
       for (let step = 1; step <= nSteps; step++) {
         const tSec = step * dt;
         const tMidSec = tSec - 0.5 * dt;
 
         const uMain = (tMidSec - tMainCenterSec) / Math.max(1e-9, dwellSec);
-        const qMain = qMainPeakWm2 * Math.exp(-gaussCoeff * uMain * uMain);
-
-        let qPre = 0.0;
-        if (dualBeam) {
-          const uPre = (tMidSec - tPreCenterSec) / Math.max(1e-9, dwellPreSec);
-          qPre = qPrePeakWm2 * Math.exp(-gaussCoeff * uPre * uPre);
-        }
-        const qTotal = qMain + qPre;
+        const qTotal = qMainPeakWm2 * Math.exp(-gaussCoeff * uMain * uMain);
 
         for (let i = 0; i < N; i++) {
           kArr[i] = siliconK(T[i]);
@@ -464,9 +439,6 @@
         backsideTempProfileC[step] = backC;
         fluxProfileKwCm2[step] = qTotal * 1e-7;
 
-        if (dualBeam && tSec <= preheatMeasureEndSec && T[0] > preheatShoulderK) {
-          preheatShoulderK = T[0];
-        }
         if (T[0] > peakSurfaceK) {
           peakSurfaceK = T[0];
           peakTimeMs = tMs;
@@ -492,7 +464,6 @@
       const T_peak_surface = peakSurfaceK - KELVIN_OFFSET;
       const T_backside_at_peak = peakDepthTempK[N - 1] - KELVIN_OFFSET;
       const T_peak_backside = Math.max(T_backside_at_peak, peakBacksideK - KELVIN_OFFSET);
-      const T_preheat_shoulder = dualBeam ? (preheatShoulderK - KELVIN_OFFSET) : this.chuckTempC;
       const deltaT_front_back = Math.max(0.0, T_peak_surface - T_backside_at_peak);
       const jumpSurfaceC = Math.max(0.0, T_peak_surface - this.chuckTempC);
 
@@ -504,7 +475,6 @@
 
       this.solution = {
         T_chuck: this.chuckTempC,
-        T_preheat_shoulder,
         T_peak_surface,
         T_peak_backside,
         T_backside_at_peak,
@@ -515,15 +485,14 @@
         beamWidthUm: this.beamWidthUm,
         laserPowerDensityKwCm2: this.laserPowerDensityKwCm2,
         co2Absorptance: effAbs,
-        lsaDualBeam: dualBeam,
-        preheatFluxKwCm2: qPrePeakWm2 * 1e-7,
         mainFluxKwCm2: qMainPeakWm2 * 1e-7,
+        absorbedFluenceJCm2,
+        incidentFluenceJCm2,
         maxRampRateCPerS,
         thermalDiffusionLengthUm: z50Um,
         thermalDepth50Um: z50Um,
         thermalDepth10Um: z10Um,
         analyticalDiffusionLengthUm,
-        preheatCenterMs: dualBeam ? tPreCenterSec * 1000.0 : null,
         mainCenterMs: tMainCenterSec * 1000.0,
         peakTimeMs,
         totalTimeMs: tTotalSec * 1000.0,
@@ -588,10 +557,9 @@
     }
 
     /**
-     * Sample localized wafer surface temperature [°C] at world xMm (with fixed beam at x=0 and
+     * Sample localized wafer surface temperature [°C] at world xMm (with fixed Line Image at x=0 and
      * wafer + chuck moving in direction stageVelDir).
-     *   - Upstream (-stageVelDir side): optional leading Preheat Beam footprint (if lsaDualBeam === true)
-     *   - Center (x = 0): Fixed 10.6 µm CO2 main line beam hot-line
+     *   - Center (x = 0): Fixed Rofin CO2 10.6 µm single-beam Line Image hot-line
      *   - Downstream (+stageVelDir side): moving hot wake carried away by the translating wafer!
      */
     sampleCrossSectionSurfaceTempC(xMm, sigmaCfdMm) {
@@ -619,29 +587,12 @@
         mainWeight = Math.min(1.0, Math.max(core, wake));
       }
 
-      let tempC = this.chuckTempC + sol.jumpSurfaceC * mainWeight;
-
-      // Optional leading Dual-Beam Preheat spot sits upstream (-dir side) of fixed CO2 beam
-      if (this.lsaDualBeam) {
-        const preLeadMm = 26.0;
-        const xPreCenter = -dir * preLeadMm;
-        const dxPre = xMm - xPreCenter;
-        const sigPre = 14.0;
-        const preJump = Math.max(0.0, sol.T_preheat_shoulder - this.chuckTempC);
-        let preWeight = Math.exp(-0.5 * (dxPre * dxPre) / (sigPre * sigPre));
-        // Carry mild preheat plateau across the bridge from preheat beam into main CO2 beam
-        if (downstream < 0 && downstream > -preLeadMm) {
-          preWeight = Math.max(preWeight, 0.72);
-        }
-        tempC = Math.max(tempC, this.chuckTempC + preJump * preWeight);
-      }
-
-      return tempC;
+      return this.chuckTempC + sol.jumpSurfaceC * mainWeight;
     }
 
     /**
      * Sample 2D top-down wafer surface temperature [°C] at world coordinates (xMm, zMm).
-     * Wafer center is at (stageOffsetXMm, stageOffsetZMm); fixed CO2 line beam is at world (0, 0).
+     * Wafer center is at (stageOffsetXMm, stageOffsetZMm); fixed CO2 Line Image is at world (0, 0).
      */
     sampleTopSurfaceTempC(xMm, zMm) {
       if (this._dirty || !this.solution) this.solvePulse();
@@ -671,23 +622,7 @@
         xFactor = Math.min(1.0, Math.max(core, wake));
       }
 
-      let tempC = this.chuckTempC + sol.jumpSurfaceC * zFactor * xFactor;
-
-      if (this.lsaDualBeam) {
-        const preLeadMm = 26.0;
-        const xPreCenter = -dir * preLeadMm;
-        const dxPre = xMm - xPreCenter;
-        const zPreExcess = Math.max(0.0, dz - (halfLen + 7.0));
-        const zPreFactor = Math.exp(-0.5 * (zPreExcess * zPreExcess) / (6.0 * 6.0));
-        const preJump = Math.max(0.0, sol.T_preheat_shoulder - this.chuckTempC);
-        let preX = Math.exp(-0.5 * (dxPre * dxPre) / (13.0 * 13.0));
-        if (downstream < 0 && downstream > -preLeadMm) {
-          preX = Math.max(preX, 0.70);
-        }
-        tempC = Math.max(tempC, this.chuckTempC + preJump * zPreFactor * preX);
-      }
-
-      return tempC;
+      return this.chuckTempC + sol.jumpSurfaceC * zFactor * xFactor;
     }
 
     getState() {
@@ -695,7 +630,7 @@
         this.solvePulse();
       }
       const sol = this.solution;
-      // 10 kHz closed-loop Thermal Emission Detector reading (~±10°C stability, Ultratech 2011 JTG)
+      // 10 kHz closed-loop Thermal Emission Detector reading (Outer Loop L2, ~±10°C stability)
       const pyroRippleC = 4.2 * Math.sin(this.simTime * 19.3) + 2.8 * Math.cos(this.simTime * 31.7);
       const pyroTempC = sol.T_peak_surface + pyroRippleC;
 
@@ -703,7 +638,6 @@
         simTime: this.simTime,
         chuckTempC: this.chuckTempC,
         T_chuck: sol.T_chuck,
-        T_preheat_shoulder: sol.T_preheat_shoulder,
         T_peak_surface: sol.T_peak_surface,
         T_peak_backside: sol.T_peak_backside,
         T_backside_at_peak: sol.T_backside_at_peak,
@@ -715,21 +649,20 @@
         beamLengthMm: this.beamLengthMm,
         laserPowerDensityKwCm2: sol.laserPowerDensityKwCm2,
         co2Absorptance: sol.co2Absorptance,
-        lsaDualBeam: !!this.lsaDualBeam,
-        beamModeLabel: this.lsaDualBeam ? 'Dual-Beam Preheat (選配)' : 'Single Beam (標準)',
+        beamModeLabel: 'Single Beam (Rofin CO₂ 10.6 µm)',
         wavelengthUm: this.cfg.wavelengthUm || 10.6,
         brewsterAngleDeg: this.cfg.brewsterAngleDeg || 74.5,
         pyroRateKhz: this.cfg.pyroRateKhz || 10.0,
         pyroStabilityC: this.cfg.pyroStabilityC || 10.0,
         pyroTempC,
-        preheatFluxKwCm2: sol.preheatFluxKwCm2,
         mainFluxKwCm2: sol.mainFluxKwCm2,
+        absorbedFluenceJCm2: sol.absorbedFluenceJCm2,
+        incidentFluenceJCm2: sol.incidentFluenceJCm2,
         maxRampRateCPerS: sol.maxRampRateCPerS,
         thermalDiffusionLengthUm: sol.thermalDiffusionLengthUm,
         thermalDepth50Um: sol.thermalDepth50Um,
         thermalDepth10Um: sol.thermalDepth10Um,
         analyticalDiffusionLengthUm: sol.analyticalDiffusionLengthUm,
-        preheatCenterMs: sol.preheatCenterMs,
         mainCenterMs: sol.mainCenterMs,
         peakTimeMs: sol.peakTimeMs,
         totalTimeMs: sol.totalTimeMs,
@@ -740,7 +673,7 @@
         depthUm: sol.depthUm,
         peakDepthTempC: sol.peakDepthTempC,
         waferThickUm: sol.waferThickUm,
-        // Live XY Scanning Stage motion (wafer moves, optical head fixed at world x=0, z=0)
+        // Live XY Scanning Stage motion (wafer moves, fixed Line Image at world x=0, z=0)
         stageOffsetXMm: this.stageOffsetXMm,
         stageOffsetZMm: this.stageOffsetZMm,
         stageStrokeXMm: this.stageStrokeXMm,

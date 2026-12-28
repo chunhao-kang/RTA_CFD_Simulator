@@ -916,33 +916,38 @@
 
       if (isVeecoLsa) {
         // =========================================================================
-        // VEECO LSA101® 300mm OPEN ATMOSPHERIC CO2 10.6 µm LASER SPIKE ANNEAL (LSA):
-        //   - Open Atmospheric Ambient (~760 Torr): NO vacuum chamber, NO pump, NO throttle valve,
-        //     NO LSA201 micro-chamber, NO N2 purge curtain / active purge nozzles!
-        //   - Upper FIXED CO2 Optical Head (p-polarized 10.6 µm Brewster ~74°–75° line beam)
-        //     + 10 kHz Thermal Emission Detector centered at xCenter
-        //   - Lower Heated Wafer Chuck (150–450°C) + 300 mm Wafer on XY Dual-Axis Scanning Stage
-        //   - Left, Right, and Top (flanking fixed optics head) are OPEN atmospheric boundaries
-        //     (FACE_OUTLET_TOP, p = 0 Dirichlet) allowing natural buoyancy convection & entrainment.
+        // VEECO LSA101® 300mm OPEN ATMOSPHERIC PURE SINGLE-BEAM ROFIN CO2 10.6 µm LSA:
+        //   - Open Atmospheric Ambient (~760 Torr, dashed Open ATM Boundary): NO vacuum chamber,
+        //     NO pump, NO throttle valve, NO LSA201 micro-chamber, NO N2 purge curtain, and
+        //     NO overhead floating black box in the central open-ATM flow domain!
+        //   - Left external Independent Optical Module (US8014427B1 + US8691598B1 Inner Loop L1)
+        //     and Right Brewster 10 kHz Emission Detector (US7744274B1 Outer Loop L2) sit outside
+        //     the open-ATM fluid domain.
+        //   - Lower 4-Layer Heated Wafer Chuck (US7731798B2 FIG. 2: Top Plate, Heater Module,
+        //     Insulator, Cooling Plate) + Water-Cooled Skirt (500) + Lift Pins (700) on XY Stage.
+        //   - Left, Right, and ENTIRE Top boundary are OPEN atmospheric boundaries (FACE_OUTLET_TOP,
+        //     p = 0 Dirichlet) allowing unobstructed natural buoyancy convection & entrainment.
         // =========================================================================
         const stageCellsY = Math.max(7, Math.round(((gMm.xyStageThickMm || 10.0) * 1e-3) / this.dy));
-        const chuckCellsY = Math.max(6, Math.round(((gMm.chuckThickMm || 9.0) * 1e-3) / this.dy));
-        const opticsCellsY = Math.max(11, Math.round(((gMm.opticsHeadBoxMm || 16.0) * 1e-3) / this.dy));
+        const chuckCellsY = Math.max(10, Math.round(((gMm.chuckThickMm || 16.0) * 1e-3) / this.dy));
 
         const jStageTopL = stageCellsY - 1;
         const jChuckBotL = jStageTopL + 1;
         const jChuckTopL = jChuckBotL + chuckCellsY - 1;
         const jWaferBotL = jChuckTopL + 1;
-        const jWaferTopL = Math.min(ny - opticsCellsY - 14, jWaferBotL + waferCellsY - 1);
-        const jOpticsBotL = ny - opticsCellsY;
+        const jWaferTopL = Math.min(ny - 18, jWaferBotL + waferCellsY - 1);
+        const jOpticsBotL = ny;
 
         const halfChuckCells = Math.min(halfChamCells - 24, Math.round(((gMm.chuckRadMm || 159.0) * 1e-3) / this.dx));
         const iChuckL = iMidL - halfChuckCells + 1;
         const iChuckR = iMidR + halfChuckCells - 1;
 
-        const halfOpticsCells = Math.min(halfChamCells - 40, Math.round(((gMm.opticsHeadHalfWidthMm || 84.0) * 1e-3) / this.dx));
-        const iOpticsL = iMidL - halfOpticsCells + 1;
-        const iOpticsR = iMidR + halfOpticsCells - 1;
+        const halfSkirtCells = Math.min(halfChamCells - 14, Math.round(((gMm.skirtOutRadMm || 174.0) * 1e-3) / this.dx));
+        const iSkirtL = iMidL - halfSkirtCells + 1;
+        const iSkirtR = iMidR + halfSkirtCells - 1;
+
+        const iOpticsL = -1;
+        const iOpticsR = -1;
 
         for (let j = 0; j < ny; j++) {
           for (let i = 0; i < iChamL; i++) {
@@ -962,11 +967,6 @@
         for (let j = jWaferBotL; j <= jWaferTopL; j++) {
           for (let i = iWaferL; i <= iWaferR; i++) {
             this.cellType[this.idx(i, j)] = CELL_WAFER;
-          }
-        }
-        for (let j = jOpticsBotL; j < ny; j++) {
-          for (let i = iOpticsL; i <= iOpticsR; i++) {
-            this.cellType[this.idx(i, j)] = CELL_LSA_OPTICS_HEAD;
           }
         }
 
@@ -1001,11 +1001,12 @@
           jChuckBot: jChuckBotL,
           jChuckTop: jChuckTopL,
           iChuckL, iChuckR,
+          iSkirtL, iSkirtR,
           jOpticsBot: jOpticsBotL,
           iOpticsL, iOpticsR,
           jChannelBot: jStageTopL + 1,
           jChannelTop: ny - 1,
-          iLampL: iOpticsL, iLampR: iOpticsR, jWindowBot: jOpticsBotL, jWindowTop: ny - 1,
+          iLampL: iWaferL, iLampR: iWaferR, jWindowBot: ny, jWindowTop: ny - 1,
           iCoolL: -1, iCoolR: -1, jCoolBot: ny,
           iChamL,
           iIns0: iChamL, iIns1: iChamL,
@@ -1029,12 +1030,12 @@
           iCylOutL: -1, iCylInL: -1, iCylInR: -1, iCylOutR: -1,
           iRcInL: -1, iRcInR: -1, iRcOutL: -1, iRcOutR: -1,
           iRotorL0: -1, iRotorL1: -1, iRotorR0: -1, iRotorR1: -1,
-          iReflL: iOpticsL, iReflR: iOpticsR,
+          iReflL: iWaferL, iReflR: iWaferR,
           iSuppL: -1, iSuppR: -1,
-          jInletBot: jWaferTopL + 1, jInletTop: jOpticsBotL - 1,
+          jInletBot: jWaferTopL + 1, jInletTop: ny - 1,
           jExhSideBot: jWaferTopL + 1, jExhSideTop: ny - 1,
           exhaustMode: 'open_ambient',
-          upperVolumeM3: Math.PI * Math.pow(Wcham * 0.5, 2) * ((gMm.openAirGapMm || 42.0) * 1e-3),
+          upperVolumeM3: Math.PI * Math.pow(Wcham * 0.5, 2) * ((gMm.openAirGapMm || 46.0) * 1e-3),
           lowerVolumeM3: 1e-4
         };
 
@@ -5682,9 +5683,9 @@
         '透明石英腔窗 (Upper / Lower Quartz Window)',
         '石英 Susceptor 與支撐針 (Quartz Susceptor · 0 RPM 靜止)',
         '下方輔助預熱鹵素燈室 (Lower Halogen Assist Heating · 200–600°C)',
-        '固定式 CO₂ 10.6 µm 光學頭 + 10 kHz 發射偵測器 (Fixed CO₂ Optical Head)',
-        '加熱晶圓吸盤 (Heated Wafer Chuck · 150–450°C)',
-        'XY 雙軸精密掃描平台 (XY Dual-Axis Precision Scanning Stage)',
+        'Rofin CO₂ 10.6 µm 光學模組 (Optical Module)',
+        '4 層加熱晶圓吸盤 (Top Plate / Heater / Insulator / Cooling Plate · US7731798B2)',
+        'XY 掃描平台 (XY Scanning Stage · 25–1000 mm/s)',
         '上方 TGF 進氣管 (TGF Tube · 40)',
         '旋轉透明石英晶圓托盤 (Rotating Quartz Wafer Tray · 22)',
         '中心軸承與保持架 (Central Cage / Ball Bearing)',

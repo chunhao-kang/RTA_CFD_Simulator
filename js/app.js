@@ -121,8 +121,7 @@
   const lsaThermalModel = LSAThermalModel ? new LSAThermalModel({
     chuckTempC: 400,
     dwellTimeMs: 0.4,
-    laserPowerDensityKwCm2: 194,
-    lsaDualBeam: false,
+    laserPowerDensityKwCm2: 58.5,
     envTempC: 25
   }) : null;
   const solver = new Solver(defaultPreset, { thermalModel, dsaThermalModel, pyraThermalModel, heliosThermalModel, flaThermalModel, lsaThermalModel });
@@ -332,7 +331,6 @@
     transientStudiesSection: document.getElementById('transientStudiesSection'),
     lsaControlSection: document.getElementById('lsaControlSection'),
     lsaBeamModeBadge: document.getElementById('lsaBeamModeBadge'),
-    lsaDualBeamToggle: document.getElementById('lsaDualBeamToggle'),
     lsaChuckSlider: document.getElementById('lsaChuckSlider'),
     lsaChuckInput: document.getElementById('lsaChuckInput'),
     lsaChuckChips: document.getElementById('lsaChuckChips'),
@@ -1294,19 +1292,11 @@
               : '5. 熱場與旋轉 · Thermal & Maglev')));
     }
 
-    // Sync Veeco LSA101® CO2 10.6 µm LSA controls when in LSA mode
+    // Sync Veeco LSA101® Pure Single-Beam Rofin CO2 10.6 µm LSA controls when in LSA mode
     if (isLsa && lsaThermalModel) {
       const lst = lsaThermalModel.getState();
-      if (el.lsaDualBeamToggle) {
-        el.lsaDualBeamToggle.querySelectorAll('.seg-btn').forEach((b) => {
-          const isDualBtn = b.dataset.val === 'dual';
-          const isAct = isDualBtn === !!lst.lsaDualBeam;
-          b.classList.toggle('active', isAct);
-          b.setAttribute('aria-pressed', String(isAct));
-        });
-      }
       if (el.lsaBeamModeBadge) {
-        el.lsaBeamModeBadge.textContent = lst.lsaDualBeam ? 'Dual-Beam 選配' : 'Single Beam';
+        el.lsaBeamModeBadge.textContent = 'Single Beam';
       }
       if (el.lsaChuckInput) el.lsaChuckInput.value = Math.round(lst.T_chuck);
       if (el.lsaChuckSlider) el.lsaChuckSlider.value = Math.round(lst.T_chuck);
@@ -1317,13 +1307,16 @@
       if (el.lsaDwellSlider) el.lsaDwellSlider.value = lsaDwellToSlider(lst.dwellTimeMs);
       if (el.lsaDwellChips) updateChipActive(el.lsaDwellChips, lst.dwellTimeMs);
 
-      if (el.lsaPowerInput) el.lsaPowerInput.value = Math.round(lst.laserPowerDensityKwCm2);
-      if (el.lsaPowerSlider) el.lsaPowerSlider.value = Math.round(lst.laserPowerDensityKwCm2);
+      const pDisp = Math.abs(lst.laserPowerDensityKwCm2 - Math.round(lst.laserPowerDensityKwCm2)) > 0.05
+        ? lst.laserPowerDensityKwCm2.toFixed(1)
+        : String(Math.round(lst.laserPowerDensityKwCm2));
+      if (el.lsaPowerInput) el.lsaPowerInput.value = pDisp;
+      if (el.lsaPowerSlider) el.lsaPowerSlider.value = pDisp;
       if (el.lsaPowerChips) updateChipActive(el.lsaPowerChips, lst.laserPowerDensityKwCm2);
 
       if (el.lsaInfoLine) {
-        const preTxt = lst.lsaDualBeam ? ` → 預熱 ${Math.round(lst.T_preheat_shoulder)}°C` : '';
-        el.lsaInfoLine.textContent = `Chuck ${Math.round(lst.T_chuck)}°C${preTxt} → Peak ~${Math.round(lst.T_peak_surface)}°C · vₓ ${Math.round(lst.scanSpeedMmS)} mm/s · 10 kHz (±10°C)`;
+        const fluDisp = Number.isFinite(lst.absorbedFluenceJCm2) ? lst.absorbedFluenceJCm2.toFixed(1) : '0.0';
+        el.lsaInfoLine.textContent = `Chuck ${Math.round(lst.T_chuck)}°C → Peak ~${Math.round(lst.T_peak_surface)}°C · ${pDisp} kW/cm² (${fluDisp} J/cm² abs) · vₓ ${Math.round(lst.scanSpeedMmS)} mm/s`;
       }
     }
 
@@ -1942,7 +1935,6 @@
         ? preset.chuckTempC
         : ((isDsaPreset || isFlaPreset) && preset.preheatTempC !== undefined ? preset.preheatTempC : preset.waferTempC),
       chuckTempC: isLsaPreset && preset.chuckTempC !== undefined ? preset.chuckTempC : 400,
-      lsaDualBeam: isLsaPreset ? !!preset.lsaDualBeam : false,
       windowTempC: preset.windowTempC,
       rpm: (isDsaPreset || isPyraPreset || isFlaPreset || isLsaPreset) ? 0 : (preset.rpm !== undefined ? preset.rpm : (chPreset.defaultRpm || 90)),
       dtecTopRatio: isHeliosPreset ? (preset.dtecTopRatio !== undefined ? preset.dtecTopRatio : 0.50) : 0.50,
@@ -1961,8 +1953,7 @@
       lsaThermalModel.reset({
         chuckTempC: preset.chuckTempC !== undefined ? preset.chuckTempC : 400,
         dwellTimeMs: preset.dwellTimeMs !== undefined ? preset.dwellTimeMs : 0.4,
-        laserPowerDensityKwCm2: preset.laserPowerDensityKwCm2 !== undefined ? preset.laserPowerDensityKwCm2 : 194,
-        lsaDualBeam: !!preset.lsaDualBeam,
+        laserPowerDensityKwCm2: preset.laserPowerDensityKwCm2 !== undefined ? preset.laserPowerDensityKwCm2 : 58.5,
         envTempC: 25
       });
       dsaShowSpecTable = false;
@@ -2359,7 +2350,7 @@
     });
   }
 
-  // Event Listeners — Veeco LSA101® CO2 10.6 µm Laser Spike Anneal Controls
+  // Event Listeners — Veeco LSA101® Pure Single-Beam Rofin CO2 10.6 µm LSA Controls
   function applyLsaParam(patch) {
     if (!lsaThermalModel || !patch) return;
     activePresetId = null;
@@ -2371,23 +2362,12 @@
       solver.params.chuckTempC = st.T_chuck;
       topSolver.params.waferTempC = st.T_chuck;
     }
-    if (typeof patch.lsaDualBeam === 'boolean') {
-      solver.params.lsaDualBeam = st.lsaDualBeam;
-      topSolver.params.lsaDualBeam = st.lsaDualBeam;
-    }
     solver.applyScalarBC();
     solver.computeDerivedAndMetrics();
     syncControlsFromSolver();
     renderAll();
   }
 
-  if (el.lsaDualBeamToggle) {
-    el.lsaDualBeamToggle.addEventListener('click', (e) => {
-      const btn = e.target.closest('.seg-btn');
-      if (!btn) return;
-      applyLsaParam({ lsaDualBeam: btn.dataset.val === 'dual' });
-    });
-  }
   if (el.lsaChuckSlider) {
     el.lsaChuckSlider.addEventListener('input', () => applyLsaParam({ chuckTempC: parseFloat(el.lsaChuckSlider.value) }));
   }
@@ -2414,7 +2394,7 @@
     el.lsaPowerSlider.addEventListener('input', () => applyLsaParam({ laserPowerDensityKwCm2: parseFloat(el.lsaPowerSlider.value) }));
   }
   if (el.lsaPowerInput) {
-    el.lsaPowerInput.addEventListener('change', () => applyLsaParam({ laserPowerDensityKwCm2: parseFloat(el.lsaPowerInput.value) || 194 }));
+    el.lsaPowerInput.addEventListener('change', () => applyLsaParam({ laserPowerDensityKwCm2: parseFloat(el.lsaPowerInput.value) || 58.5 }));
   }
   if (el.lsaPowerChips) {
     el.lsaPowerChips.addEventListener('click', (e) => {
@@ -3374,6 +3354,7 @@
     const p = solver.params;
     const isHeliosNow = isHeliosChamber();
     const isRadianceNow = solver.params.chamberId === 'radiance_300';
+    const isLsaNow = isVeecoLsaChamber();
 
     if (spikeActive) {
       if (el.simTimeLabel) el.simTimeLabel.textContent = 'Recipe t =';
@@ -3399,8 +3380,8 @@
     const o2Str = m.o2MeanPpm < 10 ? m.o2MeanPpm.toFixed(1) : Math.round(m.o2MeanPpm);
     el.kpiPurgeEst.textContent = `<5ppm≈${m.estPurge5ppmSec.toFixed(1)}s · O₂ ${o2Str} ppm`;
 
-    // Uniformity (Helios & Radiance distinguish convective gas heat-flux 1σ from annealing WiW temperature uniformity)
-    const isConvFluxClarified = isHeliosNow || isRadianceNow;
+    // Uniformity (Helios, Radiance & Veeco LSA distinguish convective gas heat-flux 1σ from annealing WiW temperature uniformity)
+    const isConvFluxClarified = isHeliosNow || isRadianceNow || isLsaNow;
     el.kpiNu.textContent = `${m.wiwnuPct.toFixed(1)}%`;
     if (el.kpiNuLabel) {
       el.kpiNuLabel.textContent = isConvFluxClarified ? '氣體對流熱通量 1σ' : '晶圓熱通量均勻性';
@@ -3463,7 +3444,6 @@
     const isDsaNow = isDsaChamber();
     const isPyraNow = isPyraChamber();
     const isFlaNow = isScreenFlaChamber();
-    const isLsaNow = isVeecoLsaChamber();
     const ambTorr = Number.isFinite(m.ambientAtmTorr) ? m.ambientAtmTorr : (Number.isFinite(p.ambientAtmTorr) ? p.ambientAtmTorr : 760.0);
     const actGaugeTorr = Number.isFinite(m.actualGaugePressureTorr) ? m.actualGaugePressureTorr : (pAct - ambTorr);
     const gaugeSign = actGaugeTorr >= 0 ? '+' : '';
@@ -3648,27 +3628,28 @@
       }
     }
 
-    // Veeco LSA101® CO2 10.6 µm Laser Spike Anneal KPI Strip Telemetry
+    // Veeco LSA101® Pure Single-Beam Rofin CO2 10.6 µm Laser Spike Anneal KPI Strip Telemetry
     if (isLsaNow && lsaThermalModel) {
       const lsa = m.lsa || lsaThermalModel.getState();
       const dTxt = lsa.dwellTimeMs >= 1 ? lsa.dwellTimeMs.toFixed(1) : lsa.dwellTimeMs.toFixed(2);
+      const pTxt = Math.abs(lsa.laserPowerDensityKwCm2 - Math.round(lsa.laserPowerDensityKwCm2)) > 0.05
+        ? lsa.laserPowerDensityKwCm2.toFixed(1)
+        : String(Math.round(lsa.laserPowerDensityKwCm2));
+      const fluTxt = Number.isFinite(lsa.absorbedFluenceJCm2) ? lsa.absorbedFluenceJCm2.toFixed(1) : '0.0';
       if (el.lsaKpiPeak) el.lsaKpiPeak.textContent = `${Math.round(lsa.T_peak_surface)} °C`;
       if (el.lsaKpiChuckSub) {
-        el.lsaKpiChuckSub.textContent = lsa.lsaDualBeam
-          ? `Chuck ${Math.round(lsa.T_chuck)}°C · 預熱 ${Math.round(lsa.T_preheat_shoulder)}°C`
-          : `Chuck ${Math.round(lsa.T_chuck)}°C · ΔT +${Math.round(lsa.jumpSurfaceC)}°C`;
+        el.lsaKpiChuckSub.textContent = `Chuck ${Math.round(lsa.T_chuck)}°C · ΔT +${Math.round(lsa.jumpSurfaceC)}°C`;
       }
       if (el.lsaKpiDwell) el.lsaKpiDwell.textContent = `${dTxt} ms`;
       if (el.lsaKpiSpeedSub) el.lsaKpiSpeedSub.textContent = `vₓ ${Math.round(lsa.scanSpeedMmS)} mm/s · Pass #${lsa.passIndex}`;
-      if (el.lsaKpiMode) el.lsaKpiMode.textContent = lsa.lsaDualBeam ? 'Dual-Beam 選配' : 'Single Beam';
-      if (el.lsaKpiOpticsSub) el.lsaKpiOpticsSub.textContent = `10.6µm ~74°–75° · ${Math.round(lsa.laserPowerDensityKwCm2)} kW/cm²`;
+      if (el.lsaKpiMode) el.lsaKpiMode.textContent = `${pTxt} kW/cm²`;
+      if (el.lsaKpiOpticsSub) el.lsaKpiOpticsSub.textContent = `${pTxt} kW/cm² · ${fluTxt} J/cm² abs`;
       if (el.lsaKpiDepth) el.lsaKpiDepth.textContent = `${lsa.thermalDiffusionLengthUm.toFixed(0)} µm`;
       if (el.lsaKpiDepthSub) el.lsaKpiDepthSub.textContent = `ΔT_FB ${Math.round(lsa.deltaT_front_back)}°C · 10%深 ${lsa.thermalDepth10Um.toFixed(0)}µm`;
       if (el.lsaKpiPyro) el.lsaKpiPyro.textContent = `${Math.round(lsa.pyroTempC)}°C (±10°C)`;
-      if (el.lsaKpiAtmSub) el.lsaKpiAtmSub.textContent = 'Open ATM ~760T · 無氣簾/無真空';
+      if (el.lsaKpiAtmSub) el.lsaKpiAtmSub.textContent = 'L1 HgCdTe + L2 PID · ~760T';
       if (el.lsaInfoLine) {
-        const preTxt = lsa.lsaDualBeam ? ` → 預熱 ${Math.round(lsa.T_preheat_shoulder)}°C` : '';
-        el.lsaInfoLine.textContent = `Chuck ${Math.round(lsa.T_chuck)}°C${preTxt} → Peak ~${Math.round(lsa.T_peak_surface)}°C · vₓ ${Math.round(lsa.scanSpeedMmS)} mm/s · 10 kHz (±10°C)`;
+        el.lsaInfoLine.textContent = `Chuck ${Math.round(lsa.T_chuck)}°C → Peak ~${Math.round(lsa.T_peak_surface)}°C · ${pTxt} kW/cm² (${fluTxt} J/cm² abs) · vₓ ${Math.round(lsa.scanSpeedMmS)} mm/s`;
       }
     }
 

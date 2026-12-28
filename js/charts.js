@@ -1656,7 +1656,6 @@
    * 9. Veeco LSA101® Microsecond/Millisecond CO2 Laser Spike Anneal T(t) Chart:
    *    Surface T_surf(t) (solid) vs Backside T_back(t) (dashed), showing:
    *      - Chuck backside heat-sink baseline (150–450°C)
-   *      - Optional leading Dual-Beam Preheat shoulder (~400°C) when lsaDualBeam === true
    *      - Main CO2 10.6 µm line beam spike (0.2–40 ms dwell, up to ~1350°C)
    *      - Rapid crystalline Si bulk self-quenching
    */
@@ -1700,14 +1699,7 @@
       const mapX = (tMs) => padL + (tMs / tMax) * pw;
       const mapY = (tC) => padT + ph - ((tC - yMin) / Math.max(1, yMax - yMin)) * ph;
 
-      // 1. Shaded thermal bands: Optional Dual-Beam Preheat band + Main CO2 10.6 µm Spike band + Self-Quench
-      if (lsa.lsaDualBeam && Number.isFinite(lsa.preheatCenterMs)) {
-        const preHalf = 2.0 * lsa.dwellTimeMs;
-        const xp0 = mapX(Math.max(0, lsa.preheatCenterMs - preHalf));
-        const xp1 = mapX(Math.min(tMax, lsa.preheatCenterMs + preHalf));
-        ctx.fillStyle = 'rgba(254, 243, 199, 0.62)';
-        ctx.fillRect(xp0, padT, Math.max(4, xp1 - xp0), ph);
-      }
+      // 1. Shaded thermal bands: Pure Single-Beam Rofin CO2 10.6 µm Spike band + Self-Quench
       const xMain0 = mapX(Math.max(0, lsa.mainCenterMs - 0.5 * lsa.dwellTimeMs));
       const xMain1 = mapX(Math.min(tMax, lsa.mainCenterMs + 0.5 * lsa.dwellTimeMs));
       ctx.fillStyle = 'rgba(254, 226, 226, 0.72)';
@@ -1759,14 +1751,9 @@
       // 5. Phase captions
       ctx.save();
       ctx.font = '600 8.0px "Helvetica Neue", "Inter", sans-serif';
-      if (lsa.lsaDualBeam && Number.isFinite(lsa.preheatCenterMs)) {
-        ctx.fillStyle = '#b45309';
-        ctx.textAlign = 'center';
-        ctx.fillText(`Preheat ~${Math.round(lsa.T_preheat_shoulder)}°C`, Math.max(padL + 46, mapX(lsa.preheatCenterMs)), padT + 10);
-      }
       ctx.fillStyle = '#b91c1c';
       ctx.textAlign = 'center';
-      ctx.fillText('CO₂ Spike', Math.min(padL + pw - 36, Math.max(padL + 36, 0.5 * (xMain0 + xMain1))), padT + ph - 5);
+      ctx.fillText('Rofin CO₂ Spike', Math.min(padL + pw - 42, Math.max(padL + 42, 0.5 * (xMain0 + xMain1))), padT + ph - 5);
       ctx.fillStyle = '#0f766e';
       ctx.textAlign = 'right';
       ctx.fillText('Self-Quench', padL + pw - 4, padT + ph - 5);
@@ -1848,8 +1835,9 @@
       ctx.fillStyle = '#334155';
       ctx.font = '600 9.0px "SF Mono", "JetBrains Mono", monospace';
       const dTxt = lsa.dwellTimeMs >= 1 ? lsa.dwellTimeMs.toFixed(1) : lsa.dwellTimeMs.toFixed(2);
+      const fluTxt = Number.isFinite(lsa.absorbedFluenceJCm2) ? `${lsa.absorbedFluenceJCm2.toFixed(1)}J/cm²` : '';
       ctx.fillText(
-        `${lsa.lsaDualBeam ? 'Dual-Beam' : 'Single'} · ${dTxt}ms · vₓ ${Math.round(lsa.scanSpeedMmS)}mm/s`,
+        `Single · ${dTxt}ms · ${fluTxt} · vₓ ${Math.round(lsa.scanSpeedMmS)}mm/s`,
         padL + pw,
         12
       );

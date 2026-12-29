@@ -799,15 +799,15 @@
       const isLaserDsaSide = activeCh.chamberArch === 'laser_dsa';
       const isVeecoLsaSide = activeCh.chamberArch === 'veeco_lsa';
       const padL = isVeecoLsaSide
-        ? Math.max(198, Math.min(286, cw * 0.285))
+        ? Math.max(212, Math.min(296, cw * 0.30))
         : Math.max(88, Math.min(124, cw * 0.20));
       const padR = isVeecoLsaSide
         ? Math.max(146, Math.min(204, cw * 0.23))
         : (isPyraSide
           ? Math.max(92, Math.min(112, cw * 0.175))
           : Math.max(80, Math.min(104, cw * 0.17)));
-      // Exact hardware heights: Vulcan top=45px / bot=38px; Radiance tall honeycomb top=77px / bot=48px; Pyra Twin top=47px / bot=66px; Astra DSA external Gantry top=88px; Veeco LSA L2 top=62px / bot=54px
-      const padT = isVeecoLsaSide ? 62 : (isRadianceSide ? 112 : (isLaserDsaSide ? 88 : (isPyraSide ? 78 : 72)));
+      // Exact hardware heights: Vulcan top=45px / bot=38px; Radiance tall honeycomb top=77px / bot=48px; Pyra Twin top=47px / bot=66px; Astra DSA external Gantry top=88px; Veeco LSA L2 top=66px / bot=54px
+      const padT = isVeecoLsaSide ? 66 : (isRadianceSide ? 112 : (isLaserDsaSide ? 88 : (isPyraSide ? 78 : 72)));
       const padB = isVeecoLsaSide ? 54 : (isPyraSide ? 82 : (isBottomHeat ? 64 : 74));
 
       const availW = Math.max(160, cw - padL - padR);
@@ -1906,18 +1906,20 @@
 
       if (g.isVeecoLsa) {
         // =========================================================================
-        // VEECO LSA101® (v81) PURE SINGLE-BEAM SIDE VIEW ARCHITECTURE:
+        // VEECO LSA101® (v82) PURE SINGLE-BEAM SIDE VIEW ARCHITECTURE:
         //   1. Dashed Open ATM Boundary enclosing unobstructed central open-air flow domain (~760 Torr)
         //   2. Left External Independent Optical Module Box (US8014427B1 FIG. 1A/1C & US8691598B1 FIG. 1):
-        //        Rofin CO2 (20) -> FM1 -> FM2 -> CL1 -> SF1 -> FM3 -> CL2 -> FM4 -> Knife-Edge (50) -> CRL -> CFL
-        //        + Inner Loop L1: FM2 weak diffraction grating Grating (36G) -> Filter (61) -> HgCdTe (60) -> CO2 PID
+        //        Rofin CO2 (20) -> FM1 -> FM2 -> CL1 -> SF1 -> CL2 -> FM3 -> FM4 -> Knife-Edge (50) -> CRL -> CFL -> Turning Mirror (34)
+        //        + Inner Loop L1 off Turning Mirror (34): Grating (36G) -> Filter (61) -> HgCdTe (60) -> CO2 PID
         //   3. Pure Single-Beam CO2 10.6 µm ray entering open ATM at ~74°–75° Brewster p-pol -> Line Image
         //   4. Right Brewster (65°–75°) Thermal Emission Collection (US7744274B1 FIG. 1):
         //        Line Image -> continuous collection cone -> P-polarizer -> Relay Lens -> Fiber Bundle -> Emission Detector (10 kHz)
-        //        + Outer Loop L2 PID dashed feedback cleanly routed along top margin back to Rofin CO2 PID
-        //   5. Lower 4-Layer Heated Chuck (US7731798B2 FIG. 2: Top Plate, Heater Module, Insulator,
-        //        Cooling Plate) + peripheral Water-Cooled Skirt (500) + continuous outer-edge Lift Pins (700)
-        //        (US7731798B2 FIG. 7C) mounted on XY Scanning Stage (25–1000 mm/s) (NO granite/air-bearing!)
+        //        + Outer Loop L2 PID dashed feedback (E/T Logic 120 -> LPF 130 -> PID -> Rofin CO2) cleanly routed along top margin
+        //   5. Lower 4-Layer Heated Chuck (US7731798B2 FIG. 2: Top Plate 300, Heater Module 150, Insulator 100/110,
+        //        Cooling Plate 20) + symmetric left/right Lift Pins (700) in retracted/down annealing state between
+        //        Chuck outer edge and Skirt (passing through Cooling Plate holes 720, inward lips 717 tucked into Top Plate
+        //        edge recesses) + thin planar-ring Water-Cooled Skirt (500, planar member 501 + underlying cooling channel)
+        //        strictly OUTSIDE Lift Pins (700), mounted on XY Scanning Stage (25–1000 mm/s) (NO granite/air-bearing!)
         // =========================================================================
         const lsa = (s.metrics && s.metrics.lsa) || (s.lsaThermalModel ? s.lsaThermalModel.getState() : null);
         const chuckC = lsa ? lsa.T_chuck : (s.params.chuckTempC || 400);
@@ -1947,15 +1949,23 @@
         const wBotY = chTopY;
         const wH = Math.max(3.5, wBotY - wTopY);
 
-        // Moving 4-Layer Chuck + 300 mm Wafer + Water-Cooled Skirt (500) + Lift Pins (700)
+        // Radial hierarchy from center outward per US7731798B2 FIG. 2 & FIG. 7C (100% left-right symmetric):
+        //   Wafer (310) -> Core Chuck (Top Plate 300 / Heater 150 / Insulator 100) -> Lift Pins (700, through Cooling Plate 20 holes 720) -> clear gap -> Water-Cooled Skirt (500)
         const shiftPx = stageOffsetXMm * pxPerMm;
-        const chuckHalfPx = ((g.geomMm && g.geomMm.chuckRadMm) || 159.0) * pxPerMm;
         const waferHalfPx = ((g.geomMm && g.geomMm.waferRadMm) || 150.0) * pxPerMm;
-        const skirtInPx = ((g.geomMm && g.geomMm.skirtInRadMm) || 152.0) * pxPerMm;
-        const skirtOutPx = ((g.geomMm && g.geomMm.skirtOutRadMm) || 174.0) * pxPerMm;
+        const coreHalfPx = waferHalfPx + Math.max(2.5, 4.0 * pxPerMm);
+        const pinOffsetPx = Math.max(5.5, 7.5 * pxPerMm);
+        const pinRadPx = coreHalfPx + pinOffsetPx;
+        const coolHalfPx = pinRadPx + Math.max(4.2, 5.5 * pxPerMm);
+        const skirtGapPx = Math.max(5.5, 7.0 * pxPerMm);
+        const skirtInPx = pinRadPx + skirtGapPx;
+        const skirtW = Math.max(12.0, 20.0 * pxPerMm);
+        const skirtOutPx = skirtInPx + skirtW;
         const movCx = Math.max(chamL + skirtOutPx + 4, Math.min(chamR - skirtOutPx - 4, chamMidX + shiftPx));
-        const chL = movCx - chuckHalfPx;
-        const chR = movCx + chuckHalfPx;
+        const chL = movCx - coreHalfPx;
+        const chR = movCx + coreHalfPx;
+        const coolL = movCx - coolHalfPx;
+        const coolR = movCx + coolHalfPx;
         const wL = movCx - waferHalfPx;
         const wR = movCx + waferHalfPx;
 
@@ -1996,16 +2006,16 @@
         ctx.moveTo(chamL + 8, railY2); ctx.lineTo(chamR - 8, railY2);
         ctx.stroke();
 
-        const carrW = Math.min(chuckHalfPx * 1.45, chamW * 0.56);
+        const carrW = Math.min(coreHalfPx * 1.45, chamW * 0.56);
         ctx.fillStyle = '#475569';
         ctx.strokeStyle = '#1e293b';
         ctx.lineWidth = 1.0;
         ctx.fillRect(movCx - carrW * 0.5, stTopY + 1.5, carrW, stH - 3.0);
         ctx.strokeRect(movCx - carrW * 0.5, stTopY + 1.5, carrW, stH - 3.0);
 
-        // Clean light backdrop inside Cooling Plate-to-Stage gap so Lift Pins (700) cross-arm reads clearly
+        // Clean light backdrop inside Cooling Plate-to-Stage gap so symmetric Lift Pins (700) cross-arm reads clearly
         ctx.fillStyle = 'rgba(248, 250, 252, 0.90)';
-        ctx.fillRect(chL - 8, chBotY, (chR - chL) + 16, liftArmGap);
+        ctx.fillRect(coolL - 2, chBotY, (coolR - coolL) + 4, liftArmGap);
 
         ctx.fillStyle = '#f8fafc';
         ctx.font = '700 7.6px "SF Mono", "JetBrains Mono", monospace';
@@ -2019,34 +2029,51 @@
           Math.max(80, carrW - 6)
         );
 
-        // Scan direction velocity arrow flanking chuck
-        const arrowStartX = stageVelDir > 0 ? (movCx + skirtOutPx + 6) : (movCx - skirtOutPx - 6);
+        // Scan direction velocity arrow flanking skirt
+        const arrowStartX = stageVelDir > 0 ? (movCx + skirtOutPx + 5) : (movCx - skirtOutPx - 5);
         const arrowEndX = stageVelDir > 0
-          ? Math.min(chamR - 5, movCx + skirtOutPx + 24)
-          : Math.max(chamL + 5, movCx - skirtOutPx - 24);
+          ? Math.min(chamR - 5, movCx + skirtOutPx + 22)
+          : Math.max(chamL + 5, movCx - skirtOutPx - 22);
         if (Math.abs(arrowEndX - arrowStartX) >= 7) {
           this.drawFlowArrow(ctx, arrowStartX, chTopY + chH * 0.36, arrowEndX, chTopY + chH * 0.36, '#0284c7', 1.7);
         }
 
-        // 2. 4-Layer Heated Wafer Chuck Cross-Section per US7731798B2 FIG. 2 (top -> bottom):
-        //    (1) Top Plate (vacuum clamping), (2) Heater Module (~400–450°C), (3) Insulator, (4) Cooling Plate
+        // 2. 4-Layer Heated Wafer Chuck Cross-Section per US7731798B2 FIG. 2 & FIG. 7C (top -> bottom):
+        //    (1) Top Plate (300, with outer upper edge recesses for Lift Pin lips 717),
+        //    (2) Heater Module (150, ~400–450°C), (3) Insulator (100/110),
+        //    (4) Cooling Plate (20, extending slightly wider with vertical through-holes 720 for Lift Pins 700)
         const chuckNorm = Math.max(0, Math.min(1, (chuckC - 150) / 300));
-        const hL1 = chH * 0.22; // Top Plate
-        const hL2 = chH * 0.30; // Heater Module
-        const hL3 = chH * 0.20; // Insulator
-        const hL4 = chH - hL1 - hL2 - hL3; // Cooling Plate
+        const hL1 = chH * 0.22; // Top Plate (300)
+        const hL2 = chH * 0.30; // Heater Module (150)
+        const hL3 = chH * 0.20; // Insulator (100/110)
+        const hL4 = chH - hL1 - hL2 - hL3; // Cooling Plate (20)
         const yL1 = chTopY;
         const yL2 = yL1 + hL1;
         const yL3 = yL2 + hL2;
         const yL4 = yL3 + hL3;
         const chuckW = chR - chL;
+        const coolW = coolR - coolL;
+        const pinLX = movCx - pinRadPx;
+        const pinRX = movCx + pinRadPx;
 
-        // Layer 1: Top Plate (vacuum clamping surface)
+        // Layer 1: Top Plate (300) with subtle symmetric top-corner edge recesses for retracted Lift Pin lips (717)
+        const notchW = Math.max(3.0, Math.min(5.5, (coreHalfPx - waferHalfPx) + 2.5));
+        const notchH = Math.max(1.8, Math.min(2.8, hL1 * 0.42));
         const tpGrad = ctx.createLinearGradient(chL, yL1, chL, yL2);
         tpGrad.addColorStop(0, '#cbd5e1');
         tpGrad.addColorStop(1, '#94a3b8');
         ctx.fillStyle = tpGrad;
-        ctx.fillRect(chL, yL1, chuckW, hL1);
+        ctx.beginPath();
+        ctx.moveTo(chL + notchW, yL1);
+        ctx.lineTo(chR - notchW, yL1);
+        ctx.lineTo(chR - notchW, yL1 + notchH);
+        ctx.lineTo(chR, yL1 + notchH);
+        ctx.lineTo(chR, yL2);
+        ctx.lineTo(chL, yL2);
+        ctx.lineTo(chL, yL1 + notchH);
+        ctx.lineTo(chL + notchW, yL1 + notchH);
+        ctx.closePath();
+        ctx.fill();
         ctx.strokeStyle = '#475569';
         ctx.lineWidth = 0.8;
         for (let gk = 1; gk <= 5; gk++) {
@@ -2054,7 +2081,7 @@
           ctx.beginPath(); ctx.moveTo(gx, yL1); ctx.lineTo(gx, yL1 + Math.min(2.5, hL1 * 0.5)); ctx.stroke();
         }
 
-        // Layer 2: Heater Module (~400–450°C) with heating elements
+        // Layer 2: Heater Module (150, ~400–450°C) with heating elements
         const htGrad = ctx.createLinearGradient(chL, yL2, chL, yL3);
         htGrad.addColorStop(0, `rgb(${Math.round(215 + 35 * chuckNorm)}, ${Math.round(115 + 32 * chuckNorm)}, ${Math.round(52 - 14 * chuckNorm)})`);
         htGrad.addColorStop(1, `rgb(${Math.round(180 + 42 * chuckNorm)}, ${Math.round(80 + 25 * chuckNorm)}, ${Math.round(36 - 10 * chuckNorm)})`);
@@ -2073,7 +2100,7 @@
           ctx.stroke();
         }
 
-        // Layer 3: Insulator (thermal ceramic insulation band)
+        // Layer 3: Insulator (100/110, thermal ceramic insulation band)
         ctx.fillStyle = '#fef9c3';
         ctx.fillRect(chL, yL3, chuckW, hL3);
         ctx.save();
@@ -2087,12 +2114,12 @@
         }
         ctx.restore();
 
-        // Layer 4: Cooling Plate (water-cooled baseplate with water channel circles)
-        const cpGrad = ctx.createLinearGradient(chL, yL4, chL, chBotY);
+        // Layer 4: Cooling Plate (20, extends symmetrically out to coolL..coolR with Lift Pin through-holes 720)
+        const cpGrad = ctx.createLinearGradient(coolL, yL4, coolL, chBotY);
         cpGrad.addColorStop(0, '#93c5fd');
         cpGrad.addColorStop(1, '#60a5fa');
         ctx.fillStyle = cpGrad;
-        ctx.fillRect(chL, yL4, chuckW, hL4);
+        ctx.fillRect(coolL, yL4, coolW, hL4);
         const wcY = yL4 + hL4 * 0.52;
         const nCh = 8;
         for (let wk = 0; wk < nCh; wk++) {
@@ -2106,41 +2133,80 @@
           ctx.stroke();
         }
 
-        // Crisp borders & horizontal layer dividers across the 4-layer Chuck
+        // Crisp borders & horizontal layer dividers across the 4-layer Chuck (core layers 1-3 + wider Cooling Plate 4)
         ctx.strokeStyle = '#1e293b';
-        ctx.lineWidth = 1.1;
-        ctx.strokeRect(chL, chTopY, chuckW, chH);
+        ctx.lineWidth = 1.05;
+        ctx.strokeRect(coolL, yL4, coolW, hL4);
+        ctx.beginPath();
+        ctx.moveTo(chL, yL4);
+        ctx.lineTo(chL, yL1 + notchH);
+        ctx.lineTo(chL + notchW, yL1 + notchH);
+        ctx.lineTo(chL + notchW, yL1);
+        ctx.lineTo(chR - notchW, yL1);
+        ctx.lineTo(chR - notchW, yL1 + notchH);
+        ctx.lineTo(chR, yL1 + notchH);
+        ctx.lineTo(chR, yL4);
+        ctx.stroke();
         ctx.lineWidth = 0.75;
         ctx.beginPath();
         ctx.moveTo(chL, yL2); ctx.lineTo(chR, yL2);
         ctx.moveTo(chL, yL3); ctx.lineTo(chR, yL3);
-        ctx.moveTo(chL, yL4); ctx.lineTo(chR, yL4);
         ctx.stroke();
 
-        // 3. Peripheral Water-Cooled Skirt (500) per US7731798B2 FIG. 2:
-        //    Flanking left & right outer edges of wafer to catch/block overscanned CO2 beam
-        const skirtH = Math.max(7, wH + hL1 * 1.15);
-        const skirtTopY = wTopY - 0.5;
-        const skirtW = Math.max(8, skirtOutPx - skirtInPx);
+        // Through-hole bores (720) in Cooling Plate (20) flange flanking Chuck core for Lift Pins (700)
+        const boreHalfW = 2.6;
+        for (const bx of [pinLX, pinRX]) {
+          ctx.fillStyle = '#f8fafc';
+          ctx.fillRect(bx - boreHalfW, yL4 - 0.3, boreHalfW * 2, hL4 + 0.6);
+          ctx.strokeStyle = '#334155';
+          ctx.lineWidth = 0.9;
+          ctx.beginPath();
+          ctx.moveTo(bx - boreHalfW, yL4); ctx.lineTo(bx - boreHalfW, chBotY);
+          ctx.moveTo(bx + boreHalfW, yL4); ctx.lineTo(bx + boreHalfW, chBotY);
+          ctx.stroke();
+        }
+
+        // 3. Peripheral Water-Cooled Skirt (500) per US7731798B2 FIG. 2 & FIG. 7C:
+        //    Thin flat planar ring (planar member 501) at wafer plane height + compact cooling channel underneath,
+        //    positioned strictly OUTSIDE Lift Pins (700) with clear radial separation (Lift Pins NEVER touch Skirt!)
+        const planarH = Math.max(3.2, Math.min(4.6, wH * 1.05));
+        const chanH = Math.max(4.0, Math.min(5.6, hL1 * 0.72));
+        const skirtTopY = wTopY;
         const skLL = movCx - skirtOutPx;
         const skRL = movCx + skirtInPx;
         for (const sx of [skLL, skRL]) {
-          const skGrad = ctx.createLinearGradient(sx, skirtTopY, sx, skirtTopY + skirtH);
-          skGrad.addColorStop(0, '#bfdbfe');
-          skGrad.addColorStop(0.55, '#60a5fa');
-          skGrad.addColorStop(1, '#3b82f6');
-          ctx.fillStyle = skGrad;
-          ctx.fillRect(sx, skirtTopY, skirtW, skirtH);
+          // Thin planar ring member (501) flush with wafer surface height
+          const plGrad = ctx.createLinearGradient(sx, skirtTopY, sx, skirtTopY + planarH);
+          plGrad.addColorStop(0, '#e0f2fe');
+          plGrad.addColorStop(0.55, '#93c5fd');
+          plGrad.addColorStop(1, '#60a5fa');
+          ctx.fillStyle = plGrad;
+          ctx.fillRect(sx, skirtTopY, skirtW, planarH);
           ctx.strokeStyle = '#1d4ed8';
-          ctx.lineWidth = 1.05;
-          ctx.strokeRect(sx, skirtTopY, skirtW, skirtH);
-          ctx.fillStyle = '#eff6ff';
+          ctx.lineWidth = 1.0;
+          ctx.strokeRect(sx, skirtTopY, skirtW, planarH);
+
+          // Compact water-cooling channel directly beneath planar member (501)
+          const chInset = Math.min(2.0, skirtW * 0.12);
+          const chSubX = sx + chInset;
+          const chSubW = Math.max(6, skirtW - chInset * 2);
+          const chSubY = skirtTopY + planarH;
+          ctx.fillStyle = '#3b82f6';
+          ctx.fillRect(chSubX, chSubY, chSubW, chanH);
           ctx.strokeStyle = '#1e40af';
-          ctx.lineWidth = 0.85;
-          ctx.beginPath();
-          ctx.arc(sx + skirtW * 0.5, skirtTopY + skirtH * 0.54, Math.min(2.4, skirtW * 0.24), 0, Math.PI * 2);
-          ctx.fill();
-          ctx.stroke();
+          ctx.lineWidth = 0.9;
+          ctx.strokeRect(chSubX, chSubY, chSubW, chanH);
+          // Internal circular water cooling passages inside Skirt cooling channel
+          const dotR = Math.min(1.8, chanH * 0.32, chSubW * 0.16);
+          ctx.fillStyle = '#eff6ff';
+          ctx.strokeStyle = '#1e3a8a';
+          ctx.lineWidth = 0.75;
+          for (const frac of [0.32, 0.68]) {
+            ctx.beginPath();
+            ctx.arc(chSubX + chSubW * frac, chSubY + chanH * 0.52, dotR, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+          }
         }
 
         // 4. Moving 300 mm Silicon Wafer resting flush on Chuck Top Plate
@@ -2170,19 +2236,18 @@
         ctx.lineWidth = 1.1;
         ctx.strokeRect(wL, wTopY, wR - wL, wH);
 
-        // 5. Lift Pins (700) per US7731798B2 FIG. 7C — drawn AFTER Chuck, Skirt & Wafer so entire linkage is 100% continuous & unobscured!
-        //    Central bottom drive actuator (704/705) -> horizontal cross-arm (706/710/712) in gap under Cooling Plate
-        //    -> vertical outer-edge lift pins (708/716) rising OUTSIDE left & right Chuck perimeter up to wafer-backside tips (717)!
-        const pinLX = chL - 4.5;
-        const pinRX = chR + 4.5;
+        // 5. Symmetric Left & Right Lift Pins (700) in DOWN/retracted annealing state per US7731798B2 FIG. 7C:
+        //    Central bottom drive actuator (704/705) -> symmetric left/right horizontal cross-arms (706/710/712)
+        //    -> symmetric vertical lift pins (708) rising cleanly through Cooling Plate holes (720) between Chuck core
+        //    and outer Water-Cooled Skirt (500) -> inward lips (717) tucked flush inside Top Plate edge recesses!
         const pinBarY = chBotY + liftArmGap * 0.52;
-        const pinTopY = wBotY + 1.0;
+        const pinTopY = yL1 + notchH * 0.55; // Flush inside Top Plate edge recess, strictly below wafer & never touching Skirt!
         const actW = 20;
         const actH = Math.max(7.5, Math.min(11, stH * 0.56));
         ctx.save();
-        // High-contrast white halo underneath entire U-shaped linkage so it stays razor-sharp against any layer
+        // High-contrast white halo underneath U-shaped linkage so it stays razor-sharp against all layers
         ctx.strokeStyle = 'rgba(255, 255, 255, 0.90)';
-        ctx.lineWidth = 4.6;
+        ctx.lineWidth = 4.2;
         ctx.lineJoin = 'round';
         ctx.lineCap = 'round';
         ctx.beginPath();
@@ -2208,9 +2273,9 @@
         ctx.lineWidth = 0.9;
         ctx.strokeRect(movCx - 3.0, pinBarY - 0.5, 6.0, Math.max(3, (stTopY + 2.5) - pinBarY));
 
-        // Continuous U-shaped Lift Pins (700) horizontal cross-arm + outer-edge vertical pins
+        // Continuous symmetric U-shaped Lift Pins (700) horizontal cross-arms + vertical outer-edge lift pins (708)
         ctx.strokeStyle = '#0f766e';
-        ctx.lineWidth = 2.6;
+        ctx.lineWidth = 2.4;
         ctx.lineJoin = 'round';
         ctx.lineCap = 'round';
         ctx.beginPath();
@@ -2220,9 +2285,9 @@
         ctx.lineTo(pinRX, pinTopY);
         ctx.stroke();
 
-        // Bright teal highlight core along the horizontal arm & pins for metallic clarity
+        // Bright teal highlight core along the horizontal arm & pins
         ctx.strokeStyle = '#2dd4bf';
-        ctx.lineWidth = 0.9;
+        ctx.lineWidth = 0.85;
         ctx.beginPath();
         ctx.moveTo(pinLX, pinTopY + 1);
         ctx.lineTo(pinLX, pinBarY);
@@ -2230,37 +2295,38 @@
         ctx.lineTo(pinRX, pinTopY + 1);
         ctx.stroke();
 
-        // Inward wafer-backside support tips (717) at top of left & right lift pins
-        const tipSpan = Math.max(5.5, Math.min(9.0, (wL - pinLX) + 4.5));
+        // Retracted inward-extending small lips (717) tucked cleanly into Top Plate (300) left & right edge recesses
+        const lipEndL = chL + notchW - 0.6;
+        const lipEndR = chR - notchW + 0.6;
         ctx.strokeStyle = '#042f2e';
-        ctx.lineWidth = 2.2;
+        ctx.lineWidth = 2.0;
         ctx.beginPath();
         ctx.moveTo(pinLX, pinTopY);
-        ctx.lineTo(pinLX + tipSpan, pinTopY);
+        ctx.lineTo(lipEndL, pinTopY);
         ctx.moveTo(pinRX, pinTopY);
-        ctx.lineTo(pinRX - tipSpan, pinTopY);
+        ctx.lineTo(lipEndR, pinTopY);
         ctx.stroke();
         ctx.fillStyle = '#2dd4bf';
         ctx.beginPath();
-        ctx.arc(pinLX + tipSpan, pinTopY, 1.8, 0, Math.PI * 2);
-        ctx.arc(pinRX - tipSpan, pinTopY, 1.8, 0, Math.PI * 2);
+        ctx.arc(lipEndL, pinTopY, 1.4, 0, Math.PI * 2);
+        ctx.arc(lipEndR, pinTopY, 1.4, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
 
         // 6. LEFT EXTERNAL INDEPENDENT OPTICAL MODULE BOX (US8014427B1 FIG. 1A/1C & US8691598B1 FIG. 1)
-        //    Exact optical propagation sequence:
-        //      Rofin CO2 (20) -> FM1 -> FM2 -> CL1 -> SF1 -> FM3 -> CL2 -> FM4 -> Knife-Edge (50) -> CRL -> CFL
-        //    Inner Loop L1 off FM2:
-        //      Grating (36G) -> Filter (61) -> HgCdTe (60) -> dashed feedback -> Rofin CO2 PID
-        const boxR = Math.max(182, chamL - 12);
+        //    Exact optical propagation sequence (P0-1):
+        //      Rofin CO2 (20) -> FM1 -> FM2 -> CL1 -> SF1 -> CL2 -> FM3 -> FM4 -> Knife-Edge (50) -> CRL -> CFL -> Turning Mirror (34)
+        //    Inner Loop L1 downstream of CRL/CFL beam shaping on Turning Mirror (34) (P1-2):
+        //      Turning Mirror (34) [Grating (36G)] -> Filter (61) -> HgCdTe (60) -> dashed feedback -> Rofin CO2 (20) PID
+        const boxR = Math.max(198, chamL - 12);
         const boxL = Math.max(12, boxR - 306);
         const boxW = boxR - boxL;
         const boxT = r.y + 1;
         const boxB = stBotY - 1;
-        const boxH = Math.max(132, boxB - boxT);
+        const boxH = Math.max(138, boxB - boxT);
         const hdrH = 16;
-        const optFont = boxW >= 235 ? 8.5 : 7.8;
-        const optFontSm = boxW >= 235 ? 8.0 : 7.3;
+        const optFont = boxW >= 245 ? 8.3 : 7.5;
+        const optFontSm = boxW >= 245 ? 7.8 : 7.0;
 
         // Optical Module Enclosure
         ctx.save();
@@ -2282,24 +2348,33 @@
 
         // Z-Folded Optical Path Coordinates inside Left Box:
         //   Bottom rail (yBot, ->):  Rofin CO2 (20) -> FM1
-        //   Right leg (xRightM, ↑):  FM1 -> FM2 (with Grating 36G -> Filter 61 -> HgCdTe 60 -> L1 PID)
-        //   Mid rail (yMid, <-):     FM2 -> CL1 -> SF1 -> FM3
-        //   Left leg (xLeftM, ↑):    FM3 -> CL2 -> FM4   (CL2 strictly between FM3 and FM4!)
-        //   Top rail (yTop, ->):     FM4 -> Knife-Edge (50) -> CRL -> CFL -> exit aperture (~74°–75° Brewster)
+        //   Mid-right leg (xFoldR, ↑): FM1 -> FM2 (plain fold mirror, NO grating!)
+        //   Mid rail (yMid, <-):     FM2 -> CL1 -> SF1 -> CL2 -> FM3   (CL2 strictly between SF1 and FM3!)
+        //   Left leg (xLeftM, ↑):    FM3 -> FM4
+        //   Top rail (yTop, ->):     FM4 -> Knife-Edge (50) -> CRL -> CFL -> Turning Mirror (34) [Grating 36G]
+        //   Right L1 column (xTM, ↓): Turning Mirror (34) [Grating 36G] -> Filter (61) -> HgCdTe (60) -> bottom L1 bus -> Rofin CO2 PID
         const focalX = chamMidX;
         const focalY = wTopY;
-        const dxToFocal = Math.max(60, focalX - boxR);
+        const xLeftM = boxL + Math.max(15, Math.min(22, boxW * 0.08));
+        const xFoldR = boxL + Math.round(boxW * 0.64);
+        const hgW = Math.min(60, Math.max(46, boxR - xFoldR - 14));
+        const hgX = boxR - 5 - hgW;
+        const xTM = hgX + hgW * 0.5;
+
+        const dxToFocal = Math.max(60, focalX - xTM);
         const idealExitY = focalY - dxToFocal * Math.tan(15.5 * Math.PI / 180);
-        const yTop = Math.max(boxT + hdrH + 20, Math.min(boxT + boxH * 0.30, idealExitY));
-        const laserBoxH = Math.min(28, Math.max(22, boxH * 0.135));
-        const yBot = boxB - Math.max(24, laserBoxH * 0.5 + 10.5);
-        const yMid = yTop + (yBot - yTop) * 0.52;
-        const xLeftM = boxL + Math.max(16, Math.min(24, boxW * 0.085));
-        const xRightM = boxR - Math.max(16, Math.min(22, boxW * 0.075));
+        const yTop = Math.max(boxT + hdrH + 20, Math.min(boxT + boxH * 0.27, idealExitY));
+        const yL1Bus = boxB - 8;
+        const laserBoxH = Math.min(26, Math.max(21, boxH * 0.13));
+        const yBot = yL1Bus - laserBoxH * 0.5 - 8.5;
+        const yMid = yTop + (yBot - yTop) * 0.49;
 
         const laserBoxX = boxL + 8;
-        const laserBoxW = Math.max(70, Math.min(112, boxW * 0.42));
+        const laserBoxW = Math.min(96, Math.max(62, (xFoldR - laserBoxX) - 22));
         const laserBoxY = yBot - laserBoxH * 0.5;
+
+        // Exact exit intersection along right wall of Optical Module Box from Turning Mirror (34) -> wafer Line Image
+        const yExit = yTop + ((boxR - xTM) / Math.max(1, focalX - xTM)) * (focalY - yTop);
 
         // Continuous red folded CO2 laser beam path inside Optical Module
         ctx.strokeStyle = 'rgba(239, 68, 68, 0.26)';
@@ -2307,22 +2382,24 @@
         ctx.lineJoin = 'round';
         ctx.beginPath();
         ctx.moveTo(laserBoxX + laserBoxW, yBot);
-        ctx.lineTo(xRightM, yBot);
-        ctx.lineTo(xRightM, yMid);
+        ctx.lineTo(xFoldR, yBot);
+        ctx.lineTo(xFoldR, yMid);
         ctx.lineTo(xLeftM, yMid);
         ctx.lineTo(xLeftM, yTop);
-        ctx.lineTo(boxR, yTop);
+        ctx.lineTo(xTM, yTop);
+        ctx.lineTo(boxR, yExit);
         ctx.stroke();
 
         ctx.strokeStyle = '#dc2626';
         ctx.lineWidth = 1.75;
         ctx.beginPath();
         ctx.moveTo(laserBoxX + laserBoxW, yBot);
-        ctx.lineTo(xRightM, yBot);
-        ctx.lineTo(xRightM, yMid);
+        ctx.lineTo(xFoldR, yBot);
+        ctx.lineTo(xFoldR, yMid);
         ctx.lineTo(xLeftM, yMid);
         ctx.lineTo(xLeftM, yTop);
-        ctx.lineTo(boxR, yTop);
+        ctx.lineTo(xTM, yTop);
+        ctx.lineTo(boxR, yExit);
         ctx.stroke();
 
         // Helper: tiny crisp beam propagation direction arrowhead
@@ -2337,34 +2414,21 @@
           ctx.fill();
         };
 
-        // Helper: draw 45° fold mirror symbol
-        const drawMirror = (mx, my, slopeSign, lbl, lblX, lblY, align, withGrating) => {
-          const halfM = 7.0;
+        // Helper: draw 45° fold mirror symbol (plain fold mirror — NO grating on FM2!)
+        const drawMirror = (mx, my, slopeSign, lbl, lblX, lblY, align) => {
+          const halfM = 6.8;
           ctx.strokeStyle = '#0f172a';
-          ctx.lineWidth = 2.6;
+          ctx.lineWidth = 2.5;
           ctx.beginPath();
           ctx.moveTo(mx - halfM, my - slopeSign * halfM);
           ctx.lineTo(mx + halfM, my + slopeSign * halfM);
           ctx.stroke();
-          ctx.strokeStyle = withGrating ? '#f59e0b' : '#38bdf8';
-          ctx.lineWidth = withGrating ? 1.4 : 1.05;
+          ctx.strokeStyle = '#38bdf8';
+          ctx.lineWidth = 1.05;
           ctx.beginPath();
           ctx.moveTo(mx - halfM + 0.8, my - slopeSign * halfM);
           ctx.lineTo(mx + halfM + 0.8, my + slopeSign * halfM);
           ctx.stroke();
-          // Weak diffraction grating groove ticks on FM2 (US8691598B1 36G)
-          if (withGrating) {
-            ctx.strokeStyle = '#b45309';
-            ctx.lineWidth = 0.9;
-            for (const f of [-0.55, -0.18, 0.18, 0.55]) {
-              const gx = mx + f * halfM;
-              const gy = my + f * slopeSign * halfM;
-              ctx.beginPath();
-              ctx.moveTo(gx - 2.0, gy + 1.8);
-              ctx.lineTo(gx + 0.5, gy - 0.8);
-              ctx.stroke();
-            }
-          }
           ctx.fillStyle = '#0f172a';
           ctx.font = `700 ${optFont}px "SF Mono", "JetBrains Mono", monospace`;
           ctx.textAlign = align || 'center';
@@ -2378,7 +2442,7 @@
           ctx.strokeStyle = '#0284c7';
           ctx.lineWidth = 1.2;
           ctx.beginPath();
-          ctx.ellipse(lx, ly, 2.8, 8.2, 0, 0, Math.PI * 2);
+          ctx.ellipse(lx, ly, 2.7, 7.8, 0, 0, Math.PI * 2);
           ctx.fill();
           ctx.stroke();
           ctx.fillStyle = '#0369a1';
@@ -2388,87 +2452,104 @@
           ctx.fillText(lbl, lx, ly + lblYOff);
         };
 
-        // Helper: draw horizontal cylindrical lens symbol (on vertical beam between FM3 and FM4!)
-        const drawHorizLens = (lx, ly, lbl, lblXOff) => {
-          ctx.fillStyle = 'rgba(56, 189, 248, 0.42)';
-          ctx.strokeStyle = '#0284c7';
-          ctx.lineWidth = 1.25;
-          ctx.beginPath();
-          ctx.ellipse(lx, ly, 8.2, 2.8, 0, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.stroke();
-          ctx.fillStyle = '#0369a1';
-          ctx.font = `700 ${optFont}px "SF Mono", "JetBrains Mono", monospace`;
-          ctx.textAlign = 'left';
-          ctx.textBaseline = 'middle';
-          ctx.fillText(lbl, lx + lblXOff, ly);
-        };
+        // Fold Mirrors FM1, FM2 (plain, NO grating!), FM3, FM4 — labels cleanly clear of beams & bottom L1 bus
+        drawMirror(xFoldR, yBot, -1, 'FM1', xFoldR - 6, yBot - 11.5, 'right');
+        drawMirror(xFoldR, yMid, 1, 'FM2', xFoldR + 5, yMid - 11.5, 'center');
+        drawMirror(xLeftM, yMid, 1, 'FM3', xLeftM + 7, yMid + 11.5, 'left');
+        drawMirror(xLeftM, yTop, -1, 'FM4', boxL + 5, yTop - 11.5, 'left');
 
-        // Fold Mirrors FM1, FM2 (with Grating 36G), FM3, FM4 — labels strictly inside box margins
-        drawMirror(xRightM, yBot, -1, 'FM1', Math.min(boxR - 5, xRightM + 10), Math.min(boxB - 6.5, yBot + 15.5), 'right', false);
-        drawMirror(xRightM, yMid, 1, 'FM2', boxR - 4, yMid - 11.5, 'right', true);
-        drawMirror(xLeftM, yMid, 1, 'FM3', xLeftM + 9, yMid - 10, 'left', false);
-        drawMirror(xLeftM, yTop, -1, 'FM4', boxL + 6, yTop - 11.5, 'left', false);
-
-        // Mid Rail (beam travels right -> left: FM2 -> CL1 -> SF1 -> FM3)
-        const midSpan = xRightM - xLeftM;
-        const xCL1 = xLeftM + midSpan * 0.68;
-        const xSF1 = xLeftM + midSpan * 0.38;
-        drawLens(xCL1, yMid, 'CL1', -12);
+        // Mid Rail (beam travels right -> left: FM2 -> CL1 -> SF1 -> CL2 -> FM3) — CL2 strictly between SF1 and FM3!
+        const midSpan = xFoldR - xLeftM;
+        const xCL1 = xLeftM + midSpan * 0.76;
+        const xSF1 = xLeftM + midSpan * 0.50;
+        const xCL2 = xLeftM + midSpan * 0.24;
+        drawLens(xCL1, yMid, 'CL1', -11.5);
         // SF1 Spatial Filter (pinhole / slit blades)
         ctx.strokeStyle = '#1e293b';
-        ctx.lineWidth = 2.1;
+        ctx.lineWidth = 2.0;
         ctx.beginPath();
-        ctx.moveTo(xSF1, yMid - 8.5); ctx.lineTo(xSF1, yMid - 2.2);
-        ctx.moveTo(xSF1, yMid + 2.2); ctx.lineTo(xSF1, yMid + 8.5);
+        ctx.moveTo(xSF1, yMid - 8.0); ctx.lineTo(xSF1, yMid - 2.1);
+        ctx.moveTo(xSF1, yMid + 2.1); ctx.lineTo(xSF1, yMid + 8.0);
         ctx.stroke();
         ctx.fillStyle = '#1e293b';
         ctx.font = `700 ${optFont}px "SF Mono", "JetBrains Mono", monospace`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText('SF1', xSF1, yMid - 12);
+        ctx.fillText('SF1', xSF1, yMid + 12.0);
+        // CL2 Cylindrical Lens strictly between SF1 and FM3
+        drawLens(xCL2, yMid, 'CL2', -11.5);
 
-        // Left Vertical Leg (beam travels up: FM3 -> CL2 -> FM4) — CL2 strictly between FM3 and FM4!
-        const yCL2 = 0.5 * (yMid + yTop);
-        drawHorizLens(xLeftM, yCL2, 'CL2', 11);
-
-        // Top Rail (beam travels left -> right: FM4 -> Knife-Edge (50) -> CRL -> CFL -> exit)
-        // Alternating above/below labels ensure zero overlap even on narrow split view!
-        const topSpan = boxR - xLeftM;
-        const xKnife = xLeftM + topSpan * 0.32;
-        const xCRL = xLeftM + topSpan * 0.60;
-        const xCFL = xLeftM + topSpan * 0.83;
+        // Top Rail (beam travels left -> right: FM4 -> Knife-Edge (50) -> CRL -> CFL -> Turning Mirror (34))
+        const topSpan = xTM - xLeftM;
+        const xKnife = xLeftM + topSpan * 0.25;
+        const xCRL = xLeftM + topSpan * 0.49;
+        const xCFL = xLeftM + topSpan * 0.72;
         // Knife-Edge (50) Aperture blades
         ctx.fillStyle = '#334155';
         ctx.beginPath();
-        ctx.moveTo(xKnife - 3.2, yTop - 9); ctx.lineTo(xKnife + 3.2, yTop - 9); ctx.lineTo(xKnife, yTop - 2.3); ctx.closePath();
-        ctx.moveTo(xKnife - 3.2, yTop + 9); ctx.lineTo(xKnife + 3.2, yTop + 9); ctx.lineTo(xKnife, yTop + 2.3); ctx.closePath();
+        ctx.moveTo(xKnife - 3.0, yTop - 8.5); ctx.lineTo(xKnife + 3.0, yTop - 8.5); ctx.lineTo(xKnife, yTop - 2.2); ctx.closePath();
+        ctx.moveTo(xKnife - 3.0, yTop + 8.5); ctx.lineTo(xKnife + 3.0, yTop + 8.5); ctx.lineTo(xKnife, yTop + 2.2); ctx.closePath();
         ctx.fill();
         ctx.fillStyle = '#1e293b';
         ctx.font = `700 ${optFontSm}px "SF Mono", "JetBrains Mono", monospace`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(boxW >= 210 ? 'Knife-Edge (50)' : 'Knife (50)', xKnife, yTop + 14.5);
-        drawLens(xCRL, yTop, 'CRL', -12);
-        drawLens(xCFL, yTop, 'CFL', -12);
+        ctx.fillText(boxW >= 220 ? 'Knife-Edge (50)' : 'Knife (50)', xKnife, yTop + 13.0);
+        drawLens(xCRL, yTop, 'CRL', -11.5);
+        drawLens(xCFL, yTop, 'CFL', 12.5);
 
-        // Propagation direction arrowheads along every leg of the continuous folded beam
-        drawBeamDirArrow(0.5 * (laserBoxX + laserBoxW + xRightM), yBot, 0, '#b91c1c');          // Rofin CO2 -> FM1
-        drawBeamDirArrow(xRightM, 0.5 * (yBot + yMid), -Math.PI * 0.5, '#b91c1c');              // FM1 -> FM2
-        drawBeamDirArrow(0.5 * (xRightM + xCL1), yMid, Math.PI, '#b91c1c');                     // FM2 -> CL1
+        // Turning Mirror (34) with Weak Diffraction Grating (36G) downstream of CRL/CFL beam shaping (US8691598B1 FIG. 1)
+        const tmHalfX = 8.2;
+        const tmHalfY = 5.4;
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 2.7;
+        ctx.beginPath();
+        ctx.moveTo(xTM - tmHalfX, yTop - tmHalfY);
+        ctx.lineTo(xTM + tmHalfX, yTop + tmHalfY);
+        ctx.stroke();
+        // Golden-amber weak diffraction grating surface + groove ticks (36G) on reflective underside
+        ctx.strokeStyle = '#f59e0b';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(xTM - tmHalfX + 0.5, yTop - tmHalfY + 1.2);
+        ctx.lineTo(xTM + tmHalfX - 0.5, yTop + tmHalfY + 1.2);
+        ctx.stroke();
+        ctx.strokeStyle = '#b45309';
+        ctx.lineWidth = 0.9;
+        for (const f of [-0.55, -0.18, 0.18, 0.55]) {
+          const gx = xTM + f * tmHalfX;
+          const gy = yTop + f * tmHalfY + 1.0;
+          ctx.beginPath();
+          ctx.moveTo(gx - 1.2, gy + 2.2);
+          ctx.lineTo(gx + 0.8, gy - 0.4);
+          ctx.stroke();
+        }
+        // Turning Mirror (34) label cleanly above mirror, strictly inside boxR - 4 and clear of CRL
+        ctx.fillStyle = '#0f172a';
+        ctx.font = `700 ${optFontSm}px "SF Mono", "JetBrains Mono", monospace`;
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('Turning Mirror (34)', boxR - 4, yTop - 11.5, Math.max(70, (boxR - 4) - (xCRL + 16)));
+
+        // Propagation direction arrowheads along EVERY segment of the continuous folded beam
+        drawBeamDirArrow(0.5 * (laserBoxX + laserBoxW + xFoldR), yBot, 0, '#b91c1c');           // Rofin CO2 -> FM1
+        drawBeamDirArrow(xFoldR, 0.5 * (yBot + yMid), -Math.PI * 0.5, '#b91c1c');               // FM1 -> FM2
+        drawBeamDirArrow(0.5 * (xFoldR + xCL1), yMid, Math.PI, '#b91c1c');                      // FM2 -> CL1
         drawBeamDirArrow(0.5 * (xCL1 + xSF1), yMid, Math.PI, '#b91c1c');                        // CL1 -> SF1
-        drawBeamDirArrow(0.5 * (xSF1 + xLeftM), yMid, Math.PI, '#b91c1c');                      // SF1 -> FM3
-        drawBeamDirArrow(xLeftM, 0.5 * (yMid + yCL2), -Math.PI * 0.5, '#b91c1c');               // FM3 -> CL2
-        drawBeamDirArrow(xLeftM, 0.5 * (yCL2 + yTop), -Math.PI * 0.5, '#b91c1c');               // CL2 -> FM4
-        drawBeamDirArrow(0.5 * (xLeftM + xKnife), yTop, 0, '#b91c1c');                          // FM4 -> Knife-Edge
+        drawBeamDirArrow(0.5 * (xSF1 + xCL2), yMid, Math.PI, '#b91c1c');                        // SF1 -> CL2
+        drawBeamDirArrow(0.5 * (xCL2 + xLeftM), yMid, Math.PI, '#b91c1c');                      // CL2 -> FM3
+        drawBeamDirArrow(xLeftM, 0.5 * (yMid + yTop), -Math.PI * 0.5, '#b91c1c');               // FM3 -> FM4
+        drawBeamDirArrow(0.5 * (xLeftM + xKnife), yTop, 0, '#b91c1c');                          // FM4 -> Knife-Edge (50)
+        drawBeamDirArrow(0.5 * (xKnife + xCRL), yTop, 0, '#b91c1c');                            // Knife-Edge -> CRL
         drawBeamDirArrow(0.5 * (xCRL + xCFL), yTop, 0, '#b91c1c');                              // CRL -> CFL
+        drawBeamDirArrow(0.5 * (xCFL + xTM), yTop, 0, '#b91c1c');                               // CFL -> Turning Mirror (34)
 
-        // Exit port aperture on right edge of Optical Module Box
+        // Exit port aperture on right edge of Optical Module Box aligned with deflected Brewster ray
         ctx.fillStyle = '#fca5a5';
         ctx.strokeStyle = '#b91c1c';
         ctx.lineWidth = 1.1;
-        ctx.fillRect(boxR - 2.5, yTop - 5, 4.5, 10);
-        ctx.strokeRect(boxR - 2.5, yTop - 5, 4.5, 10);
+        ctx.fillRect(boxR - 2.5, yExit - 5, 4.5, 10);
+        ctx.strokeRect(boxR - 2.5, yExit - 5, 4.5, 10);
 
         // Rofin CO2 (20) source block + PID terminal
         ctx.fillStyle = '#fee2e2';
@@ -2486,46 +2567,32 @@
         ctx.fillText('10.6 µm · PID', laserBoxX + laserBoxW * 0.5, laserBoxY + laserBoxH * 0.72, laserBoxW - 6);
 
         // INNER LOOP L1 (US8691598B1 FIG. 1):
-        //   FM2 weak diffraction grating Grating (36G) -> narrow-band Filter (61) -> HgCdTe (60) -> dashed feedback -> Rofin CO2 PID
-        const yL1Row = yMid + (yBot - yMid) * 0.45;
-        const xFilter = xLeftM + midSpan * 0.74;
-        const filtW = 4.6;
-        const filtH = 13;
-        const hgW = Math.min(68, Math.max(50, boxW * 0.26));
-        const hgH = 16.5;
-        const hgX = Math.max(boxL + 34, xFilter - hgW - Math.max(11, boxW * 0.065));
-        const hgY = yL1Row - hgH * 0.5;
+        //   Turning Mirror (34) [Grating (36G)] -> narrow-band Filter (61) -> HgCdTe (60) -> dashed L1 feedback -> Rofin CO2 (20) PID
+        const l1SpanY = Math.max(60, yBot - yTop);
+        const yFilt = yTop + l1SpanY * 0.54;
+        const filtW = 16;
+        const filtH = 4.4;
+        const hgH = 15.5;
+        const hgY = yBot - hgH * 0.5;
 
-        // Weak diffracted tap beam from FM2 Grating (36G) -> Filter (61) -> HgCdTe (60)
+        // Weak diffracted tap beam straight down from Turning Mirror (34) Grating (36G) -> Filter (61) -> HgCdTe (60)
         ctx.strokeStyle = '#ea580c';
         ctx.lineWidth = 1.3;
         ctx.setLineDash([3, 2]);
         ctx.beginPath();
-        ctx.moveTo(xRightM - 1.5, yMid + 2.5);
-        ctx.lineTo(xFilter + filtW * 0.5, yL1Row);
-        ctx.lineTo(hgX + hgW, yL1Row);
+        ctx.moveTo(xTM, yTop + 3.0);
+        ctx.lineTo(xTM, hgY);
         ctx.stroke();
         ctx.setLineDash([]);
-        drawBeamDirArrow(0.5 * (xFilter - filtW * 0.5 + hgX + hgW), yL1Row, Math.PI, '#ea580c');
+        drawBeamDirArrow(xTM, 0.5 * (yFilt + filtH * 0.5 + hgY), Math.PI * 0.5, '#ea580c');
 
-        // Grating (36G) callout cleanly above FM2 in open band with opaque pill & short leader (zero line crossing!)
+        // Grating (36G) opaque pill cleanly beneath Turning Mirror (34) with leader to grating face (zero beam crossing!)
         const grTxt = 'Grating (36G)';
         ctx.font = `700 ${optFontSm}px "SF Mono", "JetBrains Mono", monospace`;
-        const grW = ctx.measureText(grTxt).width + 7;
-        const grH = optFontSm + 4.4;
-        const grX = Math.max(boxL + 6, boxR - 5 - grW);
-        const grCy = Math.max(yTop + 16, yMid - 27);
-        const grLeadX = Math.max(grX + 6, Math.min(grX + grW - 6, xRightM - 13));
-        ctx.strokeStyle = '#d97706';
-        ctx.lineWidth = 0.95;
-        ctx.beginPath();
-        ctx.moveTo(grLeadX, grCy + grH * 0.5);
-        ctx.lineTo(xRightM - 3.5, yMid - 3.5);
-        ctx.stroke();
-        ctx.fillStyle = '#d97706';
-        ctx.beginPath();
-        ctx.arc(xRightM - 3.5, yMid - 3.5, 1.5, 0, Math.PI * 2);
-        ctx.fill();
+        const grW = Math.min(boxR - xFoldR - 8, ctx.measureText(grTxt).width + 7);
+        const grH = optFontSm + 4.0;
+        const grX = boxR - 4 - grW;
+        const grCy = Math.min(yFilt - 14, yTop + Math.max(22, l1SpanY * 0.24));
         ctx.fillStyle = 'rgba(255, 251, 235, 0.96)';
         ctx.strokeStyle = '#d97706';
         ctx.lineWidth = 0.9;
@@ -2535,19 +2602,26 @@
         ctx.fillStyle = '#b45309';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(grTxt, grX + grW * 0.5, grCy + 0.3);
+        ctx.fillText(grTxt, grX + grW * 0.5, grCy + 0.3, grW - 4);
 
-        // Narrow-band spectral Filter (61) plate
+        // Narrow-band spectral Filter (61) horizontal plate along vertical diffracted ray
         ctx.fillStyle = '#ccfbf1';
         ctx.strokeStyle = '#0f766e';
         ctx.lineWidth = 1.15;
-        ctx.fillRect(xFilter - filtW * 0.5, yL1Row - filtH * 0.5, filtW, filtH);
-        ctx.strokeRect(xFilter - filtW * 0.5, yL1Row - filtH * 0.5, filtW, filtH);
-        ctx.fillStyle = '#0f766e';
+        ctx.fillRect(xTM - filtW * 0.5, yFilt - filtH * 0.5, filtW, filtH);
+        ctx.strokeRect(xTM - filtW * 0.5, yFilt - filtH * 0.5, filtW, filtH);
+        const filtLblTxt = 'Filter (61)';
         ctx.font = `700 ${optFontSm}px "SF Mono", "JetBrains Mono", monospace`;
+        const filtLblW = Math.min(boxR - xFoldR - 6, ctx.measureText(filtLblTxt).width + 6);
+        const filtLblH = optFontSm + 3.4;
+        const filtLblX = boxR - 4 - filtLblW;
+        const filtLblY = Math.min(hgY - 8.5, yFilt + filtH * 0.5 + 8.5);
+        ctx.fillStyle = 'rgba(240, 253, 250, 0.95)';
+        ctx.fillRect(filtLblX, filtLblY - filtLblH * 0.5, filtLblW, filtLblH);
+        ctx.fillStyle = '#0f766e';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText('Filter (61)', xFilter, yL1Row + filtH * 0.5 + 7.5);
+        ctx.fillText(filtLblTxt, filtLblX + filtLblW * 0.5, filtLblY + 0.2, filtLblW - 2);
 
         // HgCdTe (60) Power Detector Box
         ctx.fillStyle = '#fffbeb';
@@ -2562,36 +2636,48 @@
         ctx.textBaseline = 'middle';
         ctx.fillText('HgCdTe (60)', hgX + hgW * 0.5, hgY + hgH * 0.53, hgW - 4);
 
-        // Inner Loop L1 dashed feedback line from HgCdTe (60) -> top of Rofin CO2 PID
-        const l1TargetX = Math.max(boxL + 16, Math.min(hgX - 8, laserBoxX + laserBoxW * 0.55));
+        // Inner Loop L1 dashed feedback line routed cleanly along bottom corridor (yL1Bus) -> straight UP into Rofin CO2 (20) PID (ZERO beam crossings!)
+        const l1TargetX = laserBoxX + laserBoxW * 0.55;
         ctx.strokeStyle = '#d97706';
         ctx.lineWidth = 1.3;
         ctx.setLineDash([3.2, 2.2]);
         ctx.beginPath();
-        ctx.moveTo(hgX, yL1Row);
-        ctx.lineTo(l1TargetX, yL1Row);
-        ctx.lineTo(l1TargetX, laserBoxY);
+        ctx.moveTo(xTM, hgY + hgH);
+        ctx.lineTo(xTM, yL1Bus);
+        ctx.lineTo(l1TargetX, yL1Bus);
+        ctx.lineTo(l1TargetX, laserBoxY + laserBoxH);
         ctx.stroke();
         ctx.setLineDash([]);
-        // Arrowhead into Rofin CO2 PID
+        // Arrowhead directly entering bottom of Rofin CO2 (20) PID
         ctx.fillStyle = '#d97706';
         ctx.beginPath();
-        ctx.moveTo(l1TargetX, laserBoxY);
-        ctx.lineTo(l1TargetX - 3.0, laserBoxY - 5.2);
-        ctx.lineTo(l1TargetX + 3.0, laserBoxY - 5.2);
+        ctx.moveTo(l1TargetX, laserBoxY + laserBoxH);
+        ctx.lineTo(l1TargetX - 3.0, laserBoxY + laserBoxH + 5.2);
+        ctx.lineTo(l1TargetX + 3.0, laserBoxY + laserBoxH + 5.2);
         ctx.closePath();
         ctx.fill();
-        // Inner Loop L1 label strictly inside boxL + 7 and cleanly above HgCdTe (NEVER clipped or overlapping!)
-        ctx.fillStyle = '#b45309';
+
+        // Inner Loop L1 opaque pill centered cleanly along bottom corridor (zero overlap with FM1 or laser box!)
+        const l1Txt = 'Inner Loop L1';
         ctx.font = `700 ${optFontSm}px "SF Mono", "JetBrains Mono", monospace`;
-        ctx.textAlign = 'left';
+        const l1PillW = ctx.measureText(l1Txt).width + 7;
+        const l1PillH = optFontSm + 3.6;
+        const l1PillCx = Math.max(l1TargetX + l1PillW * 0.5 + 4, Math.min(xTM - l1PillW * 0.5 - 4, 0.5 * (l1TargetX + xTM)));
+        ctx.fillStyle = 'rgba(255, 251, 235, 0.97)';
+        ctx.strokeStyle = '#d97706';
+        ctx.lineWidth = 0.85;
+        this.roundRect(ctx, l1PillCx - l1PillW * 0.5, yL1Bus - l1PillH * 0.5, l1PillW, l1PillH, 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#b45309';
+        ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText('Inner Loop L1', boxL + 7, Math.max(yMid + 13, hgY - 7.5));
+        ctx.fillText(l1Txt, l1PillCx, yL1Bus + 0.3);
         ctx.restore();
 
         // 7. PURE SINGLE-BEAM CO2 10.6 µm BREWSTER INCIDENT BEAM (~74°–75° p-pol) -> LINE IMAGE
         const emitX = boxR + 2;
-        const emitY = yTop;
+        const emitY = yExit;
         ctx.save();
         ctx.strokeStyle = 'rgba(220, 38, 38, 0.30)';
         ctx.lineWidth = 7.2;
@@ -2855,6 +2941,7 @@
         this.lsaSkirtRX = skRL;
         this.lsaSkirtW = skirtW;
         this.lsaSkirtY = skirtTopY;
+        this.lsaSkirtBotY = skirtTopY + planarH + chanH;
         this.lsaPinLX = pinLX;
         this.lsaPinRX = pinRX;
         this.lsaPinBarY = pinBarY;
@@ -6411,7 +6498,7 @@
       ctx.fillStyle = '#334155';
       ctx.fillText(metaTxt, pillX + metaW - 5, pillY + 9.5);
 
-      // VEECO LSA101® (v81) Dedicated Side-View Annotations (all drawn LAST with opaque pills + leader lines)
+      // VEECO LSA101® (v82) Dedicated Side-View Annotations (all drawn LAST with opaque pills + leader lines)
       if (g.isVeecoLsa) {
         const lsa = (s.metrics && s.metrics.lsa) || (s.lsaThermalModel ? s.lsaThermalModel.getState() : null);
         const peakC = Math.round(lsa ? lsa.T_peak_surface : 1300);
@@ -6483,23 +6570,27 @@
         ctx.fillText(badgeTxt, bx + bw * 0.5, by + 8.5);
         ctx.restore();
 
-        // Outer Loop L2 PID Feedback pill cleanly above the top dashed feedback line
+        // Outer Loop L2 PID Feedback pill (US8691598B1 FIG. 1: E/T Logic 120 -> LPF 130 -> PID -> Rofin CO2)
+        // Clamped strictly inside canvas width & strictly below top red status badge (zero overlap or clipping!)
         const yLoop2Ann = this.lsaL2Y || (r.y - 13);
         ctx.save();
-        ctx.font = `700 ${Math.max(7.6, lsaFont - 0.3)}px "SF Mono", "JetBrains Mono", monospace`;
-        const l2Txt = 'Outer Loop L2 · PID Feedback (10 kHz Emission → Rofin CO₂ PID)';
-        const l2W = Math.min(chamWAnn + 80, ctx.measureText(l2Txt).width + 10);
-        const l2TopY = Math.max(24, yLoop2Ann - 15.5);
-        ctx.fillStyle = 'rgba(240, 249, 255, 0.96)';
+        const l2Font = cwEff >= 760 ? 8.0 : 7.5;
+        ctx.font = `700 ${l2Font}px "SF Mono", "JetBrains Mono", monospace`;
+        const l2Txt = 'Outer Loop L2 · 10 kHz Emission → E/T Logic (120) → LPF (130) → PID → Rofin CO₂';
+        const l2W = Math.min(cwEff - 16, ctx.measureText(l2Txt).width + 12);
+        const l2X = Math.max(8, Math.min(cwEff - l2W - 8, chamMidX - l2W * 0.5));
+        const l2H = 14.0;
+        const l2TopY = Math.max(by + 18.5, Math.min(yLoop2Ann - l2H - 1.5, yLoop2Ann - l2H - 2.0));
+        ctx.fillStyle = 'rgba(240, 249, 255, 0.97)';
         ctx.strokeStyle = '#0284c7';
         ctx.lineWidth = 0.95;
-        this.roundRect(ctx, chamMidX - l2W * 0.5, l2TopY, l2W, 13.5, 2);
+        this.roundRect(ctx, l2X, l2TopY, l2W, l2H, 2.2);
         ctx.fill();
         ctx.stroke();
         ctx.fillStyle = '#0369a1';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(l2Txt, chamMidX, l2TopY + 7.0, l2W - 6);
+        ctx.fillText(l2Txt, l2X + l2W * 0.5, l2TopY + l2H * 0.52, l2W - 8);
 
         // Open ATM Boundary pill cleanly inside top of open-air domain (opaque so streamlines never cross text)
         const atmTxt = 'Open ATM Boundary (~760 Torr · 自然對流)';
@@ -6632,7 +6723,10 @@
         const pinW = ctx.measureText(pinTxt).width + 9;
         const leftAvail = pinLX - chamLAnn;
         const rightAvail = chamRAnn - pinRX;
-        const pinPillY = Math.min((this.lsaStageTopY || (r.y + r.h - 14)) - 10, Math.max((this.lsaChuckTopY || (focalY + 4)) + 16, pinBarY - 12));
+        const pinPillY = Math.min(
+          (this.lsaStageTopY || (r.y + r.h - 14)) - 8,
+          Math.max((this.lsaSkirtBotY || (focalY + 11)) + 8, pinBarY - 6)
+        );
         if (leftAvail >= rightAvail && leftAvail >= pinW + 10) {
           const pinBx = Math.max(chamLAnn + 5, Math.min(pinLX - pinW - 8, pinLX - pinW - 14));
           drawLsaLeader(pinBx + pinW, pinPillY + 1, pinLX - 1, pinBarY, '#0f766e');
@@ -6671,7 +6765,7 @@
         ctx.fillStyle = '#64748b';
         ctx.font = '500 7.6px "Helvetica Neue", "Inter", "PingFang TC", sans-serif';
         ctx.fillText(
-          'US8014427B1 (CO₂→FM1→FM2→CL1→SF1→FM3→CL2→FM4→Knife-Edge→CRL→CFL) · US8691598B1 L1/L2 PID · US7744274B1 10 kHz · US7731798B2 Chuck/Skirt/Lift Pins',
+          'US8014427B1 (CO₂→FM1→FM2→CL1→SF1→CL2→FM3→FM4→Knife-Edge→CRL→CFL→TM 34) · US8691598B1 L1(36G)/L2(120/130) · US7744274B1 10 kHz · US7731798B2 Chuck/Pins/Skirt',
           fullCenterX,
           botLine2Y,
           maxCapW

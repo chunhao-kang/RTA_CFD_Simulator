@@ -572,7 +572,7 @@
       pressureRangeLabel: 'Open ATM (~760T)',
       image: 'assets/tools/veeco_lsa101.jpg',
       shortSpecs: ['300 mm', 'Rofin CO₂ 10.6µm', '0.2–40 ms', 'L1/L2 10 kHz'],
-      summary: '300mm 開放式常壓純單光束 Rofin CO₂ 10.6 µm 布魯斯特角雷射尖峰退火：左側獨立折疊光路模組（內迴路 L1 Grating 36G → Filter 61 → HgCdTe 60）＋右側 10 kHz 熱發射外迴路 L2 PID＋4 層加熱吸盤／水冷 Skirt (500)／Lift Pins (700) 與 XY 掃描平台。',
+      summary: '300mm 開放式常壓純單光束 Rofin CO₂ 10.6 µm 布魯斯特角雷射尖峰退火：左側獨立折疊光路模組（整形後 Turning Mirror 34 具內迴路 L1 Grating 36G → Filter 61 → HgCdTe 60）＋右側 10 kHz 熱發射外迴路 L2（E/T Logic 120 → LPF 130 → PID）＋4 層加熱吸盤／外緣 Lift Pins (700)／最外側薄平板環水冷 Skirt (500) 與 XY 掃描平台。',
       chamberArch: 'veeco_lsa',
       isAtmospheric: true,
       isOpenAmbient: true,
@@ -590,8 +590,8 @@
       chamberDiaMm: 520,               // 開放式常壓掃描域寬度（工程視覺域，容納 300 mm 晶圓與外圍水冷 Skirt 500 往復掃描）
       chuckDiaMm: 318,                 // 4 層移動式加熱晶圓吸盤直徑（US7731798B2 FIG. 2）
       chuckThickMm: 16.0,              // 4 層加熱吸盤剖面厚度（Top Plate / Heater Module / Insulator / Cooling Plate）
-      skirtInRadMm: 152.0,             // 外圍水冷保護裙 Water-Cooled Skirt (500) 內半徑（晶圓外緣外側）
-      skirtOutRadMm: 174.0,            // 外圍水冷保護裙 Water-Cooled Skirt (500) 外半徑
+      skirtInRadMm: 166.0,             // 外圍薄平板環水冷保護裙 Water-Cooled Skirt (500) 內半徑（明確位於 Lift Pins 700 更外側）
+      skirtOutRadMm: 186.0,            // 外圍薄平板環水冷保護裙 Water-Cooled Skirt (500) 外半徑
       xyStageThickMm: 10.0,            // XY Scanning Stage (25–1000 mm/s) 底座高度
       waferThickMm: 2.5,               // 2D CFD 網格視覺厚度（1D LSA 熱模型採用精確 775 µm）
       openAirGapMm: 46.0,              // 晶圓表層上方開放式常壓空氣流場域高度（虛線開放邊界，無上方遮擋黑盒）
@@ -613,7 +613,7 @@
       defaultChuckTempC: 400,
       defaultDwellTimeMs: 0.4,
       defaultLaserPowerDensityKwCm2: 58.5,
-      description: '300mm Veeco LSA101®（純單光束 Rofin CO₂ 10.6 µm 開放式常壓雷射尖峰退火平台；依 US8014427B1 FIG. 1A/1C、US7744274B1 FIG. 1、US8691598B1 FIG. 1、US7731798B2 FIG. 2/7C、US20060113290A1）：開放式常壓周圍氣氛（Open ATM Ambient, ~760 Torr，虛線開放邊界），無真空腔與無 LSA201 微腔。左側外部為獨立光學模組框（Rofin CO₂ (20) 10.6 µm → FM1 → FM2 → CL1 → SF1 空間濾波器 → FM3 → CL2 → FM4 → Knife-Edge (50) → CRL → CFL），以接近 74°–75° p 偏振布魯斯特角斜射聚焦於晶圓表面形成 Line Image；FM2 具弱繞射光柵 Grating (36G) → 窄頻濾波片 Filter (61) → HgCdTe (60) 功率偵測器構成內迴路 L1。右側以 65°–75° 布魯斯特角經 P-polarizer → Relay Lens → Fiber Bundle → 10 kHz Emission Detector 構成外迴路 L2 PID 雙迴路抑噪控溫（~±10°C）。晶圓下方為 4 層加熱 Chuck（Top Plate / Heater Module ~400–450°C / Insulator / Cooling Plate）、外緣水冷 Skirt (500)、底部中央驅動外緣伸出 Lift Pins (700) 與 XY Scanning Stage (25–1000 mm/s)。'
+      description: '300mm Veeco LSA101®（純單光束 Rofin CO₂ 10.6 µm 開放式常壓雷射尖峰退火平台；依 US8014427B1 FIG. 1A/1C、US7744274B1 FIG. 1、US8691598B1 FIG. 1、US7731798B2 FIG. 2/7C）：開放式常壓周圍氣氛（Open ATM Ambient, ~760 Torr，虛線開放邊界），無真空腔與無 LSA201 微腔。左側外部為獨立光學模組框（Rofin CO₂ (20) 10.6 µm → FM1 → FM2 → CL1 → SF1 空間濾波器 → CL2 → FM3 → FM4 → Knife-Edge (50) → CRL → CFL → Turning Mirror (34)），以接近 74°–75° p 偏振布魯斯特角斜射聚焦於晶圓表面形成 Line Image；光束整形後之 Turning Mirror (34) 上具弱繞射光柵 Grating (36G) → 窄頻濾波片 Filter (61) → HgCdTe (60) 功率偵測器構成內迴路 L1。右側以 65°–75° 布魯斯特角經 P-polarizer → Relay Lens → Fiber Bundle → 10 kHz Emission Detector → E/T Logic (120) → LPF (130) → PID 構成外迴路 L2 雙迴路抑噪控溫（~±10°C）。晶圓下方為 4 層加熱 Chuck（Top Plate / Heater Module ~400–450°C / Insulator / Cooling Plate）、底部中央驅動左右對稱外緣伸出之 Lift Pins (700)（位於 Chuck 與 Skirt 之間，穿過 Cooling Plate 孔位 720，退火時縮回收於 Top Plate 邊緣凹槽）、更外側晶圓平面薄平板環水冷 Skirt (500) 與 XY Scanning Stage (25–1000 mm/s)。'
     }
   };
 
@@ -688,8 +688,8 @@
       const opticsHeadBoxMm = ch.opticsHeadBoxMm !== undefined ? ch.opticsHeadBoxMm : 0.0;
       const opticsHeadHalfWidthMm = (ch.opticsHeadWidthMm || 0.0) * 0.5;
       const chuckRadMm = (ch.chuckDiaMm || 318.0) * 0.5;
-      const skirtInRadMm = ch.skirtInRadMm !== undefined ? ch.skirtInRadMm : 152.0;
-      const skirtOutRadMm = ch.skirtOutRadMm !== undefined ? ch.skirtOutRadMm : 174.0;
+      const skirtInRadMm = ch.skirtInRadMm !== undefined ? ch.skirtInRadMm : 166.0;
+      const skirtOutRadMm = ch.skirtOutRadMm !== undefined ? ch.skirtOutRadMm : 186.0;
 
       const stageBotMm = 0.0;
       const stageTopMm = xyStageThickMm;
@@ -2099,10 +2099,10 @@
     // --- VEECO LSA101® 300mm PURE SINGLE-BEAM ROFIN CO2 10.6 µm OPEN ATMOSPHERIC LSA PRESETS ---
     lsa_usj_single: {
       id: 'lsa_usj_single',
-      patentId: 'US20060113290A1',
+      patentId: 'US8014427B1',
       year: 'LSA',
       patentTitle: 'Rofin CO₂ 10.6 µm Single-Beam Brewster-Angle USJ Laser Spike Anneal (Chuck 400°C → Peak ~1300°C, 0.4 ms)',
-      patentUrl: 'https://patents.google.com/patent/US20060113290A1/en',
+      patentUrl: 'https://patents.google.com/patent/US8014427B1/en',
       tag: 'USJ · 0.4 ms',
       name: 'USJ 單光束 CO₂ 雷射尖峰退火 (400→1300°C · 0.4ms)',
       chamberId: 'veeco_lsa101_300',
@@ -2117,7 +2117,7 @@
       chuckTempC: 400,
       dwellTimeMs: 0.4,
       laserPowerDensityKwCm2: 58.5,
-      note: '標準純單光束 USJ 雷射尖峰退火（參考 US20060113290A1、US8014427B1、US8691598B1、US7744274B1）：左側獨立光學模組由 Rofin CO₂ (20) 10.6 µm 雷射經 FM1 → FM2 → CL1 → SF1 → FM3 → CL2 → FM4 → Knife-Edge (50) → CRL → CFL 以布魯斯特角（~74°–75° p 偏振）斜射聚焦，入射功率密度 ~58.5 kW/cm²（吸收能量密度 ~15.4 J/cm²），XY 平台以 250 mm/s（0.4 ms 駐留）帶動 4 層加熱吸盤（400°C）與晶圓掃描，表層尖峰達 ~1300°C 並由內迴路 L1 (Grating 36G → Filter 61 → HgCdTe 60) 與右側外迴路 L2 (10 kHz Emission Detector) 雙迴路 PID 穩控（~±10°C）。開放式常壓周圍氣氛（Open ATM ~760 Torr）。'
+      note: '標準純單光束 USJ 雷射尖峰退火（參考 US8014427B1、US8691598B1、US7744274B1、US7731798B2）：左側獨立光學模組由 Rofin CO₂ (20) 10.6 µm 雷射經 FM1 → FM2 → CL1 → SF1 → CL2 → FM3 → FM4 → Knife-Edge (50) → CRL → CFL → Turning Mirror (34) 以布魯斯特角（~74°–75° p 偏振）斜射聚焦，入射功率密度 ~58.5 kW/cm²（吸收能量密度 ~15.4 J/cm²），XY 平台以 250 mm/s（0.4 ms 駐留）帶動 4 層加熱吸盤（400°C）與晶圓掃描，表層尖峰達 ~1300°C 並由光束整形後 Turning Mirror (34) 上之內迴路 L1 (Grating 36G → Filter 61 → HgCdTe 60) 與右側外迴路 L2 (10 kHz Emission Detector → E/T Logic 120 → LPF 130 → PID) 雙迴路穩控（~±10°C）。開放式常壓周圍氣氛（Open ATM ~760 Torr）。'
     },
     lsa_ultrashort_200us: {
       id: 'lsa_ultrashort_200us',
@@ -3192,7 +3192,7 @@
     // --- VEECO LSA101® 300mm PURE SINGLE-BEAM ROFIN CO2 10.6 µm OPEN ATMOSPHERIC LSA RECIPE SPECS ---
     lsa_usj_single: {
       title: 'USJ 單光束 Rofin CO₂ 雷射尖峰退火 (Single Beam)',
-      category: 'CO₂ 10.6 µm Brewster-Angle Laser Spike Anneal (US8014427B1 / US20060113290A1)',
+      category: 'CO₂ 10.6 µm Brewster-Angle Laser Spike Anneal (US8014427B1)',
       peakSpec: 'Chuck 400°C → ~1300°C · 0.4 ms (250 mm/s)',
       rampSpec: '58.5 kW/cm² · ~15.4 J/cm² abs · p-pol (~74°–75°)',
       ambientSpec: '開放式常壓周圍氣氛 Open ATM (~760 Torr)',
@@ -3206,8 +3206,8 @@
       ],
       soakWindow: [0.6, 1.0],
       coolStart: 1.0,
-      objective: '參考 US20060113290A1、US8014427B1（FIG. 1A/1C）與 US8691598B1（FIG. 1）：左側獨立光學模組由 Rofin CO₂ (20) 10.6 µm 雷射經 FM1 → FM2 → CL1 → SF1 → FM3 → CL2 → FM4 → Knife-Edge (50) → CRL → CFL 以布魯斯特角（~74°–75° p 偏振）斜射聚焦形成 Line Image（入射 ~58.5 kW/cm²，吸收 ~15.4 J/cm²）；下方 XY 掃描平台帶動 4 層加熱吸盤（400°C）與晶圓以 0.4 ms 駐留快速掃過，將表層加熱至 ~1300°C 活化超淺接面摻質，並由內迴路 L1 (Grating 36G → Filter 61 → HgCdTe 60) 與右側外迴路 L2 (10 kHz Emission Detector) 雙迴路穩控（~±10°C）。',
-      flowRationale: '開放式常壓周圍氣氛（Open ATM Boundary, ~760 Torr）受 4 層加熱 Chuck 浮力自然對流與 XY 平台掃描帶動；晶圓外圍配置水冷保護裙 Water-Cooled Skirt (500) 承接超掃 CO₂ 光束；無真空系統與無 LSA201 微腔。'
+      objective: '參考 US8014427B1（FIG. 1A/1C）、US8691598B1（FIG. 1）、US7744274B1（FIG. 1）與 US7731798B2（FIG. 2/7C）：左側獨立光學模組由 Rofin CO₂ (20) 10.6 µm 雷射經 FM1 → FM2 → CL1 → SF1 → CL2 → FM3 → FM4 → Knife-Edge (50) → CRL → CFL → Turning Mirror (34) 以布魯斯特角（~74°–75° p 偏振）斜射聚焦形成 Line Image（入射 ~58.5 kW/cm²，吸收 ~15.4 J/cm²）；下方 XY 掃描平台帶動 4 層加熱吸盤（400°C）與晶圓以 0.4 ms 駐留快速掃過，將表層加熱至 ~1300°C 活化超淺接面摻質，並由光束整形後 Turning Mirror (34) 上之內迴路 L1 (Grating 36G → Filter 61 → HgCdTe 60) 與右側外迴路 L2 (10 kHz Emission Detector → E/T Logic 120 → LPF 130 → PID) 雙迴路穩控（~±10°C）。',
+      flowRationale: '開放式常壓周圍氣氛（Open ATM Boundary, ~760 Torr）受 4 層加熱 Chuck（US7731798B2）浮力自然對流與 XY 平台掃描帶動；Lift Pins (700) 位於 Chuck 與外圍薄平板環水冷保護裙 Water-Cooled Skirt (500) 之間；無真空系統與無 LSA201 微腔。'
     },
     lsa_ultrashort_200us: {
       title: '超短 200 µs 低熱預算退火 (200 µs Minimum Dwell)',

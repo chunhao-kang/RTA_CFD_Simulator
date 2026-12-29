@@ -1269,10 +1269,12 @@
         const pxPerM = c.rad / s.R;
         const pxPerMm = pxPerM * 1e-3;
         const gMm = s.geomMm || (global.RTPConstants ? global.RTPConstants.computeChamberGeometryMm(s.getChamber()) : null);
-        const skirtInR = c.rad * ((((gMm && gMm.skirtInRadMm) || 152.0) * 1e-3) / s.R);
-        const skirtOutR = c.rad * ((((gMm && gMm.skirtOutRadMm) || 174.0) * 1e-3) / s.R);
+        const chuckEdgeR = c.rad * ((((gMm && gMm.waferRadMm) || 150.0) + 4.0) * 1e-3 / s.R);
+        const liftPinRingR = c.rad * (160.0e-3 / s.R);
+        const skirtInR = c.rad * ((((gMm && gMm.skirtInRadMm) || 166.0) * 1e-3) / s.R);
+        const skirtOutR = c.rad * ((((gMm && gMm.skirtOutRadMm) || 186.0) * 1e-3) / s.R);
 
-        // Moving 4-Layer Chuck + Water-Cooled Skirt (500) + 300 mm Wafer live center on XY Scanning Stage
+        // Moving 4-Layer Chuck + Lift Pins (700) + outer Water-Cooled Skirt (500) + 300 mm Wafer live center on XY Scanning Stage
         const movCx = c.cx + offXMm * pxPerMm;
         const movCy = c.cy - offZMm * pxPerMm; // +Z up -> -Y canvas
 
@@ -1289,7 +1291,7 @@
         ctx.moveTo(movCx, c.cy - c.rad); ctx.lineTo(movCx, c.cy + c.rad);
         ctx.stroke();
 
-        // 2. Peripheral Annular Water-Cooled Skirt (500) surrounding wafer outer edge (US7731798B2 FIG. 2)
+        // 2. Peripheral Annular Water-Cooled Skirt (500) strictly OUTSIDE Lift Pins (700) & Chuck (US7731798B2 FIG. 2/7C)
         ctx.beginPath();
         ctx.arc(movCx, movCy, skirtOutR, 0, Math.PI * 2);
         ctx.arc(movCx, movCy, skirtInR, 0, Math.PI * 2, true);
@@ -1300,6 +1302,11 @@
         ctx.beginPath();
         ctx.arc(movCx, movCy, skirtOutR, 0, Math.PI * 2);
         ctx.stroke();
+        ctx.strokeStyle = 'rgba(147, 197, 253, 0.75)';
+        ctx.lineWidth = 1.05;
+        ctx.beginPath();
+        ctx.arc(movCx, movCy, skirtInR, 0, Math.PI * 2);
+        ctx.stroke();
         // Dashed internal water-cooling channel ring inside Water-Cooled Skirt (500)
         ctx.save();
         ctx.strokeStyle = 'rgba(224, 242, 254, 0.72)';
@@ -1309,6 +1316,35 @@
         ctx.arc(movCx, movCy, 0.5 * (skirtInR + skirtOutR), 0, Math.PI * 2);
         ctx.stroke();
         ctx.restore();
+
+        // 2b. Retracted outer-edge Lift Pins (700) tucked strictly in the annular clearance between Chuck outer edge & Skirt (500)
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.55)';
+        ctx.lineWidth = 0.9;
+        ctx.beginPath();
+        ctx.arc(movCx, movCy, chuckEdgeR, 0, Math.PI * 2);
+        ctx.stroke();
+        for (const deg of [30, 150, 270]) {
+          const rad = (deg * Math.PI) / 180;
+          const px = movCx + Math.cos(rad) * liftPinRingR;
+          const py = movCy - Math.sin(rad) * liftPinRingR;
+          const lipX = movCx + Math.cos(rad) * (waferR + 1.2);
+          const lipY = movCy - Math.sin(rad) * (waferR + 1.2);
+          // Inward lip (717) tucked at Top Plate edge recess
+          ctx.strokeStyle = '#5eead4';
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.moveTo(px, py);
+          ctx.lineTo(lipX, lipY);
+          ctx.stroke();
+          // Vertical lift pin (708) top end strictly between Chuck edge and Skirt
+          ctx.fillStyle = '#0f766e';
+          ctx.strokeStyle = '#ccfbf1';
+          ctx.lineWidth = 0.9;
+          ctx.beginPath();
+          ctx.arc(px, py, 2.3, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
 
         // 3. Moving 300 mm Silicon Wafer perimeter + faint serpentine raster lanes
         ctx.save();

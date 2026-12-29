@@ -4,16 +4,19 @@
  *
  * Physical Model & Hardware Authenticity (Pure Single-Beam Rofin CO2 10.6 µm):
  *   - Left-side Independent Optical Module (US8014427B1 FIG. 1A/1C, US8691598B1 FIG. 1):
- *     Rofin CO2 Laser (20, 10.6 µm) -> FM1 -> FM2 -> CL1 -> SF1 (Spatial Filter) -> FM3 -> CL2 -> FM4
- *     -> Knife-Edge Aperture (50) -> CRL -> CFL, entering the open ATM air domain at p-polarized Brewster
- *     angle (~74°–75° to Si surface normal) to form a sharp Line Image on the 300 mm wafer.
+ *     Rofin CO2 Laser (20, 10.6 µm) -> FM1 -> FM2 -> CL1 -> SF1 (Spatial Filter) -> CL2 -> FM3 -> FM4
+ *     -> Knife-Edge Aperture (50) -> CRL -> CFL -> Turning Mirror (34), entering the open ATM air domain
+ *     at p-polarized Brewster angle (~74°–75° to Si surface normal) to form a sharp Line Image on the 300 mm wafer.
  *   - Dual-Loop Closed-Loop Noise Suppression & Temperature Control (US8691598B1 & US7744274B1):
- *     * Inner Loop L1: Weak diffraction grating Grating (36G) on FM2 -> narrow-band Filter (61)
- *       -> HgCdTe (60) Power Detector -> CO2 laser power PID.
+ *     * Inner Loop L1: Weak diffraction grating Grating (36G) on Turning Mirror (34) (downstream of CRL/CFL
+ *       beam shaping) -> narrow-band Filter (61) -> HgCdTe (60) Power Detector -> CO2 laser power PID.
  *     * Outer Loop L2: Right-side Brewster (65°–75°) thermal emission pickup -> P-polarizer -> Relay Lens
- *       -> Fiber Bundle -> 10 kHz Emission Detector (~±10°C stability) -> outer PID feedback to CO2 laser.
+ *       -> Fiber Bundle -> 10 kHz Emission Detector (~±10°C stability) -> E/T Logic (120) -> LPF (130)
+ *       -> outer PID feedback to CO2 laser.
  *   - 4-Layer Heated Wafer Chuck (US7731798B2 FIG. 2 & 7C: Top Plate, Heater Module, Insulator,
- *     Cooling Plate) + peripheral Water-Cooled Skirt (500) + outer-edge Lift Pins (700), carried on an
+ *     Cooling Plate) + symmetric outer-edge Lift Pins (700, passing through Cooling Plate holes 720,
+ *     retracted flush into Top Plate edge recesses during anneal) + peripheral thin planar-ring
+ *     Water-Cooled Skirt (500, planar member 501 + cooling channel strictly outside Lift Pins), carried on an
  *     XY Scanning Stage (25–1000 mm/s) performing serpentine raster scans (dwell 0.2–40 ms).
  *   - 1D Non-Uniform Finite-Volume Depth Conduction (0–775 µm):
  *       rho_Si * cp(T) * dT/dt = d/dz ( k_Si(T) * dT/dz )
@@ -24,11 +27,11 @@
  *     Gaussian FWHM absorbed fluence (J/cm² abs).
  *
  * Sources cited (verified public patents & references only):
- *   - US8014427B1 (FIG. 1A/1C: CO2 laser folded optics FM1 -> FM2 -> CL1 -> SF1 -> FM3 -> CL2 -> FM4 -> Knife-Edge (50) -> CRL -> CFL)
+ *   - US8014427B1 (FIG. 1A/1C: CO2 laser folded optics FM1 -> FM2 -> CL1 -> SF1 -> CL2 -> FM3 -> FM4 -> Knife-Edge (50) -> CRL -> CFL)
  *   - US7744274B1 (FIG. 1: Brewster thermal emission collection P-polarizer, Relay Lens, Fiber Bundle, 10 kHz Detector)
- *   - US8691598B1 (FIG. 1: Dual-loop control — Inner Loop L1 Grating 36G -> Filter 61 -> HgCdTe 60 + Outer Loop L2 PID)
- *   - US7731798B2 (FIG. 2 & 7C: 4-layer Heated Chuck, Water-Cooled Skirt 500, Lift Pins 700)
- *   - US20060113290A1 / Ultratech LSA101 Datasheet / Semiconductor Digest 2014
+ *   - US8691598B1 (FIG. 1: Dual-loop control — Inner Loop L1 Turning Mirror 34 / Grating 36G -> Filter 61 -> HgCdTe 60 + Outer Loop L2 E/T Logic 120 -> LPF 130 -> PID)
+ *   - US7731798B2 (FIG. 2 & 7C: 4-layer Heated Chuck, Lift Pins 700, Water-Cooled Skirt 500)
+ *   - Ultratech LSA101 Datasheet / Semiconductor Digest 2014
  */
 (function (global) {
   'use strict';
@@ -47,7 +50,7 @@
     rhoSi: 2329.0,                   // Crystalline silicon density [kg/m^3]
 
     // Adjustable Veeco LSA101 pure Single-Beam process parameters
-    chuckTempC: 400.0,               // Heated Chuck temp (150–450°C; US20060113290A1 ~400°C)
+    chuckTempC: 400.0,               // Heated Chuck temp (150–450°C; US7731798B2 ~400°C)
     dwellTimeMs: 0.4,                // Laser dwell time (0.2–40.0 ms; min 200 µs)
     laserPowerDensityKwCm2: 58.5,    // Physical incident 10.6 µm Rofin CO2 line beam power density [kW/cm²] (~15.4 J/cm² abs @ 0.4 ms)
 

@@ -127,7 +127,7 @@
           z = s.cz + (Math.random() * 2 - 1) * inHalfZ;
         }
       } else if (s.isPyraAnneal) {
-        // Producer Pyra Twin Site: spawn 50%/50% across Site A & Site B Matte Showerhead disks (converging toward Center Exhaust)
+        // Producer Pyra Twin Site: spawn 50%/50% across Site A & Site B Matte Showerhead disks (draining to each site's Heater Inner-Bottom Exhaust)
         const siteSpawn = (s.twinSites && s.twinSites.A && s.twinSites.B)
           ? (Math.random() < 0.5 ? s.twinSites.A : s.twinSites.B)
           : { cx: s.cx, cz: s.cz };
@@ -471,7 +471,7 @@
       if (isPyraTwinTop) {
         const padL = 16;
         const padR = 16;
-        const padT = 68;
+        const padT = 76;
         const padB = 48;
         const availW = Math.max(120, cw - padL - padR);
         const availH = Math.max(80, ch - padT - padB);
@@ -531,17 +531,13 @@
         const hCorner = c.rad * ((s.heliosCornerRad || 0.08 * s.R) / s.R);
         this.roundRect(ctx, c.cx - hHalfW, c.cy - hHalfH, hHalfW * 2, hHalfH * 2, hCorner);
       } else if (isPyraTwinTop) {
+        // Two independent circular chambers (Site A & Site B) separated by closed Twin Chamber center divider wall
         const ts = s.twinSites;
         const pA = this.physToCanvas(ts.A.cx, ts.A.cz);
         const pB = this.physToCanvas(ts.B.cx, ts.B.cz);
-        const ce = ts.centerExhaust;
-        const bL = this.physToCanvas(ce.xMin, ce.cz).cx;
-        const bR = this.physToCanvas(ce.xMax, ce.cz).cx;
-        const bHalfH = ce.bridgeHalfZ * pxPerM;
         ctx.arc(pA.cx, pA.cy, fluidClipRad, 0, Math.PI * 2);
         ctx.moveTo(pB.cx + fluidClipRad, pB.cy);
         ctx.arc(pB.cx, pB.cy, fluidClipRad, 0, Math.PI * 2);
-        ctx.rect(bL, c.cy - bHalfH, bR - bL, bHalfH * 2);
       } else {
         ctx.arc(c.cx, c.cy, fluidClipRad, 0, Math.PI * 2);
         if (!s.isLaserDsa && !s.isPyraAnneal && !s.isMattsonHelios && !s.isScreenFla) {
@@ -796,11 +792,10 @@
         return;
       }
 
-      // Producer Pyra Anneal Twin Site: Outer Twin Chamber® Module Frame + Site A & Site B Circles
-      // + Center Common Exhaust Bridge (12 o'clock center tap -> PCV -> Vacuum Pump) + Front Dual Slit Valves (6 o'clock)
+      // Producer Pyra Anneal Twin Site: Outer Twin Chamber® Module Frame + Site A & Site B Isolated Circles
+      // + Solid Twin Chamber Center Partition Wall (NO central exhaust bridge!) + Front Dual Slit Valves (6 o'clock)
       if (s.isPyraAnneal && s.twinSites && s.twinSites.A && s.twinSites.B) {
         const ts = s.twinSites;
-        const ce = ts.centerExhaust;
         const pA = this.physToCanvas(ts.A.cx, ts.A.cz);
         const pB = this.physToCanvas(ts.B.cx, ts.B.cz);
         const siteOuterR = c.rad + 5;
@@ -810,7 +805,7 @@
         const frameT = c.cy - siteOuterR - framePad;
         const frameB = c.cy + siteOuterR + framePad;
 
-        // 1. Producer® Twin Chamber® outer module body frame enclosing both sites
+        // 1. Producer® Twin Chamber® outer module body frame enclosing both isolated sites
         ctx.save();
         ctx.fillStyle = '#f1f5f9';
         ctx.strokeStyle = '#334155';
@@ -820,19 +815,12 @@
         ctx.stroke();
         ctx.restore();
 
-        // 2. Center Common Exhaust Bridge + Upward Tap Duct (-> PCV -> Vacuum Pump) centered cleanly between Site A & Site B
-        const bL = this.physToCanvas(ce.xMin, ce.cz).cx;
-        const bR = this.physToCanvas(ce.xMax, ce.cz).cx;
-        const bHalfH = ce.bridgeHalfZ * pxPerM;
-        const tapW = Math.max(16, Math.min(24, (bR - bL) * 0.42));
-        const tapTopY = frameT - 10;
-
-        ctx.fillStyle = '#f5f3ff';
-        ctx.strokeStyle = '#5b21b6';
-        ctx.lineWidth = 1.4;
-        ctx.fillRect(c.cx - tapW * 0.5, tapTopY, tapW, (c.cy - bHalfH) - tapTopY + 4);
-        ctx.strokeRect(c.cx - tapW * 0.5, tapTopY, tapW, (c.cy - bHalfH) - tapTopY + 4);
-        this.drawFlowArrow(ctx, c.cx, frameT + 3, c.cx, tapTopY + 3, '#5b21b6', 1.5);
+        // 2. Solid Twin Chamber Center Partition Wall sealing Site A and Site B (no central exhaust bridge!)
+        const rawGapL = pA.cx + siteOuterR - 1;
+        const rawGapR = pB.cx - siteOuterR + 1;
+        const divW = Math.max(5, rawGapR - rawGapL);
+        const divL = c.cx - divW * 0.5;
+        this.drawHatchedRect(ctx, divL, frameT + 5, divW, (frameB - frameT) - 10, '#cbd5e1', '#64748b', '#334155', 5);
 
         // 3. Front Dual Slit Valves (6 o'clock of Site A & Site B facing mainframe transfer robot)
         const svHalfW = Math.max(18, c.rad * 0.56);
@@ -849,7 +837,7 @@
           ctx.stroke();
         }
 
-        // 4. Outer Housing Rings & Dark Cavity Backdrops for Site A, Site B & Center Common Exhaust Bridge
+        // 4. Outer Housing Rings & Dark Cavity Backdrops for Site A & Site B (completely separate circles)
         for (const pSite of [pA, pB]) {
           ctx.beginPath();
           ctx.arc(pSite.cx, pSite.cy, siteOuterR, 0, Math.PI * 2);
@@ -859,24 +847,17 @@
           ctx.lineWidth = 1.7;
           ctx.stroke();
         }
-        // Center Exhaust Bridge housing border
-        ctx.fillStyle = '#e9d5ff';
-        ctx.strokeStyle = '#5b21b6';
-        ctx.lineWidth = 1.6;
-        ctx.fillRect(bL - 2, c.cy - bHalfH - 4, (bR - bL) + 4, bHalfH * 2 + 8);
-        ctx.strokeRect(bL - 2, c.cy - bHalfH - 4, (bR - bL) + 4, bHalfH * 2 + 8);
 
-        // Dark cavity backdrops (holds CFD colormap cleanly)
+        // Dark cavity backdrops (holds CFD colormap cleanly inside each site)
         ctx.fillStyle = '#1e293b';
         for (const pSite of [pA, pB]) {
           ctx.beginPath();
           ctx.arc(pSite.cx, pSite.cy, c.rad, 0, Math.PI * 2);
           ctx.fill();
         }
-        ctx.fillRect(bL, c.cy - bHalfH, bR - bL, bHalfH * 2);
 
         this.insertBox = { x: frameL - 20, y: frameT, w: 16, h: frameB - frameT, svDoorPx: frameL, svHalfPx: c.rad };
-        this.pyraTopFrame = { L: frameL, R: frameR, T: frameT, B: frameB, tapTopY, svBotY: frameB + svDepth + svGateH - 2 };
+        this.pyraTopFrame = { L: frameL, R: frameR, T: frameT, B: frameB, svBotY: frameB + svDepth + svGateH - 2 };
         this.pyraTopSiteA = pA;
         this.pyraTopSiteB = pB;
         return;
@@ -2164,84 +2145,38 @@
       if (isPyraTop) {
         // =========================================================================
         // AMAT PRODUCER® PYRA® ANNEAL TWIN SITE TOP-DOWN OVERLAY:
-        //   - Site A (Left) + Site B (Right) side-by-side circular chambers inside Twin Chamber module
-        //   - Center Common Exhaust Bridge & Central Vacuum Collector Port strictly between Site A & Site B
+        //   - Site A (Left) + Site B (Right) isolated side-by-side circular chambers inside Twin Chamber module
+        //   - Independent Inner-Bottom Exhaust port symbols beneath each heater's center-facing edge:
+        //     Site A at 3 o'clock inner side, Site B at 9 o'clock inner side (just outside pedestal)
         //   - Each site displays: 300 mm Wafer (0 RPM), Dual-Zone Heater boundary (r=95mm dashed),
-        //     Matte Showerhead hole-array projection, Dual-Layer Emissive Liners, and synchronized 3×120° Lift Pins (PIN1/PIN2/PIN3)
+        //     Matte Showerhead hole-array projection, and synchronized 3×120° Lift Pins (PIN1/PIN2/PIN3)
         // =========================================================================
         const pedR = c.rad * ((s.Rpedestal || 0.155) / s.R);
         const inZoneR = c.rad * ((s.RinnerZone || 0.095) / s.R);
         const shR = c.rad * ((s.Rshowerhead || 0.158) / s.R);
-        const linInInR = c.rad * ((s.RlinerInIn || 0.184) / s.R);
-        const linInOutR = c.rad * ((s.RlinerInOut || 0.188) / s.R);
-        const linOutInR = c.rad * ((s.RlinerOutIn || 0.200) / s.R);
-        const linOutOutR = c.rad * ((s.RlinerOutOut || 0.204) / s.R);
         const topLpP = this.getTopLiftPinSpec();
         const topPinsRaisedP = !!(topLpP && topLpP.raised);
         const pxPerM = c.rad / s.R;
 
         const siteCenters = (s.twinSites && s.twinSites.A && s.twinSites.B)
           ? [
-            Object.assign({ id: 'A', label: 'SITE A' }, this.physToCanvas(s.twinSites.A.cx, s.twinSites.A.cz)),
-            Object.assign({ id: 'B', label: 'SITE B' }, this.physToCanvas(s.twinSites.B.cx, s.twinSites.B.cz))
+            Object.assign(
+              { id: 'A', label: 'SITE A', exhX: s.twinSites.A.exhX, exhZ: s.twinSites.A.exhZ, exhRad: s.twinSites.A.exhRad },
+              this.physToCanvas(s.twinSites.A.cx, s.twinSites.A.cz)
+            ),
+            Object.assign(
+              { id: 'B', label: 'SITE B', exhX: s.twinSites.B.exhX, exhZ: s.twinSites.B.exhZ, exhRad: s.twinSites.B.exhRad },
+              this.physToCanvas(s.twinSites.B.cx, s.twinSites.B.cz)
+            )
           ]
-          : [{ id: 'A', label: 'SITE A', cx: c.cx, cy: c.cy }];
+          : [{ id: 'A', label: 'SITE A', cx: c.cx, cy: c.cy, exhX: s.cx + 0.182, exhZ: s.cz, exhRad: 0.038 }];
 
         ctx.save();
+        this.pyraTopExhA = null;
+        this.pyraTopExhB = null;
 
-        // 1. Center Common Exhaust Bridge & Central Vacuum Port between Site A & Site B
-        if (s.twinSites && s.twinSites.centerExhaust) {
-          const ce = s.twinSites.centerExhaust;
-          const sinkHalfPx = ce.halfW * pxPerM;
-          const bHalfH = ce.bridgeHalfZ * pxPerM;
-          ctx.fillStyle = 'rgba(124, 58, 237, 0.24)';
-          ctx.fillRect(c.cx - sinkHalfPx, c.cy - bHalfH, sinkHalfPx * 2, bHalfH * 2);
-          ctx.strokeStyle = 'rgba(196, 181, 253, 0.85)';
-          ctx.setLineDash([3, 2.5]);
-          ctx.lineWidth = 1.15;
-          ctx.strokeRect(c.cx - sinkHalfPx, c.cy - bHalfH, sinkHalfPx * 2, bHalfH * 2);
-          ctx.setLineDash([]);
-
-          // Central circular common exhaust port ring + converging violet flow arrows
-          const portR = Math.max(8, Math.min(14, sinkHalfPx * 0.56));
-          ctx.fillStyle = 'rgba(76, 29, 149, 0.72)';
-          ctx.strokeStyle = '#ddd6fe';
-          ctx.lineWidth = 1.5;
-          ctx.beginPath();
-          ctx.arc(c.cx, c.cy, portR, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.stroke();
-
-          this.drawFlowArrow(ctx, c.cx - sinkHalfPx - 5, c.cy, c.cx - portR - 2, c.cy, '#ddd6fe', 1.35);
-          this.drawFlowArrow(ctx, c.cx + sinkHalfPx + 5, c.cy, c.cx + portR + 2, c.cy, '#ddd6fe', 1.35);
-          this.drawFlowArrow(ctx, c.cx, c.cy - portR - 1, c.cx, c.cy - bHalfH - 4, '#c4b5fd', 1.35);
-        }
-
-        // 2. Render both circular chambers (Site A left, Site B right)
+        // 1. Render both isolated circular chambers (Site A left, Site B right) + each site's Inner-Bottom Exhaust port symbol
         for (const sc of siteCenters) {
-          // Dual-Layer Emissive Liner rings
-          ctx.beginPath();
-          ctx.arc(sc.cx, sc.cy, linInOutR, 0, Math.PI * 2);
-          ctx.arc(sc.cx, sc.cy, linInInR, 0, Math.PI * 2, true);
-          ctx.fillStyle = 'rgba(251, 146, 60, 0.42)';
-          ctx.fill('evenodd');
-          ctx.strokeStyle = 'rgba(253, 186, 116, 0.82)';
-          ctx.lineWidth = 0.9;
-          ctx.beginPath();
-          ctx.arc(sc.cx, sc.cy, linInInR, 0, Math.PI * 2);
-          ctx.stroke();
-
-          ctx.beginPath();
-          ctx.arc(sc.cx, sc.cy, linOutOutR, 0, Math.PI * 2);
-          ctx.arc(sc.cx, sc.cy, linOutInR, 0, Math.PI * 2, true);
-          ctx.fillStyle = 'rgba(148, 163, 184, 0.42)';
-          ctx.fill('evenodd');
-          ctx.strokeStyle = 'rgba(226, 232, 240, 0.72)';
-          ctx.lineWidth = 0.9;
-          ctx.beginPath();
-          ctx.arc(sc.cx, sc.cy, linOutInR, 0, Math.PI * 2);
-          ctx.stroke();
-
           // Ceramic Heater Pedestal collar ring outside 300 mm wafer (waferR -> pedR)
           ctx.beginPath();
           ctx.arc(sc.cx, sc.cy, pedR, 0, Math.PI * 2);
@@ -2253,6 +2188,50 @@
           ctx.beginPath();
           ctx.arc(sc.cx, sc.cy, pedR, 0, Math.PI * 2);
           ctx.stroke();
+
+          // Independent Inner-Bottom Exhaust Port symbol (Site A 3 o'clock inner side, Site B 9 o'clock inner side, outside pedestal)
+          if (Number.isFinite(sc.exhX) && Number.isFinite(sc.exhZ)) {
+            const pExh = this.physToCanvas(sc.exhX, sc.exhZ);
+            const portR = Math.max(5.5, Math.min(9.5, (sc.exhRad || 0.038) * pxPerM * 0.56));
+            // Outer dashed suction capture ring
+            ctx.save();
+            ctx.fillStyle = 'rgba(124, 58, 237, 0.22)';
+            ctx.beginPath();
+            ctx.arc(pExh.cx, pExh.cy, portR * 1.48, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(196, 181, 253, 0.88)';
+            ctx.setLineDash([2.5, 2]);
+            ctx.lineWidth = 1.0;
+            ctx.beginPath();
+            ctx.arc(pExh.cx, pExh.cy, portR * 1.48, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            // Downward exhaust port core (⊗ downward-into-floor symbol)
+            ctx.fillStyle = 'rgba(76, 29, 149, 0.84)';
+            ctx.strokeStyle = '#ddd6fe';
+            ctx.lineWidth = 1.35;
+            ctx.beginPath();
+            ctx.arc(pExh.cx, pExh.cy, portR, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+
+            const cr = portR * 0.48;
+            ctx.strokeStyle = '#f5f3ff';
+            ctx.lineWidth = 1.05;
+            ctx.beginPath();
+            ctx.moveTo(pExh.cx - cr, pExh.cy - cr); ctx.lineTo(pExh.cx + cr, pExh.cy + cr);
+            ctx.moveTo(pExh.cx + cr, pExh.cy - cr); ctx.lineTo(pExh.cx - cr, pExh.cy + cr);
+            ctx.stroke();
+
+            // Subtle converging suction arrows from upper/lower outer annulus into the inner-bottom exhaust port
+            this.drawFlowArrow(ctx, pExh.cx, pExh.cy - portR * 2.5, pExh.cx, pExh.cy - portR - 2, '#ddd6fe', 1.15);
+            this.drawFlowArrow(ctx, pExh.cx, pExh.cy + portR * 2.5, pExh.cx, pExh.cy + portR + 2, '#ddd6fe', 1.15);
+            ctx.restore();
+
+            if (sc.id === 'A') this.pyraTopExhA = { cx: pExh.cx, cy: pExh.cy, r: portR };
+            else if (sc.id === 'B') this.pyraTopExhB = { cx: pExh.cx, cy: pExh.cy, r: portR };
+          }
 
           // Overhead Matte Showerhead hole-array projection (r <= shR)
           ctx.fillStyle = 'rgba(224, 242, 254, 0.28)';
@@ -4216,12 +4195,12 @@
           ctx.fillText(pyTxt, cw - 11, 14);
         }
 
-        const pf = this.pyraTopFrame || { L: c.cx - c.rad * 2, R: c.cx + c.rad * 2, T: c.cy - c.rad, B: c.cy + c.rad, tapTopY: c.cy - c.rad - 10, svBotY: c.cy + c.rad + 14 };
+        const pf = this.pyraTopFrame || { L: c.cx - c.rad * 2, R: c.cx + c.rad * 2, T: c.cy - c.rad, B: c.cy + c.rad, svBotY: c.cy + c.rad + 14 };
         const topLpPy = this.getTopLiftPinSpec();
         const pinsUpPy = !!(topLpPy && topLpPy.raised);
 
         // Active Lift Pins raised banner strictly placed in Row 1 between Fig. 1(b) title & heater pill
-        // so it NEVER collides with the Center Common Exhaust 2-line callout below!
+        // so it NEVER collides with the Dual Site Exhaust callout header below!
         if (pinsUpPy) {
           ctx.save();
           ctx.font = '700 7.7px "Helvetica Neue", "Inter", "PingFang TC", sans-serif';
@@ -4258,24 +4237,77 @@
           ctx.restore();
         }
 
-        // Top Center: 2-line Center Common Exhaust -> PCV -> Vacuum Pump callout strictly ABOVE tapTopY (zero overlap with tap duct!)
-        const exhLine2Y = Math.max(38, pf.tapTopY - 8);
-        const exhLine1Y = Math.max(28, exhLine2Y - 10);
+        // Top Process Summary + Two Non-Overlapping Site A & Site B Inner-Bottom Exhaust Callout Pills with Leader Lines
+        const exhPillY = Math.max(44, pf.T - 12);
+        const sumLineY = Math.max(29, exhPillY - 15);
         ctx.textAlign = 'center';
-        ctx.fillStyle = '#5b21b6';
-        ctx.font = '700 8.2px "Helvetica Neue", "Inter", sans-serif';
-        ctx.fillText(
-          cw < 400 ? 'Center Common Exh → PCV → Pump' : 'Center Common Exhaust → PCV → Vacuum Pump',
-          c.cx,
-          exhLine1Y
-        );
         ctx.font = '600 7.6px "SF Mono", "JetBrains Mono", monospace';
         ctx.fillStyle = '#334155';
-        ctx.fillText(
-          `${Math.round(s.getEffectivePressureTorr())} Torr · ${s.params.carrierFlowSlm.toFixed(1)} SLM ${s.params.gasId} (50%/50%)`,
-          c.cx,
-          exhLine2Y
-        );
+        const topSumTxt = cw < 420
+          ? `${Math.round(s.getEffectivePressureTorr())}T · ${s.params.carrierFlowSlm.toFixed(1)} SLM ${s.params.gasId} (50%/50%) · 雙站獨立下排`
+          : `${Math.round(s.getEffectivePressureTorr())} Torr · ${s.params.carrierFlowSlm.toFixed(1)} SLM ${s.params.gasId} (50%/50%) · Dual Site Inner-Bottom Exhaust → PCV / Pump`;
+        ctx.fillText(topSumTxt, c.cx, sumLineY, Math.max(180, cw - 16));
+
+        const availExhHalf = Math.max(76, c.cx - 10);
+        const drawPyraExhCallout = (isLeft, exhPt) => {
+          const cands = isLeft
+            ? ['Site A Exhaust (Heater 內側下方)', 'Site A Exh (Heater 內側下方)', 'Site A 內側下排氣']
+            : ['Site B Exhaust (Heater 內側下方)', 'Site B Exh (Heater 內側下方)', 'Site B 內側下排氣'];
+          ctx.font = '700 7.4px "Helvetica Neue", "Inter", "PingFang TC", sans-serif';
+          let txt = cands[cands.length - 1];
+          for (const ct of cands) {
+            if (ctx.measureText(ct).width + 10 <= availExhHalf) {
+              txt = ct;
+              break;
+            }
+          }
+          const pw = Math.min(availExhHalf, ctx.measureText(txt).width + 10);
+          const ph = 14.5;
+          const bx = isLeft
+            ? Math.max(5, Math.min(c.cx - 5 - pw, (exhPt ? exhPt.cx - pw * 0.72 : c.cx - 5 - pw)))
+            : Math.min(cw - 5 - pw, Math.max(c.cx + 5, (exhPt ? exhPt.cx - pw * 0.28 : c.cx + 5)));
+          const by = exhPillY - ph * 0.5;
+
+          if (exhPt) {
+            const lx0 = isLeft ? Math.min(bx + pw - 6, Math.max(bx + 6, exhPt.cx)) : Math.max(bx + 6, Math.min(bx + pw - 6, exhPt.cx));
+            const ly0 = by + ph;
+            const ly1 = exhPt.cy - exhPt.r - 2;
+            ctx.save();
+            ctx.strokeStyle = 'rgba(15, 23, 42, 0.55)';
+            ctx.lineWidth = 2.2;
+            ctx.beginPath();
+            ctx.moveTo(lx0, ly0);
+            ctx.lineTo(exhPt.cx, ly1);
+            ctx.stroke();
+            ctx.strokeStyle = '#7c3aed';
+            ctx.lineWidth = 1.1;
+            ctx.beginPath();
+            ctx.moveTo(lx0, ly0);
+            ctx.lineTo(exhPt.cx, ly1);
+            ctx.stroke();
+            ctx.fillStyle = '#ddd6fe';
+            ctx.strokeStyle = '#5b21b6';
+            ctx.lineWidth = 0.9;
+            ctx.beginPath();
+            ctx.arc(exhPt.cx, ly1, 2.0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+            ctx.restore();
+          }
+
+          ctx.fillStyle = 'rgba(245, 243, 255, 0.96)';
+          ctx.strokeStyle = '#7c3aed';
+          ctx.lineWidth = 0.95;
+          this.roundRect(ctx, bx, by, pw, ph, 2.2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#5b21b6';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(txt, bx + pw * 0.5, exhPillY + 0.3, pw - 4);
+        };
+        drawPyraExhCallout(true, this.pyraTopExhA);
+        drawPyraExhCallout(false, this.pyraTopExhB);
 
         // Bottom Front: Dual Slit Valves callout cleanly below Site A & Site B front gates
         const svLblY = Math.min(ch - 19, pf.svBotY + 8);
@@ -4287,14 +4319,15 @@
         // Bottom architecture caption strictly below Dual Slit Valves label (auto-compact on narrow panes)
         ctx.textAlign = 'center';
         ctx.fillStyle = '#4b5563';
-        ctx.font = '500 8.1px "Helvetica Neue", "Inter", sans-serif';
+        ctx.font = '500 8.0px "Helvetica Neue", "Inter", sans-serif';
         const botY = Math.min(ch - 7, Math.max(svLblY + 11, pf.svBotY + 19));
         ctx.fillText(
-          cw < 440
-            ? 'Twin Site (A+B) · Showerhead 50%/50% → 中央共用排氣 · PIN1–PIN3 · 0 RPM'
-            : 'Producer® Twin Chamber® (Site A + Site B) · Showerhead 50%/50% → 中央共用排氣 · PIN1–PIN3 · 0 RPM',
+          cw < 450
+            ? 'Twin Site (A+B) · Showerhead 50%/50% → Heater 內側下方獨立排氣 · PIN1–PIN3 · 0 RPM'
+            : 'Producer® Twin Chamber® (Site A + Site B) · Showerhead 50%/50% → Heater 內側下方獨立排氣 · PIN1–PIN3 · 0 RPM',
           c.cx,
-          botY
+          botY,
+          Math.max(180, cw - 16)
         );
         ctx.restore();
         return;

@@ -386,8 +386,8 @@
       image: 'assets/tools/producer_pyra.jpg',
       shortSpecs: ['300 mm', 'Twin Site', '雙區電阻加熱'],
       heatingMethodLabel: '雙區電阻加熱盤 (Dual-Zone Resistive · Twin Site)',
-      pressureControlLabel: '減壓 / 常壓 (18–760 Torr · Center Common Exhaust)',
-      summary: 'Twin Site（Site A + Site B 並排）雙區電阻加熱盤＋雙組頂部 Matte Showerhead 均勻向下進氣（50%/50% 分流）＋兩站正中央共用排氣（Center Common Exhaust）＋Vacuum Chuck＋3×Lift Pins＋雙層 Emissive Liner。',
+      pressureControlLabel: '減壓 / 常壓 (18–760 Torr · Dual Site Inner-Bottom Exhaust → PCV / Vacuum Pump)',
+      summary: 'Twin Site（Site A + Site B 並排，中央連續隔牆隔離）雙區電阻加熱盤＋雙組頂部 Matte Showerhead 均勻向下進氣（50%/50% 分流）＋雙站各別於 Heater 內側下方獨立排氣（Dual Site Inner-Bottom Exhaust → PCV / Vacuum Pump）＋Vacuum Chuck＋3×Lift Pins。',
       chamberArch: 'pyra_anneal',
       isTwinSite: true,
       isAtmospheric: false,          // 減壓／常壓 18–760 Torr（接真空泵＋控壓閥 PCV）
@@ -402,7 +402,7 @@
       waferDiaMm: 300,
       chamberDiaMm: 430,             // 文獻／工程可調參數，非實測機台尺寸（單站有效內徑）
       twinTotalWidthMm: 984,         // 文獻／工程可調參數，非實測機台尺寸（Twin Chamber 剖面全網域寬度，dx = 984 / 492 = 2.00 mm）
-      centerExhaustWidthMm: 64,      // 文獻／工程可調參數，非實測機台尺寸（Site A 與 Site B 正中央共用排氣通道內寬）
+      centerExhaustWidthMm: 64,      // 保留舊鍵相容佔位（v87 起兩站中央為封閉實體隔牆，無中央共用排氣通道）
       twinSitePitchMm: 508,          // 文獻／工程可調參數，非實測機台尺寸（Site A 與 Site B 中心距）
       reflectorDiaMm: 316,           // 文獻／工程可調參數，非實測機台尺寸
       showerheadDiaMm: 316,          // 文獻／工程可調參數，非實測機台尺寸（頂部 Matte Showerhead 直徑 ~310–320 mm）
@@ -414,13 +414,13 @@
       pedestalStemDiaMm: 76.0,       // 文獻／工程可調參數，非實測機台尺寸（中心支撐軸外徑）
       upperGapMm: 22,                // 文獻／工程可調參數，非實測機台尺寸（晶圓上表面至 Matte Showerhead 噴氣面間隙）
       waferThickMm: 2.5,             // 2D CFD 網格視覺厚度表示（熱模型採用標準 0.775 mm）
-      lowerGapMm: 30,                // 文獻／工程可調參數，非實測機台尺寸（加熱盤、支撐軸與底部排氣連通腔總高）
-      linerInnerInRadMm: 184.0,      // 文獻／工程可調參數，非實測機台尺寸（內層 Emissive Liner 內半徑）
-      linerInnerOutRadMm: 188.0,     // 文獻／工程可調參數，非實測機台尺寸（內層 Emissive Liner 外半徑）
-      linerOuterInRadMm: 200.0,      // 文獻／工程可調參數，非實測機台尺寸（外層 Emissive Liner 內半徑）
-      linerOuterOutRadMm: 204.0,     // 文獻／工程可調參數，非實測機台尺寸（外層 Emissive Liner 外半徑）
+      lowerGapMm: 30,                // 文獻／工程可調參數，非實測機台尺寸（加熱盤、支撐軸與底部獨立排氣腔總高）
+      linerInnerInRadMm: 184.0,      // 保留相容數值佔位（v87 依實機確認已徹底移除，不建立固體邊界亦不繪製）
+      linerInnerOutRadMm: 188.0,     // 保留相容數值佔位（v87 已移除）
+      linerOuterInRadMm: 200.0,      // 保留相容數值佔位（v87 已移除）
+      linerOuterOutRadMm: 204.0,     // 保留相容數值佔位（v87 已移除）
       inletSlitHeightMm: 11,
-      exhaustMode: 'center_common',
+      exhaustMode: 'dual_inner_bottom',
       exhaustArcDeg: 360,
       slitValveType: 'vulcan_lmotion',
       pyrometerCount: 0,
@@ -434,7 +434,7 @@
       liftPinDiaMm: 3.2,
       liftPinTubeDiaMm: 6.0,
       liftPinAnglesDeg: [90, 210, 330],
-      description: '300mm AMAT Producer® Pyra® Anneal (Gershwin，Producer® Twin Chamber® GT3 完整 Twin Site：Site A + Site B 並排，18–760 Torr 減壓／常壓，參考公開產品資訊與 US20260028689A1）：兩站各自配置雙區電阻式陶瓷加熱盤（Inner Zone r = 0–95 mm / Outer Zone r = 95–155 mm）、Vacuum Chuck 真空吸附（0 RPM）、3×120° 同步 Lift Pins 與雙層 Emissive Liners；上方共用進氣總管 50%/50% 分流至雙組 Matte Showerhead（Ø316 mm）均勻垂直向下噴氣，兩站氣流經內側環狀抽氣道匯流進入兩站正中央之共用排氣通道（Center Common Exhaust Plenum）向下接控壓閥（PCV）與真空泵排出（未公開細部尺寸為文獻／工程可調參數，非實測機台尺寸）。'
+      description: '300mm AMAT Producer® Pyra® Anneal (Gershwin，Producer® Twin Chamber® GT3 完整 Twin Site：Site A + Site B 並排且以連續中央隔牆完全隔離，18–760 Torr 減壓／常壓，參考公開產品資訊與 US20260028689A1)：兩站各自配置雙區電阻式陶瓷加熱盤（Inner Zone r = 0–95 mm / Outer Zone r = 95–155 mm）、Vacuum Chuck 真空吸附（0 RPM）、3×120° 同步 Lift Pins 與正面 Dual Slit Valves；上方共用進氣總管 50%/50% 分流至雙組 Matte Showerhead（Ø316 mm）均勻垂直向下噴氣，兩站氣流繞過晶圓與加熱盤邊緣後，各自匯入自己 Heater 內側（靠兩站中心側）下方之獨立排氣口（Dual Site Inner-Bottom Exhaust → PCV / Vacuum Pump）向下排出（未公開細部尺寸為文獻／工程可調參數，非實測機台尺寸）。'
     },
     mattson_helios_300: {
       id: 'mattson_helios_300',
@@ -1055,11 +1055,11 @@
     }
 
     if (isPyraAnneal) {
-      // AMAT Producer® Pyra® Anneal (Gershwin) — Producer® Twin Chamber® (Twin Site: Site A + Site B + Center Common Exhaust)
+      // AMAT Producer® Pyra® Anneal (Gershwin) — Producer® Twin Chamber® (Twin Site: Site A + Site B + Solid Center Divider + Dual Site Inner-Bottom Exhaust)
       // （未公開細部尺寸為文獻／工程可調參數，非實測機台尺寸）：
       //   - 上方共用進氣 50%/50% 分流至 Site A / Site B 兩組頂部 Matte Showerhead (Ø316 mm) 均勻垂直向下進氣
-      //   - 兩站各自具雙區電阻式陶瓷加熱盤 (Inner r=0–95 mm, Outer r=95–155 mm) + Vacuum Chuck + 中心支撐軸 + 3×Lift Pins + 雙層 Emissive Liner
-      //   - 兩站內側氣流匯流進入正中央共用排氣通道 (Center Common Exhaust Plenum -> PCV -> Vacuum Pump)
+      //   - 兩站各自具雙區電阻式陶瓷加熱盤 (Inner r=0–95 mm, Outer r=95–155 mm) + Vacuum Chuck + 中心支撐軸 + 3×Lift Pins
+      //   - 兩站中央以連續實體隔牆完全隔離，兩站各自於 Heater 內側下方設有獨立排氣口 (Dual Site Inner-Bottom Exhaust -> PCV / Vacuum Pump)
       const totalHeightMm = ch.upperGapMm + ch.waferThickMm + ch.lowerGapMm;
       const waferBotMm = ch.lowerGapMm;
       const waferTopMm = waferBotMm + ch.waferThickMm;
@@ -1864,7 +1864,7 @@
       id: 'pyra_mp_cure',
       patentId: 'US20260028689A1',
       year: 2026,
-      patentTitle: 'Thermal processing chamber with dual emissive liners and matte showerhead — Multi-Patterning Film Cure',
+      patentTitle: 'Thermal processing chamber with matte showerhead — Multi-Patterning Film Cure',
       patentUrl: 'https://patents.google.com/patent/US20260028689A1/en',
       tag: 'US20260028689A1',
       name: '多重圖案化薄膜改質 (150°C · 530T)',
@@ -1879,7 +1879,7 @@
       windowTempC: 55,
       rpm: 0,
       soakTimeSec: 120,
-      note: '參考 US20260028689A1 多重圖案化薄膜改質（150°C、530 Torr、N₂、恆溫 120 s）：針對低溫光阻／多重圖案化硬遮罩薄膜進行極低溫均勻改質，雙層 Emissive Liner 與雙區電阻加熱盤確保超低徑向溫差 ΔT。'
+      note: '參考 US20260028689A1 多重圖案化薄膜改質（150°C、530 Torr、N₂、恆溫 120 s）：針對低溫光阻／多重圖案化硬遮罩薄膜進行極低溫均勻改質，雙區電阻加熱盤與 Vacuum Chuck 確保超低徑向溫差 ΔT。'
     },
     pyra_mol_silicide: {
       id: 'pyra_mol_silicide',
@@ -1921,7 +1921,7 @@
       windowTempC: 70,
       rpm: 0,
       soakTimeSec: 120,
-      note: 'Low-k 介電層除氣穩定化（300°C、500 Torr 微減壓、He/N₂ 混合氣、恆溫 120 s，主載氣模擬採 He 高導熱物性）：利用 Twin Site 50%/50% Showerhead 均勻掃氣與兩站正中央共用排氣通道（Center Common Exhaust）微減壓抽出，迅速移除多孔 Low-k 層殘留水氣與揮發性副產物。'
+      note: 'Low-k 介電層除氣穩定化（300°C、500 Torr 微減壓、He/N₂ 混合氣、恆溫 120 s，主載氣模擬採 He 高導熱物性）：利用 Twin Site 50%/50% Showerhead 均勻掃氣與雙站各別於 Heater 內側下方獨立排氣（Dual Site Inner-Bottom Exhaust → PCV / Vacuum Pump）微減壓抽出，迅速移除多孔 Low-k 層殘留水氣與揮發性副產物。'
     },
 
     // --- MATTSON HELIOS® XP 300mm DOUBLE-SIDED LINEAR HALOGEN LAMP ATM RTP PRESETS (760 Torr, O2 < 1 ppm) ---
@@ -2965,7 +2965,7 @@
       soakWindow: [28, 148],
       coolStart: 148,
       objective: '用於先進 BEOL 銅／鈷（Cu/Co）導線與接觸孔之微減壓長溫迴流退火（350°C、120 s），於 N₂ + 4% H₂ 還原氣氛下消除金屬氧化物並促進無孔隙（Void-Free）填孔與晶粒長大。',
-      flowRationale: 'Twin Site 上方共用進氣 50%/50% 分流至 Site A 與 Site B 頂部 Matte Showerhead 均勻向下噴氣撞擊晶圓表面，兩站氣流經內側環狀抽氣道匯流進入兩站正中央共用排氣通道（Center Common Exhaust）向下接控壓閥＋真空泵排出，於 530 Torr 維持穩定均勻溫度與氣流場。'
+      flowRationale: 'Twin Site 上方共用進氣 50%/50% 分流至 Site A 與 Site B 頂部 Matte Showerhead 均勻向下噴氣撞擊晶圓表面，兩站氣流繞過晶圓與加熱盤邊緣後，各自匯入自己 Heater 內側下方獨立排氣口（Dual Site Inner-Bottom Exhaust → PCV / Vacuum Pump）向下排出，於 530 Torr 維持穩定均勻溫度與氣流場。'
     },
     pyra_mp_cure: {
       title: '多重圖案化薄膜改質 (US20260028689A1)',
@@ -2973,7 +2973,7 @@
       peakSpec: '150 °C · Soak 120 s',
       rampSpec: '+6 / −5 °C/s (Pedestal)',
       ambientSpec: '530 Torr · N₂ · 12 SLM',
-      targetMetric: '超低溫均勻改質 · 雙層 Emissive Liner',
+      targetMetric: '超低溫均勻改質 · 雙區電阻控溫',
       points: [
         [0, 80, 'Load / Pump'],
         [8, 80, 'N₂ Purge'],
@@ -2985,7 +2985,7 @@
       soakWindow: [20, 140],
       coolStart: 140,
       objective: '參考 US20260028689A1，在 150°C 超低溫與 530 Torr N₂ 下進行 120 s 多重圖案化薄膜改質，強化微影圖案抗蝕刻性與線寬粗糙度（LWR）控制而不傷及熱敏感下層結構。',
-      flowRationale: '150°C 低溫段自然浮力微弱，頂部 Showerhead 垂直向下衝擊流於晶圓表面形成均勻邊界層，配合雙區電阻加熱盤獨立補償邊緣熱損達成極致跨晶圓均溫性。'
+      flowRationale: '150°C 低溫段自然浮力微弱，頂部 Showerhead 垂直向下衝擊流於晶圓表面形成均勻邊界層，氣流繞過加熱盤後由各站 Heater 內側下方獨立排氣（Dual Site Inner-Bottom Exhaust → PCV / Vacuum Pump）平順排出，配合雙區電阻加熱盤獨立補償邊緣熱損達成極致跨晶圓均溫性。'
     },
     pyra_mol_silicide: {
       title: 'MOL 接觸層低溫長溫退火 (Producer® Pyra®)',
@@ -3005,7 +3005,7 @@
       soakWindow: [26, 116],
       coolStart: 116,
       objective: '針對中段製程（MOL）接觸金屬與阻障層執行 420°C、90 s 長溫退火，透過穩態低中溫熱預算降低接觸電阻（Rc）並確保晶圓內與晶圓間高度重複性。',
-      flowRationale: '760 Torr 常壓高密度 N₂ 由 Site A 與 Site B 雙組 Matte Showerhead 向下均勻沖刷晶圓後，經兩站內側抽氣道匯流至正中央共用排氣通道（Center Common Exhaust）排出，有效壓制高溫自然浮力羽流並維持雙站一致性。'
+      flowRationale: '760 Torr 常壓高密度 N₂ 由 Site A 與 Site B 雙組 Matte Showerhead 向下均勻沖刷晶圓後，各自繞過加熱盤並匯入 Heater 內側下方獨立排氣口（Dual Site Inner-Bottom Exhaust → PCV / Vacuum Pump）排出，有效壓制高溫自然浮力羽流並維持雙站一致性。'
     },
     pyra_lowk_soak: {
       title: 'Low-k 介電層除氣穩定化 (He/N₂ Soak)',
@@ -3025,7 +3025,7 @@
       soakWindow: [26, 146],
       coolStart: 146,
       objective: '於 300°C、500 Torr 微減壓與 He/N₂ 混合氛圍下執行 120 s 除氣退火，徹底排除多孔 Low-k 介電層內殘留水氣與製程副產物並穩定 k 值與機械強度。',
-      flowRationale: '500 Torr 微減壓與高導熱低密度 He/N₂ 透過雙站 Matte Showerhead 垂直向下均勻掃氣並由兩站正中央共用排氣通道（Center Common Exhaust）抽出，加速除氣置換並保持優異徑向溫控均勻度。'
+      flowRationale: '500 Torr 微減壓與高導熱低密度 He/N₂ 透過雙站 Matte Showerhead 垂直向下均勻掃氣，並由雙站各別於 Heater 內側下方獨立排氣（Dual Site Inner-Bottom Exhaust → PCV / Vacuum Pump）抽出，加速除氣置換並保持優異徑向溫控均勻度。'
     },
     helios_usj_spike: {
       title: 'USJ 雙面尖峰退火 (Mattson Helios® XP)',

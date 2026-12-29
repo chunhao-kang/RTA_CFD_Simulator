@@ -1043,7 +1043,7 @@
         : (isHelios
           ? '常壓排氣背壓控制 (ATM Door-side Exhaust)'
           : (isPyra
-            ? '控壓閥 PCV (Center Common Exhaust → Pump)'
+            ? '控壓閥 PCV (Dual Site Inner-Bottom Exhaust → Pump)'
             : (ch.isAtmospheric
               ? '排氣節流閥 (Atm Exhaust)'
               : 'PCV 84 蝶閥開度')));

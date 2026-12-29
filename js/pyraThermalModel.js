@@ -16,7 +16,7 @@
  *   4. Vacuum Chuck Backside Conduction Coupling:
  *        - Chuck Vac: ON (Clamped) when Lift Pins are retracted -> high uniform backside conductance h_c
  *        - Chuck Vac: OFF (Released) when Lift Pins are raised -> low gas-gap/radiative conductance
- *   5. Dual-Layer Emissive Liner Radiative Shielding & Matte Showerhead Impinging Gas Convection.
+ *   5. Chamber-Wall Edge Radiative Exchange (engineering tunable boundary parameter) & Matte Showerhead Impinging Gas Convection.
  *
  * 注意：所有標註「文獻／工程可調參數」之細部幾何、熱導與控制常數均為工程代表值，非實測機台尺寸或出廠參數。
  */
@@ -65,10 +65,10 @@
     chuckClampedCondWm2K: 1200.0,      // 工程可調參數：真空吸附時晶圓背面接觸熱導 h_c [W/(m^2·K)]
     chuckReleasedCondWm2K: 18.0,       // 工程可調參數：頂針頂起釋放真空後氣隙等效導熱 [W/(m^2·K)]
 
-    // Radiation & Dual-Layer Emissive Liner shielding (文獻／工程可調參數)
+    // Radiation & effective chamber-wall edge radiative exchange (文獻／工程可調參數)
     waferEmissivity: 0.65,             // 工程可調參數：晶圓表面放射率
     showerheadEmissivity: 0.82,        // 工程可調參數：Matte Showerhead 表面放射率
-    emissiveLinerShieldFactor: 0.38,   // 工程可調參數：雙層 Emissive Liner 輻射屏蔽折減係數（降低邊緣淨輻射散熱）
+    emissiveLinerShieldFactor: 0.38,   // 工程可調參數：晶圓外緣對腔壁有效輻射邊界折減係數（保留原參數鍵名與數值，不代表實機有立板）
     hConvFallbackWm2K: 32.0,           // 工程可調參數：未耦合 CFD 時之 Showerhead 預設對流熱傳係數 [W/(m^2·K)]
 
     // Dual-zone independent PI feedback gains (文獻／工程可調參數)
@@ -178,7 +178,7 @@
           this.innerWeight[i] = clamp((this.innerZoneRadMm - r0Mm) / Math.max(1e-6, r1Mm - r0Mm), 0.0, 1.0);
         }
 
-        // Edge view factor rises near outer wafer perimeter (r > 110 mm) facing Dual Emissive Liners
+        // Edge view factor rises near outer wafer perimeter (r > 110 mm) facing surrounding chamber wall
         const rFrac = rMidMm / Math.max(1.0, this.waferRadMm);
         this.edgeViewWeight[i] = rFrac > 0.72 ? Math.pow((rFrac - 0.72) / 0.28, 1.6) : 0.0;
       }
@@ -334,7 +334,7 @@
       this.innerIntegral = 0.0;
       this.outerIntegral = 0.0;
 
-      // Dual-layer emissive liners equilibrate between wafer/pedestal and water-cooled chamber wall
+      // Effective surrounding chamber-wall radiative boundary nodes equilibrate between wafer/pedestal and cooled wall
       const Tbase = this.baseTempC + KELVIN_OFFSET;
       this.linerInnerTempK = Tbase + 0.58 * Math.max(0.0, initK - Tbase);
       this.linerOuterTempK = Tbase + 0.28 * Math.max(0.0, initK - Tbase);
@@ -405,7 +405,7 @@
         return;
       }
 
-      // Update dual-layer emissive liner temperatures (smooth relaxation between wafer/pedestal & chamber wall)
+      // Update effective chamber-wall radiative boundary temperatures (smooth relaxation between wafer/pedestal & cooled wall)
       const TedgeNow = T[this.idxEdge];
       const linerInTarget = TbaseK + 0.58 * Math.max(0.0, 0.5 * (TedgeNow + this.pedestalOuterTempK) - TbaseK);
       const linerOutTarget = TbaseK + 0.28 * Math.max(0.0, linerInTarget - TbaseK);
@@ -458,7 +458,7 @@
         const gChuckIn = hChuck * Ai * wIn;
         const gChuckOut = hChuck * Ai * wOut;
 
-        // Linearized radiative heat transfer to Matte Showerhead + Dual Emissive Liner edge shielding
+        // Linearized radiative heat transfer to Matte Showerhead + effective chamber-wall edge radiative exchange
         const hRadSh = epsEffSh * SIGMA_SB * (Ti + TshK) * (Ti * Ti + TshK * TshK);
         const hRadLiner = (epsW * shield * this.edgeViewWeight[i]) * SIGMA_SB *
           (Ti + this.linerInnerTempK) * (Ti * Ti + this.linerInnerTempK * this.linerInnerTempK);

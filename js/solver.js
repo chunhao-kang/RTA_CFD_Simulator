@@ -405,10 +405,10 @@
     getPyraSiteForCol(i) {
       const g = this.geom;
       if (!g || !g.isPyraAnneal || !g.twinSites) return null;
-      const ce = g.twinSites.centerExhaust;
-      if (ce && Number.isFinite(ce.iDivAR) && Number.isFinite(ce.iDivBL)) {
-        if (i <= ce.iDivAR) return g.twinSites.A;
-        if (i >= ce.iDivBL) return g.twinSites.B;
+      const cd = g.twinSites.centerDivider;
+      if (cd && Number.isFinite(cd.iL) && Number.isFinite(cd.iR)) {
+        if (i < cd.iL) return g.twinSites.A;
+        if (i > cd.iR) return g.twinSites.B;
       }
       const xPhys = (i + 0.5) * this.dx;
       const dA = Math.abs(xPhys - g.twinSites.A.xCenter);
@@ -1703,16 +1703,16 @@
         //   - Producer® Twin Chamber® (GT3) 完整雙站並排（Site A 左站 + Site B 右站）
         //   - 水平網域維持 nx = 492 × ny = 74；重新定義 Pyra 水平比例 dx = twinTotalWidthMm / 492（約 984 mm -> 2.00 mm/cell）
         //   - 版面由左至右：
-        //       左外牆(對稱無側邊傳片口；Dual Slit Valves 位於正面) | Site A 製程腔 | Site A 內側抽氣道 |
-        //       中央共用排氣通道 (Center Common Exhaust Plenum, 底部 j=0 設 FACE_OUTLET_TOP) |
-        //       Site B 內側抽氣道 | Site B 製程腔 | 右外牆
-        //   - 兩站最外側底部不設排氣口；中央隔牆下方留有連通開口 (j = 0..jCenterPortTop)，確保兩站氣流經內側環狀抽氣道
-        //     匯流進入正中央共用排氣通道並由底部排出 → Throttle Valve (PCV) → Vacuum Pump
+        //       左外牆(對稱無側邊傳片口；Dual Slit Valves 位於正面) | Site A 製程腔（Heater 內側下方設獨立排氣口 j=0）|
+        //       Twin Chamber 連續封閉中央隔牆（j = 0..ny-1 全高 CELL_WALL，兩站流場完全獨立隔離）|
+        //       Site B 製程腔（Heater 內側下方設獨立排氣口 j=0）| 右外牆
+        //   - 兩站各自於 heater 靠中心側外緣下方之腔底設有對稱獨立排氣口（Dual Site Inner-Bottom Exhaust → PCV / Vacuum Pump），
+        //     並移除實機不存在之雙層 Emissive Liner 與中央共用排氣通道
         //   - 每站獨立配置：頂部 Matte Showerhead (50%/50% 均勻向下進氣 v<0)、300mm 晶圓、雙區電阻式陶瓷加熱盤 + Vacuum Chuck +
-        //     中心支撐軸 + 3×Lift Pins + 雙層 Emissive Liners（未公開細部尺寸為文獻／工程可調參數）
+        //     中心支撐軸 + 3×Lift Pins（未公開細部尺寸為文獻／工程可調參數）
         // =========================================================================
         const twinTotalW = (gMm.twinTotalWidthMm || 984.0) * 1e-3;
-        const iChamLPyra = 22; // Left Slit Valve exterior tunnel on Site A outer-left side (~44 mm)
+        const iChamLPyra = 22; // Left margin exterior wall on Site A outer-left side (~44 mm)
         const cNxPyra = nx - iChamLPyra; // 470 cells = 940 mm Twin Chamber body
         this.dx = twinTotalW / nx;
         this.W = nx * this.dx;
@@ -1721,32 +1721,19 @@
         this.xCenter = this.xChamL + this.Wchamber * 0.5;
         this.effDepth = (Math.PI / 4) * (ch.chamberDiaMm * 1e-3); // Single-site cylindrical effective depth
 
-        // Center Common Exhaust Plenum strictly centered between Site A and Site B
+        // Solid continuous Twin Chamber center divider wall hermetically separating Site A & Site B (j = 0..ny-1)
         const halfTwinCells = Math.floor(cNxPyra / 2); // 235
         const iTwinMidL = iChamLPyra + halfTwinCells - 1; // 256
         const iTwinMidR = iChamLPyra + halfTwinCells;     // 257
-        const divWallCells = 3; // 6 mm partition wall flanking Center Common Exhaust Plenum
-        const halfPlenumCells = Math.max(12, Math.min(20, Math.round(((gMm.centerExhaustWidthMm || 64.0) * 0.5e-3) / this.dx))); // 16 -> 32 cells (64 mm)
-        const iPlenumL = iTwinMidL - halfPlenumCells + 1; // 241
-        const iPlenumR = iTwinMidR + halfPlenumCells - 1; // 272
-        const iDivAL = iPlenumL - divWallCells; // 238
-        const iDivAR = iPlenumL - 1;            // 240
-        const iDivBL = iPlenumR + 1;            // 273
-        const iDivBR = iPlenumR + divWallCells; // 275
-        const iExhL = iPlenumL + 1;             // 242
-        const iExhR = iPlenumR - 1;             // 271
+        const halfDivCells = 7; // 14 cells = 28 mm solid Twin Chamber partition wall -> 228 cells per site exact symmetry
+        const iDivL = iTwinMidL - halfDivCells + 1; // 250
+        const iDivR = iTwinMidR + halfDivCells - 1; // 263
 
         const showerCellsY = Math.max(4, Math.round(((gMm.showerheadThickMm || 5.0) * 1e-3) / this.dy));
         const jShowerBot = ny - showerCellsY;
         const jPedTop = jWaferBot - 1;
         const pedCellsY = Math.max(10, Math.round(((gMm.pedestalThickMm || 12.0) * 1e-3) / this.dy));
         const jPedBot = Math.max(6, jPedTop - pedCellsY + 1);
-
-        // Liner clearance & Center Common Exhaust communication port height beneath divider walls
-        const jLinerBot = Math.max(9, Math.min(jPedBot - 4, Math.round(8.5e-3 / this.dy)));
-        const jCenterPortTop = Math.max(jLinerBot + 6, jPedBot - 2);
-        const jInnerLinerTop = Math.min(ny - 5, jShowerBot - 1);
-        const jOuterLinerTop = ny - 3;
 
         // Transfer-plane elevation reference (Producer Twin Chamber Dual Slit Valves sit on the front face,
         // NOT on the left cross-section wall; kept for Lift Pins transfer elevation and O2 leak band).
@@ -1763,10 +1750,10 @@
           }
         }
 
-        // Build each Twin Site (Site A left, Site B right) strictly symmetrically
-        const buildTwinSite = (siteId, siteLabel, iSiteL, iSiteR, hasLeftSlitCutout) => {
-          const siteSpan = iSiteR - iSiteL + 1;
-          const halfSite = Math.floor(siteSpan / 2);
+        // Build each Twin Site (Site A left, Site B right) strictly symmetrically (NO Dual-Layer Emissive Liners!)
+        const buildTwinSite = (siteId, siteLabel, iSiteL, iSiteR) => {
+          const siteSpan = iSiteR - iSiteL + 1; // 228 cells (456 mm)
+          const halfSite = Math.floor(siteSpan / 2); // 114 cells
           const sMidL = iSiteL + halfSite - 1;
           const sMidR = iSiteL + halfSite;
           const sXCenter = (iSiteL + siteSpan * 0.5) * this.dx;
@@ -1790,22 +1777,6 @@
           const sHalfStem = Math.max(10, Math.min(sHalfInnerZ - 8, Math.round(((gMm.pedestalStemRadMm || 38.0) * 1e-3) / this.dx)));
           const sStemL = sMidL - sHalfStem + 1;
           const sStemR = sMidR + sHalfStem - 1;
-
-          // Dual-Layer Emissive Liners (inner & outer thermal shields on both sides of the site)
-          const lInIn = Math.max(sHalfPed + 10, Math.round(((gMm.linerInnerInRadMm || 184.0) * 1e-3) / this.dx));
-          const lInOut = Math.min(halfSite - 10, Math.max(lInIn + 1, Math.round(((gMm.linerInnerOutRadMm || 188.0) * 1e-3) / this.dx)));
-          const lOutIn = Math.min(halfSite - 6, Math.max(lInOut + 4, Math.round(((gMm.linerOuterInRadMm || 200.0) * 1e-3) / this.dx)));
-          const lOutOut = Math.min(halfSite - 3, Math.max(lOutIn + 1, Math.round(((gMm.linerOuterOutRadMm || 204.0) * 1e-3) / this.dx)));
-
-          const sLinerInL1 = sMidL - lInIn + 1;
-          const sLinerInL0 = sMidL - lInOut + 1;
-          const sLinerInR0 = sMidR + lInIn - 1;
-          const sLinerInR1 = sMidR + lInOut - 1;
-
-          const sLinerOutL1 = sMidL - lOutIn + 1;
-          const sLinerOutL0 = sMidL - lOutOut + 1;
-          const sLinerOutR0 = sMidR + lOutIn - 1;
-          const sLinerOutR1 = sMidR + lOutOut - 1;
 
           // 1. 300 mm Silicon Wafer
           for (let j = jWaferBot; j <= jWaferTop; j++) {
@@ -1831,27 +1802,26 @@
               this.cellType[this.idx(i, j)] = CELL_SHOWERHEAD;
             }
           }
-          // 5. Dual-Layer Emissive Liners
-          for (let j = jLinerBot; j <= jInnerLinerTop; j++) {
-            if (!hasLeftSlitCutout || j < jSvBotPyra || j > jSvTopPyra) {
-              for (let i = sLinerInL0; i <= sLinerInL1; i++) {
-                this.cellType[this.idx(i, j)] = CELL_PYRA_LINER;
-              }
-            }
-            for (let i = sLinerInR0; i <= sLinerInR1; i++) {
-              this.cellType[this.idx(i, j)] = CELL_PYRA_LINER;
-            }
+
+          // Independent Inner-Bottom Exhaust port located on the center-facing side of each site's heater,
+          // strictly between the heater outer edge and the closed center divider wall at chamber floor (j = 0):
+          //   - Site A: right (inner) side of Site A heater (between sPedR and iSiteR)
+          //   - Site B: left (inner) side of Site B heater (between iSiteL and sPedL)
+          const innerGapSpan = siteId === 'A'
+            ? Math.max(1, iSiteR - sPedR)
+            : Math.max(1, sPedL - iSiteL);
+          const exhWidthCells = Math.max(14, Math.min(22, Math.round(40e-3 / this.dx), innerGapSpan - 6)); // 20 cells = 40 mm per site
+          const exhMarginFromPed = Math.max(2, Math.min(4, Math.floor((innerGapSpan - exhWidthCells) * 0.25))); // 4 cells clear of heater edge
+          let sExhL;
+          let sExhR;
+          if (siteId === 'A') {
+            sExhL = sPedR + exhMarginFromPed;
+            sExhR = Math.min(iSiteR - 2, sExhL + exhWidthCells - 1);
+          } else {
+            sExhR = sPedL - exhMarginFromPed;
+            sExhL = Math.max(iSiteL + 2, sExhR - exhWidthCells + 1);
           }
-          for (let j = jLinerBot; j <= jOuterLinerTop; j++) {
-            if (!hasLeftSlitCutout || j < jSvBotPyra || j > jSvTopPyra) {
-              for (let i = sLinerOutL0; i <= sLinerOutL1; i++) {
-                this.cellType[this.idx(i, j)] = CELL_PYRA_LINER;
-              }
-            }
-            for (let i = sLinerOutR0; i <= sLinerOutR1; i++) {
-              this.cellType[this.idx(i, j)] = CELL_PYRA_LINER;
-            }
-          }
+          const sXExhCenter = 0.5 * (sExhL + sExhR + 1) * this.dx;
 
           return {
             id: siteId,
@@ -1871,39 +1841,26 @@
             iInnerZoneR: sInnerZoneR,
             iStemL: sStemL,
             iStemR: sStemR,
-            iLinerInL0: sLinerInL0,
-            iLinerInL1: sLinerInL1,
-            iLinerInR0: sLinerInR0,
-            iLinerInR1: sLinerInR1,
-            iLinerOutL0: sLinerOutL0,
-            iLinerOutL1: sLinerOutL1,
-            iLinerOutR0: sLinerOutR0,
-            iLinerOutR1: sLinerOutR1
+            iExhL: sExhL,
+            iExhR: sExhR,
+            xExhCenter: sXExhCenter
           };
         };
 
-        const siteA = buildTwinSite('A', 'SITE A', iChamLPyra, iDivAL - 1, false);
-        const siteB = buildTwinSite('B', 'SITE B', iDivBR + 1, nx - 1, false);
+        const siteA = buildTwinSite('A', 'SITE A', iChamLPyra, iDivL - 1);
+        const siteB = buildTwinSite('B', 'SITE B', iDivR + 1, nx - 1);
 
-        // 6. Center Divider Walls separating Site A & Site B upper cavities from Center Common Exhaust Plenum,
-        //    with open bottom exhaust communication ports at j = 0 .. jCenterPortTop!
-        for (let j = jCenterPortTop + 1; j < ny; j++) {
-          for (let i = iDivAL; i <= iDivAR; i++) {
-            this.cellType[this.idx(i, j)] = CELL_WALL;
-          }
-          for (let i = iDivBL; i <= iDivBR; i++) {
+        // 5. Continuous Solid Twin Chamber Center Divider Wall from floor (j = 0) to ceiling (j = ny - 1):
+        //    Completely seals Site A from Site B (ZERO central exhaust plenum and ZERO cross-site communication!)
+        for (let j = 0; j < ny; j++) {
+          for (let i = iDivL; i <= iDivR; i++) {
             this.cellType[this.idx(i, j)] = CELL_WALL;
           }
         }
 
-        const centerExhaust = {
-          iDivAL, iDivAR,
-          iPlenumL, iPlenumR,
-          iDivBL, iDivBR,
-          iL: iPlenumL,
-          iR: iPlenumR,
-          iExhL, iExhR,
-          jPortTop: jCenterPortTop,
+        const centerDivider = {
+          iL: iDivL,
+          iR: iDivR,
           xCenter: this.xCenter
         };
 
@@ -1922,7 +1879,7 @@
           twinSites: {
             A: siteA,
             B: siteB,
-            centerExhaust
+            centerDivider
           },
           isLaserDsa: false,
           isNestedBackside: false,
@@ -1935,19 +1892,13 @@
           jHeFace: ny,
           lowerPurgePorts: [],
           windowPurgePorts: [],
-          // Pyra backward-compatible fields (point to Site A + Center Common Exhaust)
+          // Pyra backward-compatible fields (Site A & Site B independent inner-bottom exhaust ports)
           iShowerL: siteA.iShowerL, iShowerR: siteA.iShowerR, jShowerBot,
           iPedL: siteA.iPedL, iPedR: siteA.iPedR, jPedBot, jPedTop,
           iInnerZoneL: siteA.iInnerZoneL, iInnerZoneR: siteA.iInnerZoneR,
           iStemL: siteA.iStemL, iStemR: siteA.iStemR,
-          iLinerInL0: siteA.iLinerInL0, iLinerInL1: siteA.iLinerInL1,
-          iLinerInR0: siteA.iLinerInR0, iLinerInR1: siteA.iLinerInR1,
-          iLinerOutL0: siteA.iLinerOutL0, iLinerOutL1: siteA.iLinerOutL1,
-          iLinerOutR0: siteA.iLinerOutR0, iLinerOutR1: siteA.iLinerOutR1,
-          jLinerBot, jInnerLinerTop, jOuterLinerTop,
-          jCenterPortTop,
-          pyraExhLeft0: iExhL, pyraExhLeft1: iExhR,
-          pyraExhRight0: iExhL, pyraExhRight1: iExhR,
+          pyraExhLeft0: siteA.iExhL, pyraExhLeft1: siteA.iExhR,
+          pyraExhRight0: siteB.iExhL, pyraExhRight1: siteB.iExhR,
           // Shared placeholders
           iLampL: -1, iLampR: -1, jWindowBot: -1, jWindowTop: -1,
           iCoolL: -1, iCoolR: -1, jCoolBot: ny,
@@ -1975,8 +1926,8 @@
           iReflL: siteA.iShowerL, iReflR: siteB.iShowerR,
           iSuppL: siteA.iStemL, iSuppR: siteA.iStemR,
           jInletBot: jShowerBot, jInletTop: ny - 1,
-          jExhSideBot: 0, jExhSideTop: jCenterPortTop,
-          exhaustMode: 'center_common',
+          jExhSideBot: 0, jExhSideTop: jPedBot - 1,
+          exhaustMode: 'dual_inner_bottom',
           upperVolumeM3: 2.0 * Math.PI * Math.pow(Wcham * 0.5, 2) * (ch.upperGapMm * 1e-3),
           lowerVolumeM3: 2.0 * Math.PI * Math.pow(Wcham * 0.5, 2) * (ch.lowerGapMm * 1e-3) * 0.45
         };
@@ -2016,10 +1967,14 @@
           }
         }
 
-        // Center Common Exhaust Outlet ONLY at bottom (j = 0) of Center Common Exhaust Plenum (NO outer-wall outlets!)
-        for (let i = iExhL; i <= iExhR; i++) {
-          if (this.cellType[this.idx(i, 0)] === CELL_FLUID) {
-            this.vFlag[this.vIdx(i, 0)] = FACE_OUTLET_TOP;
+        // Dual Site Inner-Bottom Exhaust Outlets at chamber floor (j = 0):
+        //   - Site A: between Site A heater inner (right) edge and closed center divider wall
+        //   - Site B: between closed center divider wall and Site B heater inner (left) edge
+        for (const site of [siteA, siteB]) {
+          for (let i = site.iExhL; i <= site.iExhR; i++) {
+            if (this.cellType[this.idx(i, 0)] === CELL_FLUID) {
+              this.vFlag[this.vIdx(i, 0)] = FACE_OUTLET_TOP;
+            }
           }
         }
 
@@ -2029,7 +1984,7 @@
         // (left exterior i < iChamLPyra is fully CELL_WALL since Dual Slit Valves sit on the front face)
         const leakCellsPyra = [];
         for (let j = jSvBotPyra; j <= jSvTopPyra; j++) {
-          for (let i = iChamLPyra; i <= Math.min(siteA.iLinerOutL0 - 1, iChamLPyra + 2); i++) {
+          for (let i = iChamLPyra; i <= Math.min(siteA.iWaferL - 1, iChamLPyra + 2); i++) {
             const id = this.idx(i, j);
             if (this.cellType[id] === CELL_FLUID) leakCellsPyra.push(id);
           }
@@ -3035,7 +2990,7 @@
       }
 
       // Producer Pyra Anneal Twin Site: Top Matte Showerhead uniform downward inlet (vBC < 0)
-      // split 50%/50% between Site A & Site B -> converging into Center Common Exhaust Plenum (j = 0)
+      // split 50%/50% between Site A & Site B -> draining independently through each site's Heater Inner-Bottom Exhaust (j = 0)
       if (g.isPyraAnneal) {
         const sites = (g.twinSites && g.twinSites.A && g.twinSites.B)
           ? [g.twinSites.A, g.twinSites.B]
@@ -3509,9 +3464,9 @@
         const jTopLim = g.jShowerBot || (this.ny - 6);
         const sA = g.twinSites.A;
         const sB = g.twinSites.B;
-        const ce = g.twinSites.centerExhaust;
+        const jExhSeedTop = Math.min(this.ny - 2, (g.jPedTop || g.jWaferBot) + 2);
         for (const site of [sA, sB]) {
-          const toCenterSign = site.id === 'A' ? 1.0 : -1.0;
+          const toInnerSign = site.id === 'A' ? 1.0 : -1.0;
           const siteWidthM = Math.max(0.05, (site.iChamR - site.iChamL + 1) * this.dx);
           for (let j = g.jWaferTop + 1; j < jTopLim; j++) {
             const fy = (j - g.jWaferTop) / Math.max(1, jTopLim - g.jWaferTop);
@@ -3524,21 +3479,22 @@
             for (let i = site.iChamL + 1; i <= site.iChamR; i++) {
               const uid = this.uIdx(i, j);
               if (this.uFlag[uid] === FACE_INTERIOR) {
-                const progressToCenter = site.id === 'A'
+                const progressToInner = site.id === 'A'
                   ? ((i * this.dx - site.iChamL * this.dx) / siteWidthM)
                   : (((site.iChamR + 1) * this.dx - i * this.dx) / siteWidthM);
-                this.u[uid] = toCenterSign * this.uBulkRef * 0.65 * Math.max(0, Math.min(1, progressToCenter)) * (4 * fy * (1 - fy));
+                this.u[uid] = toInnerSign * this.uBulkRef * 0.65 * Math.max(0, Math.min(1, progressToInner)) * (4 * fy * (1 - fy));
               }
             }
           }
-        }
-        // Downward seed in Center Common Exhaust Plenum
-        const jPlenTop = Math.min(this.ny - 2, (ce.jPortTop || 20) + 2);
-        for (let j = 1; j <= jPlenTop; j++) {
-          for (let i = ce.iPlenumL; i <= ce.iPlenumR; i++) {
-            const vid = this.vIdx(i, j);
-            if (this.vFlag[vid] === FACE_INTERIOR) {
-              this.v[vid] = -this.uBulkRef * 0.85;
+          // Downward seed into each site's independent Inner-Bottom Exhaust port (strictly between heater & center divider wall)
+          if (Number.isFinite(site.iExhL) && Number.isFinite(site.iExhR)) {
+            for (let j = 1; j <= jExhSeedTop; j++) {
+              for (let i = site.iExhL; i <= site.iExhR; i++) {
+                const vid = this.vIdx(i, j);
+                if (this.vFlag[vid] === FACE_INTERIOR) {
+                  this.v[vid] = -this.uBulkRef * 0.85;
+                }
+              }
             }
           }
         }
@@ -5699,7 +5655,7 @@
         '頂部 Matte Showerhead 均勻進氣盤 (Showerhead Inlet)',
         '雙區電阻式陶瓷加熱盤 + Vacuum Chuck (Inner r=0–95mm / Outer r=95–155mm)',
         '陶瓷加熱盤中心支撐軸 (Pedestal Stem)',
-        '雙層石英／陶瓷發射率內襯 (Dual-Layer Emissive Liner)',
+        '腔體壁面 (Chamber Wall)',
         '雙面線性鹵素燈與冷卻反射罩區 (Linear Halogen Lamp Bank)',
         '薄型透明石英反應腔壁 (Thin Quartz Chamber Wall)',
         'Guide Ring / HotShield™ 邊緣保護環 (非接觸階梯覆蓋晶圓外緣)',
@@ -5731,22 +5687,24 @@
       let xMmOut = xMm;
 
       if (this.geom && this.geom.isPyraAnneal && this.geom.twinSites) {
-        const ce = this.geom.twinSites.centerExhaust;
-        const inCenterPlenum = ce && i >= ce.iPlenumL && i <= ce.iPlenumR;
-        const inCenterDiv = ce && ((i >= ce.iDivAL && i <= ce.iDivAR) || (i >= ce.iDivBL && i <= ce.iDivBR));
-        if (inCenterPlenum) {
-          xMmOut = ((i + 0.5) * this.dx - ce.xCenter) * 1000;
-          regionNameOut = '中央共用排氣通道 (Center Common Exhaust Plenum)';
-        } else if (inCenterDiv) {
-          xMmOut = ((i + 0.5) * this.dx - ce.xCenter) * 1000;
-          regionNameOut = ct === CELL_FLUID
-            ? '中央共用排氣連通口 (Center Exhaust Port)'
-            : 'Twin Site 中央隔牆 (Center Divider Wall)';
+        const cd = this.geom.twinSites.centerDivider;
+        const inCenterDiv = cd && i >= cd.iL && i <= cd.iR;
+        if (inCenterDiv) {
+          xMmOut = ((i + 0.5) * this.dx - cd.xCenter) * 1000;
+          regionNameOut = 'Twin Chamber 中央隔牆 (Center Divider Wall · 兩站隔離)';
         } else {
           const siteP = this.getPyraSiteForCol(i);
           if (siteP) {
             xMmOut = ((i + 0.5) * this.dx - siteP.xCenter) * 1000;
-            regionNameOut = `${siteP.label} · ${regionNameOut}`;
+            const inInnerBottomExh = ct === CELL_FLUID &&
+              Number.isFinite(siteP.iExhL) && Number.isFinite(siteP.iExhR) &&
+              i >= siteP.iExhL && i <= siteP.iExhR &&
+              j < (this.geom.jPedBot || this.geom.jWaferBot);
+            if (inInnerBottomExh) {
+              regionNameOut = `${siteP.label} · Heater 內側下方獨立排氣區 (Inner-Bottom Exhaust → PCV / Pump)`;
+            } else {
+              regionNameOut = `${siteP.label} · ${regionNameOut}`;
+            }
           }
         }
       }

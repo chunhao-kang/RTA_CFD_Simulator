@@ -669,7 +669,7 @@
             // so bilinear upscaling never bleeds a pale-gray ghost halo across the Process Seat edge.
             const isPyraPedTopSeam = !!(hideWaferSeat && s.geom && s.geom.isPyraAnneal && ct === F.CELL_PYRA_PEDESTAL && j === s.geom.jPedTop);
             const isLsaMovingMask = !!(s.geom && s.geom.isVeecoLsa && (ct === F.CELL_WAFER || ct === F.CELL_LSA_CHUCK));
-            const isHeliosTranslucent = !!(s.geom && s.geom.isMattsonHelios && (ct === F.CELL_HELIOS_TGF_TUBE || ct === F.CELL_HELIOS_WAFER_TRAY || ct === F.CELL_HELIOS_CAGE_BALL || ct === F.CELL_HELIOS_LINER_PLATE || ct === F.CELL_HELIOS_COLLAR_RING || ct === F.CELL_HELIOS_CENTER_SHAFT));
+            const isHeliosTranslucent = !!(s.geom && s.geom.isMattsonHelios && (ct === F.CELL_HELIOS_TGF_TUBE || ct === F.CELL_HELIOS_WAFER_TRAY || ct === F.CELL_HELIOS_CAGE_BALL || ct === F.CELL_HELIOS_LINER_PLATE || ct === F.CELL_HELIOS_COLLAR_RING || ct === F.CELL_HELIOS_CENTER_SHAFT || ct === F.CELL_HELIOS_QUARTZ_SUPPORT));
             if ((hideWaferSeat && ct === F.CELL_WAFER) || isPyraPedTopSeam || isLsaMovingMask || isHeliosTranslucent) {
               let jUp = j + 1;
               while (jUp < ny && (s.cellType[s.idx(i, jUp)] === F.CELL_WAFER || (isPyraPedTopSeam && s.cellType[s.idx(i, jUp)] === F.CELL_PYRA_PEDESTAL) || (isLsaMovingMask && s.cellType[s.idx(i, jUp)] === F.CELL_LSA_CHUCK) || (isHeliosTranslucent && s.cellType[s.idx(i, jUp)] === ct))) jUp++;
@@ -4135,10 +4135,12 @@
         this.heliosLinerTopY = linerTopY;
         this.heliosLinerBotY = linerTopY + linerH;
         this.heliosCollarL0 = collarL0;
+        this.heliosCollarR0 = collarR0;
         this.heliosCollarR1 = collarR1;
         this.heliosPlenMidY = plenMidY;
         this.heliosTgfBendX = xBend1;
         this.heliosTgfEntryCy = tgfEntryCy;
+        this.heliosSidePlateX = sidePlateX;
 
         // 3. Lower Central Bearing Rotating Support Assembly (Parts 7 / 32 / 22 / 29 / 30):
         //    Lower Quartz Wall (7) upper-surface blind pocket -> Central Cage / Ball Bearing -> Ø~10 mm short shaft (32)
@@ -4419,62 +4421,136 @@
           }
         }
 
-        // 5. Stepped Guide Ring / HotShield™ Edge Guard Ring (shared solver indices):
-        //    - Outer body flush against wafer outer side (no vertical through-gap)
-        //    - Inner overhanging upper lip covers wafer outer edge with a crisp non-contact horizontal micro-gap
+        // 5a. Stationary Quartz Support Structure beneath Thin SiC Guide Ring (US6752625B1 Fig. 1 & Fig. 4 — Parts 31 / 30 / 32):
+        //     - Lower Quartz Projections / Feet (31) seated on Lower Quartz Wall (7) upper surface
+        //     - Horizontal Quartz Ring Basement (30) strictly outside & spaced clear of rotating Wafer Tray (22)
+        //     - Slender Vertical Quartz Support Posts / Ribs (32) rising from Ring Basement (30) to thin SiC ring underside
+        //     - Strictly NO early pivoting lift piece (22) or control rod (27) from patent
         const hsL0 = r.x + g.iHsOutL * cellW;
-        const hsBodyInL = r.x + ((Number.isFinite(g.iHsBodyInL) ? g.iHsBodyInL : g.iHsInL) + 1) * cellW;
         const hsLipInL = r.x + ((Number.isFinite(g.iHsLipInL) ? g.iHsLipInL : (g.iWaferL + 6)) + 1) * cellW;
         const hsLipInR = r.x + (Number.isFinite(g.iHsLipInR) ? g.iHsLipInR : (g.iWaferR - 6)) * cellW;
-        const hsBodyInR = r.x + (Number.isFinite(g.iHsBodyInR) ? g.iHsBodyInR : g.iHsInR) * cellW;
         const hsR1 = r.x + (g.iHsOutR + 1) * cellW;
-        const hsBodyBotY = Number.isFinite(g.jHsBodyBot) ? (r.y + (s.ny - g.jHsBodyBot) * cellH) : wBotY;
-        const hsLipBotY = Number.isFinite(g.jHsLipBot) ? (r.y + (s.ny - g.jHsLipBot) * cellH) : (wTopY - cellH);
-        const hsLipTopY = Number.isFinite(g.jHsLipTop) ? (r.y + (s.ny - 1 - g.jHsLipTop) * cellH) : (hsLipBotY - 2 * cellH);
+        const hsThinBotY = Number.isFinite(g.jHsThinBot)
+          ? (r.y + (s.ny - g.jHsThinBot) * cellH)
+          : (Number.isFinite(g.jHsLipBot) ? (r.y + (s.ny - g.jHsLipBot) * cellH) : (wTopY - cellH));
+        const hsThinTopY = Number.isFinite(g.jHsThinTop)
+          ? (r.y + (s.ny - 1 - g.jHsThinTop) * cellH)
+          : (Number.isFinite(g.jHsLipTop) ? (r.y + (s.ny - 1 - g.jHsLipTop) * cellH) : (hsThinBotY - 2 * cellH));
+        const hsThinH = Math.max(2.6, hsThinBotY - hsThinTopY);
+
+        const baseOutL = Number.isFinite(g.iHsBaseOutL) ? (r.x + g.iHsBaseOutL * cellW) : (hsL0 - 7 * cellW);
+        const baseInL = Number.isFinite(g.iHsBaseInL) ? (r.x + (g.iHsBaseInL + 1) * cellW) : (trayL - 5 * cellW);
+        const baseInR = Number.isFinite(g.iHsBaseInR) ? (r.x + g.iHsBaseInR * cellW) : (trayR + 5 * cellW);
+        const baseOutR = Number.isFinite(g.iHsBaseOutR) ? (r.x + (g.iHsBaseOutR + 1) * cellW) : (hsR1 + 7 * cellW);
+        const baseTopY = Number.isFinite(g.jHsBaseTop) ? (r.y + (s.ny - 1 - g.jHsBaseTop) * cellH) : (trayTopY - 2.5 * cellH);
+        const baseBotY = Number.isFinite(g.jHsBaseBot) ? (r.y + (s.ny - g.jHsBaseBot) * cellH) : (baseTopY + Math.max(3.2, 2 * cellH));
+        const baseH = Math.max(3.2, baseBotY - baseTopY);
+
+        const postL0 = Number.isFinite(g.iHsPostL0) ? (r.x + g.iHsPostL0 * cellW) : (hsL0 + 2 * cellW);
+        const postL1 = Number.isFinite(g.iHsPostL1) ? (r.x + (g.iHsPostL1 + 1) * cellW) : (postL0 + Math.max(2.6, 3 * cellW));
+        const postR0 = Number.isFinite(g.iHsPostR0) ? (r.x + g.iHsPostR0 * cellW) : (hsR1 - 5 * cellW);
+        const postR1 = Number.isFinite(g.iHsPostR1) ? (r.x + (g.iHsPostR1 + 1) * cellW) : (postR0 + Math.max(2.6, 3 * cellW));
+
+        const footL0 = Number.isFinite(g.iHsFootL0) ? (r.x + g.iHsFootL0 * cellW) : (baseOutL + 2 * cellW);
+        const footL1 = Number.isFinite(g.iHsFootL1) ? (r.x + (g.iHsFootL1 + 1) * cellW) : (footL0 + Math.max(3.0, 4 * cellW));
+        const footR0 = Number.isFinite(g.iHsFootR0) ? (r.x + g.iHsFootR0 * cellW) : (baseOutR - 6 * cellW);
+        const footR1 = Number.isFinite(g.iHsFootR1) ? (r.x + (g.iHsFootR1 + 1) * cellW) : (footR0 + Math.max(3.0, 4 * cellW));
+        const footBotY = lQzRect.qyTop;
 
         ctx.save();
-        const hsGrad = ctx.createLinearGradient(0, hsLipTopY, 0, hsBodyBotY);
+        const drawStationaryQuartzSide = (bL, bR, pL, pR, fL, fR) => {
+          const footW = Math.max(2.8, fR - fL);
+          const footCx = 0.5 * (fL + fR);
+          const footX0 = footCx - footW * 0.5;
+          const footH = Math.max(3.0, footBotY - baseBotY);
+
+          // (31) Lower Quartz Projection / Foot seated on Lower Quartz Wall (7) up to Ring Basement (30)
+          const footGrad = ctx.createLinearGradient(footX0, baseBotY, footX0 + footW, baseBotY);
+          footGrad.addColorStop(0.0, 'rgba(148, 163, 184, 0.72)');
+          footGrad.addColorStop(0.45, 'rgba(241, 245, 249, 0.88)');
+          footGrad.addColorStop(1.0, 'rgba(147, 197, 253, 0.72)');
+          ctx.fillStyle = footGrad;
+          ctx.fillRect(footX0, baseBotY, footW, footH);
+          ctx.strokeStyle = '#334155';
+          ctx.lineWidth = 0.85;
+          ctx.strokeRect(footX0, baseBotY, footW, footH);
+
+          // Small quartz projection pad seated cleanly on Lower Quartz Wall (7) upper surface
+          ctx.fillStyle = 'rgba(203, 213, 225, 0.88)';
+          ctx.fillRect(footX0 - 1.2, footBotY - 1.8, footW + 2.4, 1.8);
+          ctx.strokeStyle = '#0369a1';
+          ctx.lineWidth = 0.75;
+          ctx.strokeRect(footX0 - 1.2, footBotY - 1.8, footW + 2.4, 1.8);
+
+          // (30) Horizontal Quartz Ring Basement (stationary, spaced clear of rotating Wafer Tray 22)
+          const baseGrad = ctx.createLinearGradient(0, baseTopY, 0, baseTopY + baseH);
+          baseGrad.addColorStop(0.0, 'rgba(226, 232, 240, 0.86)');
+          baseGrad.addColorStop(0.48, 'rgba(240, 249, 255, 0.92)');
+          baseGrad.addColorStop(1.0, 'rgba(148, 163, 184, 0.78)');
+          ctx.fillStyle = baseGrad;
+          this.roundRect(ctx, bL, baseTopY, Math.max(4, bR - bL), baseH, 1.1);
+          ctx.fill();
+          ctx.strokeStyle = '#334155';
+          ctx.lineWidth = 0.9;
+          ctx.stroke();
+
+          // Subtle glass specular top highlight on Quartz Ring Basement (30)
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.75)';
+          ctx.lineWidth = 0.65;
+          ctx.beginPath();
+          ctx.moveTo(bL + 1.2, baseTopY + 0.8);
+          ctx.lineTo(bR - 1.2, baseTopY + 0.8);
+          ctx.stroke();
+
+          // (32) Slender Vertical Quartz Support Post / Rib rising from Ring Basement (30) to Thin SiC Ring underside
+          const postW = Math.max(2.4, pR - pL);
+          const postCx = 0.5 * (pL + pR);
+          const postX0 = postCx - postW * 0.5;
+          const postH = Math.max(3.0, baseTopY - hsThinBotY);
+          const postGrad = ctx.createLinearGradient(postX0, hsThinBotY, postX0 + postW, hsThinBotY);
+          postGrad.addColorStop(0.0, 'rgba(148, 163, 184, 0.70)');
+          postGrad.addColorStop(0.45, 'rgba(240, 249, 255, 0.90)');
+          postGrad.addColorStop(1.0, 'rgba(125, 211, 252, 0.72)');
+          ctx.fillStyle = postGrad;
+          ctx.fillRect(postX0, hsThinBotY, postW, postH);
+          ctx.strokeStyle = '#334155';
+          ctx.lineWidth = 0.85;
+          ctx.strokeRect(postX0, hsThinBotY, postW, postH);
+        };
+        drawStationaryQuartzSide(baseOutL, baseInL, postL0, postL1, footL0, footL1);
+        drawStationaryQuartzSide(baseInR, baseOutR, postR0, postR1, footR0, footR1);
+        ctx.restore();
+
+        // 5b. 6-Segment Thin SiC Guide Ring / HotShield™ (US6752625B1 Fig. 1 & Fig. 4 — Parts 15/16):
+        //     - Wafer-scale thin SiC plate (NO thick downward L-block; open fluid space underneath!)
+        //     - Inner edge overhangs wafer outer edge across a crisp non-contact horizontal micro-gap
+        ctx.save();
+        const hsGrad = ctx.createLinearGradient(0, hsThinTopY, 0, hsThinTopY + hsThinH);
         hsGrad.addColorStop(0.0, '#fdba74');
-        hsGrad.addColorStop(0.35, '#fb923c');
-        hsGrad.addColorStop(0.65, '#ea580c');
+        hsGrad.addColorStop(0.42, '#fb923c');
+        hsGrad.addColorStop(0.76, '#ea580c');
         hsGrad.addColorStop(1.0, '#9a3412');
         ctx.fillStyle = hsGrad;
         ctx.strokeStyle = '#431407';
         ctx.lineWidth = 0.9;
         ctx.lineJoin = 'miter';
 
-        // Left stepped Guide Ring / HotShield™ (inverted-L profile overhanging left wafer edge)
-        ctx.beginPath();
-        ctx.moveTo(hsL0, hsLipTopY);
-        ctx.lineTo(hsLipInL, hsLipTopY);
-        ctx.lineTo(hsLipInL, hsLipBotY);
-        ctx.lineTo(hsBodyInL, hsLipBotY);
-        ctx.lineTo(hsBodyInL, hsBodyBotY);
-        ctx.lineTo(hsL0, hsBodyBotY);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
+        // Left thin SiC segment cross-section
+        ctx.fillRect(hsL0, hsThinTopY, Math.max(4, hsLipInL - hsL0), hsThinH);
+        ctx.strokeRect(hsL0, hsThinTopY, Math.max(4, hsLipInL - hsL0), hsThinH);
 
-        // Right stepped Guide Ring / HotShield™ (symmetric inverted-L profile overhanging right wafer edge)
-        ctx.beginPath();
-        ctx.moveTo(hsLipInR, hsLipTopY);
-        ctx.lineTo(hsR1, hsLipTopY);
-        ctx.lineTo(hsR1, hsBodyBotY);
-        ctx.lineTo(hsBodyInR, hsBodyBotY);
-        ctx.lineTo(hsBodyInR, hsLipBotY);
-        ctx.lineTo(hsLipInR, hsLipBotY);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
+        // Right thin SiC segment cross-section
+        ctx.fillRect(hsLipInR, hsThinTopY, Math.max(4, hsR1 - hsLipInR), hsThinH);
+        ctx.strokeRect(hsLipInR, hsThinTopY, Math.max(4, hsR1 - hsLipInR), hsThinH);
 
-        // Subtle bright top-lip edge highlight for legibility on narrow split canvases
-        ctx.strokeStyle = 'rgba(255, 247, 237, 0.72)';
+        // Subtle bright top-surface highlight for crisp legibility on narrow split canvases
+        ctx.strokeStyle = 'rgba(255, 247, 237, 0.78)';
         ctx.lineWidth = 0.75;
         ctx.beginPath();
-        ctx.moveTo(hsL0 + 0.8, hsLipTopY + 0.8);
-        ctx.lineTo(hsLipInL - 0.8, hsLipTopY + 0.8);
-        ctx.moveTo(hsLipInR + 0.8, hsLipTopY + 0.8);
-        ctx.lineTo(hsR1 - 0.8, hsLipTopY + 0.8);
+        ctx.moveTo(hsL0 + 0.8, hsThinTopY + 0.7);
+        ctx.lineTo(hsLipInL - 0.8, hsThinTopY + 0.7);
+        ctx.moveTo(hsLipInR + 0.8, hsThinTopY + 0.7);
+        ctx.lineTo(hsR1 - 0.8, hsThinTopY + 0.7);
         ctx.stroke();
         ctx.restore();
 
@@ -4543,11 +4619,27 @@
         this.heliosUpperQzY = uQzRect.qyTop;
         this.heliosLowerQzY = lQzRect.qyBot;
         this.heliosLowerQzTopY = lQzRect.qyTop;
-        this.heliosHsR0 = hsBodyInR;
+        this.heliosHsL0 = hsL0;
+        this.heliosHsLipInL = hsLipInL;
+        this.heliosHsR0 = hsLipInR;
         this.heliosHsR1 = hsR1;
         this.heliosHsLipInR = hsLipInR;
-        this.heliosHsLipTopY = hsLipTopY;
-        this.heliosHsBodyBotY = hsBodyBotY;
+        this.heliosHsLipTopY = hsThinTopY;
+        this.heliosHsBodyBotY = hsThinBotY;
+        this.heliosPostL0 = postL0;
+        this.heliosPostL1 = postL1;
+        this.heliosPostR0 = postR0;
+        this.heliosPostR1 = postR1;
+        this.heliosBaseOutL = baseOutL;
+        this.heliosBaseInL = baseInL;
+        this.heliosBaseInR = baseInR;
+        this.heliosBaseOutR = baseOutR;
+        this.heliosBaseTopY = baseTopY;
+        this.heliosBaseBotY = baseBotY;
+        this.heliosFootL0 = footL0;
+        this.heliosFootL1 = footL1;
+        this.heliosFootR0 = footR0;
+        this.heliosFootR1 = footR1;
         return;
       }
 
@@ -7768,51 +7860,124 @@
         ctx.fillStyle = '#0369a1';
         ctx.fillText('Lower Quartz Wall (7)', xChamPx + 5, Math.min(r.y + r.h - 10, lQzY + 6));
 
-        // On-canvas Guide Ring / HotShield™ callout with leader line in open lower-right channel (zero overlap!)
-        if (typeof this.heliosHsR1 === 'number' && typeof this.heliosHsBodyBotY === 'number') {
+        // On-canvas 6-Segment Thin SiC Guide Ring / HotShield™ + Stationary Quartz Support (32/30/31) callouts
+        // (US6752625B1 Fig. 1 & Fig. 4 — cleanly separated across open upper/mid/lower right channels, zero overlap!)
+        if (typeof this.heliosHsR1 === 'number' && typeof this.heliosHsLipTopY === 'number') {
           ctx.save();
-          const hsLblTxt = 'Guide Ring / HotShield™';
-          ctx.font = '700 7.0px "Helvetica Neue", "Inter", sans-serif';
-          const hsLblW = ctx.measureText(hsLblTxt).width;
-          const hsTagRightX = Math.max(xChamPx + hsLblW + 14, r.x + r.w - 10);
-          const hsTagLeftX = hsTagRightX - hsLblW;
-          const hsLowerBoundY = typeof this.heliosLowerQzTopY === 'number' ? this.heliosLowerQzTopY : (lQzY - 5);
-          const hsUpperBoundY = typeof this.heliosTrayBotY === 'number' ? this.heliosTrayBotY : (this.heliosHsBodyBotY + 10);
-          const hsTagY = Math.max(hsUpperBoundY + 6.5, Math.min(hsLowerBoundY - 7.5, 0.5 * (hsUpperBoundY + hsLowerBoundY)));
-          const hsTargetX = (typeof this.heliosTrayR === 'number')
-            ? Math.min(this.heliosHsR1 - 2.5, Math.max(this.heliosTrayR + 3.0, 0.5 * (this.heliosHsR0 + this.heliosHsR1)))
-            : (this.heliosHsR1 - 4.0);
-          const hsTargetY = this.heliosHsBodyBotY;
-          const hsAnchorX = Math.max(hsTagLeftX + 6, Math.min(hsTagRightX - 6, hsTargetX));
+          const drawHeliosCalloutPill = (txt, rightX, midY, targetX, targetY, strokeCol, textCol, fontStr) => {
+            ctx.font = fontStr || '700 6.7px "Helvetica Neue", "Inter", sans-serif';
+            const tw = ctx.measureText(txt).width;
+            const leftX = rightX - tw;
+            const boxH = 11.4;
+            const anchorX = Math.max(leftX + 5, Math.min(rightX - 5, targetX));
+            const anchorY = targetY > midY ? (midY + boxH * 0.5) : (targetY < midY ? (midY - boxH * 0.5) : midY);
+            const useSideAnchor = Math.abs(targetY - midY) < 6.0;
+            const lx0 = useSideAnchor ? (targetX >= rightX ? (rightX + 3) : (leftX - 3)) : anchorX;
+            const ly0 = useSideAnchor ? midY : anchorY;
 
-          // Leader line (white halo + dark orange stroke + target dot)
-          ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
-          ctx.lineWidth = 2.8;
-          ctx.beginPath();
-          ctx.moveTo(hsAnchorX, hsTagY - 5.5);
-          ctx.lineTo(hsTargetX, hsTargetY);
-          ctx.stroke();
-          ctx.strokeStyle = '#9a3412';
-          ctx.lineWidth = 1.05;
-          ctx.beginPath();
-          ctx.moveTo(hsAnchorX, hsTagY - 5.5);
-          ctx.lineTo(hsTargetX, hsTargetY);
-          ctx.stroke();
-          ctx.fillStyle = '#9a3412';
-          ctx.beginPath();
-          ctx.arc(hsTargetX, hsTargetY, 1.7, 0, Math.PI * 2);
-          ctx.fill();
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.94)';
+            ctx.lineWidth = 2.6;
+            ctx.beginPath();
+            ctx.moveTo(lx0, ly0);
+            ctx.lineTo(targetX, targetY);
+            ctx.stroke();
+            ctx.strokeStyle = strokeCol;
+            ctx.lineWidth = 1.0;
+            ctx.beginPath();
+            ctx.moveTo(lx0, ly0);
+            ctx.lineTo(targetX, targetY);
+            ctx.stroke();
+            ctx.fillStyle = strokeCol;
+            ctx.beginPath();
+            ctx.arc(targetX, targetY, 1.6, 0, Math.PI * 2);
+            ctx.fill();
 
-          // Crisp pill tag
-          ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
-          ctx.strokeStyle = '#c2410c';
-          ctx.lineWidth = 0.85;
-          ctx.fillRect(hsTagLeftX - 3, hsTagY - 6.0, hsLblW + 6, 12.0);
-          ctx.strokeRect(hsTagLeftX - 3, hsTagY - 6.0, hsLblW + 6, 12.0);
-          ctx.textAlign = 'right';
-          ctx.textBaseline = 'middle';
-          ctx.fillStyle = '#9a3412';
-          ctx.fillText(hsLblTxt, hsTagRightX, hsTagY + 0.2);
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.93)';
+            ctx.strokeStyle = strokeCol;
+            ctx.lineWidth = 0.8;
+            ctx.fillRect(leftX - 2.8, midY - boxH * 0.5, tw + 5.6, boxH);
+            ctx.strokeRect(leftX - 2.8, midY - boxH * 0.5, tw + 5.6, boxH);
+            ctx.textAlign = 'right';
+            ctx.textBaseline = 'middle';
+            ctx.fillStyle = textCol;
+            ctx.fillText(txt, rightX, midY + 0.2);
+          };
+
+          // 1. Upper-right open channel: 6-Segment Thin SiC Guide Ring / HotShield™
+          const linerBotRefY = typeof this.heliosLinerBotY === 'number' ? this.heliosLinerBotY : (uQzY + 22);
+          const hsTopRefY = this.heliosHsLipTopY;
+          const hsTagY = Math.max(linerBotRefY + 13.5, Math.min(hsTopRefY - 9.5, 0.5 * (linerBotRefY + 9.0 + hsTopRefY)));
+          const hsTargetX = 0.5 * ((this.heliosHsLipInR || (this.heliosHsR1 - 12)) + this.heliosHsR1);
+          const hsMaxRightX = Math.min(r.x + r.w - 14, (typeof this.heliosCollarR0 === 'number' ? (this.heliosCollarR0 + 6) : (r.x + r.w - 16)));
+          const hsFullTxt = '6×60° Thin SiC Guide Ring / HotShield™';
+          const hsShortTxt = '6×60° Thin SiC Guide Ring';
+          ctx.font = '700 6.7px "Helvetica Neue", "Inter", sans-serif';
+          const hsPillTxt = (hsMaxRightX - xChamPx) >= (ctx.measureText(hsFullTxt).width + 44) ? hsFullTxt : hsShortTxt;
+          drawHeliosCalloutPill(hsPillTxt, hsMaxRightX, hsTagY, hsTargetX, hsTopRefY, '#c2410c', '#9a3412', '700 6.7px "Helvetica Neue", "Inter", sans-serif');
+
+          // 2. Middle-right open space (between Wafer bottom & Quartz Ring Basement): Quartz Support Posts / Ribs (32)
+          if (typeof this.heliosPostR0 === 'number' && typeof this.heliosBaseTopY === 'number') {
+            const postMidY = 0.5 * ((this.heliosHsBodyBotY || hsTopRefY + 4) + this.heliosBaseTopY);
+            const postMinY = (this.heliosWaferBotY || hsTopRefY + 8) + 7.5;
+            const postMaxY = Math.max(postMinY, this.heliosBaseTopY - 6.5);
+            const postTagY = 0.5 * (postMinY + postMaxY);
+            const postRightX = Math.max(xChamPx + 112, this.heliosPostR0 - 8.0);
+            drawHeliosCalloutPill('Quartz Support Posts / Ribs (32)', postRightX, postTagY, this.heliosPostR0, Math.max((this.heliosHsBodyBotY || hsTopRefY) + 3.0, Math.min(this.heliosBaseTopY - 2.0, postTagY)), '#334155', '#1e293b', '700 6.4px "Helvetica Neue", "Inter", sans-serif');
+          }
+
+          // 3. Lower-right open space (between Wafer Tray & Lower Quartz Wall 7): Quartz Ring Basement (30) + Foot (31)
+          if (typeof this.heliosBaseInR === 'number' && typeof this.heliosBaseBotY === 'number') {
+            const lowerQzTopRefY = typeof this.heliosLowerQzTopY === 'number' ? this.heliosLowerQzTopY : (lQzY - 5);
+            const trayBotRefY = typeof this.heliosTrayBotY === 'number' ? this.heliosTrayBotY : (this.heliosBaseBotY + 6);
+            const baseTagY = Math.max(trayBotRefY + 6.5, Math.min(lowerQzTopRefY - 6.5, 0.5 * (trayBotRefY + lowerQzTopRefY)));
+            const baseTargetX = 0.5 * (this.heliosBaseInR + (this.heliosBaseOutR || this.heliosBaseInR + 8));
+            const footR0Ref = typeof this.heliosFootR0 === 'number' ? this.heliosFootR0 : baseTargetX;
+            const footR1Ref = typeof this.heliosFootR1 === 'number' ? this.heliosFootR1 : (footR0Ref + 4);
+            const baseRightX = Math.max(xChamPx + 110, Math.min(footR0Ref - 8.0, r.x + r.w - 26));
+            drawHeliosCalloutPill('Quartz Ring Basement (30)', baseRightX, baseTagY, baseTargetX, this.heliosBaseBotY, '#0369a1', '#075985', '700 6.4px "Helvetica Neue", "Inter", sans-serif');
+
+            // Compact "(31)" tag directly beside right Lower Quartz Foot (31) (or left Foot 31 if right margin is narrow)
+            const footMidY = 0.5 * (this.heliosBaseBotY + lowerQzTopRefY);
+            const sidePlateRefX = typeof this.heliosSidePlateX === 'number' ? this.heliosSidePlateX : (r.x + r.w - 6);
+            const rightFootGap = sidePlateRefX - footR1Ref;
+            ctx.font = '700 6.5px "SF Mono", "JetBrains Mono", monospace';
+            const f31W = ctx.measureText('(31)').width;
+            if (rightFootGap >= f31W + 7) {
+              const fTagLeftX = footR1Ref + 4.5;
+              ctx.strokeStyle = '#0369a1';
+              ctx.lineWidth = 0.9;
+              ctx.beginPath();
+              ctx.moveTo(footR1Ref, footMidY);
+              ctx.lineTo(fTagLeftX - 1.5, footMidY);
+              ctx.stroke();
+              ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+              ctx.fillRect(fTagLeftX - 2, footMidY - 5.2, f31W + 4, 10.4);
+              ctx.strokeStyle = '#0369a1';
+              ctx.lineWidth = 0.75;
+              ctx.strokeRect(fTagLeftX - 2, footMidY - 5.2, f31W + 4, 10.4);
+              ctx.textAlign = 'left';
+              ctx.textBaseline = 'middle';
+              ctx.fillStyle = '#075985';
+              ctx.fillText('(31)', fTagLeftX, footMidY + 0.2);
+            } else if (typeof this.heliosFootL0 === 'number' && (this.heliosFootL0 - xChamPx) >= f31W + 8) {
+              const fTagRightX = this.heliosFootL0 - 4.5;
+              ctx.strokeStyle = '#0369a1';
+              ctx.lineWidth = 0.9;
+              ctx.beginPath();
+              ctx.moveTo(this.heliosFootL0, footMidY);
+              ctx.lineTo(fTagRightX + 1.5, footMidY);
+              ctx.stroke();
+              ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+              ctx.fillRect(fTagRightX - f31W - 2, footMidY - 5.2, f31W + 4, 10.4);
+              ctx.strokeStyle = '#0369a1';
+              ctx.lineWidth = 0.75;
+              ctx.strokeRect(fTagRightX - f31W - 2, footMidY - 5.2, f31W + 4, 10.4);
+              ctx.textAlign = 'right';
+              ctx.textBaseline = 'middle';
+              ctx.fillStyle = '#075985';
+              ctx.fillText('(31)', fTagRightX, footMidY + 0.2);
+            }
+          }
           ctx.restore();
         }
 
@@ -7854,21 +8019,41 @@
 
         // Compact hardware legend tucked cleanly at lower-right below right Multi-Zone Inlet (zero overlap!)
         const helLegItems = [
-          { label: '300mm 旋轉晶圓 (2)', fill: '#f59e0b', stroke: '#1e293b' },
-          { label: 'Guide Ring / HotShield™', fill: '#ea580c', stroke: '#431407' },
-          { label: '分氣板 / Collar (36/38)', fill: '#c4b5fd', stroke: '#5b21b6' },
-          { label: '折彎 TGF Tube (40)', fill: '#7dd3fc', stroke: '#0284c7' },
-          { label: '側進氣板 (26/60/61)', fill: '#dbeafe', stroke: '#1d4ed8' },
-          { label: 'Tray / 中心軸承 (22/32)', fill: '#cbd5e1', stroke: '#0f172a' },
-          { label: '雙面單層平行鹵素燈', fill: '#fde047', stroke: '#78350f' }
+          { lines: ['300mm 旋轉晶圓 (2)'], fill: '#f59e0b', stroke: '#1e293b' },
+          { lines: ['6×60° 薄型 SiC', 'Guide Ring / HotShield™'], fill: '#ea580c', stroke: '#431407' },
+          { lines: ['靜止石英支撐 (32/30/31)'], fill: '#cbd5e1', stroke: '#0369a1' },
+          { lines: ['分氣板 / Collar (36/38)'], fill: '#c4b5fd', stroke: '#5b21b6' },
+          { lines: ['折彎 TGF Tube (40)'], fill: '#7dd3fc', stroke: '#0284c7' },
+          { lines: ['側進氣板 (26/60/61)'], fill: '#dbeafe', stroke: '#1d4ed8' },
+          { lines: ['Tray / 中心軸承 (22/32)'], fill: '#94a3b8', stroke: '#0f172a' },
+          { lines: ['雙面單層平行鹵素燈'], fill: '#fde047', stroke: '#78350f' }
         ];
-        const rowH = 9.2;
-        const padV = 3.0;
-        const legH = helLegItems.length * rowH + padV * 2;
+        const totalLegLines = helLegItems.reduce((acc, it) => acc + it.lines.length, 0);
+        const rowH = 8.2;
+        const padV = 2.6;
+        const legH = totalLegLines * rowH + padV * 2;
         const availRightW = Math.max(78, (cw || 500) - (r.x + r.w) - 6);
-        const legW = Math.min(108, availRightW);
+        const legW = Math.min(118, availRightW);
         const legX = Math.min((cw || 500) - legW - 4, r.x + r.w + 3);
         const legY = Math.min((chH || 450) - legH - 4, Math.max(inBotY + 16, r.y + r.h - legH + 14));
+        const legTextX = legX + 10.6;
+        const legTextMaxW = Math.max(40, (legX + legW - 2.4) - legTextX);
+
+        let legFontPx = 6.4;
+        const measureMaxLegW = (fp) => {
+          ctx.font = `600 ${fp.toFixed(2)}px "Helvetica Neue", "Inter", sans-serif`;
+          let mW = 0;
+          for (let k = 0; k < helLegItems.length; k++) {
+            for (let j = 0; j < helLegItems[k].lines.length; j++) {
+              const w = ctx.measureText(helLegItems[k].lines[j]).width;
+              if (w > mW) mW = w;
+            }
+          }
+          return mW;
+        };
+        while (legFontPx > 5.4 && measureMaxLegW(legFontPx) > legTextMaxW) {
+          legFontPx = Math.max(5.4, legFontPx - 0.2);
+        }
 
         ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
         ctx.strokeStyle = '#cbd5e1';
@@ -7878,18 +8063,23 @@
         ctx.stroke();
 
         ctx.textAlign = 'left';
-        ctx.font = '600 6.8px "Helvetica Neue", "Inter", sans-serif';
-        const legTextMaxW = Math.max(40, legW - 13);
+        ctx.font = `600 ${legFontPx.toFixed(2)}px "Helvetica Neue", "Inter", sans-serif`;
+        let lineCursor = 0;
         for (let k = 0; k < helLegItems.length; k++) {
           const item = helLegItems[k];
-          const iy = legY + padV + (k + 0.5) * rowH;
+          const nLines = item.lines.length;
+          const swatchY = legY + padV + (lineCursor + nLines * 0.5) * rowH;
           ctx.fillStyle = item.fill;
           ctx.strokeStyle = item.stroke;
           ctx.lineWidth = 0.85;
-          ctx.fillRect(legX + 3.5, iy - 2.4, 4.8, 4.8);
-          ctx.strokeRect(legX + 3.5, iy - 2.4, 4.8, 4.8);
+          ctx.fillRect(legX + 3.5, swatchY - 2.4, 4.8, 4.8);
+          ctx.strokeRect(legX + 3.5, swatchY - 2.4, 4.8, 4.8);
           ctx.fillStyle = '#1e293b';
-          ctx.fillText(item.label, legX + 10.6, iy + 0.3, legTextMaxW);
+          for (let j = 0; j < nLines; j++) {
+            const iy = legY + padV + (lineCursor + j + 0.5) * rowH;
+            ctx.fillText(item.lines[j], legTextX, iy + 0.3, legTextMaxW);
+          }
+          lineCursor += nLines;
         }
 
         // Bottom caption strictly BELOW lower reflector shell & Ripple™ housing (zero overlap!)
@@ -7900,7 +8090,7 @@
         ctx.fillStyle = '#9a3412';
         ctx.font = '700 7.7px "Helvetica Neue", "Inter", sans-serif';
         ctx.fillText(
-          `Lower Lamps (19) (DTEC 下 ${botPct}%) · 上下單層平行 · 中心盲孔軸承座 (32) · ${Math.round(s.params.rpm)} RPM · WO2009109896A1 (Fig. 1–6)`,
+          `Lower Lamps (19) (DTEC 下 ${botPct}%) · 上下單層平行 · 中心盲孔軸承座 (32) · ${Math.round(s.params.rpm)} RPM · WO2009109896A1 / US6752625B1`,
           chamMidX,
           botY1
         );

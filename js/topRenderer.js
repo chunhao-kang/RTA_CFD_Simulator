@@ -1804,14 +1804,22 @@
         ctx.stroke();
         ctx.restore();
 
-        // 5. Guide Ring / HotShield™ drawn ABOVE 300 mm wafer so its inner upper lip (hsInR < waferR) clearly overlaps wafer outer edge
+        // 5. 6-Segment Thin SiC Guide Ring / HotShield™ (6×60° annular segments per US6752625B1 Fig. 1)
+        //    Drawn ABOVE 300 mm wafer so its inner edge (hsInR < waferR) clearly overlaps the wafer outer perimeter
         ctx.save();
-        ctx.beginPath();
-        ctx.arc(c.cx, c.cy, hsOutR, 0, Math.PI * 2);
-        ctx.arc(c.cx, c.cy, hsInR, 0, Math.PI * 2, true);
-        ctx.fillStyle = 'rgba(234, 88, 12, 0.56)';
-        ctx.fill('evenodd');
-        // Faint dashed hidden-edge circle showing the 300 mm wafer outer perimeter (R=150 mm) tucked beneath the overhanging lip
+        const segCount = 6;
+        const segStepRad = (Math.PI * 2) / segCount;
+        for (let sk = 0; sk < segCount; sk++) {
+          const a0 = sk * segStepRad;
+          const a1 = (sk + 1) * segStepRad;
+          ctx.beginPath();
+          ctx.arc(c.cx, c.cy, hsOutR, a0, a1, false);
+          ctx.arc(c.cx, c.cy, hsInR, a1, a0, true);
+          ctx.closePath();
+          ctx.fillStyle = (sk % 2 === 0) ? 'rgba(234, 88, 12, 0.56)' : 'rgba(249, 115, 22, 0.52)';
+          ctx.fill();
+        }
+        // Faint dashed hidden-edge circle showing the 300 mm wafer outer perimeter (R=150 mm) tucked beneath the thin SiC ring
         ctx.strokeStyle = 'rgba(254, 240, 138, 0.36)';
         ctx.lineWidth = 0.95;
         ctx.setLineDash([3, 3]);
@@ -1819,17 +1827,40 @@
         ctx.arc(c.cx, c.cy, waferR, 0, Math.PI * 2);
         ctx.stroke();
         ctx.setLineDash([]);
-        // Crisp inner lip rim (pressing over wafer edge) & outer rim of Guide Ring / HotShield™
+        // Crisp inner rim & outer rim of 6-Segment Thin SiC Guide Ring / HotShield™
         ctx.strokeStyle = 'rgba(254, 215, 170, 0.96)';
-        ctx.lineWidth = 1.65;
+        ctx.lineWidth = 1.6;
         ctx.beginPath();
         ctx.arc(c.cx, c.cy, hsInR, 0, Math.PI * 2);
         ctx.stroke();
         ctx.strokeStyle = 'rgba(253, 186, 116, 0.92)';
-        ctx.lineWidth = 1.35;
+        ctx.lineWidth = 1.3;
         ctx.beginPath();
         ctx.arc(c.cx, c.cy, hsOutR, 0, Math.PI * 2);
         ctx.stroke();
+        // 6 crisp radial segment seam lines at 0° / 60° / 120° / 180° / 240° / 300° (US6752625B1 Fig. 1)
+        for (let sk = 0; sk < segCount; sk++) {
+          const ang = sk * segStepRad;
+          const cosA = Math.cos(ang);
+          const sinA = Math.sin(ang);
+          const xIn = c.cx + cosA * hsInR;
+          const yIn = c.cy + sinA * hsInR;
+          const xOut = c.cx + cosA * hsOutR;
+          const yOut = c.cy + sinA * hsOutR;
+          ctx.strokeStyle = 'rgba(67, 20, 7, 0.94)';
+          ctx.lineWidth = 1.45;
+          ctx.beginPath();
+          ctx.moveTo(xIn, yIn);
+          ctx.lineTo(xOut, yOut);
+          ctx.stroke();
+          // Subtle bright bevel edge right alongside each 60° radial seam
+          ctx.strokeStyle = 'rgba(255, 237, 213, 0.55)';
+          ctx.lineWidth = 0.55;
+          ctx.beginPath();
+          ctx.moveTo(xIn - sinA * 0.9, yIn + cosA * 0.9);
+          ctx.lineTo(xOut - sinA * 0.9, yOut + cosA * 0.9);
+          ctx.stroke();
+        }
         ctx.restore();
 
         // 6. Short Support Pins / Pads (29/30) fixed on rotating Wafer Tray (rotating synchronously with wafer)
@@ -4101,15 +4132,17 @@
         ctx.fillStyle = '#0369a1';
         ctx.fillText(tgfTxt, tgfLblX, tgfLblY);
 
-        // On-circle Guide Ring / HotShield™ label cleanly along top ring arc (clear of Collar Ring 38, Notch 48 & TGF 40)
+        // On-circle 6-Segment Thin SiC Guide Ring (6×60°) label cleanly along top ring arc (clear of Collar Ring 38, Notch 48 & TGF 40)
         const hsMidR = c.rad * (0.5 * ((s.RhsIn || 0.143) + (s.RhsOut || 0.174)) / s.R);
-        ctx.font = '700 7.1px "SF Mono", "JetBrains Mono", monospace';
+        const hsTopLabel = '6-Segment Thin SiC Guide Ring (6×60°)';
+        const hsTopMaxW = Math.max(120, hg.sqHalfW * 1.88);
+        ctx.font = '700 6.9px "SF Mono", "JetBrains Mono", monospace';
         ctx.textAlign = 'center';
-        ctx.strokeStyle = 'rgba(15, 23, 42, 0.90)';
-        ctx.lineWidth = 2.5;
-        ctx.strokeText('Guide Ring / HotShield™', c.cx, c.cy - hsMidR - 1.5);
+        ctx.strokeStyle = 'rgba(15, 23, 42, 0.92)';
+        ctx.lineWidth = 2.6;
+        ctx.strokeText(hsTopLabel, c.cx, c.cy - hsMidR - 1.5, hsTopMaxW);
         ctx.fillStyle = '#ffedd5';
-        ctx.fillText('Guide Ring / HotShield™', c.cx, c.cy - hsMidR - 1.5);
+        ctx.fillText(hsTopLabel, c.cx, c.cy - hsMidR - 1.5, hsTopMaxW);
 
         // On-circle Collar Ring (38) label neatly along upper-left arc
         const colR = this.heliosTopCollarR || (c.rad * 0.79);
@@ -4167,7 +4200,7 @@
         ctx.fillStyle = '#4b5563';
         ctx.font = '500 7.5px "Helvetica Neue", "Inter", sans-serif';
         ctx.fillText(
-          '方形石英反應腔 · 多孔石英分氣板 (36) + 開口 Collar Ring (38) + 145° 折彎壓扁 TGF (40) · 中心軸承 Wafer Tray (22/32)',
+          '方形石英反應腔 · 6×60° 薄型 SiC Guide Ring (US6752625B1) · 多孔分氣板 (36) + Collar (38) + TGF (40) · Tray (22/32)',
           c.cx,
           botY2
         );

@@ -2324,7 +2324,7 @@
               } else if (reg === REG_FLA_SUSCEPTOR) {
           regionName = '石英 Susceptor 承載環上方流場 (0 RPM 靜止)';
         } else if (reg === REG_HELIOS_HOTSHIELD) {
-          regionName = 'Guide Ring / HotShield™ 邊緣保護環上方流道 (內緣覆蓋晶圓最外緣)';
+          regionName = '6-Segment 薄型 SiC Guide Ring / HotShield™ (6×60° · US6752625B1) 上方流道';
         } else if (reg === REG_PYRA_PEDESTAL) {
                 Teq = TeqPyraPed;
               } else if (reg === REG_PYRA_LINER_CHANNEL) {
@@ -2571,7 +2571,7 @@
         } else if (reg === REG_FLA_SUSCEPTOR) {
           regionName = '石英 Susceptor 承載環上方流場 (0 RPM 靜止)';
         } else if (reg === REG_HELIOS_HOTSHIELD) {
-          regionName = 'Guide Ring / HotShield™ 邊緣保護環上方流道 (內緣覆蓋晶圓最外緣)';
+          regionName = '6-Segment 薄型 SiC Guide Ring / HotShield™ (6×60° · US6752625B1) 上方流道';
         } else if (reg === REG_PYRA_PEDESTAL) {
           regionName = `${pyraSitePrefix}雙區電阻陶瓷加熱盤外緣 (Pedestal Outer Edge)`;
         } else if (reg === REG_PYRA_LINER_CHANNEL) {

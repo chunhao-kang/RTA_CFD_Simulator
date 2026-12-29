@@ -1271,10 +1271,17 @@
         const gMm = s.geomMm || (global.RTPConstants ? global.RTPConstants.computeChamberGeometryMm(s.getChamber()) : null);
         const chuckEdgeR = c.rad * ((((gMm && gMm.waferRadMm) || 150.0) + 4.0) * 1e-3 / s.R);
         const liftPinRingR = c.rad * (160.0e-3 / s.R);
-        const skirtInR = c.rad * ((((gMm && gMm.skirtInRadMm) || 166.0) * 1e-3) / s.R);
-        const skirtOutR = c.rad * ((((gMm && gMm.skirtOutRadMm) || 186.0) * 1e-3) / s.R);
+        // Dual-layer wide flat annular Water-Cooled Skirt (500) matching Side View (v84):
+        //   - Inner Lower Skirt: immediately outside wafer (tiny micro-gap), flush flat wide ring (151.5 -> 184 mm)
+        //   - Outer Upper Skirt: stepped outer upper ring (184 -> 212 mm), distinguished by deeper blue & crisp step boundary
+        const lowerSkirtInR = waferR + Math.max(1.8, 1.5 * pxPerMm);
+        const lowerSkirtOutR = c.rad * (184.0e-3 / s.R);
+        const upperSkirtInR = lowerSkirtOutR;
+        const upperSkirtOutR = c.rad * (212.0e-3 / s.R);
+        const skirtInR = lowerSkirtInR;
+        const skirtOutR = upperSkirtOutR;
 
-        // Moving 4-Layer Chuck + Lift Pins (700) + outer Water-Cooled Skirt (500) + 300 mm Wafer live center on XY Scanning Stage
+        // Moving 4-Layer Chuck + Lift Pins (700) + Dual-Layer Water-Cooled Skirt (500) + 300 mm Wafer on XY Scanning Stage
         const movCx = c.cx + offXMm * pxPerMm;
         const movCy = c.cy - offZMm * pxPerMm; // +Z up -> -Y canvas
 
@@ -1291,35 +1298,9 @@
         ctx.moveTo(movCx, c.cy - c.rad); ctx.lineTo(movCx, c.cy + c.rad);
         ctx.stroke();
 
-        // 2. Peripheral Annular Water-Cooled Skirt (500) strictly OUTSIDE Lift Pins (700) & Chuck (US7731798B2 FIG. 2/7C)
-        ctx.beginPath();
-        ctx.arc(movCx, movCy, skirtOutR, 0, Math.PI * 2);
-        ctx.arc(movCx, movCy, skirtInR, 0, Math.PI * 2, true);
-        ctx.fillStyle = 'rgba(59, 130, 246, 0.34)';
-        ctx.fill('evenodd');
-        ctx.strokeStyle = 'rgba(147, 197, 253, 0.92)';
-        ctx.lineWidth = 1.45;
-        ctx.beginPath();
-        ctx.arc(movCx, movCy, skirtOutR, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.strokeStyle = 'rgba(147, 197, 253, 0.75)';
-        ctx.lineWidth = 1.05;
-        ctx.beginPath();
-        ctx.arc(movCx, movCy, skirtInR, 0, Math.PI * 2);
-        ctx.stroke();
-        // Dashed internal water-cooling channel ring inside Water-Cooled Skirt (500)
-        ctx.save();
-        ctx.strokeStyle = 'rgba(224, 242, 254, 0.72)';
-        ctx.lineWidth = 1.0;
-        ctx.setLineDash([4, 3]);
-        ctx.beginPath();
-        ctx.arc(movCx, movCy, 0.5 * (skirtInR + skirtOutR), 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.restore();
-
-        // 2b. Retracted outer-edge Lift Pins (700) tucked strictly in the annular clearance between Chuck outer edge & Skirt (500)
-        ctx.strokeStyle = 'rgba(148, 163, 184, 0.55)';
-        ctx.lineWidth = 0.9;
+        // 2. Retracted outer-edge Lift Pins (700) tucked underneath Lower Skirt at Chuck outer edge (subtle)
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.45)';
+        ctx.lineWidth = 0.85;
         ctx.beginPath();
         ctx.arc(movCx, movCy, chuckEdgeR, 0, Math.PI * 2);
         ctx.stroke();
@@ -1329,22 +1310,70 @@
           const py = movCy - Math.sin(rad) * liftPinRingR;
           const lipX = movCx + Math.cos(rad) * (waferR + 1.2);
           const lipY = movCy - Math.sin(rad) * (waferR + 1.2);
-          // Inward lip (717) tucked at Top Plate edge recess
-          ctx.strokeStyle = '#5eead4';
-          ctx.lineWidth = 1.4;
+          ctx.strokeStyle = 'rgba(94, 234, 212, 0.72)';
+          ctx.lineWidth = 1.25;
           ctx.beginPath();
           ctx.moveTo(px, py);
           ctx.lineTo(lipX, lipY);
           ctx.stroke();
-          // Vertical lift pin (708) top end strictly between Chuck edge and Skirt
-          ctx.fillStyle = '#0f766e';
-          ctx.strokeStyle = '#ccfbf1';
-          ctx.lineWidth = 0.9;
+          ctx.fillStyle = 'rgba(15, 118, 110, 0.85)';
+          ctx.strokeStyle = 'rgba(204, 251, 241, 0.85)';
+          ctx.lineWidth = 0.85;
           ctx.beginPath();
-          ctx.arc(px, py, 2.3, 0, Math.PI * 2);
+          ctx.arc(px, py, 2.1, 0, Math.PI * 2);
           ctx.fill();
           ctx.stroke();
         }
+
+        // 2b. Dual-Layer Wide Flat Annular Water-Cooled Skirt (500) around 300 mm Wafer (v84):
+        //     Inner ring: Lower Skirt (flush with wafer, lighter ice-blue translucent flat ring)
+        ctx.beginPath();
+        ctx.arc(movCx, movCy, lowerSkirtOutR, 0, Math.PI * 2);
+        ctx.arc(movCx, movCy, lowerSkirtInR, 0, Math.PI * 2, true);
+        ctx.fillStyle = 'rgba(96, 165, 250, 0.30)';
+        ctx.fill('evenodd');
+        ctx.strokeStyle = 'rgba(147, 197, 253, 0.82)';
+        ctx.lineWidth = 1.05;
+        ctx.beginPath();
+        ctx.arc(movCx, movCy, lowerSkirtInR, 0, Math.PI * 2);
+        ctx.stroke();
+        // Dashed internal water-cooling loop inside Lower Skirt
+        ctx.save();
+        ctx.strokeStyle = 'rgba(224, 242, 254, 0.56)';
+        ctx.lineWidth = 0.9;
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        ctx.arc(movCx, movCy, 0.5 * (lowerSkirtInR + lowerSkirtOutR), 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+
+        //     Outer ring: Upper Skirt (stepped upper outer ring, deeper cobalt blue + crisp step boundary circle)
+        ctx.beginPath();
+        ctx.arc(movCx, movCy, upperSkirtOutR, 0, Math.PI * 2);
+        ctx.arc(movCx, movCy, upperSkirtInR, 0, Math.PI * 2, true);
+        ctx.fillStyle = 'rgba(37, 99, 235, 0.46)';
+        ctx.fill('evenodd');
+        // Bold bright step-boundary circle separating inner Lower Skirt from outer raised Upper Skirt
+        ctx.strokeStyle = 'rgba(219, 234, 254, 0.94)';
+        ctx.lineWidth = 1.45;
+        ctx.beginPath();
+        ctx.arc(movCx, movCy, upperSkirtInR, 0, Math.PI * 2);
+        ctx.stroke();
+        // Outer perimeter of Upper Skirt
+        ctx.strokeStyle = 'rgba(147, 197, 253, 0.96)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(movCx, movCy, upperSkirtOutR, 0, Math.PI * 2);
+        ctx.stroke();
+        // Dashed internal water-cooling loop inside outer Upper Skirt
+        ctx.save();
+        ctx.strokeStyle = 'rgba(224, 242, 254, 0.72)';
+        ctx.lineWidth = 1.0;
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        ctx.arc(movCx, movCy, 0.5 * (upperSkirtInR + upperSkirtOutR), 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
 
         // 3. Moving 300 mm Silicon Wafer perimeter + faint serpentine raster lanes
         ctx.save();
@@ -1468,6 +1497,10 @@
           waferR,
           skirtInR,
           skirtOutR,
+          lowerSkirtInR,
+          lowerSkirtOutR,
+          upperSkirtInR,
+          upperSkirtOutR,
           halfBeamPx,
           velDir,
           scanSpeedMmS
@@ -3810,19 +3843,30 @@
         drawTopLeader(Math.min(c.cx - 8, lbBx + lbW * 0.72), lbBy + (topLblFont + 5) * 0.5, c.cx - 1.5, c.cy - tg.halfBeamPx, '#f87171');
         drawTopPill(lbTxt, lbBx, lbBy, '#991b1b', 'rgba(254, 242, 242, 0.96)', '#dc2626');
 
-        // 2. Upper-Right corner: Water-Cooled Skirt (500) pinned strictly inside right edge (NEVER truncated!)
-        const skFull = 'Water-Cooled Skirt (500)';
+        // 2. Upper-Right corner: Dual-layer Skirt callouts distinguishing outer Upper Skirt & inner Lower Skirt (never truncated!)
+        const upSkTxt = platW >= 270 ? 'Upper Skirt (500 · 外階)' : 'Upper Skirt';
         ctx.font = `700 ${topLblFont}px "SF Mono", "JetBrains Mono", monospace`;
-        const skFullW = ctx.measureText(skFull).width + 8;
-        const skTxt = (lbBx + lbW + 8 + skFullW <= platR - 6) ? skFull : 'Skirt (500)';
-        const skW = ctx.measureText(skTxt).width + 8;
-        const skBx = platR - skW - 6;
-        const skBy = platT + 11.5;
-        const skirtMidR = 0.5 * (tg.skirtInR + tg.skirtOutR);
-        const skTgtX = Math.max(platL + 8, Math.min(platR - 6, tg.movCx + skirtMidR * 0.68));
-        const skTgtY = Math.max(platT + 20, Math.min(platB - 18, tg.movCy - skirtMidR * 0.73));
-        drawTopLeader(skBx + skW * 0.45, skBy + (topLblFont + 5) * 0.5, skTgtX, skTgtY, '#60a5fa');
-        drawTopPill(skTxt, skBx, skBy, '#1d4ed8', 'rgba(239, 246, 255, 0.96)', '#2563eb');
+        const upSkFullW = ctx.measureText(upSkTxt).width + 8;
+        const upSkFinalTxt = (lbBx + lbW + 6 + upSkFullW <= platR - 6) ? upSkTxt : 'Upper Skirt';
+        const upSkW = ctx.measureText(upSkFinalTxt).width + 8;
+        const upSkBx = platR - upSkW - 6;
+        const upSkBy = platT + 11.5;
+        const upMidR = 0.5 * ((tg.upperSkirtInR || (tg.skirtInR + 6)) + (tg.upperSkirtOutR || tg.skirtOutR));
+        const upTgtX = Math.max(platL + 8, Math.min(platR - 6, tg.movCx + upMidR * 0.62));
+        const upTgtY = Math.max(platT + 22, Math.min(platB - 18, tg.movCy - upMidR * 0.78));
+        drawTopLeader(upSkBx + upSkW * 0.45, upSkBy + (topLblFont + 5) * 0.5, upTgtX, upTgtY, '#3b82f6');
+        drawTopPill(upSkFinalTxt, upSkBx, upSkBy, '#1e3a8a', 'rgba(219, 234, 254, 0.96)', '#1d4ed8');
+
+        const lowSkTxt = platW >= 270 ? 'Lower Skirt (齊平)' : 'Lower Skirt';
+        ctx.font = `700 ${topLblFont}px "SF Mono", "JetBrains Mono", monospace`;
+        const lowSkW = ctx.measureText(lowSkTxt).width + 8;
+        const lowSkBx = platR - lowSkW - 6;
+        const lowSkBy = upSkBy + (topLblFont + 5.0) + 4.0;
+        const lowMidR = 0.5 * ((tg.lowerSkirtInR || tg.skirtInR) + (tg.lowerSkirtOutR || (tg.skirtInR + 8)));
+        const lowTgtX = Math.max(platL + 8, Math.min(platR - 6, tg.movCx + lowMidR * 0.78));
+        const lowTgtY = Math.max(platT + 24, Math.min(platB - 18, tg.movCy - lowMidR * 0.62));
+        drawTopLeader(lowSkBx + lowSkW * 0.35, lowSkBy + (topLblFont + 5) * 0.5, lowTgtX, lowTgtY, '#60a5fa');
+        drawTopPill(lowSkTxt, lowSkBx, lowSkBy, '#1d4ed8', 'rgba(239, 246, 255, 0.96)', '#3b82f6');
 
         // 3. Lower-Left corner: Moving Wafer/Chuck scan speed pill (clear of Line Beam & wafer center!)
         const stgTxt = `晶圓/Chuck ${tg.velDir > 0 ? '→' : '←'} vₓ=${Math.round(tg.scanSpeedMmS)} mm/s`;
@@ -3885,7 +3929,7 @@
         ctx.fillStyle = '#334155';
         ctx.font = '600 7.6px "Helvetica Neue", "Inter", "PingFang TC", sans-serif';
         ctx.fillText(
-          '純單光束 Rofin CO₂ 10.6 µm Line Beam (25 mm × 100 µm ⊥ vₓ) · 外圍環狀 Water-Cooled Skirt (500) · 右側 Brewster 10 kHz Emission',
+          '純單光束 Rofin CO₂ 10.6 µm Line Beam (25 mm × 100 µm ⊥ vₓ) · 雙層水冷 Skirt (500: Lower 齊平 / Upper 外階) · 右側 Brewster 10 kHz Emission',
           fullTopCx,
           botY1,
           maxTopCapW

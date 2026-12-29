@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>300mm RTA / RTP / DSA / Pyra / Helios / FLA / Veeco LSA101® — 2D Coupled CFD Solver (v83)</title>
-  <link rel="stylesheet" href="styles.css?v=83" />
+  <title>300mm RTA / RTP / DSA / Pyra / Helios / FLA / Veeco LSA101® — 2D Coupled CFD Solver (v84)</title>
+  <link rel="stylesheet" href="styles.css?v=84" />
 </head>
 <body>
   <div class="app-shell">
@@ -626,7 +626,7 @@
               <button type="button" class="chip active" data-val="400">400</button>
               <button type="button" class="chip" data-val="450">450</button>
             </div>
-            <p class="hint-text lsa-chuck-note">4 層加熱吸盤（US7731798B2 FIG. 2 / 7C）：Top Plate / Heater Module (~400–450°C) / Insulator / Cooling Plate，左右對稱外緣 Lift Pins (700) 位於 Chuck 與更外側薄平板環水冷 Skirt (500) 之間。US7731798B2 實施例約 400°C；低溫 NiSi 接觸退火可採 250°C。</p>
+            <p class="hint-text lsa-chuck-note">4 層加熱吸盤（US7731798B2 FIG. 2 / 7C）：Top Plate / Heater Module (~400–450°C) / Insulator / Cooling Plate，左右對稱外緣 Lift Pins (700) 退火時縮回；晶圓外緣為雙層水冷 Skirt (500)（Lower Skirt 上表面與晶圓完全齊平、Upper Skirt 位於外圍上層且略高於晶圓）。US7731798B2 實施例約 400°C；低溫 NiSi 接觸退火可採 250°C。</p>
           </div>
 
           <div class="control-group">
@@ -665,7 +665,7 @@
           </div>
 
           <div id="lsaInfoLine" class="mwbc-info-line mono">Chuck 400°C → Peak ~1300°C · 58.5 kW/cm² (15.4 J/cm² abs) · vₓ 250 mm/s</div>
-          <p id="lsaAssumptionsNote" class="hint-text lsa-assumptions-note">開放式常壓周圍氣氛（Open ATM Boundary, ~760 Torr），無真空腔與無 LSA201 微腔。左側獨立光學模組（US8014427B1：Rofin CO₂ (20) 10.6 µm → FM1 → FM2 → CL1 → SF1 → CL2 → FM3 → FM4 → Knife-Edge (50) → CRL → CFL → Turning Mirror (34)）以 ~74°–75° p-偏振布魯斯特角斜射形成 Line Image，並由光束整形後之 Turning Mirror (34) 上弱繞射光柵 Grating (36G) → Filter (61) → HgCdTe (60) 構成內迴路 L1（US8691598B1）；右側經 P-polarizer → Relay Lens → Fiber Bundle → 10 kHz Emission Detector → E/T Logic (120) → LPF (130) → PID 構成外迴路 L2（US7744274B1 / US8691598B1，~±10°C）。</p>
+          <p id="lsaAssumptionsNote" class="hint-text lsa-assumptions-note">開放式常壓周圍氣氛（Open ATM Boundary, ~760 Torr），無真空腔與無 LSA201 微腔。CO₂ 雷射自左側獨立光學模組（US8014427B1：Rofin CO₂ (20) 10.6 µm → FM1 → FM2 → CL1 → SF1 → CL2 → FM3 → FM4 → Knife-Edge (50) → CRL → CFL）水平穿入 Spaceship 本體，經本體內 Turning Mirror (34) 轉向後自下方出光口以 74°–75° p-偏振布魯斯特角射向 Line Image，並由 Turning Mirror (34) 上弱繞射光柵 Grating (36G) 引出內迴路 L1 至 Filter (61) → HgCdTe (60)（US8691598B1）；Spaceship 同時搭載 CMOS（US7767927B2）與 PMT 開放式量測；右側經 P-polarizer → Relay Lens → Fiber Bundle → 10 kHz Emission Detector → E/T Logic (120) → LPF (130) → PID 構成外迴路 L2（US7744274B1 / US8691598B1，~±10°C）。</p>
         </section>
 
         <!-- 7. Dynamic Process Experiments -->
@@ -1205,19 +1205,19 @@
   </div>
 
   <!-- Scripts loaded in clean dependency order (works over both HTTP and direct file://) -->
-  <script src="js/constants.js?v=83"></script>
-  <script src="js/colormaps.js?v=83"></script>
-  <script src="js/thermalModel.js?v=83"></script>
-  <script src="js/dsaThermalModel.js?v=83"></script>
-  <script src="js/pyraThermalModel.js?v=83"></script>
-  <script src="js/heliosThermalModel.js?v=83"></script>
-  <script src="js/flaThermalModel.js?v=83"></script>
-  <script src="js/lsaThermalModel.js?v=83"></script>
-  <script src="js/solver.js?v=83"></script>
-  <script src="js/topSolver.js?v=83"></script>
-  <script src="js/renderer.js?v=83"></script>
-  <script src="js/topRenderer.js?v=83"></script>
-  <script src="js/charts.js?v=83"></script>
-  <script src="js/app.js?v=83"></script>
+  <script src="js/constants.js?v=84"></script>
+  <script src="js/colormaps.js?v=84"></script>
+  <script src="js/thermalModel.js?v=84"></script>
+  <script src="js/dsaThermalModel.js?v=84"></script>
+  <script src="js/pyraThermalModel.js?v=84"></script>
+  <script src="js/heliosThermalModel.js?v=84"></script>
+  <script src="js/flaThermalModel.js?v=84"></script>
+  <script src="js/lsaThermalModel.js?v=84"></script>
+  <script src="js/solver.js?v=84"></script>
+  <script src="js/topSolver.js?v=84"></script>
+  <script src="js/renderer.js?v=84"></script>
+  <script src="js/topRenderer.js?v=84"></script>
+  <script src="js/charts.js?v=84"></script>
+  <script src="js/app.js?v=84"></script>
 </body>
 </html>

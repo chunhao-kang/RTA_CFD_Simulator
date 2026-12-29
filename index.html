@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>300mm RTA / RTP / DSA / Pyra / Helios / FLA / Veeco LSA101® — 2D Coupled CFD Solver (v88)</title>
-  <link rel="stylesheet" href="styles.css?v=88" />
+  <title>300mm RTA / RTP / DSA / Pyra / Helios / FLA / Veeco LSA101® — 2D Coupled CFD Solver (v89)</title>
+  <link rel="stylesheet" href="styles.css?v=89" />
 </head>
 <body>
   <div class="app-shell">
@@ -631,7 +631,7 @@
 
           <div class="control-group">
             <div class="control-row">
-              <label for="lsaDwellSlider" title="Rofin CO₂ 10.6 µm 線光束駐留時間（0.2–40 ms，最短 200 µs）；XY 平台掃描速度 v_x = w / dwell">駐留時間 Dwell Time <span class="mono val-meta">(0.2–40 ms)</span></label>
+              <label for="lsaDwellSlider" title="Rofin CO₂ 10.6 µm 線光束駐留時間（0.2–40 ms，最短 200 µs，w = 60 µm）；XY 平台掃描速度 v_x = 60 µm / dwell">駐留時間 Dwell Time <span class="mono val-meta">(0.2–40 ms)</span></label>
               <div class="num-input-wrap">
                 <input id="lsaDwellInput" type="number" min="0.2" max="40" step="0.1" value="0.4" />
                 <span class="unit">ms</span>
@@ -664,7 +664,7 @@
             </div>
           </div>
 
-          <div id="lsaInfoLine" class="mwbc-info-line mono">Chuck 400°C → Peak ~1300°C · 58.5 kW/cm² (15.4 J/cm² abs) · vₓ 250 mm/s</div>
+          <div id="lsaInfoLine" class="mwbc-info-line mono">Chuck 400°C → Peak ~1300°C · 58.5 kW/cm² (15.4 J/cm² abs) · vₓ 150 mm/s</div>
           <p id="lsaAssumptionsNote" class="hint-text lsa-assumptions-note">開放式常壓周圍氣氛（Open ATM Boundary, ~760 Torr），無真空腔與無 LSA201 微腔。CO₂ 雷射自左側獨立光學模組（US8014427B1：Rofin CO₂ (20) 10.6 µm → FM1 → FM2 → CL1 → SF1 → CL2 → FM3 → FM4 → Knife-Edge (50) → CRL → CFL）出口之 Turning Mirror (34) 轉成精準 74.5° p-偏振布魯斯特角斜向射出，並由 Turning Mirror (34) 上弱繞射光柵 Grating (36G) 沿模組內引出內迴路 L1 至 Filter (61) → HgCdTe (60)（US8691598B1）。晶圓正上方對稱置中懸掛太空梭狀梯形開放式 Spaceship Sensor Head：74.5° CO₂ 雷射斜穿進入左側斜邊進光窗並由底部出光口射至 Line Image；正中央裝設 CMOS（US7767927B2）垂直俯瞰；右側斜邊（雷射對側）裝設 PMT 以 65°–75° 收光並銜接右側 P-polarizer → Relay Lens → Fiber Bundle → 10 kHz Emission Detector → E/T Logic (120) → LPF (130) → PID 構成外迴路 L2（US7744274B1 / US8691598B1，~±10°C）。</p>
         </section>
 
@@ -1001,10 +1001,10 @@
             <div id="lsaKpiPeak" class="kpi-value mono">1300 °C</div>
             <div id="lsaKpiChuckSub" class="kpi-sub mono">Chuck 400°C · ΔT +900°C</div>
           </div>
-          <div class="lsa-kpi-card" title="雷射駐留時間（0.2–40 ms）與 XY 掃描平台速度 v_x = w / dwell (25–1000 mm/s)">
+          <div class="lsa-kpi-card" title="雷射駐留時間（0.2–40 ms）與 XY 掃描平台速度 v_x = 60 µm / dwell (25–1000 mm/s)">
             <div class="kpi-label">駐留時間 · XY 掃描速度</div>
             <div id="lsaKpiDwell" class="kpi-value mono">0.40 ms</div>
-            <div id="lsaKpiSpeedSub" class="kpi-sub mono">vₓ 250 mm/s · 0 RPM 往復</div>
+            <div id="lsaKpiSpeedSub" class="kpi-sub mono">vₓ 150 mm/s · 0 RPM 往復</div>
           </div>
           <div class="lsa-kpi-card" title="純單光束 Rofin CO₂ 10.6 µm 入射功率密度與高斯積分吸收能量密度（opticalCouplingFactor = 1.0）">
             <div class="kpi-label">Rofin CO₂ 10.6 <span style="text-transform:none">µm</span> · 吸收能量</div>
@@ -1205,19 +1205,19 @@
   </div>
 
   <!-- Scripts loaded in clean dependency order (works over both HTTP and direct file://) -->
-  <script src="js/constants.js?v=88"></script>
-  <script src="js/colormaps.js?v=88"></script>
-  <script src="js/thermalModel.js?v=88"></script>
-  <script src="js/dsaThermalModel.js?v=88"></script>
-  <script src="js/pyraThermalModel.js?v=88"></script>
-  <script src="js/heliosThermalModel.js?v=88"></script>
-  <script src="js/flaThermalModel.js?v=88"></script>
-  <script src="js/lsaThermalModel.js?v=88"></script>
-  <script src="js/solver.js?v=88"></script>
-  <script src="js/topSolver.js?v=88"></script>
-  <script src="js/renderer.js?v=88"></script>
-  <script src="js/topRenderer.js?v=88"></script>
-  <script src="js/charts.js?v=88"></script>
-  <script src="js/app.js?v=88"></script>
+  <script src="js/constants.js?v=89"></script>
+  <script src="js/colormaps.js?v=89"></script>
+  <script src="js/thermalModel.js?v=89"></script>
+  <script src="js/dsaThermalModel.js?v=89"></script>
+  <script src="js/pyraThermalModel.js?v=89"></script>
+  <script src="js/heliosThermalModel.js?v=89"></script>
+  <script src="js/flaThermalModel.js?v=89"></script>
+  <script src="js/lsaThermalModel.js?v=89"></script>
+  <script src="js/solver.js?v=89"></script>
+  <script src="js/topSolver.js?v=89"></script>
+  <script src="js/renderer.js?v=89"></script>
+  <script src="js/topRenderer.js?v=89"></script>
+  <script src="js/charts.js?v=89"></script>
+  <script src="js/app.js?v=89"></script>
 </body>
 </html>

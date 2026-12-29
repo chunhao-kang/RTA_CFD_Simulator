@@ -57,8 +57,8 @@
     // Fixed Rofin CO2 optical & dual-loop closed-loop pyrometry parameters
     wavelengthUm: 10.6,              // Rofin CO2 laser wavelength [µm]
     brewsterAngleDeg: 74.5,          // p-polarized Brewster incidence angle to Si normal (~74°–75°)
-    beamWidthUm: 100.0,              // Narrow 10.6 µm line beam short-axis width [µm] (v_x = w / dwell)
-    beamLengthMm: 26.0,              // Line beam long-axis visual footprint [mm]
+    beamWidthUm: 60.0,               // Narrow 10.6 µm line beam short-axis width [µm] (w = 60 µm; v_x = w / dwell)
+    beamLengthMm: 7.6,               // Line beam long-axis physical footprint [mm] (L = 7.6 mm; Step = 3.8 mm, 50% Overlap / 2X)
     pyroRateKhz: 10.0,               // 10 kHz Thermal Emission Detector closed-loop sampling rate (Outer Loop L2)
     pyroStabilityC: 10.0,            // ~±10°C closed-loop stability
 
@@ -179,7 +179,7 @@
       this.chuckTempC = clamp(this.cfg.chuckTempC, 150.0, 450.0);
       this.dwellTimeMs = clamp(this.cfg.dwellTimeMs, 0.2, 40.0);
       this.laserPowerDensityKwCm2 = clamp(this.cfg.laserPowerDensityKwCm2, 10.0, 150.0);
-      this.beamWidthUm = clamp(this.cfg.beamWidthUm || 100.0, 40.0, 200.0);
+      this.beamWidthUm = clamp(this.cfg.beamWidthUm || 60.0, 30.0, 200.0);
       this.envTempC = clamp(this.cfg.envTempC !== undefined ? this.cfg.envTempC : 25.0, 15.0, 60.0);
 
       // Build 1D depth mesh & allocate Thomas solver scratch buffers
@@ -202,7 +202,7 @@
 
       // XY Scanning Stage raster geometry (wafer + heated chuck move under FIXED optical head at x=0, z=0)
       this.waferRadiusMm = (this.cfg.waferDiaMm || 300.0) * 0.5;
-      this.beamLengthMm = clamp(this.cfg.beamLengthMm || 26.0, 12.0, 45.0);
+      this.beamLengthMm = clamp(this.cfg.beamLengthMm || 7.6, 4.0, 45.0);
       this.stageStrokeXMm = clamp(this.cfg.stageStrokeXMm || 72.0, 30.0, 95.0);
       this.rasterPitchMm = clamp(this.cfg.rasterPitchMm || 22.0, 10.0, 40.0);
       this.stageMaxZMm = clamp(this.cfg.stageMaxZMm || 44.0, 15.0, 70.0);
@@ -239,7 +239,7 @@
     /**
      * Derive physical XY stage scan velocity consistently from line beam width and dwell time:
      *   v_x [mm/s] = (beamWidthUm * 1e-3 [mm]) / (dwellTimeMs * 1e-3 [s]) = beamWidthUm / dwellTimeMs
-     * Example: 100 µm / 0.4 ms = 250 mm/s; 100 µm / 0.2 ms = 500 mm/s; 100 µm / 5.0 ms = 20 mm/s.
+     * Example (w = 60 µm): 60 µm / 0.4 ms = 150 mm/s; 60 µm / 0.2 ms = 300 mm/s; 60 µm / 1.0 ms = 60 mm/s; 60 µm / 5.0 ms = 12 mm/s.
      */
     computeScanSpeedMmS() {
       return this.beamWidthUm / Math.max(0.05, this.dwellTimeMs);
@@ -284,7 +284,7 @@
         }
       }
       if (typeof opts.beamWidthUm === 'number' && Number.isFinite(opts.beamWidthUm)) {
-        const val = clamp(opts.beamWidthUm, 40.0, 200.0);
+        const val = clamp(opts.beamWidthUm, 30.0, 200.0);
         if (Math.abs(val - this.beamWidthUm) > 1e-9) {
           this.beamWidthUm = val;
           changed = true;

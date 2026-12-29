@@ -38,6 +38,7 @@
 
       // Bounding box of the circular chamber in CSS pixels
       this.circle = { cx: 200, cy: 200, rad: 150 };
+      this.lsaRightPanel = null;
       this.rotPhase = 0;
       this.hover = null;
       this.scaleRange = { min: 0, max: 1, isLog: false, label: '', unit: '' };
@@ -468,6 +469,7 @@
 
       // Compute balanced circle geometry inside 50/50 split pane (guaranteed clearance for Top View header & bottom caption)
       const isPyraTwinTop = !!(this.solver && this.solver.isPyraAnneal && this.solver.twinSites);
+      this.lsaRightPanel = null;
       if (isPyraTwinTop) {
         const padL = 16;
         const padR = 16;
@@ -483,19 +485,48 @@
           cy: Math.round(padT + availH * 0.5),
           rad: Math.round(siteRad)
         };
+      } else if (this.solver && this.solver.isVeecoLsa) {
+        const padT = 42;
+        const padB = 46;
+        const availH = Math.max(120, ch - padT - padB);
+        if (cw >= 460) {
+          const rad = Math.max(56, Math.min(availH * 0.5, (cw - 36 - 24) * 0.245));
+          const leftW = rad * 2;
+          const leftH = rad * 2;
+          const colGap = Math.max(18, Math.min(34, cw * 0.028));
+          const rightW = Math.min(Math.max(leftW * 1.18, 230), cw - 28 - colGap - leftW);
+          const startX = Math.round((cw - (leftW + colGap + rightW)) * 0.5);
+          this.circle = {
+            cx: Math.round(startX + rad),
+            cy: Math.round(padT + availH * 0.5),
+            rad: Math.round(rad)
+          };
+          this.lsaRightPanel = {
+            x: Math.round(startX + leftW + colGap),
+            y: Math.round(padT + availH * 0.5 - rad),
+            w: Math.round(rightW),
+            h: Math.round(leftH)
+          };
+        } else {
+          const padL = Math.max(24, Math.min(48, cw * 0.09));
+          const padR = padL;
+          const rad = Math.max(56, Math.min((cw - padL - padR) * 0.5, availH * 0.5));
+          this.circle = {
+            cx: Math.round(padL + (cw - padL - padR) * 0.5),
+            cy: Math.round(padT + availH * 0.5),
+            rad: Math.round(rad)
+          };
+          this.lsaRightPanel = null;
+        }
       } else {
         const isHeliosPad = !!(this.solver && this.solver.isMattsonHelios);
-        const isDsaPad = !!(this.solver && (this.solver.isLaserDsa || this.solver.isPyraAnneal || this.solver.isMattsonHelios || this.solver.isScreenFla || this.solver.isVeecoLsa));
-        const padL = this.solver && this.solver.isVeecoLsa
-          ? Math.max(46, Math.min(72, cw * 0.12))
-          : (isHeliosPad ? Math.max(92, Math.min(116, cw * 0.215))
-            : (isDsaPad ? Math.max(82, Math.min(108, cw * 0.20)) : Math.max(92, Math.min(126, cw * 0.215))));
-        const padR = this.solver && this.solver.isVeecoLsa
-          ? Math.max(46, Math.min(72, cw * 0.12))
-          : (isHeliosPad ? Math.max(92, Math.min(116, cw * 0.215))
-            : (isDsaPad ? Math.max(82, Math.min(108, cw * 0.20)) : Math.max(52, Math.min(72, cw * 0.13))));
-        const padT = isHeliosPad ? 36 : (this.solver && (this.solver.isScreenFla || this.solver.isVeecoLsa) ? 38 : 32);
-        const padB = isHeliosPad ? 48 : (this.solver && (this.solver.isScreenFla || this.solver.isVeecoLsa) ? 46 : 34);
+        const isDsaPad = !!(this.solver && (this.solver.isLaserDsa || this.solver.isPyraAnneal || this.solver.isMattsonHelios || this.solver.isScreenFla));
+        const padL = isHeliosPad ? Math.max(92, Math.min(116, cw * 0.215))
+          : (isDsaPad ? Math.max(82, Math.min(108, cw * 0.20)) : Math.max(92, Math.min(126, cw * 0.215)));
+        const padR = isHeliosPad ? Math.max(92, Math.min(116, cw * 0.215))
+          : (isDsaPad ? Math.max(82, Math.min(108, cw * 0.20)) : Math.max(52, Math.min(72, cw * 0.13)));
+        const padT = isHeliosPad ? 36 : (this.solver && this.solver.isScreenFla ? 38 : 32);
+        const padB = isHeliosPad ? 48 : (this.solver && this.solver.isScreenFla ? 46 : 34);
         const maxRadX = (cw - padL - padR) * 0.5;
         const maxRadY = (ch - padT - padB) * 0.5;
         const rad = Math.max(56, Math.min(maxRadX, maxRadY));
@@ -576,6 +607,11 @@
 
       // 6. Draw Concentric Hardware Overlays (Wafer, Edge Ring, Rotating Notch, Pyrometers, Inlet/Exhaust Arcs)
       this.drawInternalOverlays(ctx);
+
+      // 6b. Veeco LSA101® (v89): Independent Right-Column 79-Scan Line-Arc-Line Trajectory Panel (US8314360B2)
+      if (s.isVeecoLsa && this.lsaRightPanel) {
+        this.drawLsaArcScanPanel(ctx);
+      }
 
       // 7. Annotations & Title Badge
       if (this.showAnnotations) {
@@ -1244,8 +1280,8 @@
         const offXMm = lsa ? lsa.stageOffsetXMm : 0;
         const offZMm = lsa ? lsa.stageOffsetZMm : 0;
         const velDir = lsa ? (lsa.stageVelDir || 1) : 1;
-        const scanSpeedMmS = lsa ? lsa.scanSpeedMmS : 250;
-        const beamLenMm = lsa ? (lsa.beamLengthMm || 26.0) : 26.0;
+        const scanSpeedMmS = lsa ? lsa.scanSpeedMmS : 150;
+        const beamLenMm = lsa ? (lsa.beamLengthMm || 7.6) : 7.6;
 
         const pxPerM = c.rad / s.R;
         const pxPerMm = pxPerM * 1e-3;
@@ -1401,9 +1437,9 @@
         this.drawFlowArrow(ctx, vAx0, vAy, vAx1, vAy, '#38bdf8', 2.2);
 
         // 4. Trailing thermal cooling wake downstream (+velDir) from fixed CO2 Line Beam at center (c.cx, c.cy)
-        //    Visual Line Beam length ~25 mm proportional to 300 mm wafer, strictly perpendicular to scan velocity v_x (JTG 2011)
-        const visualBeamLenMm = 25.0;
-        const halfBeamPx = Math.max(11.5, 0.5 * visualBeamLenMm * pxPerMm);
+        //    Physical Line Beam length L = 7.6 mm (w = 60 µm), strictly perpendicular to scan velocity v_x (US8314360B2)
+        const visualBeamLenMm = 7.6;
+        const halfBeamPx = Math.max(6.5, 0.5 * visualBeamLenMm * pxPerMm);
         const wakeLenPx = Math.max(22, Math.min(48, 36.0 * pxPerMm));
         const wakeGrad = ctx.createLinearGradient(c.cx, c.cy, c.cx + velDir * wakeLenPx, c.cy);
         wakeGrad.addColorStop(0, 'rgba(239, 68, 68, 0.56)');
@@ -3770,13 +3806,13 @@
         ctx.fillText('Fig. 1(b)  Top View', titleX, 14);
       }
 
-      // VEECO LSA101® (v81) Pure Single-Beam Top-Down Annotations (non-overlapping corner pills + leader lines)
+      // VEECO LSA101® (v89) Pure Single-Beam Top-Down Annotations (2-column synchronized headers + non-overlapping left pills + full-width bottom caption)
       if (isVeecoLsaAnn) {
         const lsa = s.lsaThermalModel ? s.lsaThermalModel.getState() : null;
         const peakC = Math.round(lsa ? lsa.T_peak_surface : 1300);
         const chuckC = Math.round(lsa ? lsa.T_chuck : 400);
         const dwellMs = lsa ? lsa.dwellTimeMs : 0.4;
-        const speedMmS = Math.round(lsa ? lsa.scanSpeedMmS : 250);
+        const speedMmS = Math.round(lsa ? lsa.scanSpeedMmS : 150);
         const fluJ = lsa && Number.isFinite(lsa.absorbedFluenceJCm2) ? lsa.absorbedFluenceJCm2.toFixed(1) : '15.4';
         const tg = this.lsaTopGeom || {
           movCx: c.cx,
@@ -3784,7 +3820,7 @@
           waferR: c.rad * 0.58,
           skirtInR: c.rad * 0.59,
           skirtOutR: c.rad * 0.67,
-          halfBeamPx: 12,
+          halfBeamPx: 8,
           velDir: lsa ? (lsa.stageVelDir || 1) : 1,
           scanSpeedMmS: speedMmS
         };
@@ -3802,29 +3838,46 @@
         ctx.textAlign = 'center';
         ctx.fillText(lsaPillTxt, cw - lpw * 0.5 - 8, 13.8);
 
-        // Top Open ATM Boundary caption cleanly above dashed frame
-        ctx.textAlign = 'center';
-        ctx.fillStyle = '#334155';
-        ctx.font = '600 7.8px "Helvetica Neue", "Inter", sans-serif';
-        ctx.fillText(
-          `Open ATM Boundary (~760 Torr) · XY Scanning Stage (0 RPM · vₓ=${speedMmS} mm/s)`,
-          c.cx,
-          Math.max(27, c.cy - c.rad - 12),
-          Math.max(160, cw - 16)
-        );
-
-        // Helper: draw crisp opaque corner pill & thin leader line cleanly inside the open platform
+        // Helper: draw crisp opaque corner pill & thin leader line cleanly inside the left open platform
         const platL = c.cx - c.rad;
         const platR = c.cx + c.rad;
         const platT = c.cy - c.rad;
         const platB = c.cy + c.rad;
         const platW = platR - platL;
-        const topLblFont = platW >= 320 ? 7.8 : 7.1;
+        const headerY = Math.max(31, platT - 10);
+
+        // Left & right column top titles positioned cleanly above dashed Open ATM border (platT - 5) & right panel top
+        ctx.save();
+        ctx.textBaseline = 'bottom';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#334155';
+        ctx.font = `600 ${platW >= 290 ? 7.7 : 7.1}px "Helvetica Neue", "Inter", "PingFang TC", sans-serif`;
+        const leftTopTitle = platW >= 280
+          ? `Open ATM (~760 Torr) · XY Stage (0 RPM · vₓ=${speedMmS} mm/s)`
+          : `Open ATM (~760T) · XY Stage (vₓ=${speedMmS} mm/s)`;
+        ctx.fillText(leftTopTitle, c.cx, headerY, Math.max(120, platW + 8));
+
+        // Right column top title centered on lsaRightPanel at exact same height (platT - 10)
+        if (this.lsaRightPanel) {
+          const rp = this.lsaRightPanel;
+          ctx.textAlign = 'center';
+          ctx.fillStyle = '#0f172a';
+          ctx.font = `700 ${rp.w >= 330 ? 7.7 : 7.0}px "Helvetica Neue", "Inter", "PingFang TC", sans-serif`;
+          ctx.fillText(
+            '79-Scan Line-Arc-Line 弧形掃描軌跡（US8314360B2 · Step 3.8 mm · 50% Overlap / 2X）',
+            rp.x + rp.w * 0.5,
+            headerY,
+            Math.max(140, rp.w + 6)
+          );
+        }
+        ctx.restore();
+
+        const topLblFont = platW >= 320 ? 7.8 : (platW >= 245 ? 7.0 : 6.2);
 
         const drawTopPill = (txt, bx, by, fg, bg, bdr) => {
           ctx.font = `700 ${topLblFont}px "SF Mono", "JetBrains Mono", monospace`;
-          const w = ctx.measureText(txt).width + 8;
-          const h = topLblFont + 5.0;
+          const w = ctx.measureText(txt).width + 7.5;
+          const h = topLblFont + 4.8;
           ctx.fillStyle = bg;
           ctx.strokeStyle = bdr;
           ctx.lineWidth = 0.95;
@@ -3859,65 +3912,75 @@
           ctx.restore();
         };
 
+        const pillHStd = topLblFont + 4.8;
+
         // 1. Upper-Left corner: Line Beam callout with leader directly to vertical Line Beam top tip (completely unobstructed!)
-        const lbTxt = platW >= 270 ? 'Line Beam 25 mm × 100 µm ⊥ vₓ' : 'Line Beam 25 mm ⊥ vₓ';
+        const lbTxt = platW >= 255 ? 'Line Beam 7.6 mm × 60 µm ⊥ vₓ' : 'Line Beam 7.6 mm ⊥ vₓ';
         ctx.font = `700 ${topLblFont}px "SF Mono", "JetBrains Mono", monospace`;
-        const lbW = ctx.measureText(lbTxt).width + 8;
-        const lbBx = platL + 6;
-        const lbBy = platT + 11.5;
-        drawTopLeader(Math.min(c.cx - 8, lbBx + lbW * 0.72), lbBy + (topLblFont + 5) * 0.5, c.cx - 1.5, c.cy - tg.halfBeamPx, '#f87171');
+        const lbW = ctx.measureText(lbTxt).width + 7.5;
+        const lbBx = platL + 5;
+        const lbBy = platT + pillHStd * 0.5 + 4.5;
+        drawTopLeader(Math.min(c.cx - 8, lbBx + lbW * 0.72), lbBy + pillHStd * 0.5, c.cx - 1.5, c.cy - tg.halfBeamPx, '#f87171');
         drawTopPill(lbTxt, lbBx, lbBy, '#991b1b', 'rgba(254, 242, 242, 0.96)', '#dc2626');
 
         // 2. Upper-Right corner: Dual-layer Skirt callouts distinguishing outer Upper Skirt & inner Lower Skirt (never truncated!)
-        const upSkTxt = platW >= 270 ? 'Upper Skirt (500 · 外階)' : 'Upper Skirt';
+        const upSkTxt = platW >= 285 ? 'Upper Skirt (500 · 外階)' : 'Upper Skirt';
         ctx.font = `700 ${topLblFont}px "SF Mono", "JetBrains Mono", monospace`;
-        const upSkFullW = ctx.measureText(upSkTxt).width + 8;
-        const upSkFinalTxt = (lbBx + lbW + 6 + upSkFullW <= platR - 6) ? upSkTxt : 'Upper Skirt';
-        const upSkW = ctx.measureText(upSkFinalTxt).width + 8;
-        const upSkBx = platR - upSkW - 6;
-        const upSkBy = platT + 11.5;
+        const upSkFullW = ctx.measureText(upSkTxt).width + 7.5;
+        const upSkFinalTxt = (lbBx + lbW + 5 + upSkFullW <= platR - 5) ? upSkTxt : 'Upper Skirt';
+        const upSkW = ctx.measureText(upSkFinalTxt).width + 7.5;
+        const upSkBx = platR - upSkW - 5;
+        const upSkBy = platT + pillHStd * 0.5 + 4.5;
         const upMidR = 0.5 * ((tg.upperSkirtInR || (tg.skirtInR + 6)) + (tg.upperSkirtOutR || tg.skirtOutR));
         const upTgtX = Math.max(platL + 8, Math.min(platR - 6, tg.movCx + upMidR * 0.62));
         const upTgtY = Math.max(platT + 22, Math.min(platB - 18, tg.movCy - upMidR * 0.78));
-        drawTopLeader(upSkBx + upSkW * 0.45, upSkBy + (topLblFont + 5) * 0.5, upTgtX, upTgtY, '#3b82f6');
+        drawTopLeader(upSkBx + upSkW * 0.45, upSkBy + pillHStd * 0.5, upTgtX, upTgtY, '#3b82f6');
         drawTopPill(upSkFinalTxt, upSkBx, upSkBy, '#1e3a8a', 'rgba(219, 234, 254, 0.96)', '#1d4ed8');
 
-        const lowSkTxt = platW >= 270 ? 'Lower Skirt (齊平)' : 'Lower Skirt';
+        const lowSkTxt = platW >= 285 ? 'Lower Skirt (齊平)' : 'Lower Skirt';
         ctx.font = `700 ${topLblFont}px "SF Mono", "JetBrains Mono", monospace`;
-        const lowSkW = ctx.measureText(lowSkTxt).width + 8;
-        const lowSkBx = platR - lowSkW - 6;
-        const lowSkBy = upSkBy + (topLblFont + 5.0) + 4.0;
+        const lowSkW = ctx.measureText(lowSkTxt).width + 7.5;
+        const lowSkBx = platR - lowSkW - 5;
+        const lowSkBy = upSkBy + pillHStd + 3.5;
         const lowMidR = 0.5 * ((tg.lowerSkirtInR || tg.skirtInR) + (tg.lowerSkirtOutR || (tg.skirtInR + 8)));
         const lowTgtX = Math.max(platL + 8, Math.min(platR - 6, tg.movCx + lowMidR * 0.78));
         const lowTgtY = Math.max(platT + 24, Math.min(platB - 18, tg.movCy - lowMidR * 0.62));
-        drawTopLeader(lowSkBx + lowSkW * 0.35, lowSkBy + (topLblFont + 5) * 0.5, lowTgtX, lowTgtY, '#60a5fa');
+        drawTopLeader(lowSkBx + lowSkW * 0.35, lowSkBy + pillHStd * 0.5, lowTgtX, lowTgtY, '#60a5fa');
         drawTopPill(lowSkTxt, lowSkBx, lowSkBy, '#1d4ed8', 'rgba(239, 246, 255, 0.96)', '#3b82f6');
 
         // 3. Lower-Left corner: Moving Wafer/Chuck scan speed pill (clear of Line Beam & wafer center!)
-        const stgTxt = `晶圓/Chuck ${tg.velDir > 0 ? '→' : '←'} vₓ=${Math.round(tg.scanSpeedMmS)} mm/s`;
-        const stgBx = platL + 6;
-        const stgBy = platB - 11.5;
+        const stgTxt = platW >= 245
+          ? `晶圓/Chuck ${tg.velDir > 0 ? '→' : '←'} vₓ=${Math.round(tg.scanSpeedMmS)} mm/s`
+          : `Chuck ${tg.velDir > 0 ? '→' : '←'} ${Math.round(tg.scanSpeedMmS)} mm/s`;
+        const stgBx = platL + 5;
+        const stgBy = platB - pillHStd * 0.5 - 4.5;
         const stgPill = drawTopPill(stgTxt, stgBx, stgBy, '#0c4a6e', 'rgba(240, 249, 255, 0.96)', '#0284c7');
 
         // 4. Lower-Right corner: Right-side Brewster 10 kHz Emission pill + leader to cyan sightline (zero overlap!)
-        const emFull = 'Brewster 10 kHz Emission →';
+        const emCands = ['Brewster 10 kHz Emission →', '10 kHz Emission →', '10 kHz L2 →'];
         ctx.font = `700 ${topLblFont}px "SF Mono", "JetBrains Mono", monospace`;
-        const emFullW = ctx.measureText(emFull).width + 8;
-        const emTxt = (stgPill.x + stgPill.w + 8 + emFullW <= platR - 6) ? emFull : '10 kHz Emission →';
-        const emW = ctx.measureText(emTxt).width + 8;
-        const emBx = platR - emW - 6;
-        const emBy = platB - 11.5;
+        let emTxt = emCands[emCands.length - 1];
+        for (const cand of emCands) {
+          const cwCand = ctx.measureText(cand).width + 7.5;
+          if (stgPill.x + stgPill.w + 5 + cwCand <= platR - 5) {
+            emTxt = cand;
+            break;
+          }
+        }
+        const emW = ctx.measureText(emTxt).width + 7.5;
+        const emBx = platR - emW - 5;
+        const emBy = platB - pillHStd * 0.5 - 4.5;
         const emTgtX = Math.min(platR - 14, c.cx + c.rad * 0.68);
-        drawTopLeader(emBx + emW * 0.55, emBy - (topLblFont + 5) * 0.5, emTgtX, c.cy + 1.5, '#38bdf8');
+        drawTopLeader(emBx + emW * 0.55, emBy - pillHStd * 0.5, emTgtX, c.cy + 1.5, '#38bdf8');
         drawTopPill(emTxt, emBx, emBy, '#0369a1', 'rgba(240, 249, 255, 0.96)', '#0284c7');
 
         // Left / Right beam & L2 badges placed cleanly INSIDE the open ATM boundary with light opaque pills (never clipped!)
         const drawTopTwoLinePill = (line1, line2, bx, cy, fg, bg, bdr) => {
-          const f2 = Math.max(6.9, topLblFont - 0.2);
+          const f2 = Math.max(6.0, topLblFont - 0.25);
           ctx.font = `700 ${f2}px "SF Mono", "JetBrains Mono", monospace`;
-          const w = Math.max(ctx.measureText(line1).width, ctx.measureText(line2).width) + 9;
-          const lineStep = f2 + 2.4;
-          const h = lineStep * 2 + 4.4;
+          const w = Math.max(ctx.measureText(line1).width, ctx.measureText(line2).width) + 8;
+          const lineStep = f2 + 2.2;
+          const h = lineStep * 2 + 4.0;
           ctx.fillStyle = bg;
           ctx.strokeStyle = bdr;
           ctx.lineWidth = 0.95;
@@ -3932,20 +3995,25 @@
           return { x: bx, y: cy - h * 0.5, w, h };
         };
 
-        const sideFont2 = Math.max(6.9, topLblFont - 0.2);
-        const sidePillH = (sideFont2 + 2.4) * 2 + 4.4;
+        const sideFont2 = Math.max(6.0, topLblFont - 0.25);
+        const sidePillH = (sideFont2 + 2.2) * 2 + 4.0;
         ctx.font = `700 ${sideFont2}px "SF Mono", "JetBrains Mono", monospace`;
-        const l2RightW = Math.max(ctx.measureText('Brewster').width, ctx.measureText('10 kHz L2').width) + 9;
+        const l2RightW = Math.max(ctx.measureText('Brewster').width, ctx.measureText('10 kHz L2').width) + 8;
 
         // Left: Rofin CO₂ / 10.6 µm → strictly inside left boundary, cleanly below red incoming ray & clear of corner pills
-        const co2PillCy = Math.min(platB - 20 - sidePillH * 0.5, c.cy + 6 + sidePillH * 0.5);
-        drawTopTwoLinePill('Rofin CO₂', '10.6 µm →', platL + 6, co2PillCy, '#991b1b', 'rgba(254, 242, 242, 0.96)', '#dc2626');
+        const co2PillCy = Math.min(stgPill.y - 4 - sidePillH * 0.5, c.cy + 6 + sidePillH * 0.5);
+        if (co2PillCy - sidePillH * 0.5 >= c.cy + 3) {
+          drawTopTwoLinePill('Rofin CO₂', '10.6 µm →', platL + 5, co2PillCy, '#991b1b', 'rgba(254, 242, 242, 0.96)', '#dc2626');
+        }
 
-        // Right: Brewster / 10 kHz L2 strictly inside right boundary, cleanly above cyan outgoing sightline & clear of leaders
-        const l2PillCy = Math.max(platT + 20 + sidePillH * 0.5, c.cy - 6 - sidePillH * 0.5);
-        drawTopTwoLinePill('Brewster', '10 kHz L2', platR - l2RightW - 6, l2PillCy, '#0369a1', 'rgba(240, 249, 255, 0.96)', '#0284c7');
+        // Right: Brewster / 10 kHz L2 strictly inside right boundary, cleanly above cyan outgoing sightline & clear of Skirt pills
+        const lowSkBot = lowSkBy + pillHStd * 0.5;
+        const l2PillCy = Math.max(lowSkBot + 4 + sidePillH * 0.5, c.cy - 6 - sidePillH * 0.5);
+        if (l2PillCy + sidePillH * 0.5 <= c.cy - 3) {
+          drawTopTwoLinePill('Brewster', '10 kHz L2', platR - l2RightW - 5, l2PillCy, '#0369a1', 'rgba(240, 249, 255, 0.96)', '#0284c7');
+        }
 
-        // Bottom concise engineering captions (strictly centered on full canvas width, never overflows!)
+        // Bottom 2-line full-width engineering captions (strictly centered on cw * 0.5, never overflows!)
         const botY1 = Math.min(ch - 18, platB + 16);
         const botY2 = Math.min(ch - 7, botY1 + 11);
         const fullTopCx = cw * 0.5;
@@ -3954,7 +4022,7 @@
         ctx.fillStyle = '#334155';
         ctx.font = '600 7.6px "Helvetica Neue", "Inter", "PingFang TC", sans-serif';
         ctx.fillText(
-          '純單光束 Rofin CO₂ 10.6 µm Line Beam (25 mm × 100 µm ⊥ vₓ) · 雙層水冷 Skirt (500: Lower 齊平 / Upper 外階) · 右側 Brewster 10 kHz Emission',
+          '純單光束 Rofin CO₂ 10.6 µm Line Beam (7.6 mm × 60 µm ⊥ vₓ) · 79-Scan Line-Arc-Line (Step 3.8 mm, 50% Overlap / 2X, US8314360B2) · 雙層水冷 Skirt (500)',
           fullTopCx,
           botY1,
           maxTopCapW
@@ -3962,7 +4030,7 @@
         ctx.fillStyle = '#64748b';
         ctx.font = '500 7.3px "Helvetica Neue", "Inter", "PingFang TC", sans-serif';
         ctx.fillText(
-          '開放式常壓周圍氣氛（Open ATM Boundary, ~760 Torr），無真空腔與無 LSA201 微腔',
+          '開放式常壓周圍氣氛（Open ATM Boundary, ~760 Torr），無真空腔與無 LSA201 微腔 · 切線進出 θ_C 防迎光側 Edge Burn',
           fullTopCx,
           botY2,
           maxTopCapW
@@ -4683,6 +4751,735 @@
         ctx.fillStyle = i === 0 ? '#1d4ed8' : '#111827';
         ctx.fillText(lines[i], bx + 9, by + 7 + i * 15.2);
       }
+      ctx.restore();
+    }
+
+    /**
+     * Veeco LSA101® (v89) Right-Column 79-Scan Line-Arc-Line Trajectory Diagram
+     * (Ultratech/Veeco US8314360B2 Fig. 4 / 10 / 11: R_arc = R - w_E, Step = 3.8 mm, 50% Overlap / 2X).
+     */
+    drawLsaArcScanPanel(ctx) {
+      const rp = this.lsaRightPanel;
+      const s = this.solver;
+      if (!rp || !s || !s.isVeecoLsa) return;
+
+      const { x: rx, y: ry, w: rw, h: rh } = rp;
+      const lsa = s.lsaThermalModel ? s.lsaThermalModel.getState() : null;
+      const simT = (lsa && Number.isFinite(lsa.simTime)) ? lsa.simTime : (Number.isFinite(s.simTime) ? s.simTime : 0.40);
+
+      // Map simulation time smoothly so t = 0.40s lands cleanly on Scan #26 / 79 (upper-mid wafer, clear of Zoom Inset)
+      const N_SCANS = 79;
+      const scanPeriodSec = 1.25;
+      const phaseFloat = 25.45 + (simT - 0.40) / scanPeriodSec;
+      const activeIdx = ((Math.floor(phaseFloat) % N_SCANS) + N_SCANS) % N_SCANS;
+      const passFrac = ((phaseFloat % 1) + 1) % 1;
+
+      // Wafer & panel layout (scaled smoothly across Split View ~223x201 and Full Top View ~510x432)
+      const isSpacious = rw >= 330 && rh >= 280;
+      const wcx = Math.round(rx + rw * (isSpacious ? 0.425 : 0.415));
+      const wcy = Math.round(ry + rh * (isSpacious ? 0.515 : 0.505));
+      const wR = Math.max(44, Math.min(rw * (isSpacious ? 0.275 : 0.255), rh * (isSpacious ? 0.365 : 0.340)));
+      const mmToPx = wR / 150.0;
+
+      // Line-Arc-Line physical geometry (US8314360B2):
+      //   R = 150 mm, w_E = 2.5 mm, R_arc = R - w_E = 147.5 mm, L = 7.6 mm, Step = 3.8 mm (50% Overlap / 2X)
+      //   Single smooth continuous circular bow inside the wafer (zero central V-kink at x = 0),
+      //   smoothly transitioning C1-tangentially to straight entry/exit lines outside the wafer rim.
+      const R_WAFER_MM = 150.0;
+      const W_EXCL_MM = 2.5;
+      const R_ARC_MM = R_WAFER_MM - W_EXCL_MM; // 147.5 mm
+      const R_BOW_MM = 2.4 * R_ARC_MM; // 354 mm single smooth circular bow across full Ø300 mm wafer
+
+      const bowOffsetMm = (ax) => R_BOW_MM - Math.sqrt(Math.max(0, R_BOW_MM * R_BOW_MM - ax * ax));
+
+      const solveWaferHalfWidthMm = (yBaseMm) => {
+        let lo = 0.0;
+        let hi = R_WAFER_MM;
+        for (let it = 0; it < 16; it++) {
+          const mid = 0.5 * (lo + hi);
+          const ym = yBaseMm + bowOffsetMm(mid);
+          if (mid * mid + ym * ym <= R_WAFER_MM * R_WAFER_MM) lo = mid;
+          else hi = mid;
+        }
+        return lo;
+      };
+
+      // Precompute 79 scan geometry records (k = 0..78 from top to bottom)
+      const leadOutPx = isSpacious ? 6.5 : 4.5;
+      const overMm = Math.min(16.0, Math.max(5.5, leadOutPx / Math.max(0.1, mmToPx)));
+      const scans = new Array(N_SCANS);
+      for (let k = 0; k < N_SCANS; k++) {
+        const yBaseMm = -145.5 + (k / (N_SCANS - 1)) * 291.0;
+        const xEdgeMm = solveWaferHalfWidthMm(yBaseMm);
+        const yEdgeOffMm = bowOffsetMm(xEdgeMm);
+        const alphaEdge = Math.asin(Math.min(0.96, xEdgeMm / R_BOW_MM));
+        const tanSlope = Math.tan(alphaEdge);
+        const xOutMm = Math.min(R_WAFER_MM + overMm, xEdgeMm + overMm);
+        scans[k] = {
+          k,
+          yBaseMm,
+          xEdgeMm,
+          yEdgeOffMm,
+          alphaEdge,
+          tanSlope,
+          xOutMm,
+          dir: (k % 2 === 0) ? 1 : -1 // even: left -> right, U-turn on right; odd: right -> left, U-turn on left
+        };
+      }
+
+      const evalScanPt = (sc, xMm) => {
+        const ax = Math.abs(xMm);
+        const offMm = ax <= sc.xEdgeMm
+          ? bowOffsetMm(ax)
+          : (sc.yEdgeOffMm + sc.tanSlope * (ax - sc.xEdgeMm));
+        return {
+          x: wcx + xMm * mmToPx,
+          y: wcy + (sc.yBaseMm + offMm) * mmToPx
+        };
+      };
+
+      // Draw exact smooth circular arc inside wafer (ctx.arc) + C1-tangent straight lines outside wafer
+      const traceScanCurve = (sc, skipSide) => {
+        const cyArc = wcy + (sc.yBaseMm + R_BOW_MM) * mmToPx;
+        const rArcPx = R_BOW_MM * mmToPx;
+        const aLeft = -Math.PI * 0.5 - sc.alphaEdge;
+        const aRight = -Math.PI * 0.5 + sc.alphaEdge;
+
+        if (skipSide !== -1) {
+          const pLeftOut = evalScanPt(sc, -sc.xOutMm);
+          ctx.moveTo(pLeftOut.x, pLeftOut.y);
+        } else {
+          const pLeftEdge = evalScanPt(sc, -sc.xEdgeMm);
+          ctx.moveTo(pLeftEdge.x, pLeftEdge.y);
+        }
+        ctx.arc(wcx, cyArc, rArcPx, aLeft, aRight, false);
+        if (skipSide !== 1) {
+          const pRightOut = evalScanPt(sc, sc.xOutMm);
+          ctx.lineTo(pRightOut.x, pRightOut.y);
+        }
+      };
+
+      // Compact turnaround loops for the 78 background U-turns
+      const computeUTurnGeom = (kIdx) => {
+        const kA = Math.min(N_SCANS - 2, Math.max(0, kIdx));
+        const scA = scans[kA];
+        const scB = scans[kA + 1];
+        const side = scA.dir; // +1 right U-turn, -1 left U-turn
+        const p1 = evalScanPt(scA, side * scA.xOutMm);
+        const p2 = evalScanPt(scB, side * scB.xOutMm);
+        const bulgePx = Math.max(3.6, Math.min(6.8, wR * 0.055));
+        const c1x = Math.max(rx + 5, Math.min(rx + rw - 5, p1.x + side * bulgePx));
+        const c2x = Math.max(rx + 5, Math.min(rx + rw - 5, p2.x + side * bulgePx));
+        return { side, p1, p2, c1x, c2x };
+      };
+
+      // Clear C1-tangent semicircular / hairpin outside-wafer U-turn for active Scan #k -> Scan #k+1 (10-14 px outside rim)
+      const computeActiveUTurnGeom = (kIdx) => {
+        const kA = Math.min(N_SCANS - 2, Math.max(0, kIdx));
+        const scA = scans[kA];
+        const scB = scans[kA + 1];
+        const side = scA.dir; // +1 right U-turn, -1 left U-turn
+        const pEdge1 = evalScanPt(scA, side * scA.xEdgeMm);
+        const pEdge2 = evalScanPt(scB, side * scB.xEdgeMm);
+
+        // Local tangent unit vector u (outward along exit tangent) & downward normal n
+        const cosA = Math.cos(scA.alphaEdge);
+        const sinA = Math.sin(scA.alphaEdge);
+        const ux = side * cosA;
+        const uy = sinA;
+        const nx = -side * sinA;
+        const ny = cosA;
+
+        // Extend 11.5-13.5 px outside wafer rim (clamped safely inside right-panel border)
+        const availOutX = side > 0 ? (rx + rw - 7 - pEdge1.x) : (pEdge1.x - (rx + 7));
+        const desiredReach = isSpacious ? 13.5 : 11.5;
+        const reachPx = Math.max(8.0, Math.min(desiredReach, availOutX / Math.max(0.55, cosA)));
+        const loopH = isSpacious ? 9.6 : 7.8;
+
+        const cp1x = pEdge1.x + ux * (reachPx * 0.65);
+        const cp1y = pEdge1.y + uy * (reachPx * 0.65);
+
+        const apexX = pEdge1.x + ux * reachPx + nx * (loopH * 0.50);
+        const apexY = pEdge1.y + uy * reachPx + ny * (loopH * 0.50);
+
+        const cp2x = apexX - nx * (loopH * 0.46);
+        const cp2y = apexY - ny * (loopH * 0.46);
+
+        const cp3x = apexX + nx * (loopH * 0.44);
+        const cp3y = apexY + ny * (loopH * 0.44);
+
+        const cp4x = pEdge2.x + ux * (reachPx * 0.52) + nx * (loopH * 0.72);
+        const cp4y = pEdge2.y + uy * (reachPx * 0.52) + ny * (loopH * 0.72);
+
+        const angApex = Math.atan2(ny, nx);
+        return {
+          side,
+          pEdge1,
+          pEdge2,
+          cp1x, cp1y,
+          cp2x, cp2y,
+          apexX, apexY,
+          cp3x, cp3y,
+          cp4x, cp4y,
+          angApex
+        };
+      };
+
+      ctx.save();
+
+      // 1. Light engineering panel frame (#f8fafc + #cbd5e1 border) & strict interior clip
+      this.roundRect(ctx, rx, ry, rw, rh, 3);
+      ctx.fillStyle = '#f8fafc';
+      ctx.fill();
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 1.1;
+      ctx.stroke();
+
+      ctx.beginPath();
+      this.roundRect(ctx, rx + 0.5, ry + 0.5, rw - 1, rh - 1, 2.5);
+      ctx.clip();
+
+      // Subtle architectural micro-grid inside right panel
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.12)';
+      ctx.lineWidth = 0.7;
+      for (let gx = rx + 24; gx < rx + rw; gx += 24) {
+        ctx.beginPath(); ctx.moveTo(gx, ry); ctx.lineTo(gx, ry + rh); ctx.stroke();
+      }
+      for (let gy = ry + 24; gy < ry + rh; gy += 24) {
+        ctx.beginPath(); ctx.moveTo(rx, gy); ctx.lineTo(rx + rw, gy); ctx.stroke();
+      }
+
+      // 2. 300 mm Blue-Gray Silicon Wafer Disk (R = 150 mm) + 6 o'clock Notch + Edge Exclusion Ring (w_E = 2.5 mm)
+      const wGrad = ctx.createRadialGradient(wcx - wR * 0.25, wcy - wR * 0.25, wR * 0.08, wcx, wcy, wR);
+      wGrad.addColorStop(0.0, '#dce5f0');
+      wGrad.addColorStop(0.65, '#cbd5e1');
+      wGrad.addColorStop(1.0, '#94a3b8');
+      ctx.fillStyle = wGrad;
+      ctx.beginPath();
+      ctx.arc(wcx, wcy, wR, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Crisp dark blue-gray wafer rim
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.arc(wcx, wcy, wR, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // 6 o'clock Orientation Notch on wafer bottom perimeter
+      const notchR = Math.max(2.6, Math.min(4.2, wR * 0.032));
+      ctx.fillStyle = '#f8fafc';
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.arc(wcx, wcy + wR, notchR, Math.PI, 0, false);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Dashed Edge Exclusion Ring (w_E = 2.5 mm, physical radius wR * 147.5 / 150; min visual separation 2.4 px)
+      const exclR = Math.min(wR - 2.4, wR * (R_ARC_MM / R_WAFER_MM));
+      ctx.save();
+      ctx.strokeStyle = '#0369a1';
+      ctx.lineWidth = 0.95;
+      ctx.setLineDash([3.5, 2.5]);
+      ctx.beginPath();
+      ctx.arc(wcx, wcy, exclR, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+
+      // 3. All 78 Outside-Wafer U-turn Turnaround Loops (thin semi-transparent slate-blue, zero clutter)
+      ctx.save();
+      ctx.strokeStyle = 'rgba(100, 116, 139, 0.16)';
+      ctx.lineWidth = 0.65;
+      ctx.beginPath();
+      for (let k = 0; k < N_SCANS - 1; k++) {
+        if (k === activeIdx) continue;
+        const ug = computeUTurnGeom(k);
+        ctx.moveTo(ug.p1.x, ug.p1.y);
+        ctx.bezierCurveTo(ug.c1x, ug.p1.y, ug.c2x, ug.p2.y, ug.p2.x, ug.p2.y);
+      }
+      ctx.stroke();
+
+      // 4. All 79 Line-Arc-Line Scan Paths (crisp 0.65 px semi-transparent smooth circular arcs)
+      ctx.lineWidth = 0.65;
+      // 4a. Already-scanned passes (k < activeIdx)
+      ctx.strokeStyle = 'rgba(14, 116, 144, 0.28)';
+      ctx.beginPath();
+      for (let k = 0; k < activeIdx; k++) {
+        traceScanCurve(scans[k]);
+      }
+      ctx.stroke();
+
+      // 4b. Unscanned passes (k > activeIdx)
+      ctx.strokeStyle = 'rgba(100, 116, 139, 0.18)';
+      ctx.beginPath();
+      for (let k = activeIdx + 1; k < N_SCANS; k++) {
+        traceScanCurve(scans[k]);
+      }
+      ctx.stroke();
+      ctx.restore();
+
+      // 5. Highlighted Active Scan (#activeIdx + 1 / 79) + Clear Outside-Wafer Hairpin U-turn + Moving 7.6 mm Line Beam
+      const actScan = scans[activeIdx];
+      const actUIdx = activeIdx < N_SCANS - 1 ? activeIdx : (N_SCANS - 2);
+      const actUG = computeActiveUTurnGeom(actUIdx);
+
+      // 5a. Highlighted Outside-Wafer Semicircular / Hairpin U-turn in vibrant amber (#f59e0b, lineWidth 1.8) + directional arrowhead
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      const traceActiveUTurn = () => {
+        ctx.beginPath();
+        ctx.moveTo(actUG.pEdge1.x, actUG.pEdge1.y);
+        ctx.bezierCurveTo(actUG.cp1x, actUG.cp1y, actUG.cp2x, actUG.cp2y, actUG.apexX, actUG.apexY);
+        ctx.bezierCurveTo(actUG.cp3x, actUG.cp3y, actUG.cp4x, actUG.cp4y, actUG.pEdge2.x, actUG.pEdge2.y);
+      };
+      // Subtle amber outer glow for crisp visibility against background scan lines
+      ctx.strokeStyle = 'rgba(245, 158, 11, 0.24)';
+      ctx.lineWidth = 4.2;
+      traceActiveUTurn();
+      ctx.stroke();
+
+      ctx.strokeStyle = '#f59e0b';
+      ctx.lineWidth = 1.8;
+      traceActiveUTurn();
+      ctx.stroke();
+
+      // Crisp directional turnaround arrowhead aligned with exact hairpin tangent at apex
+      const arrLen = isSpacious ? 4.8 : 4.2;
+      const arrHalfW = isSpacious ? 2.7 : 2.3;
+      const tipX = actUG.apexX + Math.cos(actUG.angApex) * (arrLen * 0.58);
+      const tipY = actUG.apexY + Math.sin(actUG.angApex) * (arrLen * 0.58);
+      const baseX = actUG.apexX - Math.cos(actUG.angApex) * (arrLen * 0.42);
+      const baseY = actUG.apexY - Math.sin(actUG.angApex) * (arrLen * 0.42);
+      const pnx = -Math.sin(actUG.angApex);
+      const pny = Math.cos(actUG.angApex);
+      ctx.fillStyle = '#d97706';
+      ctx.beginPath();
+      ctx.moveTo(tipX, tipY);
+      ctx.lineTo(baseX + pnx * arrHalfW, baseY + pny * arrHalfW);
+      ctx.lineTo(baseX - pnx * arrHalfW, baseY - pny * arrHalfW);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+
+      // 5b. Highlighted Active Line-Arc-Line Scan Path in bold red-orange (#ef4444, lineWidth 2.0)
+      ctx.save();
+      ctx.strokeStyle = 'rgba(239, 68, 68, 0.25)';
+      ctx.lineWidth = 4.6;
+      ctx.beginPath();
+      traceScanCurve(actScan, actUG.side);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#ef4444';
+      ctx.lineWidth = 2.0;
+      ctx.beginPath();
+      traceScanCurve(actScan, actUG.side);
+      ctx.stroke();
+
+      // Moving 7.6 mm vertical line beam short marker & scan direction arrow along active scan
+      const xBeamMm = actScan.dir > 0
+        ? (-actScan.xEdgeMm * 0.85 + passFrac * (1.70 * actScan.xEdgeMm))
+        : (actScan.xEdgeMm * 0.85 - passFrac * (1.70 * actScan.xEdgeMm));
+      const beamPt = evalScanPt(actScan, xBeamMm);
+      const beamHalfH = Math.max(4.8, 0.5 * 7.6 * mmToPx * 1.45);
+
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = 'rgba(239, 68, 68, 0.85)';
+      ctx.lineWidth = 4.4;
+      ctx.beginPath();
+      ctx.moveTo(beamPt.x, beamPt.y - beamHalfH);
+      ctx.lineTo(beamPt.x, beamPt.y + beamHalfH);
+      ctx.stroke();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(beamPt.x, beamPt.y - beamHalfH + 0.8);
+      ctx.lineTo(beamPt.x, beamPt.y + beamHalfH - 0.8);
+      ctx.stroke();
+
+      // Scan direction arrow just ahead of the moving line beam
+      const aheadXMm = xBeamMm + actScan.dir * Math.min(26, actScan.xEdgeMm * 0.28);
+      const aheadPt = evalScanPt(actScan, Math.max(-actScan.xOutMm, Math.min(actScan.xOutMm, aheadXMm)));
+      const dirAng = Math.atan2(aheadPt.y - beamPt.y, aheadPt.x - beamPt.x);
+      const arrDist = Math.max(10, Math.min(18, wR * 0.14));
+      const arrTipX = beamPt.x + Math.cos(dirAng) * arrDist;
+      const arrTipY = beamPt.y + Math.sin(dirAng) * arrDist;
+      ctx.strokeStyle = '#b91c1c';
+      ctx.fillStyle = '#b91c1c';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(beamPt.x + Math.cos(dirAng) * 3.5, beamPt.y + Math.sin(dirAng) * 3.5);
+      ctx.lineTo(arrTipX, arrTipY);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(arrTipX, arrTipY);
+      ctx.lineTo(arrTipX - 4.8 * Math.cos(dirAng - 0.52), arrTipY - 4.8 * Math.sin(dirAng - 0.52));
+      ctx.lineTo(arrTipX - 4.8 * Math.cos(dirAng + 0.52), arrTipY - 4.8 * Math.sin(dirAng + 0.52));
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+
+      // 6. Tangent Entry/Exit Safe Polar Angle θ_C Geometry at Upper-Right Wafer Edge
+      const phiTheta = (-42 * Math.PI) / 180; // upper-right ~1:30 o'clock
+      const thEdgeX = wcx + Math.cos(phiTheta) * wR;
+      const thEdgeY = wcy + Math.sin(phiTheta) * wR;
+      ctx.save();
+      // Subtle horizontal reference axis & dashed radius from wafer center to entry/exit point
+      ctx.strokeStyle = '#0f766e';
+      ctx.lineWidth = 1.05;
+      ctx.setLineDash([3, 2.5]);
+      ctx.beginPath();
+      ctx.moveTo(wcx, wcy);
+      ctx.lineTo(thEdgeX, thEdgeY);
+      ctx.moveTo(wcx, wcy);
+      ctx.lineTo(wcx + wR * 0.42, wcy);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Polar angle arc θ_C at wafer center
+      const arcR = Math.max(14, Math.min(26, wR * 0.23));
+      ctx.strokeStyle = '#0f766e';
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.arc(wcx, wcy, arcR, phiTheta, 0, false);
+      ctx.stroke();
+      ctx.fillStyle = '#0f766e';
+      ctx.font = `700 ${isSpacious ? 7.6 : 6.4}px "SF Mono", "JetBrains Mono", monospace`;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('θ_C', wcx + arcR + 3, wcy - arcR * 0.34);
+
+      // Tangent direction segment at (thEdgeX, thEdgeY) perpendicular to radius
+      const tanAng = phiTheta + Math.PI * 0.5;
+      const tanHalfLen = Math.max(12, Math.min(20, wR * 0.17));
+      const t0x = thEdgeX - Math.cos(tanAng) * tanHalfLen;
+      const t0y = thEdgeY - Math.sin(tanAng) * tanHalfLen;
+      const t1x = thEdgeX + Math.cos(tanAng) * tanHalfLen;
+      const t1y = thEdgeY + Math.sin(tanAng) * tanHalfLen;
+      ctx.strokeStyle = '#0f766e';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(t0x, t0y);
+      ctx.lineTo(t1x, t1y);
+      ctx.stroke();
+      // Arrowhead on tangent entry/exit ray
+      ctx.fillStyle = '#0f766e';
+      ctx.beginPath();
+      ctx.moveTo(t1x, t1y);
+      ctx.lineTo(t1x - 4.5 * Math.cos(tanAng - 0.5), t1y - 4.5 * Math.sin(tanAng - 0.5));
+      ctx.lineTo(t1x - 4.5 * Math.cos(tanAng + 0.5), t1y - 4.5 * Math.sin(tanAng + 0.5));
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.strokeStyle = '#0f766e';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(thEdgeX, thEdgeY, 2.3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+
+      // 7. Crisp Non-Overlapping Labels & Leader Lines inside Right Panel
+      const lblFont = isSpacious ? 7.3 : 6.1;
+      const lblFontSm = isSpacious ? 6.8 : 5.7;
+
+      const drawRpPill = (txt, bx, by, fg, bg, bdr, fPx) => {
+        const fp = fPx || lblFont;
+        ctx.font = `700 ${fp}px "SF Mono", "JetBrains Mono", "PingFang TC", monospace`;
+        const pw = ctx.measureText(txt).width + 7.5;
+        const ph = fp + 4.4;
+        ctx.fillStyle = bg;
+        ctx.strokeStyle = bdr;
+        ctx.lineWidth = 0.9;
+        this.roundRect(ctx, bx, by, pw, ph, 2.2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = fg;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(txt, bx + pw * 0.5, by + ph * 0.5 + 0.3);
+        return { x: bx, y: by, w: pw, h: ph };
+      };
+
+      const drawRpPill2 = (l1, l2, bx, by, fg, bg, bdr, fPx) => {
+        const fp = fPx || lblFontSm;
+        ctx.font = `700 ${fp}px "SF Mono", "JetBrains Mono", "PingFang TC", monospace`;
+        const pw = Math.max(ctx.measureText(l1).width, ctx.measureText(l2).width) + 7.5;
+        const step = fp + 2.0;
+        const ph = step * 2 + 3.6;
+        ctx.fillStyle = bg;
+        ctx.strokeStyle = bdr;
+        ctx.lineWidth = 0.9;
+        this.roundRect(ctx, bx, by, pw, ph, 2.2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = fg;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(l1, bx + pw * 0.5, by + ph * 0.5 - step * 0.5 + 0.2);
+        ctx.fillText(l2, bx + pw * 0.5, by + ph * 0.5 + step * 0.5 + 0.2);
+        return { x: bx, y: by, w: pw, h: ph };
+      };
+
+      const drawRpLeader = (x1, y1, x2, y2, col) => {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(248, 250, 252, 0.92)';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 0.95;
+        ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+        ctx.fillStyle = col;
+        ctx.beginPath(); ctx.arc(x2, y2, 1.7, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      };
+
+      // 7a. Upper-Left Status Badge: 'Scan #k / 79 · R_arc = R − w_E'
+      const badgeTxt = `Scan #${activeIdx + 1} / 79 · R_arc = R − w_E`;
+      const badgePill = drawRpPill(badgeTxt, rx + 5, ry + 5, '#991b1b', 'rgba(254, 242, 242, 0.96)', '#ef4444', isSpacious ? 7.3 : 5.8);
+
+      // 7b. Upper-Right θ_C Callout: 'θ_C 切線進出（防迎光側 Edge Burn）' — guaranteed unclipped & non-overlapping
+      const thetaFull = 'θ_C 切線進出（防迎光側 Edge Burn）';
+      const availThetaW = Math.max(60, (rx + rw - 5) - (badgePill.x + badgePill.w + 5));
+      ctx.font = `700 ${lblFontSm}px "SF Mono", "JetBrains Mono", "PingFang TC", monospace`;
+      const thetaFullW = ctx.measureText(thetaFull).width + 7.5;
+      let thetaPill;
+      if (thetaFullW <= availThetaW) {
+        const thx = rx + rw - thetaFullW - 5;
+        const thy = ry + 5;
+        drawRpLeader(thx + thetaFullW * 0.35, thy + lblFontSm + 4.4, thEdgeX + 2, thEdgeY - 2, '#0f766e');
+        thetaPill = drawRpPill(thetaFull, thx, thy, '#0f766e', 'rgba(240, 253, 250, 0.96)', '#0f766e', lblFontSm);
+      } else {
+        const thL1 = 'θ_C 切線進出';
+        const thL2 = '防迎光側 Edge Burn';
+        let thFont = lblFontSm;
+        ctx.font = `700 ${thFont}px "SF Mono", "JetBrains Mono", "PingFang TC", monospace`;
+        let th2W = Math.max(ctx.measureText(thL1).width, ctx.measureText(thL2).width) + 7.5;
+        if (th2W > availThetaW) {
+          thFont = Math.max(5.0, thFont * (availThetaW / th2W));
+          ctx.font = `700 ${thFont}px "SF Mono", "JetBrains Mono", "PingFang TC", monospace`;
+          th2W = Math.max(ctx.measureText(thL1).width, ctx.measureText(thL2).width) + 7.5;
+        }
+        const thx = Math.max(badgePill.x + badgePill.w + 4, rx + rw - th2W - 5);
+        const thy = ry + 5;
+        const th2H = (thFont + 2.0) * 2 + 3.6;
+        drawRpLeader(thx + th2W * 0.30, thy + th2H, thEdgeX + 2, thEdgeY - 2, '#0f766e');
+        thetaPill = drawRpPill2(thL1, thL2, thx, thy, '#0f766e', 'rgba(240, 253, 250, 0.96)', '#0f766e', thFont);
+      }
+
+      // 7c. Lower-Right Zoom Inset Box (ample margin so L = 7.6 mm & Step = 3.8 mm never clip or squash)
+      const insetW = Math.round(Math.max(114, Math.min(148, rw * 0.34)));
+      const insetH = Math.round(Math.max(58, Math.min(74, rh * 0.22)));
+      const insetX = rx + rw - insetW - 6;
+      const insetY = ry + rh - insetH - 6;
+
+      // 7d. 'Edge Excl. w_E' label (upper-left above wafer, strictly below status badge)
+      const exclAng = (-124 * Math.PI) / 180;
+      const exclPtX = wcx + Math.cos(exclAng) * exclR;
+      const exclPtY = wcy + Math.sin(exclAng) * exclR;
+      const exclTxt = 'Edge Excl. w_E';
+      ctx.font = `700 ${lblFontSm}px "SF Mono", "JetBrains Mono", monospace`;
+      const exclW = ctx.measureText(exclTxt).width + 7.5;
+      const exclBx = rx + 5;
+      const exclBy = badgePill.y + badgePill.h + 4;
+      drawRpLeader(exclBx + exclW * 0.72, exclBy + lblFontSm + 4.4, exclPtX, exclPtY, '#0369a1');
+      const exclPill = drawRpPill(exclTxt, exclBx, exclBy, '#0369a1', 'rgba(240, 249, 255, 0.96)', '#0284c7', lblFontSm);
+
+      // 7e. 'Ø300 mm Wafer' label (lower-left corner, pointing cleanly to lower-left wafer rim)
+      const wfrAng = (132 * Math.PI) / 180;
+      const wfrPtX = wcx + Math.cos(wfrAng) * wR;
+      const wfrPtY = wcy + Math.sin(wfrAng) * wR;
+      const wfrTxt = 'Ø300 mm Wafer';
+      ctx.font = `700 ${lblFontSm}px "SF Mono", "JetBrains Mono", monospace`;
+      const wfrW = ctx.measureText(wfrTxt).width + 7.5;
+      const wfrH = lblFontSm + 4.4;
+      const wfrBx = rx + 5;
+      const wfrBy = ry + rh - wfrH - 6;
+      drawRpLeader(wfrBx + wfrW * 0.65, wfrBy, wfrPtX, wfrPtY, '#334155');
+      const wfrPill = drawRpPill(wfrTxt, wfrBx, wfrBy, '#1e293b', 'rgba(255, 255, 255, 0.96)', '#475569', lblFontSm);
+
+      // 7f. Highlighted Outside-Wafer U-turn Callout: '晶圓外 U-turn 折返' pointing directly to clear hairpin apex
+      const utTxt = '晶圓外 U-turn 折返';
+      ctx.font = `700 ${lblFontSm}px "SF Mono", "JetBrains Mono", "PingFang TC", monospace`;
+      const utW = ctx.measureText(utTxt).width + 7.5;
+      const utH = lblFontSm + 4.4;
+      if (actUG.side < 0) {
+        // Left-side U-turn: tuck cleanly in left-top corridor above wafer curve (strictly below Edge Excl. & clear of wafer)
+        // or in lower-left corridor above Ø300 mm Wafer if U-turn is in lower half
+        const minUy = exclPill.y + exclPill.h + 4;
+        const maxUy = wfrPill.y - utH - 4;
+        const utBx = rx + 5;
+        const useTopLeftSlot = actUG.apexY <= wcy + wR * 0.25;
+        let utBy = useTopLeftSlot ? minUy : maxUy;
+        utBy = Math.max(minUy, Math.min(maxUy, utBy));
+        const leadX = Math.min(utBx + utW - 6, Math.max(utBx + 6, actUG.apexX));
+        const leadY = (utBy + utH * 0.5 < actUG.apexY) ? (utBy + utH) : utBy;
+        drawRpLeader(leadX, leadY, actUG.apexX, actUG.apexY, '#d97706');
+        drawRpPill(utTxt, utBx, utBy, '#b45309', 'rgba(255, 251, 235, 0.97)', '#f59e0b', lblFontSm);
+      } else {
+        // Right-side U-turn: place cleanly in right corridor strictly clear of hairpin apex, θ_C pill & Zoom Inset
+        const rightCorridorW = (rx + rw - 5) - Math.max(wcx + wR + 6, actUG.apexX + 5);
+        const minUy = thetaPill.y + thetaPill.h + 5;
+        if (utW <= rightCorridorW) {
+          const maxUy = insetY - utH - 5;
+          const utBy = Math.max(minUy, Math.min(maxUy, actUG.apexY - utH * 0.5));
+          const utBx = rx + rw - utW - 5;
+          drawRpLeader(utBx, utBy + utH * 0.5, actUG.apexX, actUG.apexY, '#d97706');
+          drawRpPill(utTxt, utBx, utBy, '#b45309', 'rgba(255, 251, 235, 0.97)', '#f59e0b', lblFontSm);
+        } else {
+          const utL1 = '晶圓外';
+          const utL2 = 'U-turn 折返';
+          ctx.font = `700 ${lblFontSm}px "SF Mono", "JetBrains Mono", "PingFang TC", monospace`;
+          const ut2W = Math.max(ctx.measureText(utL1).width, ctx.measureText(utL2).width) + 7.5;
+          const ut2H = (lblFontSm + 2.0) * 2 + 3.6;
+          const maxUy = insetY - ut2H - 5;
+          let utBy = Math.max(minUy, Math.min(maxUy, actUG.apexY - ut2H * 0.5));
+          if (ut2W > rightCorridorW) {
+            // Steer cleanly above or below apex so pill never sits over the hairpin loop
+            utBy = (actUG.apexY - minUy >= maxUy - actUG.apexY) ? minUy : maxUy;
+          }
+          const utBx = rx + rw - ut2W - 5;
+          const leadX = (utBx > actUG.apexX + 2) ? utBx : (utBx + ut2W * 0.35);
+          const leadY = (utBy + ut2H < actUG.apexY - 2) ? (utBy + ut2H) : ((utBy > actUG.apexY + 2) ? utBy : (utBy + ut2H * 0.5));
+          drawRpLeader(leadX, leadY, actUG.apexX, actUG.apexY, '#d97706');
+          drawRpPill2(utL1, utL2, utBx, utBy, '#b45309', 'rgba(255, 251, 235, 0.97)', '#f59e0b', lblFontSm);
+        }
+      }
+
+      // 8. Draw Lower-Right Zoom Inset ('局部放大 · 50% Overlap (2X)')
+      ctx.save();
+      ctx.fillStyle = '#ffffff';
+      ctx.strokeStyle = '#64748b';
+      ctx.lineWidth = 1.0;
+      this.roundRect(ctx, insetX, insetY, insetW, insetH, 2.5);
+      ctx.fill();
+      ctx.stroke();
+
+      // Zoom Inset Title
+      const inHdrFont = insetW >= 132 ? 7.0 : 6.1;
+      ctx.fillStyle = '#0f172a';
+      ctx.font = `700 ${inHdrFont}px "Helvetica Neue", "Inter", "PingFang TC", sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('局部放大 · 50% Overlap (2X)', insetX + insetW * 0.5, insetY + 8.0, insetW - 6);
+
+      // Subtle divider below header
+      ctx.strokeStyle = '#e2e8f0';
+      ctx.lineWidth = 0.8;
+      ctx.beginPath();
+      ctx.moveTo(insetX + 3, insetY + 14.5);
+      ctx.lineTo(insetX + insetW - 3, insetY + 14.5);
+      ctx.stroke();
+
+      // Two adjacent overlapping scan ribbons (Scan #k blue + Scan #k+1 orange, 50% overlap hatched '2X')
+      const ribX = insetX + 5;
+      const ribW = Math.round(insetW * 0.37);
+      const ribY0 = insetY + 18.0;
+      const bandH = Math.max(20, Math.round((insetH - 23) * (2 / 3)));
+      const halfBand = bandH * 0.5;
+      const ovY = ribY0 + halfBand;
+
+      // Scan #k (upper ribbon, light blue)
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.28)';
+      ctx.strokeStyle = '#0284c7';
+      ctx.lineWidth = 0.9;
+      ctx.fillRect(ribX, ribY0, ribW, bandH);
+      ctx.strokeRect(ribX, ribY0, ribW, bandH);
+
+      // Scan #k+1 (lower ribbon, light orange)
+      ctx.fillStyle = 'rgba(251, 146, 60, 0.28)';
+      ctx.strokeStyle = '#ea580c';
+      ctx.lineWidth = 0.9;
+      ctx.fillRect(ribX, ovY, ribW, bandH);
+      ctx.strokeRect(ribX, ovY, ribW, bandH);
+
+      // 50% Overlap zone (amber fill + diagonal hatch + bold '2X')
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(ribX, ovY, ribW, halfBand);
+      ctx.clip();
+      ctx.fillStyle = 'rgba(245, 158, 11, 0.26)';
+      ctx.fillRect(ribX, ovY, ribW, halfBand);
+      ctx.strokeStyle = 'rgba(217, 119, 6, 0.48)';
+      ctx.lineWidth = 0.75;
+      for (let d = -halfBand; d < ribW + halfBand; d += 5) {
+        ctx.beginPath();
+        ctx.moveTo(ribX + d, ovY + halfBand);
+        ctx.lineTo(ribX + d + halfBand, ovY);
+        ctx.stroke();
+      }
+      ctx.restore();
+      ctx.strokeStyle = '#d97706';
+      ctx.lineWidth = 0.85;
+      ctx.strokeRect(ribX, ovY, ribW, halfBand);
+
+      // Tiny scan labels & bold '2X' inside ribbons
+      const ribFont = insetW >= 132 ? 6.2 : 5.4;
+      ctx.font = `700 ${ribFont}px "SF Mono", "JetBrains Mono", monospace`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#0369a1';
+      ctx.fillText('Scan #k', ribX + ribW * 0.5, ribY0 + halfBand * 0.52, ribW - 3);
+      ctx.fillStyle = '#c2410c';
+      ctx.fillText('Scan #k+1', ribX + ribW * 0.5, ovY + bandH * 0.75, ribW - 3);
+      // White halo behind '2X' for razor clarity over hatching
+      ctx.font = `700 ${ribFont + 0.6}px "SF Mono", "JetBrains Mono", monospace`;
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
+      ctx.lineWidth = 2.4;
+      ctx.strokeText('2X', ribX + ribW * 0.5, ovY + halfBand * 0.52);
+      ctx.fillStyle = '#92400e';
+      ctx.fillText('2X', ribX + ribW * 0.5, ovY + halfBand * 0.52);
+
+      // Double-headed vertical dimension arrows on right side of ribbons: L = 7.6 mm & Step = 3.8 mm
+      const drawDimArrowV = (ax, yA, yB, col) => {
+        ctx.strokeStyle = col;
+        ctx.fillStyle = col;
+        ctx.lineWidth = 0.9;
+        ctx.beginPath();
+        ctx.moveTo(ax, yA + 1.5);
+        ctx.lineTo(ax, yB - 1.5);
+        ctx.stroke();
+        // Top arrowhead
+        ctx.beginPath();
+        ctx.moveTo(ax, yA);
+        ctx.lineTo(ax - 2.0, yA + 3.0);
+        ctx.lineTo(ax + 2.0, yA + 3.0);
+        ctx.closePath();
+        ctx.fill();
+        // Bottom arrowhead
+        ctx.beginPath();
+        ctx.moveTo(ax, yB);
+        ctx.lineTo(ax - 2.0, yB - 3.0);
+        ctx.lineTo(ax + 2.0, yB - 3.0);
+        ctx.closePath();
+        ctx.fill();
+        // Tiny horizontal extension ticks
+        ctx.beginPath();
+        ctx.moveTo(ax - 2.5, yA); ctx.lineTo(ax + 2.2, yA);
+        ctx.moveTo(ax - 2.5, yB); ctx.lineTo(ax + 2.2, yB);
+        ctx.stroke();
+      };
+
+      const arrX = ribX + ribW + 5.5;
+      const dimTxtX = arrX + 4.5;
+      const dimMaxW = Math.max(42, insetX + insetW - 4 - dimTxtX);
+      const dimFont = insetW >= 132 ? 6.4 : 5.5;
+
+      drawDimArrowV(arrX, ribY0, ribY0 + bandH - 0.5, '#0369a1');
+      drawDimArrowV(arrX, ribY0 + bandH + 0.5, ribY0 + bandH + halfBand, '#b45309');
+
+      ctx.font = `700 ${dimFont}px "SF Mono", "JetBrains Mono", monospace`;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#0369a1';
+      ctx.fillText('L = 7.6 mm', dimTxtX, ribY0 + halfBand, dimMaxW);
+      ctx.fillStyle = '#b45309';
+      ctx.fillText('Step = 3.8 mm', dimTxtX, ribY0 + bandH + halfBand * 0.52, dimMaxW);
+
+      ctx.restore();
       ctx.restore();
     }
 

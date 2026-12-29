@@ -1944,7 +1944,7 @@
         const chuckC = lsa ? lsa.T_chuck : (s.params.chuckTempC || 400);
         const stageOffsetXMm = lsa ? lsa.stageOffsetXMm : 0;
         const stageVelDir = lsa ? (lsa.stageVelDir || 1) : 1;
-        const scanSpeedMmS = lsa ? lsa.scanSpeedMmS : 250;
+        const scanSpeedMmS = lsa ? lsa.scanSpeedMmS : 150;
         const cwNow = this.canvasW || (r.x + r.w + (this.padR || 150));
 
         const chamL = xChamPx;
@@ -7029,7 +7029,7 @@
         const peakC = Math.round(lsa ? lsa.T_peak_surface : 1300);
         const chuckC = Math.round(lsa ? lsa.T_chuck : 400);
         const dwellMs = lsa ? lsa.dwellTimeMs : 0.4;
-        const speedMmS = Math.round(lsa ? lsa.scanSpeedMmS : 250);
+        const speedMmS = Math.round(lsa ? lsa.scanSpeedMmS : 150);
         const pKw = lsa ? lsa.laserPowerDensityKwCm2 : 58.5;
         const fluJ = lsa && Number.isFinite(lsa.absorbedFluenceJCm2) ? lsa.absorbedFluenceJCm2.toFixed(1) : '15.4';
         const cwEff = cw || (r.x + r.w + (this.padR || 150));

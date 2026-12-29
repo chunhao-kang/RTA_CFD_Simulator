@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>300mm RTA / RTP / DSA / Pyra / Helios / FLA / Veeco LSA101® — 2D Coupled CFD Solver (v89)</title>
-  <link rel="stylesheet" href="styles.css?v=89" />
+  <title>300mm RTA / RTP / DSA / Pyra / Helios / FLA / Veeco LSA101® — 2D Coupled CFD Solver (v90)</title>
+  <link rel="stylesheet" href="styles.css?v=90" />
 </head>
 <body>
   <div class="app-shell">
@@ -513,7 +513,7 @@
           </div>
 
           <div id="heliosAtmInfo" class="mwbc-info-line mono">ATM 760 Torr · O₂ &lt; 1 ppm · 6×60° 薄型 SiC Guide Ring / HotShield™ · 90 RPM</div>
-          <p id="heliosAssumptionsNote" class="hint-text helios-assumptions-note">依實機確認之 WO2009109896A1（Fig. 1–6）與 US6752625B1（Fig. 1 &amp; Fig. 4）結構繪製：上下單層同方向平行線性鹵素燈陣列 (18/19)、多孔石英分氣板 (36)、開口 Collar Ring (38)、折彎壓扁 TGF 管 (40)、右側多層分區多孔側進氣板 (26/60/61)、下方中心軸承旋轉 Wafer Tray (22/32)、6 片各 60° 薄型 SiC Guide Ring / HotShield™ ＋下方靜止石英支撐柱／肋 (32)、石英環底座 Ring Basement (30) 與支腳 (31)（與晶圓同級厚度、薄片下方空開並與旋轉 Wafer Tray 保持清晰間隙，重疊寬度與微間隙採示意／離散化設定）與左側門端常壓背壓排氣 (14)。Lower Quartz (7) 正中央上方不貫穿中心軸承盲孔／凹座，內置 Cage / Ball 軸承承載 Ø~10 mm Wafer Tray 中心軸心旋轉，下石英壁底面保持完整氣密。註：Ripple™ Pyrometer（Wafer Pyro + Lamp Pyro，安裝位置未揭露）波段／數量與頂針機構未公開，不套用 AMAT 三頂針升降。</p>
+          <p id="heliosAssumptionsNote" class="hint-text helios-assumptions-note">依實機確認之 WO2009109896A1（Fig. 1–6）與 US6752625B1（6×60° 分片薄型 SiC 環）結構繪製：上下單層同方向平行線性鹵素燈陣列 (18/19)、多孔石英分氣板 (36)、開口 Collar Ring (38)、折彎壓扁 TGF 管 (40)、右側多層分區多孔側進氣板 (26/60/61)、下方中心軸承旋轉 Wafer Tray (22/32)、6 片各 60° 薄型 SiC Guide Ring / HotShield™（與晶圓同級厚度、內緣以非接觸微間隙微幅覆蓋晶圓最外緣、薄片下方完全空開，重疊寬度與微間隙採示意／離散化設定；下方支撐結構未揭露，採懸空示意不臆測繪製）與左側門端常壓背壓排氣 (14)。Lower Quartz (7) 正中央上方不貫穿中心軸承盲孔／凹座，內置 Cage / Ball 軸承承載 Ø~10 mm Wafer Tray 中心軸心旋轉，下石英壁底面保持完整氣密。註：Ripple™ Pyrometer（Wafer Pyro + Lamp Pyro，安裝位置未揭露）波段／數量與頂針機構未公開，不套用 AMAT 三頂針升降。</p>
         </section>
 
         <!-- 6 (SCREEN LA-3000-F Mode). Xenon Flash Lamp Annealer Two-Stage Controls -->
@@ -945,7 +945,7 @@
             <div id="heliosKpiRippleTemp" class="kpi-value mono">1050.0 °C</div>
             <div id="heliosKpiRippleSub" class="kpi-sub mono">Active ε_eff 0.68 · MBC 鎖定</div>
           </div>
-          <div class="helios-kpi-card" title="跨 300 mm 晶圓徑向溫差 ΔT 與 6 片各 60° 薄型 SiC Guide Ring / HotShield™ ＋下方石英支撐柱與石英環底座（Ring Basement，US6752625B1）溫度">
+          <div class="helios-kpi-card" title="跨 300 mm 晶圓徑向溫差 ΔT 與 6 片各 60° 薄型 SiC Guide Ring / HotShield™（US6752625B1，下方支撐結構未揭露，採懸空示意不臆測繪製）溫度">
             <div class="kpi-label">徑向 ΔT · HotShield™</div>
             <div class="dsa-shock-row">
               <span id="heliosKpiDeltaT" class="kpi-value mono">1.8 °C</span>
@@ -1205,19 +1205,19 @@
   </div>
 
   <!-- Scripts loaded in clean dependency order (works over both HTTP and direct file://) -->
-  <script src="js/constants.js?v=89"></script>
-  <script src="js/colormaps.js?v=89"></script>
-  <script src="js/thermalModel.js?v=89"></script>
-  <script src="js/dsaThermalModel.js?v=89"></script>
-  <script src="js/pyraThermalModel.js?v=89"></script>
-  <script src="js/heliosThermalModel.js?v=89"></script>
-  <script src="js/flaThermalModel.js?v=89"></script>
-  <script src="js/lsaThermalModel.js?v=89"></script>
-  <script src="js/solver.js?v=89"></script>
-  <script src="js/topSolver.js?v=89"></script>
-  <script src="js/renderer.js?v=89"></script>
-  <script src="js/topRenderer.js?v=89"></script>
-  <script src="js/charts.js?v=89"></script>
-  <script src="js/app.js?v=89"></script>
+  <script src="js/constants.js?v=90"></script>
+  <script src="js/colormaps.js?v=90"></script>
+  <script src="js/thermalModel.js?v=90"></script>
+  <script src="js/dsaThermalModel.js?v=90"></script>
+  <script src="js/pyraThermalModel.js?v=90"></script>
+  <script src="js/heliosThermalModel.js?v=90"></script>
+  <script src="js/flaThermalModel.js?v=90"></script>
+  <script src="js/lsaThermalModel.js?v=90"></script>
+  <script src="js/solver.js?v=90"></script>
+  <script src="js/topSolver.js?v=90"></script>
+  <script src="js/renderer.js?v=90"></script>
+  <script src="js/topRenderer.js?v=90"></script>
+  <script src="js/charts.js?v=90"></script>
+  <script src="js/app.js?v=90"></script>
 </body>
 </html>

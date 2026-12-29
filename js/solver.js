@@ -55,7 +55,6 @@
   const CELL_HELIOS_LINER_PLATE = 33; // Mattson Helios® XP (WO2009109896A1 Fig. 1): Porous Quartz Distribution Plate / Liner Plate (36) solid rim (46) & solid webs
   const CELL_HELIOS_COLLAR_RING = 34; // Mattson Helios® XP (WO2009109896A1 Fig. 1-3): Open-Ring Collar Ring (38) enclosing upper plenum
   const CELL_HELIOS_CENTER_SHAFT = 35;// Mattson Helios® XP (WO2009109896A1 Fig. 1): Central Rotating Wafer Tray Shaft (32, Ø~10 mm)
-  const CELL_HELIOS_QUARTZ_SUPPORT = 36; // Mattson Helios® XP (US6752625B1 Fig. 1 & 4): Stationary Quartz Support Posts/Ribs (32), Ring Basement (30) & Feet (31)
 
   // Face boundary flags
   const FACE_INTERIOR = 0;
@@ -1356,8 +1355,8 @@
         // 6-Segment Thin SiC Guide Ring / HotShield™ (US6752625B1 Fig. 1 & Fig. 4, 示意／離散化設定):
         //   - Thin SiC plate (2 vertical cells = ~1.64 mm, wafer-scale thickness) suspended at a 1-cell non-contact
         //     micro-gap above the 300 mm wafer outer edge (inner lip overhangs ~7 mm over wafer outer edge)
-        //   - Space beneath the thin SiC plate is OPEN FLUID (thick downward block removed), locally supported only
-        //     by slender stationary quartz support posts/ribs (32), quartz ring basement (30), and feet (31)
+        //   - Space beneath the thin SiC plate is completely OPEN FLUID (underside support structure is undisclosed
+        //     and omitted in v90 — floating schematic without speculative support geometry)
         const hsWidthCells = Math.max(16, Math.round(((gMm.hotShieldWidthMm || 24.0) * 1e-3) / this.dx));
         const hsLipOverlapCells = Math.max(4, Math.min(10, Math.round(((gMm.hotShieldLipOverlapMm || 7.0) * 1e-3) / this.dx)));
         const hsGapCellsY = Math.max(1, Math.min(2, Math.round(((gMm.hotShieldGapMm || 0.8) * 1e-3) / this.dy)));
@@ -1428,8 +1427,8 @@
         //    - Thin wafer-scale SiC ring plate at j = jHsThinBot..jHsThinTop (2 vertical cells),
         //      covering from outer edge (iHsOutL/R) inward over the wafer outer edge (iHsLipInL/R)
         //    - Preserves at least 1 open fluid row (j = jWaferTopH + 1 .. jHsThinBot - 1) above wafer edge
-        //    - Leaves the entire region below the thin ring (j < jHsThinBot) open fluid except for the
-        //      narrow stationary quartz support posts/ribs (32), quartz ring basement (30), and feet (31) below
+        //    - Leaves the entire region below the thin ring (j < jHsThinBot) completely open fluid (v90: underside
+        //      support structure is undisclosed and omitted so the thin SiC ring floats cleanly above wafer edge)
         for (let j = jHsThinBot; j <= jHsThinTop; j++) {
           for (let i = iHsOutL; i <= iHsLipInL; i++) {
             this.cellType[this.idx(i, j)] = CELL_HELIOS_HOTSHIELD;
@@ -1515,61 +1514,6 @@
           }
         }
 
-        // 6b. Stationary Quartz Support Structure beneath 6-Segment Thin SiC Guide Ring (US6752625B1 Fig. 1 & Fig. 4):
-        //     - Horizontal Quartz Ring Basement (30) strictly outside & clear of rotating Wafer Tray (22)
-        //     - Slender Vertical Quartz Support Posts / Ribs (32) rising from Ring Basement (30) to thin SiC ring underside
-        //     - Lower Quartz Projections / Feet (31) seating Ring Basement (30) onto Lower Quartz Wall (7)
-        //     - Keeps open fluid clearance beneath thin SiC ring, around posts/feet, and between (30) & Wafer Tray (22)
-        const jHsBaseBot = Math.min(jHsThinBot - 6, Math.max(jTrayTop + 1, jChannelBot + 9));
-        const jHsBaseTop = Math.min(jHsThinBot - 4, jHsBaseBot + 1);
-        const jHsPostBot = jHsBaseTop + 1;
-        const jHsPostTop = jHsThinBot - 1;
-        const jHsFootBot = jChannelBot;
-        const jHsFootTop = jHsBaseBot - 1;
-
-        const iHsBaseInL = Math.min(iHsBodyInL - 12, iTrayL - 6);
-        const iHsBaseOutL = Math.max(iChamL + 12, iHsOutL - 7);
-        const iHsBaseInR = Math.max(iHsBodyInR + 12, iTrayR + 6);
-        const iHsBaseOutR = Math.min(nx - 13, iHsOutR + 7);
-
-        const iHsPostL0 = iHsOutL + 2;
-        const iHsPostL1 = Math.min(iHsBaseInL - 2, iHsPostL0 + 2);
-        const iHsPostR1 = iHsOutR - 2;
-        const iHsPostR0 = Math.max(iHsBaseInR + 2, iHsPostR1 - 2);
-
-        const iHsFootL0 = iHsBaseOutL + 2;
-        const iHsFootL1 = Math.min(iHsPostL0 - 4, iHsFootL0 + 3);
-        const iHsFootR1 = iHsBaseOutR - 2;
-        const iHsFootR0 = Math.max(iHsPostR1 + 4, iHsFootR1 - 3);
-
-        // Horizontal Quartz Ring Basement (30)
-        for (let j = jHsBaseBot; j <= jHsBaseTop; j++) {
-          for (let i = iHsBaseOutL; i <= iHsBaseInL; i++) {
-            this.cellType[this.idx(i, j)] = CELL_HELIOS_QUARTZ_SUPPORT;
-          }
-          for (let i = iHsBaseInR; i <= iHsBaseOutR; i++) {
-            this.cellType[this.idx(i, j)] = CELL_HELIOS_QUARTZ_SUPPORT;
-          }
-        }
-        // Vertical Quartz Support Posts / Ribs (32)
-        for (let j = jHsPostBot; j <= jHsPostTop; j++) {
-          for (let i = iHsPostL0; i <= iHsPostL1; i++) {
-            this.cellType[this.idx(i, j)] = CELL_HELIOS_QUARTZ_SUPPORT;
-          }
-          for (let i = iHsPostR0; i <= iHsPostR1; i++) {
-            this.cellType[this.idx(i, j)] = CELL_HELIOS_QUARTZ_SUPPORT;
-          }
-        }
-        // Lower Quartz Projections / Feet (31) seated on Lower Quartz Wall (7)
-        for (let j = jHsFootBot; j <= jHsFootTop; j++) {
-          for (let i = iHsFootL0; i <= iHsFootL1; i++) {
-            this.cellType[this.idx(i, j)] = CELL_HELIOS_QUARTZ_SUPPORT;
-          }
-          for (let i = iHsFootR0; i <= iHsFootR1; i++) {
-            this.cellType[this.idx(i, j)] = CELL_HELIOS_QUARTZ_SUPPORT;
-          }
-        }
-
         // Central Rotating Shaft (32, Ø~10 mm) from lower drive (j=0) through Lower Quartz Wall opening up to Wafer Tray (22)
         for (let j = 0; j < jTrayBot; j++) {
           for (let i = iShaftL; i <= iShaftR; i++) {
@@ -1647,9 +1591,6 @@
           iCollarL0, iCollarL1, iCollarR0, iCollarR1,
           iHsOutL, iHsInL, iHsBodyInL, iHsLipInL, iHsLipInR, iHsBodyInR, iHsInR, iHsOutR,
           jHsBodyBot, jHsBodyTop, jHsLipBot, jHsLipTop, jHsThinBot, jHsThinTop,
-          iHsPostL0, iHsPostL1, iHsPostR0, iHsPostR1, jHsPostBot, jHsPostTop,
-          iHsBaseOutL, iHsBaseInL, iHsBaseInR, iHsBaseOutR, jHsBaseBot, jHsBaseTop,
-          iHsFootL0, iHsFootL1, iHsFootR0, iHsFootR1, jHsFootBot, jHsFootTop,
           iTrayL, iTrayR, jTrayBot, jTrayTop,
           iShaftL, iShaftR,
           iBearL, iBearR, jBearBot, jBearTop,
@@ -3417,11 +3358,6 @@
             this.T[id] = hSt
               ? Math.max(300.0, (0.20 * hSt.waferMeanTempC + 0.80 * hSt.lowerQuartzTempC) + 273.15)
               : Math.max(300.0, Twin + 0.24 * Math.max(0, Tw - Twin));
-          } else if (ct === CELL_HELIOS_QUARTZ_SUPPORT) {
-            const hSt = this.heliosThermalModel ? (this.heliosState || this.heliosThermalModel.getState()) : null;
-            this.T[id] = hSt
-              ? Math.max(300.0, (0.28 * hSt.hotShieldTempC + 0.72 * hSt.lowerQuartzTempC) + 273.15)
-              : Math.max(300.0, Twin + 0.30 * Math.max(0, Tw - Twin));
           } else if (ct === CELL_FLA_LAMP_CHAMBER) {
             const fSt = this.flaThermalModel ? (this.flaState || this.flaThermalModel.getState()) : null;
             const flashGlow = fSt ? (fSt.flashIntensity || 0) : 0;
@@ -3998,11 +3934,6 @@
             this.T[id] = hSt
               ? Math.max(300.0, (0.20 * hSt.waferMeanTempC + 0.80 * hSt.lowerQuartzTempC) + 273.15)
               : Math.max(300.0, Twin + 0.24 * Math.max(0, Tw - Twin));
-          } else if (ct === CELL_HELIOS_QUARTZ_SUPPORT) {
-            const hSt = this.heliosThermalModel ? (this.heliosState || this.heliosThermalModel.getState()) : null;
-            this.T[id] = hSt
-              ? Math.max(300.0, (0.28 * hSt.hotShieldTempC + 0.72 * hSt.lowerQuartzTempC) + 273.15)
-              : Math.max(300.0, Twin + 0.30 * Math.max(0, Tw - Twin));
           } else if (ct === CELL_FLA_LAMP_CHAMBER) {
             const fSt = this.flaThermalModel ? (this.flaState || this.flaThermalModel.getState()) : null;
             const flashGlow = fSt ? (fSt.flashIntensity || 0) : 0;
@@ -5738,8 +5669,7 @@
         '中心軸承與保持架 (Central Cage / Ball Bearing)',
         '多孔石英分氣板 / Liner Plate (36 · 中心多孔 42/44 + 實心緣 46)',
         '開口環形石英領環 (Collar Ring · 38)',
-        '中心旋轉軸心 (Wafer Tray Central Shaft · 32, Ø~10 mm)',
-        '靜止石英支撐結構 (Quartz Support Post 32 / Ring Basement 30 / Foot 31 · US6752625B1)'
+        '中心旋轉軸心 (Wafer Tray Central Shaft · 32, Ø~10 mm)'
       ];
       const uc = 0.5 * (this.u[this.uIdx(i, j)] + this.u[this.uIdx(i + 1, j)]);
       const vc = 0.5 * (this.v[this.vIdx(i, j)] + this.v[this.vIdx(i, j + 1)]);
@@ -5803,7 +5733,7 @@
     CELL_SHOWERHEAD, CELL_PYRA_PEDESTAL, CELL_PYRA_STEM, CELL_PYRA_LINER,
     CELL_HELIOS_LAMP_BANK, CELL_HELIOS_QUARTZ_WALL, CELL_HELIOS_HOTSHIELD,
     CELL_HELIOS_TGF_TUBE, CELL_HELIOS_WAFER_TRAY, CELL_HELIOS_CAGE_BALL,
-    CELL_HELIOS_LINER_PLATE, CELL_HELIOS_COLLAR_RING, CELL_HELIOS_CENTER_SHAFT, CELL_HELIOS_QUARTZ_SUPPORT,
+    CELL_HELIOS_LINER_PLATE, CELL_HELIOS_COLLAR_RING, CELL_HELIOS_CENTER_SHAFT,
     CELL_FLA_LAMP_CHAMBER, CELL_FLA_QUARTZ_WINDOW, CELL_FLA_SUSCEPTOR, CELL_FLA_ASSIST_LAMP,
     CELL_LSA_OPTICS_HEAD, CELL_LSA_CHUCK, CELL_LSA_XY_STAGE,
     FACE_INTERIOR, FACE_SOLID, FACE_INLET_TOP, FACE_OUTLET_TOP, FACE_INLET_PURGE, FACE_OUTLET_PURGE, FACE_INLET_HE_QUENCH, FACE_INLET_WINDOW_PURGE

@@ -542,8 +542,8 @@
             const id = this.idx(i, j);
             this.cellType[id] = TOP_FLUID;
             const r = Math.hypot(x, z);
-            if (r <= this.Rwafer) this.regionType[id] = REG_WAFER;
-            else if (r >= this.RhsIn && r <= this.RhsOut) this.regionType[id] = REG_HELIOS_HOTSHIELD;
+            if (r >= this.RhsIn && r <= this.RhsOut) this.regionType[id] = REG_HELIOS_HOTSHIELD;
+            else if (r <= this.Rwafer) this.regionType[id] = REG_WAFER;
             else this.regionType[id] = REG_ANNULUS;
           }
         }
@@ -2310,7 +2310,7 @@
               } else if (reg === REG_FLA_SUSCEPTOR) {
           regionName = '石英 Susceptor 承載環上方流場 (0 RPM 靜止)';
         } else if (reg === REG_HELIOS_HOTSHIELD) {
-          regionName = '非接觸式 HotShield™ 邊緣保護環上方流道';
+          regionName = 'Guide Ring / HotShield™ 邊緣保護環上方流道 (內緣覆蓋晶圓最外緣)';
         } else if (reg === REG_PYRA_PEDESTAL) {
                 Teq = TeqPyraPed;
               } else if (reg === REG_PYRA_LINER_CHANNEL) {
@@ -2555,7 +2555,7 @@
         } else if (reg === REG_FLA_SUSCEPTOR) {
           regionName = '石英 Susceptor 承載環上方流場 (0 RPM 靜止)';
         } else if (reg === REG_HELIOS_HOTSHIELD) {
-          regionName = '非接觸式 HotShield™ 邊緣保護環上方流道';
+          regionName = 'Guide Ring / HotShield™ 邊緣保護環上方流道 (內緣覆蓋晶圓最外緣)';
         } else if (reg === REG_PYRA_PEDESTAL) {
           regionName = `${pyraSitePrefix}雙區電阻陶瓷加熱盤外緣 (Pedestal Outer Edge)`;
         } else if (reg === REG_PYRA_LINER_CHANNEL) {

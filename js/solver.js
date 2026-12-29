@@ -1352,13 +1352,25 @@
         const jWaferBotH = Math.max(jChannelBot + 10, jChanMid - 1);
         const jWaferTopH = Math.min(jChannelTop - 10, jWaferBotH + waferCellsY - 1);
 
-        // Non-contact HotShield™ edge guard ring with visible micro-clearance gap around 300 mm wafer
-        const hsGapCells = Math.max(3, Math.round(((gMm.hotShieldGapMm || 2.5) * 1e-3) / this.dx));
-        const hsWidthCells = Math.max(16, Math.round(((gMm.hotShieldWidthMm || 22.0) * 1e-3) / this.dx));
-        const iHsInL = Math.max(iChamL + 20, iWaferL - 1 - hsGapCells);
-        const iHsOutL = Math.max(iChamL + 10, iHsInL - hsWidthCells + 1);
-        const iHsInR = Math.min(nx - 21, iWaferR + 1 + hsGapCells);
-        const iHsOutR = Math.min(nx - 11, iHsInR + hsWidthCells - 1);
+        // Stepped Guide Ring / HotShield™ edge guard ring (示意／離散化設定):
+        //   - Outer main body flush against 300 mm wafer outer side (eliminates vertical through-gap)
+        //   - Inner upper lip extends inward over wafer outer edge with >= 1 fluid cell horizontal non-contact micro-gap
+        const hsWidthCells = Math.max(16, Math.round(((gMm.hotShieldWidthMm || 24.0) * 1e-3) / this.dx));
+        const hsLipOverlapCells = Math.max(4, Math.min(10, Math.round(((gMm.hotShieldLipOverlapMm || 7.0) * 1e-3) / this.dx)));
+        const hsGapCellsY = Math.max(1, Math.min(2, Math.round(((gMm.hotShieldGapMm || 0.8) * 1e-3) / this.dy)));
+        const hsLipThickCellsY = 2;
+        const iHsBodyInL = iWaferL - 1;
+        const iHsOutL = Math.max(iChamL + 10, iHsBodyInL - hsWidthCells + 1);
+        const iHsLipInL = Math.min(iMidL - 4, iWaferL + hsLipOverlapCells - 1);
+        const iHsBodyInR = iWaferR + 1;
+        const iHsOutR = Math.min(nx - 11, iHsBodyInR + hsWidthCells - 1);
+        const iHsLipInR = Math.max(iMidR + 4, iWaferR - hsLipOverlapCells + 1);
+        const iHsInL = iHsBodyInL;
+        const iHsInR = iHsBodyInR;
+        const jHsBodyBot = jWaferBotH;
+        const jHsLipBot = Math.min(jChannelTop - 10, jWaferTopH + 1 + hsGapCellsY);
+        const jHsLipTop = Math.min(jChannelTop - 8, jHsLipBot + hsLipThickCellsY - 1);
+        const jHsBodyTop = jHsLipTop;
 
         // Left exterior domain (i < iChamL) is solid wall outside left Door-side Exhaust plane
         for (let j = 0; j < ny; j++) {
@@ -1407,12 +1419,23 @@
           }
         }
 
-        // 4. Non-Contact HotShield™ Edge Guard Ring flanking wafer with micro-clearance gap
-        for (let j = jWaferBotH; j <= jWaferTopH; j++) {
-          for (let i = iHsOutL; i <= iHsInL; i++) {
+        // 4. Stepped Guide Ring / HotShield™ Edge Guard Ring (outer body flush with wafer side + overhanging upper lip):
+        //    - Main outer body fills former vertical through-gap from jHsBodyBot..jHsBodyTop
+        //    - Overhanging upper lip at jHsLipBot..jHsLipTop covers wafer outer edge while preserving
+        //      at least 1 open fluid row (j = jWaferTopH + 1 .. jHsLipBot - 1) as non-contact horizontal micro-gap
+        for (let j = jHsBodyBot; j <= jHsBodyTop; j++) {
+          for (let i = iHsOutL; i <= iHsBodyInL; i++) {
             this.cellType[this.idx(i, j)] = CELL_HELIOS_HOTSHIELD;
           }
-          for (let i = iHsInR; i <= iHsOutR; i++) {
+          for (let i = iHsBodyInR; i <= iHsOutR; i++) {
+            this.cellType[this.idx(i, j)] = CELL_HELIOS_HOTSHIELD;
+          }
+        }
+        for (let j = jHsLipBot; j <= jHsLipTop; j++) {
+          for (let i = iHsBodyInL + 1; i <= iHsLipInL; i++) {
+            this.cellType[this.idx(i, j)] = CELL_HELIOS_HOTSHIELD;
+          }
+          for (let i = iHsLipInR; i <= iHsBodyInR - 1; i++) {
             this.cellType[this.idx(i, j)] = CELL_HELIOS_HOTSHIELD;
           }
         }
@@ -1568,7 +1591,8 @@
           jLinerBot, jLinerTop,
           iLinerL, iLinerR, iPorousL, iPorousR,
           iCollarL0, iCollarL1, iCollarR0, iCollarR1,
-          iHsOutL, iHsInL, iHsInR, iHsOutR,
+          iHsOutL, iHsInL, iHsBodyInL, iHsLipInL, iHsLipInR, iHsBodyInR, iHsInR, iHsOutR,
+          jHsBodyBot, jHsBodyTop, jHsLipBot, jHsLipTop,
           iTrayL, iTrayR, jTrayBot, jTrayTop,
           iShaftL, iShaftR,
           iBearL, iBearR, jBearBot, jBearTop,
@@ -5678,7 +5702,7 @@
         '雙層石英／陶瓷發射率內襯 (Dual-Layer Emissive Liner)',
         '雙面線性鹵素燈與冷卻反射罩區 (Linear Halogen Lamp Bank)',
         '薄型透明石英反應腔壁 (Thin Quartz Chamber Wall)',
-        '非接觸式 HotShield™ 邊緣保護環 (Non-Contact Guard Ring)',
+        'Guide Ring / HotShield™ 邊緣保護環 (非接觸階梯覆蓋晶圓外緣)',
         '上方氙氣閃光燈室與鏡面反射板 (Xenon Flash Lamp Array + Reflector)',
         '透明石英腔窗 (Upper / Lower Quartz Window)',
         '石英 Susceptor 與支撐針 (Quartz Susceptor · 0 RPM 靜止)',

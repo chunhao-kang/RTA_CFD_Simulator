@@ -1367,7 +1367,7 @@
         el.heliosRippleInfo.textContent = `Wafer+Lamp Pyro · ${hst.rippleActiveComp ? 'Active' : '固定'} ε_eff ${hst.emissivityEff.toFixed(2)} · ${hst.mbcStatus}`;
       }
       if (el.heliosAtmInfo) {
-        el.heliosAtmInfo.textContent = `ATM ${Math.round(p.pressureTorr)} Torr · O₂ < 1 ppm · HotShield™ 非接觸保護環 · ${Math.round(p.rpm)} RPM`;
+        el.heliosAtmInfo.textContent = `ATM ${Math.round(p.pressureTorr)} Torr · O₂ < 1 ppm · Guide Ring / HotShield™ 階梯保護環 · ${Math.round(p.rpm)} RPM`;
       }
     }
 

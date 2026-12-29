@@ -448,7 +448,7 @@
       pressureTag: '常壓',
       image: 'assets/tools/mattson_helios.jpg',
       shortSpecs: ['300 mm', '雙面線性燈', '常壓 ATM', 'HotShield™', 'DTEC', 'Ripple™'],
-      summary: '雙面線性鹵素燈 RTP、薄型石英反應腔、上方多孔石英分氣板 / Liner Plate (36) + 開口 Collar Ring (38) + 折彎壓扁 TGF Tube (40)、右側多層分區多孔側進氣板 (26/60/61)、下方 Lower Quartz (7) 上表面不貫穿中心盲孔軸承座承載 Wafer Tray (22/32) 與 HotShield™、DTEC、Ripple™/MBC（依實機確認之 WO2009109896A1 Fig. 1–6）。',
+      summary: '上下單層同方向平行線性鹵素燈 (18/19) RTP、薄型石英反應腔、上方多孔石英分氣板 / Liner Plate (36) + 開口 Collar Ring (38) + 折彎壓扁 TGF Tube (40)、右側多層分區多孔側進氣板 (26/60/61)、下方 Lower Quartz (7) 上表面不貫穿中心盲孔軸承座承載 Wafer Tray (22/32) 與內緣上唇覆蓋晶圓最外緣之 Guide Ring / HotShield™、DTEC、Ripple™/MBC（依實機確認之 WO2009109896A1 Fig. 1–6）。',
       chamberArch: 'mattson_helios',
       isAtmospheric: true,
       pressureRangeTorr: [740, 780],
@@ -476,8 +476,9 @@
       upperGapMm: 16.0,              // 薄型石英腔內晶圓上方流道＋上氣室／分氣板高度
       waferThickMm: 2.5,             // 2D CFD 網格視覺厚度表示（熱模型採用標準 0.775 mm）
       lowerGapMm: 16.0,              // 薄型石英腔內晶圓下方流道高度（容納短支撐針＋Wafer Tray＋中央軸心與軸承）
-      hotShieldGapMm: 2.5,           // 非接觸式 HotShield™ 邊緣保護環與晶圓外緣微間隙
-      hotShieldWidthMm: 22.0,        // HotShield™ 邊緣保護環徑向寬度
+      hotShieldGapMm: 0.8,           // Guide Ring / HotShield™ 上唇底面與晶圓上表面之水平非接觸微間隙（示意／離散化設定，對應 1 層流體格）
+      hotShieldLipOverlapMm: 7.0,    // Guide Ring / HotShield™ 內緣上唇向內覆蓋晶圓最外緣之徑向重疊寬度（示意／離散化設定，僅覆蓋最外緣）
+      hotShieldWidthMm: 24.0,        // Guide Ring / HotShield™ 主體外環自晶圓外緣向外延伸之徑向寬度（示意／離散化設定）
       sharpPinPcrMm: 105.0,          // 固定於旋轉 Wafer Tray 上之短支撐針／座（29/30）分佈半徑
       // 上方 TGF 總成（依實機確認之 WO2009109896A1 Fig. 1–3, 6 結構）
       heliosLinerRadMm: 178.0,       // 多孔石英分氣板 / Liner Plate (36) 外半徑（大於晶圓、近 HotShield 外緣，不觸及左右腔壁）
@@ -503,7 +504,7 @@
       valveCmaxLps: 4.2,
       mwbcCoverThickMm: 0,
       hasLiftPins: false,            // 公開資料未揭露 Helios XP 頂針數量與取放機構，故不套用 AMAT 三頂針升降
-      description: '300mm Mattson Helios® XP 雙面線性鹵素燈常壓 RTP（ATM 740–780 Torr、預設 760 Torr、O₂ < 1 ppm、200–1300°C、升溫 5–250 °C/s），依實機確認之 WO2009109896A1（Fig. 1–6）結構繪製：採薄型石英反應腔（上／下石英壁 6/7）與上下雙面線性鹵素燈陣列；上方配置由開口環形 Collar Ring (38) 與多孔石英分氣板 / Liner Plate (36，中心多孔陣列 42/44＋外圈實心環緣 46) 圍成之上分配氣室，由右側引入經折彎壓扁成寬扁矩形出口之 TGF Tube (40/50/52/54) 偏心斜插進缺口 (48) 均壓後經孔陣垂直向下吹拂晶圓（約 18% 流量）；右側配置多層分區多孔石英主進氣板 (26/60/61，上中下分區 66/67/68，約 82% 流量) 水平掃過晶圓流向左側門端 (14) 常壓背壓控制排氣；下方採 Lower Quartz (7) 正中央上方不貫穿中心軸承盲孔／凹座，內置 Cage / Ball 軸承承載 Ø~10 mm Wafer Tray 中心軸心 (32) 旋轉，下石英壁底面保持完整氣密，以 90 RPM 帶動透明石英 Wafer Tray (22) 與短支撐針 (29/30) 托載 300 mm 晶圓 (2) 及外圍非接觸式 HotShield™ 保護環；並以 DTEC（預設 50%/50%）與 Ripple™ Pyrometer（Wafer Pyro + Lamp Pyro，安裝位置未揭露）主動放射率補償／MBC 控溫。註：上下燈管排列方向採上視正交 90° 假設；頂針取放機構與 Pyrometer 波段／數量未揭露。'
+      description: '300mm Mattson Helios® XP 雙面線性鹵素燈常壓 RTP（ATM 740–780 Torr、預設 760 Torr、O₂ < 1 ppm、200–1300°C、升溫 5–250 °C/s），依實機確認之 WO2009109896A1（Fig. 1–6）結構繪製：採薄型石英反應腔（上／下石英壁 6/7）與上下單層、同方向平行排列線性鹵素燈陣列（上燈 18 與下燈 19）；上方配置由開口環形 Collar Ring (38) 與多孔石英分氣板 / Liner Plate (36，中心多孔陣列 42/44＋外圈實心環緣 46) 圍成之上分配氣室，由右側引入經折彎壓扁成寬扁矩形出口之 TGF Tube (40/50/52/54) 偏心斜插進缺口 (48) 均壓後經孔陣垂直向下吹拂晶圓（約 18% 流量）；右側配置多層分區多孔石英主進氣板 (26/60/61，上中下分區 66/67/68，約 82% 流量) 水平掃過晶圓流向左側門端 (14) 常壓背壓控制排氣；下方採 Lower Quartz (7) 正中央上方不貫穿中心軸承盲孔／凹座，內置 Cage / Ball 軸承承載 Ø~10 mm Wafer Tray 中心軸心 (32) 旋轉，下石英壁底面保持完整氣密，以 90 RPM 帶動透明石英 Wafer Tray (22) 與短支撐針 (29/30) 托載 300 mm 晶圓 (2)；外圍 Guide Ring / HotShield™ 採階梯遮蔽幾何，主體外環緊鄰晶圓外側且內緣上唇向內伸出覆蓋晶圓最外緣上方（與晶圓上表面保留非接觸微間隙，無直立貫穿空隙，重疊寬度與間隙採示意／離散化設定）；並以 DTEC（預設 50%/50%）與 Ripple™ Pyrometer（Wafer Pyro + Lamp Pyro，安裝位置未揭露）主動放射率補償／MBC 控溫。註：頂針取放機構與 Pyrometer 波段／數量未揭露。'
     },
     screen_la3000_300: {
       id: 'screen_la3000_300',
@@ -919,10 +920,15 @@
       const upperQzTopMm = upperQzBotMm + quartzWallThickMm;
       const totalHeightMm = upperQzTopMm + upperLampBoxMm;
 
-      const hotShieldGapMm = ch.hotShieldGapMm !== undefined ? ch.hotShieldGapMm : 2.5;
-      const hotShieldWidthMm = ch.hotShieldWidthMm !== undefined ? ch.hotShieldWidthMm : 22.0;
-      const hotShieldInRadMm = waferRadMm + hotShieldGapMm;
-      const hotShieldOutRadMm = Math.min(chamberRadMm - 16.0, hotShieldInRadMm + hotShieldWidthMm);
+      // Guide Ring / HotShield™ stepped overhanging lip geometry (示意／離散化設定):
+      //   - Main outer body flush with wafer outer edge (r = 150 .. 174 mm, eliminating vertical through-gap)
+      //   - Inner upper lip extends inward over wafer outer edge (r = 143 .. 150 mm) with non-contact vertical micro-gap
+      const hotShieldGapMm = ch.hotShieldGapMm !== undefined ? ch.hotShieldGapMm : 0.8;
+      const hotShieldLipOverlapMm = ch.hotShieldLipOverlapMm !== undefined ? ch.hotShieldLipOverlapMm : 7.0;
+      const hotShieldWidthMm = ch.hotShieldWidthMm !== undefined ? ch.hotShieldWidthMm : 24.0;
+      const hotShieldBodyInRadMm = waferRadMm;
+      const hotShieldInRadMm = Math.max(waferRadMm - 12.0, waferRadMm - hotShieldLipOverlapMm);
+      const hotShieldOutRadMm = Math.min(chamberRadMm - 16.0, hotShieldBodyInRadMm + hotShieldWidthMm);
       const sharpPinPcrMm = ch.sharpPinPcrMm !== undefined ? ch.sharpPinPcrMm : 105.0;
 
       // Upper TGF Assembly (WO2009109896A1 Fig. 1–3, 6) & Lower Central Bearing Assembly (Fig. 1)
@@ -991,7 +997,9 @@
         upperQzBotMm,
         upperQzTopMm,
         hotShieldGapMm,
+        hotShieldLipOverlapMm,
         hotShieldWidthMm,
+        hotShieldBodyInRadMm,
         hotShieldInRadMm,
         hotShieldOutRadMm,
         sharpPinPcrMm,
@@ -1935,7 +1943,7 @@
       windowTempC: 60,
       rpm: 90,
       dtecTopRatio: 0.50,
-      note: 'Mattson Helios® XP 雙面尖峰退火（1050°C 零平頂尖峰、Soak = 0 s、峰溫下 50°C 有效峰寬 FWHM 約 1.2–1.5 s、760 Torr ATM、N₂、O₂ < 1 ppm、90 rpm、DTEC 50%/50%）：上下線性鹵素燈同步快速升溫（~220 °C/s）至單一尖峰隨即輻射衰減降溫，搭配非接觸式 HotShield™ 與 Ripple™ Pyrometer 主動放射率補償／MBC 達成高重複性 USJ 活化。'
+      note: 'Mattson Helios® XP 雙面尖峰退火（1050°C 零平頂尖峰、Soak = 0 s、峰溫下 50°C 有效峰寬 FWHM 約 1.2–1.5 s、760 Torr ATM、N₂、O₂ < 1 ppm、90 rpm、DTEC 50%/50%）：上下單層同方向平行線性鹵素燈（18/19）同步快速升溫（~220 °C/s）至單一尖峰隨即輻射衰減降溫，搭配內緣上唇覆蓋晶圓最外緣之非接觸式 Guide Ring / HotShield™ 與 Ripple™ Pyrometer 主動放射率補償／MBC 達成高重複性 USJ 活化。'
     },
     helios_nisi_lowt: {
       id: 'helios_nisi_lowt',
@@ -1975,7 +1983,7 @@
       windowTempC: 55,
       rpm: 90,
       dtecTopRatio: 0.50,
-      note: 'Mattson Helios® XP HKMG 高介電層均熱退火（950°C、760 Torr ATM、N₂、O₂ < 1 ppm、90 rpm、DTEC 50%/50%）：雙面平衡輻射加熱結合 HotShield™ 非接觸式邊緣保護與晶圓旋轉勻場，在穩定均熱視窗內優化高介電層薄膜緻密化並抑制圖案負載效應。'
+      note: 'Mattson Helios® XP HKMG 高介電層均熱退火（950°C、760 Torr ATM、N₂、O₂ < 1 ppm、90 rpm、DTEC 50%/50%）：雙面平衡輻射加熱結合 Guide Ring / HotShield™ 非接觸階梯邊緣保護與晶圓旋轉勻場，在穩定均熱視窗內優化高介電層薄膜緻密化並抑制圖案負載效應。'
     },
     helios_uht_wafer: {
       id: 'helios_uht_wafer',
@@ -1995,7 +2003,7 @@
       windowTempC: 65,
       rpm: 120,
       dtecTopRatio: 0.50,
-      note: 'Mattson Helios® XP 超高溫晶圓基材退火（1250°C、760 Torr ATM、N₂、O₂ < 1 ppm、120 rpm、DTEC 50%/50%）：以雙面線性鹵素燈均勻供熱搭配 HotShield™ 邊緣輻射補償與 120 rpm 旋轉。注意：高溫使用 N₂ 時有表面氮化（Nitridation）與高溫熱應力滑移（Slip）風險；實務基材高溫退火常用 Ar／H₂。'
+      note: 'Mattson Helios® XP 超高溫晶圓基材退火（1250°C、760 Torr ATM、N₂、O₂ < 1 ppm、120 rpm、DTEC 50%/50%）：以上下單層同方向平行線性鹵素燈均勻供熱搭配 Guide Ring / HotShield™ 邊緣輻射補償與 120 rpm 旋轉。注意：高溫使用 N₂ 時有表面氮化（Nitridation）與高溫熱應力滑移（Slip）風險；實務基材高溫退火常用 Ar／H₂。'
     },
 
     // --- SCREEN LA-3000-F 300mm XENON FLASH LAMP ANNEALER (FLA) PRESETS (ATM Low-O2 N2) ---
@@ -3027,7 +3035,7 @@
       isZeroSoakSpike: true,
       rampSpec: '+220 / −75 °C/s 輻射衰減 (Double-Sided)',
       ambientSpec: '760 Torr ATM · N₂ 18 SLM · O₂ < 1 ppm',
-      targetMetric: 'DTEC 50/50 · HotShield™ · 90 RPM',
+      targetMetric: 'DTEC 50/50 · Guide Ring / HotShield™ · 90 RPM',
       points: [
         [0, 220, 'ATM Purge'],
         [3.0, 220, 'O₂ < 1 ppm'],
@@ -3046,8 +3054,8 @@
       ],
       soakWindow: [10.8, 10.8],
       coolStart: 10.8,
-      objective: '於 Mattson Helios® XP 常壓薄型石英腔執行 1050°C 零平頂雙面尖峰退火（Soak = 0 s，峰溫下 50°C 有效峰寬 FWHM ~1.2 s），以 ~220 °C/s 快速升溫至單一尖峰隨即進入高溫快、低溫漸緩之輻射衰減降溫，藉由 DTEC 50/50、HotShield™ 與 Ripple™ 主動放射率補償／MBC 活化超淺接面並抑制熱擴散。',
-      flowRationale: '依實機確認之 WO2009109896A1（Fig. 1–6）結構：約 82% 常壓 N₂ 經右側多層分區多孔石英側進氣板 (26/60/61，分區 66/67/68) 水平掃過旋轉晶圓 (90 rpm) 與 HotShield™ 上下方流道，另約 18% 經折彎壓扁 TGF Tube (40) 注入上氣室均壓後經多孔石英分氣板 (36) 孔陣垂直向下吹拂晶圓，匯流至左側門端 (14) 常壓背壓控制排出。'
+      objective: '於 Mattson Helios® XP 常壓薄型石英腔執行 1050°C 零平頂雙面尖峰退火（Soak = 0 s，峰溫下 50°C 有效峰寬 FWHM ~1.2 s），以 ~220 °C/s 快速升溫至單一尖峰隨即進入高溫快、低溫漸緩之輻射衰減降溫，藉由上下單層同方向平行線性鹵素燈 DTEC 50/50、Guide Ring / HotShield™ 與 Ripple™ 主動放射率補償／MBC 活化超淺接面並抑制熱擴散。',
+      flowRationale: '依實機確認之 WO2009109896A1（Fig. 1–6）結構：約 82% 常壓 N₂ 經右側多層分區多孔石英側進氣板 (26/60/61，分區 66/67/68) 水平掃過旋轉晶圓 (90 rpm) 與 Guide Ring / HotShield™ 階梯遮蔽外緣上下方流道，另約 18% 經折彎壓扁 TGF Tube (40) 注入上氣室均壓後經多孔石英分氣板 (36) 孔陣垂直向下吹拂晶圓，匯流至左側門端 (14) 常壓背壓控制排出。'
     },
     helios_nisi_lowt: {
       title: '超低溫 NiSi 矽化物退火 (Mattson Helios® XP)',
@@ -3075,7 +3083,7 @@
       peakSpec: '950 °C · Soak 15 s',
       rampSpec: '+120 / −65 °C/s (DTEC 50/50)',
       ambientSpec: '760 Torr ATM · N₂ 16 SLM · O₂ < 1 ppm',
-      targetMetric: 'HotShield™ 邊緣補償 · 90 RPM',
+      targetMetric: 'Guide Ring / HotShield™ 邊緣補償 · 90 RPM',
       points: [
         [0, 220, 'ATM Purge'],
         [3.5, 220, 'O₂ < 1 ppm'],
@@ -3087,7 +3095,7 @@
       ],
       soakWindow: [9.8, 24.8],
       coolStart: 24.8,
-      objective: '於 950°C、15 s 均熱視窗下緻密化 HKMG 高介電薄膜並降低介面缺陷密度，以雙面線性燈均勻輻射與 HotShield™ 維持跨 300 mm 晶圓之超低徑向溫差。',
+      objective: '於 950°C、15 s 均熱視窗下緻密化 HKMG 高介電薄膜並降低介面缺陷密度，以上下單層平行線性鹵素燈均勻輻射與 Guide Ring / HotShield™ 維持跨 300 mm 晶圓之超低徑向溫差。',
       flowRationale: '薄型石英腔壓縮垂直流道高度（降低 Ra ∝ H³ 浮力捲曲），結合右側多層分區多孔進氣板 (26/60/61) 水平掃氣與上方多孔分氣板 (36) 垂直吹拂及 90 rpm 旋轉，維持平順層流場並流向左側門端 (14) 常壓背壓控制排出。'
     },
     helios_uht_wafer: {
@@ -3096,7 +3104,7 @@
       peakSpec: '1250 °C · Soak 10 s',
       rampSpec: '+180 / −95 °C/s (Double-Sided)',
       ambientSpec: '760 Torr ATM · N₂ 22 SLM · O₂ < 1 ppm',
-      targetMetric: 'DTEC 50/50 · HotShield™ · 120 RPM',
+      targetMetric: 'DTEC 50/50 · Guide Ring / HotShield™ · 120 RPM',
       points: [
         [0, 250, 'ATM Purge'],
         [3.0, 250, 'O₂ < 1 ppm'],
@@ -3108,7 +3116,7 @@
       ],
       soakWindow: [9.2, 19.2],
       coolStart: 19.2,
-      objective: '在 1250°C 超高溫區間執行基材修復與高溫均熱退火，藉由上下雙面等比輻射（DTEC 50/50）與非接觸式 HotShield™ 減少軸向與徑向熱應力。風險註記：高溫使用 N₂ 時有表面氮化（Nitridation）與高溫熱應力滑移（Slip）風險；實務基材高溫退火常用 Ar／H₂。',
+      objective: '在 1250°C 超高溫區間執行基材修復與高溫均熱退火，藉由上下單層同方向平行線性鹵素燈等比輻射（DTEC 50/50）與非接觸階梯覆蓋式 Guide Ring / HotShield™ 減少軸向與徑向熱應力。風險註記：高溫使用 N₂ 時有表面氮化（Nitridation）與高溫熱應力滑移（Slip）風險；實務基材高溫退火常用 Ar／H₂。',
       flowRationale: '22 SLM 常壓氣流經右側多層分區多孔進氣板 (26/60/61) 與上方多孔石英分氣板 (36) 進入薄型石英腔並流向左側門端 (14) 常壓背壓控制排出，配合 120 rpm 較高轉速強化周向勻場，有效平抑 1250°C 超高溫常壓浮力效應。'
     },
     fla_usj_single: {

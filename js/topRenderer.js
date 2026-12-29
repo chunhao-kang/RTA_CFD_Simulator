@@ -1663,10 +1663,11 @@
       if (isMattsonHeliosTop) {
         // =========================================================================
         // MATTSON HELIOS® XP TOP-DOWN OVERLAY (100% ALIGNED WITH WO2009109896A1 FIG. 1–6 SIDE VIEW):
-        //   - Translucent Orthogonal 90° Upper & Lower Linear Halogen Lamp Banks (lamp angle assumed, undisclosed)
+        //   - Translucent Single-Layer Same-Direction Parallel Upper (18) & Lower (19) Linear Halogen Lamp Banks
+        //     (confirmed per physical tool & WO2009109896A1 Fig. 1; vertical parallel lines matching Side View tube end-faces)
         //   - Right 3 o'clock Multi-Zone Porous Quartz Side Inlet Plate (26/60/61)
         //   - Lower Central Bearing Assembly: Concentric Wafer Tray (22) + Ø~10 mm Central Shaft (32) + Central Cage/Ball Bearing at r=0 (NO outer ball ring!)
-        //   - Non-Contact HotShield™ Edge Guard Ring + 300 mm Rotating Silicon Wafer (2) + Short Pins (29/30)
+        //   - 300 mm Rotating Silicon Wafer (2) + Short Pins (29/30) underneath overhanging Guide Ring / HotShield™ inner upper lip (R_lip_in < 150 mm)
         //   - Upper Semi-Transparent Porous Quartz Distribution Plate / Liner Plate (36): central porous dot array (42/44) + outer solid rim (46)
         //   - Open-Ring Collar Ring (38) with Notch (48) at upper-right (1–2 o'clock)
         //   - 145° Bent & Flattened Rectangular-Outlet TGF Tube (40/50/52/54) entering eccentrically/tangentially into Notch (48)
@@ -1674,8 +1675,8 @@
         const hel = s.heliosThermalModel ? s.heliosThermalModel.getState() : null;
         const dtecTop = hel ? hel.dtecTopRatio : (s.params.dtecTopRatio !== undefined ? s.params.dtecTopRatio : 0.50);
         const dtecBot = 1.0 - dtecTop;
-        const hsInR = c.rad * ((s.RhsIn || 0.1525) / s.R);
-        const hsOutR = c.rad * ((s.RhsOut || 0.1745) / s.R);
+        const hsInR = c.rad * ((s.RhsIn || 0.143) / s.R);
+        const hsOutR = c.rad * ((s.RhsOut || 0.174) / s.R);
         const pinR = c.rad * ((s.RsharpPin || 0.105) / s.R);
         const trayR = c.rad * ((s.Rtray || 0.162) / s.R);
         const linerR = c.rad * ((s.Rliner || 0.178) / s.R);
@@ -1706,35 +1707,42 @@
 
         ctx.save();
 
-        // 1. Translucent Orthogonal Linear Halogen Lamp Banks clipped cleanly inside square thin quartz chamber
+        // 1. Translucent Single-Layer Same-Direction Parallel Linear Halogen Lamp Banks (18 upper solid yellow, 19 lower dashed orange)
+        //    Both banks run vertically (along z-axis) in exact 3D correspondence with Side View circular tube end-faces (WO2009109896A1 Fig. 1)
         ctx.save();
         this.roundRect(ctx, c.cx - sqHalfW + 1, c.cy - sqHalfH + 1, (sqHalfW - 1) * 2, (sqHalfH - 1) * 2, Math.max(2, sqCorner - 1));
         ctx.clip();
 
-        const nLampsTop = 9;
-        const spanR = sqHalfH * 0.88;
-        const alphaTop = 0.11 + 0.20 * dtecTop;
-        ctx.strokeStyle = `rgba(253, 224, 71, ${alphaTop.toFixed(2)})`;
-        ctx.lineWidth = Math.max(2.0, c.rad * 0.020);
-        for (let k = 0; k < nLampsTop; k++) {
-          const frac = (k / (nLampsTop - 1)) * 2 - 1;
-          const ly = c.cy + frac * spanR;
-          ctx.beginPath();
-          ctx.moveTo(c.cx - sqHalfW, ly);
-          ctx.lineTo(c.cx + sqHalfW, ly);
-          ctx.stroke();
-        }
+        const nLampsParallel = 11;
+        const spanX = sqHalfW * 0.88;
+        const stepXTop = nLampsParallel > 1 ? ((2 * spanX) / (nLampsParallel - 1)) : 0;
+        const lowerOffsetX = Math.max(2.0, Math.min(3.5, stepXTop * 0.14));
 
-        const alphaBot = 0.11 + 0.20 * dtecBot;
-        ctx.strokeStyle = `rgba(251, 146, 60, ${alphaBot.toFixed(2)})`;
-        ctx.setLineDash([6, 4]);
-        ctx.lineWidth = Math.max(1.8, c.rad * 0.018);
-        for (let k = 0; k < nLampsTop; k++) {
-          const frac = (k / (nLampsTop - 1)) * 2 - 1;
-          const lx = c.cx + frac * (sqHalfW * 0.88);
+        // Upper Linear Halogen Lamps (18): solid translucent warm yellow vertical lines
+        const alphaTop = 0.14 + 0.22 * dtecTop;
+        ctx.strokeStyle = `rgba(253, 224, 71, ${alphaTop.toFixed(2)})`;
+        ctx.setLineDash([]);
+        ctx.lineWidth = Math.max(2.0, c.rad * 0.020);
+        for (let k = 0; k < nLampsParallel; k++) {
+          const frac = (k / (nLampsParallel - 1)) * 2 - 1;
+          const lx = c.cx + frac * spanX;
           ctx.beginPath();
           ctx.moveTo(lx, c.cy - sqHalfH);
           ctx.lineTo(lx, c.cy + sqHalfH);
+          ctx.stroke();
+        }
+
+        // Lower Linear Halogen Lamps (19): dashed warm orange vertical lines (parallel, slight offset for clear upper/lower legibility)
+        const alphaBot = 0.14 + 0.22 * dtecBot;
+        ctx.strokeStyle = `rgba(251, 146, 60, ${alphaBot.toFixed(2)})`;
+        ctx.setLineDash([6, 4]);
+        ctx.lineWidth = Math.max(1.8, c.rad * 0.018);
+        for (let k = 0; k < nLampsParallel; k++) {
+          const frac = (k / (nLampsParallel - 1)) * 2 - 1;
+          const lxBot = c.cx + frac * spanX + lowerOffsetX;
+          ctx.beginPath();
+          ctx.moveTo(lxBot, c.cy - sqHalfH);
+          ctx.lineTo(lxBot, c.cy + sqHalfH);
           ctx.stroke();
         }
         ctx.setLineDash([]);
@@ -1796,28 +1804,7 @@
         ctx.setLineDash([]);
         ctx.restore();
 
-        // 4. Visible Non-Contact Clearance Gap (waferR -> hsInR) + HotShield™ Edge Guard Ring (hsInR -> hsOutR)
-        ctx.beginPath();
-        ctx.arc(c.cx, c.cy, hsOutR, 0, Math.PI * 2);
-        ctx.arc(c.cx, c.cy, hsInR, 0, Math.PI * 2, true);
-        ctx.fillStyle = 'rgba(234, 88, 12, 0.32)';
-        ctx.fill('evenodd');
-        ctx.strokeStyle = 'rgba(253, 186, 116, 0.92)';
-        ctx.lineWidth = 1.35;
-        ctx.beginPath();
-        ctx.arc(c.cx, c.cy, hsInR, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.arc(c.cx, c.cy, hsOutR, 0, Math.PI * 2);
-        ctx.stroke();
-
-        // 5. 300 mm Rotating Silicon Wafer (2) Perimeter & Rotating Orientation Notch
-        ctx.strokeStyle = 'rgba(254, 240, 138, 0.96)';
-        ctx.lineWidth = 1.85;
-        ctx.beginPath();
-        ctx.arc(c.cx, c.cy, waferR, 0, Math.PI * 2);
-        ctx.stroke();
-
+        // 4. 300 mm Rotating Silicon Wafer (2) drawn FIRST underneath the overhanging Guide Ring / HotShield™ inner lip
         ctx.save();
         ctx.translate(c.cx, c.cy);
         ctx.rotate(-this.rotPhase);
@@ -1829,10 +1816,38 @@
         ctx.stroke();
         ctx.fillStyle = '#fef08a';
         ctx.beginPath();
-        ctx.arc(0, waferR - 3.5, 3.0, 0, Math.PI * 2);
+        ctx.arc(0, Math.min(waferR - 3.5, hsInR - 3.5), 3.0, 0, Math.PI * 2);
         ctx.fill();
         ctx.strokeStyle = '#0f172a';
         ctx.lineWidth = 0.9;
+        ctx.stroke();
+        ctx.restore();
+
+        // 5. Guide Ring / HotShield™ drawn ABOVE 300 mm wafer so its inner upper lip (hsInR < waferR) clearly overlaps wafer outer edge
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(c.cx, c.cy, hsOutR, 0, Math.PI * 2);
+        ctx.arc(c.cx, c.cy, hsInR, 0, Math.PI * 2, true);
+        ctx.fillStyle = 'rgba(234, 88, 12, 0.56)';
+        ctx.fill('evenodd');
+        // Faint dashed hidden-edge circle showing the 300 mm wafer outer perimeter (R=150 mm) tucked beneath the overhanging lip
+        ctx.strokeStyle = 'rgba(254, 240, 138, 0.36)';
+        ctx.lineWidth = 0.95;
+        ctx.setLineDash([3, 3]);
+        ctx.beginPath();
+        ctx.arc(c.cx, c.cy, waferR, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        // Crisp inner lip rim (pressing over wafer edge) & outer rim of Guide Ring / HotShield™
+        ctx.strokeStyle = 'rgba(254, 215, 170, 0.96)';
+        ctx.lineWidth = 1.65;
+        ctx.beginPath();
+        ctx.arc(c.cx, c.cy, hsInR, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(253, 186, 116, 0.92)';
+        ctx.lineWidth = 1.35;
+        ctx.beginPath();
+        ctx.arc(c.cx, c.cy, hsOutR, 0, Math.PI * 2);
         ctx.stroke();
         ctx.restore();
 
@@ -4107,15 +4122,15 @@
         ctx.fillStyle = '#0369a1';
         ctx.fillText(tgfTxt, tgfLblX, tgfLblY);
 
-        // On-circle HotShield™ label cleanly along top ring arc
-        const hsMidR = c.rad * (0.5 * ((s.RhsIn || 0.1525) + (s.RhsOut || 0.1745)) / s.R);
-        ctx.font = '700 7.4px "SF Mono", "JetBrains Mono", monospace';
+        // On-circle Guide Ring / HotShield™ label cleanly along top ring arc (clear of Collar Ring 38, Notch 48 & TGF 40)
+        const hsMidR = c.rad * (0.5 * ((s.RhsIn || 0.143) + (s.RhsOut || 0.174)) / s.R);
+        ctx.font = '700 7.1px "SF Mono", "JetBrains Mono", monospace';
         ctx.textAlign = 'center';
-        ctx.strokeStyle = 'rgba(15, 23, 42, 0.88)';
-        ctx.lineWidth = 2.4;
-        ctx.strokeText('HotShield™', c.cx, c.cy - hsMidR);
+        ctx.strokeStyle = 'rgba(15, 23, 42, 0.90)';
+        ctx.lineWidth = 2.5;
+        ctx.strokeText('Guide Ring / HotShield™', c.cx, c.cy - hsMidR - 1.5);
         ctx.fillStyle = '#ffedd5';
-        ctx.fillText('HotShield™', c.cx, c.cy - hsMidR);
+        ctx.fillText('Guide Ring / HotShield™', c.cx, c.cy - hsMidR - 1.5);
 
         // On-circle Collar Ring (38) label neatly along upper-left arc
         const colR = this.heliosTopCollarR || (c.rad * 0.79);
@@ -4168,8 +4183,8 @@
         const botY2 = Math.min(ch - 6, botY1 + 11.5);
         ctx.textAlign = 'center';
         ctx.fillStyle = '#9a3412';
-        ctx.font = '700 7.6px "Helvetica Neue", "Inter", sans-serif';
-        ctx.fillText('上下燈管方向：正交（假設，公開未揭露） · 依實機確認之 WO2009109896A1 (Fig. 2/3) 方形石英腔結構繪製', c.cx, botY1);
+        ctx.font = '700 7.5px "Helvetica Neue", "Inter", sans-serif';
+        ctx.fillText('上下單層同方向平行線性鹵素燈 (18/19，實機與 WO2009109896A1 Fig. 1 確認) · 方形石英腔 (Fig. 2/3)', c.cx, botY1);
         ctx.fillStyle = '#4b5563';
         ctx.font = '500 7.5px "Helvetica Neue", "Inter", sans-serif';
         ctx.fillText(

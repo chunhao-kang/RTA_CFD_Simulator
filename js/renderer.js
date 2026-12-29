@@ -3564,10 +3564,10 @@
         const chamR = r.x + r.w;
         const chamW = chamR - chamL;
 
-        // 1. Upper & Lower Linear Halogen Lamp Banks + Cooled Reflector Cavities
-        // 視角對應（與 topRenderer.js 一致；上下燈管正交 90° 為假設，公開未揭露）：
-        //   - 上排燈管在上視圖沿左右 x 軸延伸 → 剖面圖沿 x 切開、沿深度觀看，故上排畫成「側視」水平細長石英燈管
-        //   - 下排燈管在上視圖沿上下（深度）方向延伸 → 剖面圖呈現「端視」圓點排截面
+        // 1. Upper (18) & Lower (19) Linear Halogen Lamp Banks + Cooled Reflector Cavities
+        // 依實機與 WO2009109896A1 FIG. 1 確認（與 topRenderer.js 100% 幾何一致）：
+        //   - 上燈 (18) 與下燈 (19) 皆為單層、同方向平行排列的線性鹵素燈管
+        //   - 上視圖沿上下（深度 z 軸）方向平行延伸 → 剖面圖上下皆呈現單排等距圓形燈管端面
         const uLampTopY = r.y;
         const uLampBotY = r.y + (s.ny - g.jUpperLampBot) * cellH;
         const uLampH = Math.max(10, uLampBotY - uLampTopY);
@@ -3583,8 +3583,10 @@
           stepX: Math.max(40, chamW - 20) / 16,
           gapIdx: 10
         };
-        let lowerTubeCy = lLampTopY + lLampH * 0.42;
-        let lowerTubeRad = 3.2;
+        const sharedLampH = Math.min(uLampH, lLampH);
+        const sharedTubeRad = Math.max(2.6, Math.min(4.8, Math.min(lowerGrid.stepX * 0.28, sharedLampH * 0.28)));
+        let lowerTubeCy = lLampTopY + lLampH * 0.54;
+        let lowerTubeRad = sharedTubeRad;
 
         const drawLinearLampBank = (yTop, bankH, glow, isUpper) => {
           const [gR, gG, gB] = lampRgb(glow);
@@ -3614,100 +3616,28 @@
           ctx.fillStyle = wash;
           ctx.fillRect(chamL + 6, Math.min(gY0, gY1), chamW - 12, Math.abs(gY1 - gY0));
 
-          if (isUpper) {
-            // 上排（側視）：水平細長線性鹵素石英燈管＋兩端深色陶瓷燈腳／燈座＋發光鎢絲
-            // 下緣預留淨空避免與 "Upper Quartz Wall (+TGF)" 標註衝突，且嚴格限制於上燈區範圍內
-            const labelReserve = bankH >= 16 ? 10.5 : Math.max(0, bankH * 0.12);
-            const padTop = 2.0;
-            const usableTop = yTop + padTop;
-            const usableBot = Math.max(usableTop + 4.5, yTop + bankH - labelReserve);
-            const usableH = usableBot - usableTop;
-
-            const nRows = usableH >= 16.5 ? 2 : 1;
-            const tubeH = nRows === 2
-              ? Math.max(4.4, Math.min(6.4, (usableH - 3.6) * 0.5))
-              : Math.max(4.2, Math.min(6.8, usableH * 0.68));
-            const rowGap = nRows === 2 ? Math.max(2.4, Math.min(4.8, (usableH - 2 * tubeH) * 0.55)) : 0;
-            const totalStackH = nRows * tubeH + (nRows - 1) * rowGap;
-            const stackTop = usableTop + Math.max(0, (usableH - totalStackH) * 0.5);
-
-            const endPad = 6;
-            const capW = Math.max(6, Math.min(11, chamW * 0.028));
-            const leftCapX = chamL + endPad;
-            const rightCapX = chamL + chamW - endPad - capW;
-            const tubeX0 = leftCapX + capW;
-            const tubeX1 = Math.max(tubeX0 + 12, rightCapX);
-            const tubeW = tubeX1 - tubeX0;
-
-            for (let row = 0; row < nRows; row++) {
-              const ty = stackTop + row * (tubeH + rowGap);
-              const tcy = ty + tubeH * 0.5;
-              const capH = Math.min(usableBot - yTop, tubeH + 1.6);
-              const capY = Math.max(yTop + 0.8, Math.min(usableBot - capH, tcy - capH * 0.5));
-
-              // Soft warm aura around horizontal quartz tube
-              ctx.fillStyle = `rgba(${gR},${gG},${gB},${0.16 + 0.22 * glow})`;
-              ctx.fillRect(tubeX0, ty - 1.0, tubeW, tubeH + 2.0);
-
-              // Semi-transparent warm quartz halogen tube envelope
-              const envGrad = ctx.createLinearGradient(tubeX0, ty, tubeX0, ty + tubeH);
-              envGrad.addColorStop(0.0, `rgba(${gR},${gG},${gB},${0.42 + 0.34 * glow})`);
-              envGrad.addColorStop(0.5, `rgba(255, 247, 224, ${0.46 + 0.38 * glow})`);
-              envGrad.addColorStop(1.0, `rgba(${gR},${gG},${gB},${0.48 + 0.38 * glow})`);
-              ctx.fillStyle = envGrad;
-              ctx.fillRect(tubeX0, ty, tubeW, tubeH);
-              ctx.strokeStyle = 'rgba(120, 53, 15, 0.72)';
-              ctx.lineWidth = 0.8;
-              ctx.strokeRect(tubeX0, ty, tubeW, tubeH);
-
-              // Glowing tungsten filament core (bright horizontal line scaling with topGlow)
-              ctx.strokeStyle = `rgba(${gR},${gG},${gB},${0.45 + 0.45 * glow})`;
-              ctx.lineWidth = 1.6 + 0.8 * glow;
-              ctx.beginPath();
-              ctx.moveTo(tubeX0 + 1.5, tcy);
-              ctx.lineTo(tubeX1 - 1.5, tcy);
-              ctx.stroke();
-
-              ctx.strokeStyle = `rgba(255, 253, 240, ${0.55 + 0.45 * glow})`;
-              ctx.lineWidth = 0.95 + 0.55 * glow;
-              ctx.beginPath();
-              ctx.moveTo(tubeX0 + 1.5, tcy);
-              ctx.lineTo(tubeX1 - 1.5, tcy);
-              ctx.stroke();
-
-              // Ceramic end caps / sockets at both ends (dark rectangular end caps)
-              ctx.fillStyle = '#334155';
-              ctx.strokeStyle = '#0f172a';
-              ctx.lineWidth = 0.85;
-              ctx.fillRect(leftCapX, capY, capW, capH);
-              ctx.strokeRect(leftCapX, capY, capW, capH);
-              ctx.fillRect(rightCapX, capY, capW, capH);
-              ctx.strokeRect(rightCapX, capY, capW, capH);
-
-              // Ceramic socket inner pinch-seal collar detail
-              ctx.fillStyle = '#94a3b8';
-              ctx.fillRect(leftCapX + capW - 1.8, capY + 0.8, 1.4, Math.max(2, capH - 1.6));
-              ctx.fillRect(rightCapX + 0.4, capY + 0.8, 1.4, Math.max(2, capH - 1.6));
-            }
-            return;
-          }
-
-          // 下排（端視）：圓形燈管截面＋發光燈絲核心＋反射弧（對應上視圖下排縱向燈管）
+          // 上排 (18) 與下排 (19) 皆為單層同方向平行線性鹵素燈管端面（等大、等距圓形截面＋發光鎢絲＋反射弧）
           const nTubes = lowerGrid.nTubes;
           const padX = lowerGrid.padX;
           const stepX = lowerGrid.stepX;
-          const tubeCy = yTop + bankH * 0.42;
-          const tubeRad = Math.max(2.6, Math.min(4.8, Math.min(stepX * 0.28, bankH * 0.28)));
-          lowerTubeCy = tubeCy;
-          lowerTubeRad = tubeRad;
+          const tubeCy = isUpper ? (yTop + bankH * 0.46) : (yTop + bankH * 0.54);
+          const tubeRad = sharedTubeRad;
+          if (!isUpper) {
+            lowerTubeCy = tubeCy;
+            lowerTubeRad = tubeRad;
+          }
 
           for (let k = 0; k < nTubes; k++) {
             const tx = chamL + padX + (k + 0.5) * stepX;
-            // Subtle parabolic cooled reflector facet behind each linear halogen tube
+            // Subtle parabolic cooled reflector facet behind each linear halogen tube (above upper lamps / below lower lamps)
             ctx.strokeStyle = 'rgba(180, 83, 9, 0.45)';
             ctx.lineWidth = 0.85;
             ctx.beginPath();
-            ctx.arc(tx, tubeCy, tubeRad + 2.2, Math.PI * 0.12, Math.PI * 0.88, false);
+            if (isUpper) {
+              ctx.arc(tx, tubeCy, tubeRad + 2.2, Math.PI * 1.12, Math.PI * 1.88, false);
+            } else {
+              ctx.arc(tx, tubeCy, tubeRad + 2.2, Math.PI * 0.12, Math.PI * 0.88, false);
+            }
             ctx.stroke();
 
             // Quartz halogen tube envelope + glowing tungsten filament core
@@ -4239,24 +4169,8 @@
         this.heliosBearR = seatR;
         this.heliosBearCy = bearCy;
 
-        // 4. Non-Contact HotShield™ Edge Guard Ring (flanking 300 mm wafer with visible micro-clearance gap)
-        const hsL0 = r.x + g.iHsOutL * cellW;
-        const hsL1 = r.x + (g.iHsInL + 1) * cellW;
-        const hsR0 = r.x + g.iHsInR * cellW;
-        const hsR1 = r.x + (g.iHsOutR + 1) * cellW;
-        const hsGrad = ctx.createLinearGradient(0, wTopY, 0, wBotY);
-        hsGrad.addColorStop(0, '#fb923c');
-        hsGrad.addColorStop(0.5, '#ea580c');
-        hsGrad.addColorStop(1, '#9a3412');
-        ctx.fillStyle = hsGrad;
-        ctx.strokeStyle = '#431407';
-        ctx.lineWidth = 1.05;
-        ctx.fillRect(hsL0, wTopY, hsL1 - hsL0, wH);
-        ctx.strokeRect(hsL0, wTopY, hsL1 - hsL0, wH);
-        ctx.fillRect(hsR0, wTopY, hsR1 - hsR0, wH);
-        ctx.strokeRect(hsR0, wTopY, hsR1 - hsR0, wH);
-
-        // 5. 300 mm Rotating Silicon Wafer shaded by live HeliosThermalModel profile
+        // 4. 300 mm Rotating Silicon Wafer shaded by live HeliosThermalModel profile
+        //    (Drawn BEFORE stepped Guide Ring / HotShield™ so the overhanging upper lip and micro-gap stay crisp!)
         const waferTempColH = (tC, meanC, spanC) => {
           const tn = Math.max(0, Math.min(1, (tC - 200) / 1100));
           if (tn <= 0.06) return '#64748b';
@@ -4288,7 +4202,7 @@
         }
         ctx.fillRect(wL, wTopY, wR - wL, wH);
         ctx.strokeStyle = '#1e293b';
-        ctx.lineWidth = 1.2;
+        ctx.lineWidth = 1.05;
         ctx.strokeRect(wL, wTopY, wR - wL, wH);
 
         // Animated wafer rotation shimmer markers (Mattson Helios® XP wafer rotates at rpm!)
@@ -4299,11 +4213,70 @@
           for (let m = 0; m < 6; m++) {
             const ang = this.rotPhase + (m * Math.PI) / 3;
             if (Math.sin(ang) >= 0) {
-              const mx = midX + Math.cos(ang) * (waferW * 0.46);
+              const mx = midX + Math.cos(ang) * (waferW * 0.43);
               ctx.fillRect(mx - 1.5, wTopY + 0.8, 3, Math.max(2, wH - 1.6));
             }
           }
         }
+
+        // 5. Stepped Guide Ring / HotShield™ Edge Guard Ring (shared solver indices):
+        //    - Outer body flush against wafer outer side (no vertical through-gap)
+        //    - Inner overhanging upper lip covers wafer outer edge with a crisp non-contact horizontal micro-gap
+        const hsL0 = r.x + g.iHsOutL * cellW;
+        const hsBodyInL = r.x + ((Number.isFinite(g.iHsBodyInL) ? g.iHsBodyInL : g.iHsInL) + 1) * cellW;
+        const hsLipInL = r.x + ((Number.isFinite(g.iHsLipInL) ? g.iHsLipInL : (g.iWaferL + 6)) + 1) * cellW;
+        const hsLipInR = r.x + (Number.isFinite(g.iHsLipInR) ? g.iHsLipInR : (g.iWaferR - 6)) * cellW;
+        const hsBodyInR = r.x + (Number.isFinite(g.iHsBodyInR) ? g.iHsBodyInR : g.iHsInR) * cellW;
+        const hsR1 = r.x + (g.iHsOutR + 1) * cellW;
+        const hsBodyBotY = Number.isFinite(g.jHsBodyBot) ? (r.y + (s.ny - g.jHsBodyBot) * cellH) : wBotY;
+        const hsLipBotY = Number.isFinite(g.jHsLipBot) ? (r.y + (s.ny - g.jHsLipBot) * cellH) : (wTopY - cellH);
+        const hsLipTopY = Number.isFinite(g.jHsLipTop) ? (r.y + (s.ny - 1 - g.jHsLipTop) * cellH) : (hsLipBotY - 2 * cellH);
+
+        ctx.save();
+        const hsGrad = ctx.createLinearGradient(0, hsLipTopY, 0, hsBodyBotY);
+        hsGrad.addColorStop(0.0, '#fdba74');
+        hsGrad.addColorStop(0.35, '#fb923c');
+        hsGrad.addColorStop(0.65, '#ea580c');
+        hsGrad.addColorStop(1.0, '#9a3412');
+        ctx.fillStyle = hsGrad;
+        ctx.strokeStyle = '#431407';
+        ctx.lineWidth = 0.9;
+        ctx.lineJoin = 'miter';
+
+        // Left stepped Guide Ring / HotShield™ (inverted-L profile overhanging left wafer edge)
+        ctx.beginPath();
+        ctx.moveTo(hsL0, hsLipTopY);
+        ctx.lineTo(hsLipInL, hsLipTopY);
+        ctx.lineTo(hsLipInL, hsLipBotY);
+        ctx.lineTo(hsBodyInL, hsLipBotY);
+        ctx.lineTo(hsBodyInL, hsBodyBotY);
+        ctx.lineTo(hsL0, hsBodyBotY);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Right stepped Guide Ring / HotShield™ (symmetric inverted-L profile overhanging right wafer edge)
+        ctx.beginPath();
+        ctx.moveTo(hsLipInR, hsLipTopY);
+        ctx.lineTo(hsR1, hsLipTopY);
+        ctx.lineTo(hsR1, hsBodyBotY);
+        ctx.lineTo(hsBodyInR, hsBodyBotY);
+        ctx.lineTo(hsBodyInR, hsLipBotY);
+        ctx.lineTo(hsLipInR, hsLipBotY);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Subtle bright top-lip edge highlight for legibility on narrow split canvases
+        ctx.strokeStyle = 'rgba(255, 247, 237, 0.72)';
+        ctx.lineWidth = 0.75;
+        ctx.beginPath();
+        ctx.moveTo(hsL0 + 0.8, hsLipTopY + 0.8);
+        ctx.lineTo(hsLipInL - 0.8, hsLipTopY + 0.8);
+        ctx.moveTo(hsLipInR + 0.8, hsLipTopY + 0.8);
+        ctx.lineTo(hsR1 - 0.8, hsLipTopY + 0.8);
+        ctx.stroke();
+        ctx.restore();
 
         // 6. Ripple™ Pyrometer Optical Viewpipe (rising cleanly through lower reflector shell into the gap
         //    between two adjacent lower circular lamps) + Dual Sightlines originating from the viewpipe tip
@@ -4369,8 +4342,12 @@
         this.heliosWaferBotY = wBotY;
         this.heliosUpperQzY = uQzRect.qyTop;
         this.heliosLowerQzY = lQzRect.qyBot;
-        this.heliosHsR0 = hsR0;
+        this.heliosLowerQzTopY = lQzRect.qyTop;
+        this.heliosHsR0 = hsBodyInR;
         this.heliosHsR1 = hsR1;
+        this.heliosHsLipInR = hsLipInR;
+        this.heliosHsLipTopY = hsLipTopY;
+        this.heliosHsBodyBotY = hsBodyBotY;
         return;
       }
 
@@ -7349,13 +7326,13 @@
         const rippleT = hel ? Math.round(hel.rippleCompTempC) : Math.round(s.params.waferTempC);
         const effP = Number.isFinite(s.metrics.actualPressureTorr) ? s.metrics.actualPressureTorr : s.params.pressureTorr;
 
-        // Top: Upper Linear Halogen Lamp Bank + Cooled Reflector + DTEC Top %
+        // Top: Upper Linear Halogen Lamps (18) + Cooled Reflector + DTEC Top %
         const topShellY = this.upperLidTopY || (r.y - 10);
         ctx.textAlign = 'center';
         ctx.fillStyle = '#9a3412';
         ctx.font = '700 8.5px "Helvetica Neue", "Inter", sans-serif';
         ctx.fillText(
-          `Upper Linear Halogen Lamp Bank & Cooled Reflector (DTEC 上 ${topPct}% · 總 ${totKw} kW)`,
+          `Upper Linear Halogen Lamps (18) & Cooled Reflector (DTEC 上 ${topPct}% · 總 ${totKw} kW)`,
           chamMidX,
           Math.max(30, topShellY - 9)
         );
@@ -7447,6 +7424,54 @@
         ctx.fillStyle = '#0369a1';
         ctx.fillText('Lower Quartz Wall (7)', xChamPx + 5, Math.min(r.y + r.h - 10, lQzY + 6));
 
+        // On-canvas Guide Ring / HotShield™ callout with leader line in open lower-right channel (zero overlap!)
+        if (typeof this.heliosHsR1 === 'number' && typeof this.heliosHsBodyBotY === 'number') {
+          ctx.save();
+          const hsLblTxt = 'Guide Ring / HotShield™';
+          ctx.font = '700 7.0px "Helvetica Neue", "Inter", sans-serif';
+          const hsLblW = ctx.measureText(hsLblTxt).width;
+          const hsTagRightX = Math.max(xChamPx + hsLblW + 14, r.x + r.w - 10);
+          const hsTagLeftX = hsTagRightX - hsLblW;
+          const hsLowerBoundY = typeof this.heliosLowerQzTopY === 'number' ? this.heliosLowerQzTopY : (lQzY - 5);
+          const hsUpperBoundY = typeof this.heliosTrayBotY === 'number' ? this.heliosTrayBotY : (this.heliosHsBodyBotY + 10);
+          const hsTagY = Math.max(hsUpperBoundY + 6.5, Math.min(hsLowerBoundY - 7.5, 0.5 * (hsUpperBoundY + hsLowerBoundY)));
+          const hsTargetX = (typeof this.heliosTrayR === 'number')
+            ? Math.min(this.heliosHsR1 - 2.5, Math.max(this.heliosTrayR + 3.0, 0.5 * (this.heliosHsR0 + this.heliosHsR1)))
+            : (this.heliosHsR1 - 4.0);
+          const hsTargetY = this.heliosHsBodyBotY;
+          const hsAnchorX = Math.max(hsTagLeftX + 6, Math.min(hsTagRightX - 6, hsTargetX));
+
+          // Leader line (white halo + dark orange stroke + target dot)
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
+          ctx.lineWidth = 2.8;
+          ctx.beginPath();
+          ctx.moveTo(hsAnchorX, hsTagY - 5.5);
+          ctx.lineTo(hsTargetX, hsTargetY);
+          ctx.stroke();
+          ctx.strokeStyle = '#9a3412';
+          ctx.lineWidth = 1.05;
+          ctx.beginPath();
+          ctx.moveTo(hsAnchorX, hsTagY - 5.5);
+          ctx.lineTo(hsTargetX, hsTargetY);
+          ctx.stroke();
+          ctx.fillStyle = '#9a3412';
+          ctx.beginPath();
+          ctx.arc(hsTargetX, hsTargetY, 1.7, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Crisp pill tag
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+          ctx.strokeStyle = '#c2410c';
+          ctx.lineWidth = 0.85;
+          ctx.fillRect(hsTagLeftX - 3, hsTagY - 6.0, hsLblW + 6, 12.0);
+          ctx.strokeRect(hsTagLeftX - 3, hsTagY - 6.0, hsLblW + 6, 12.0);
+          ctx.textAlign = 'right';
+          ctx.textBaseline = 'middle';
+          ctx.fillStyle = '#9a3412';
+          ctx.fillText(hsLblTxt, hsTagRightX, hsTagY + 0.2);
+          ctx.restore();
+        }
+
         // LEFT (9 o'clock): Door-side ATM Back-Pressure Exhaust (14)
         const pcvPct = (s.metrics.pcvOpenPct || 0).toFixed(0);
         const pcvStuckOn = !!s.metrics.pcvAlarm;
@@ -7486,18 +7511,18 @@
         // Compact hardware legend tucked cleanly at lower-right below right Multi-Zone Inlet (zero overlap!)
         const helLegItems = [
           { label: '300mm 旋轉晶圓 (2)', fill: '#f59e0b', stroke: '#1e293b' },
-          { label: 'HotShield™ (非接觸)', fill: '#ea580c', stroke: '#431407' },
+          { label: 'Guide Ring / HotShield™', fill: '#ea580c', stroke: '#431407' },
           { label: '分氣板 / Collar (36/38)', fill: '#c4b5fd', stroke: '#5b21b6' },
           { label: '折彎 TGF Tube (40)', fill: '#7dd3fc', stroke: '#0284c7' },
           { label: '側進氣板 (26/60/61)', fill: '#dbeafe', stroke: '#1d4ed8' },
           { label: 'Tray / 中心軸承 (22/32)', fill: '#cbd5e1', stroke: '#0f172a' },
-          { label: '雙面線性鹵素燈', fill: '#fde047', stroke: '#78350f' }
+          { label: '雙面單層平行鹵素燈', fill: '#fde047', stroke: '#78350f' }
         ];
         const rowH = 9.2;
         const padV = 3.0;
         const legH = helLegItems.length * rowH + padV * 2;
         const availRightW = Math.max(78, (cw || 500) - (r.x + r.w) - 6);
-        const legW = Math.min(104, availRightW);
+        const legW = Math.min(108, availRightW);
         const legX = Math.min((cw || 500) - legW - 4, r.x + r.w + 3);
         const legY = Math.min((chH || 450) - legH - 4, Math.max(inBotY + 16, r.y + r.h - legH + 14));
 
@@ -7510,6 +7535,7 @@
 
         ctx.textAlign = 'left';
         ctx.font = '600 6.8px "Helvetica Neue", "Inter", sans-serif';
+        const legTextMaxW = Math.max(40, legW - 13);
         for (let k = 0; k < helLegItems.length; k++) {
           const item = helLegItems[k];
           const iy = legY + padV + (k + 0.5) * rowH;
@@ -7519,7 +7545,7 @@
           ctx.fillRect(legX + 3.5, iy - 2.4, 4.8, 4.8);
           ctx.strokeRect(legX + 3.5, iy - 2.4, 4.8, 4.8);
           ctx.fillStyle = '#1e293b';
-          ctx.fillText(item.label, legX + 10.6, iy + 0.3);
+          ctx.fillText(item.label, legX + 10.6, iy + 0.3, legTextMaxW);
         }
 
         // Bottom caption strictly BELOW lower reflector shell & Ripple™ housing (zero overlap!)
@@ -7530,7 +7556,7 @@
         ctx.fillStyle = '#9a3412';
         ctx.font = '700 7.7px "Helvetica Neue", "Inter", sans-serif';
         ctx.fillText(
-          `Lower Lamps (DTEC 下 ${botPct}%) · 中心盲孔軸承座 (32) · ${Math.round(s.params.rpm)} RPM · 依實機確認之 WO2009109896A1 (Fig. 1–6)`,
+          `Lower Lamps (19) (DTEC 下 ${botPct}%) · 上下單層平行 · 中心盲孔軸承座 (32) · ${Math.round(s.params.rpm)} RPM · WO2009109896A1 (Fig. 1–6)`,
           chamMidX,
           botY1
         );

@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>300mm RTA / RTP / DSA / Pyra / Helios / FLA / Veeco LSA101® — 2D Coupled CFD Solver (v84)</title>
-  <link rel="stylesheet" href="styles.css?v=84" />
+  <title>300mm RTA / RTP / DSA / Pyra / Helios / FLA / Veeco LSA101® — 2D Coupled CFD Solver (v85)</title>
+  <link rel="stylesheet" href="styles.css?v=85" />
 </head>
 <body>
   <div class="app-shell">
@@ -512,8 +512,8 @@
             <div id="heliosRippleInfo" class="mwbc-info-line mono">Wafer+Lamp Pyro · Active ε_eff 0.68 · MBC 閉迴路</div>
           </div>
 
-          <div id="heliosAtmInfo" class="mwbc-info-line mono">ATM 760 Torr · O₂ &lt; 1 ppm · HotShield™ 非接觸保護環 · 90 RPM</div>
-          <p id="heliosAssumptionsNote" class="hint-text helios-assumptions-note">依實機確認之 WO2009109896A1（Fig. 1–6）結構繪製：多孔石英分氣板 (36)、開口 Collar Ring (38)、折彎壓扁 TGF 管 (40)、右側多層分區多孔側進氣板 (26/60/61)、下方中心軸承旋轉 Wafer Tray (22/32) 與左側門端常壓背壓排氣 (14)。Lower Quartz (7) 正中央上方不貫穿中心軸承盲孔／凹座，內置 Cage / Ball 軸承承載 Ø~10 mm Wafer Tray 中心軸心旋轉，下石英壁底面保持完整氣密。註：上視上下燈管採正交 90° 假設；Ripple™ Pyrometer（Wafer Pyro + Lamp Pyro，安裝位置未揭露）波段／數量與頂針機構未公開，不套用 AMAT 三頂針升降。</p>
+          <div id="heliosAtmInfo" class="mwbc-info-line mono">ATM 760 Torr · O₂ &lt; 1 ppm · Guide Ring / HotShield™ 階梯保護環 · 90 RPM</div>
+          <p id="heliosAssumptionsNote" class="hint-text helios-assumptions-note">依實機確認之 WO2009109896A1（Fig. 1–6）結構繪製：上下單層同方向平行線性鹵素燈陣列 (18/19)、多孔石英分氣板 (36)、開口 Collar Ring (38)、折彎壓扁 TGF 管 (40)、右側多層分區多孔側進氣板 (26/60/61)、下方中心軸承旋轉 Wafer Tray (22/32)、內緣上唇覆蓋晶圓最外緣之非接觸階梯式 Guide Ring / HotShield™（重疊寬度與微間隙採示意／離散化設定）與左側門端常壓背壓排氣 (14)。Lower Quartz (7) 正中央上方不貫穿中心軸承盲孔／凹座，內置 Cage / Ball 軸承承載 Ø~10 mm Wafer Tray 中心軸心旋轉，下石英壁底面保持完整氣密。註：Ripple™ Pyrometer（Wafer Pyro + Lamp Pyro，安裝位置未揭露）波段／數量與頂針機構未公開，不套用 AMAT 三頂針升降。</p>
         </section>
 
         <!-- 6 (SCREEN LA-3000-F Mode). Xenon Flash Lamp Annealer Two-Stage Controls -->
@@ -945,7 +945,7 @@
             <div id="heliosKpiRippleTemp" class="kpi-value mono">1050.0 °C</div>
             <div id="heliosKpiRippleSub" class="kpi-sub mono">Active ε_eff 0.68 · MBC 鎖定</div>
           </div>
-          <div class="helios-kpi-card" title="跨 300 mm 晶圓徑向溫差 ΔT 與非接觸式 HotShield™ 邊緣保護環溫度">
+          <div class="helios-kpi-card" title="跨 300 mm 晶圓徑向溫差 ΔT 與非接觸階梯式 Guide Ring / HotShield™ 邊緣保護環溫度">
             <div class="kpi-label">徑向 ΔT · HotShield™</div>
             <div class="dsa-shock-row">
               <span id="heliosKpiDeltaT" class="kpi-value mono">1.8 °C</span>
@@ -1205,19 +1205,19 @@
   </div>
 
   <!-- Scripts loaded in clean dependency order (works over both HTTP and direct file://) -->
-  <script src="js/constants.js?v=84"></script>
-  <script src="js/colormaps.js?v=84"></script>
-  <script src="js/thermalModel.js?v=84"></script>
-  <script src="js/dsaThermalModel.js?v=84"></script>
-  <script src="js/pyraThermalModel.js?v=84"></script>
-  <script src="js/heliosThermalModel.js?v=84"></script>
-  <script src="js/flaThermalModel.js?v=84"></script>
-  <script src="js/lsaThermalModel.js?v=84"></script>
-  <script src="js/solver.js?v=84"></script>
-  <script src="js/topSolver.js?v=84"></script>
-  <script src="js/renderer.js?v=84"></script>
-  <script src="js/topRenderer.js?v=84"></script>
-  <script src="js/charts.js?v=84"></script>
-  <script src="js/app.js?v=84"></script>
+  <script src="js/constants.js?v=85"></script>
+  <script src="js/colormaps.js?v=85"></script>
+  <script src="js/thermalModel.js?v=85"></script>
+  <script src="js/dsaThermalModel.js?v=85"></script>
+  <script src="js/pyraThermalModel.js?v=85"></script>
+  <script src="js/heliosThermalModel.js?v=85"></script>
+  <script src="js/flaThermalModel.js?v=85"></script>
+  <script src="js/lsaThermalModel.js?v=85"></script>
+  <script src="js/solver.js?v=85"></script>
+  <script src="js/topSolver.js?v=85"></script>
+  <script src="js/renderer.js?v=85"></script>
+  <script src="js/topRenderer.js?v=85"></script>
+  <script src="js/charts.js?v=85"></script>
+  <script src="js/app.js?v=85"></script>
 </body>
 </html>

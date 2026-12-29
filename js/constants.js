@@ -573,7 +573,7 @@
       pressureRangeLabel: 'Open ATM (~760T)',
       image: 'assets/tools/veeco_lsa101.jpg',
       shortSpecs: ['300 mm', 'Rofin CO₂ 10.6µm', '0.2–40 ms', 'L1/L2 10 kHz'],
-      summary: '300mm 開放式常壓純單光束 Rofin CO₂ 10.6 µm 布魯斯特角雷射尖峰退火：左側獨立折疊光路水平穿入 Spaceship 本體，經本體內 Turning Mirror (34)／Grating (36G) 轉向後自下方出光口以 74°–75° 射向 Line Image（並引出內迴路 L1 至 Filter 61 → HgCdTe 60），Spaceship 搭載 CMOS 與 PMT；右側 10 kHz 熱發射外迴路 L2（E/T Logic 120 → LPF 130 → PID）；下方為 4 層加熱吸盤、對稱外緣 Lift Pins (700) 與雙層水冷 Skirt (500：Lower Skirt 與晶圓齊平、Upper Skirt 外圍略高)。',
+      summary: '300mm 開放式常壓純單光束 Rofin CO₂ 10.6 µm 布魯斯特角雷射尖峰退火：左側獨立折疊光路經出口 Turning Mirror (34)／Grating (36G) 轉成 74.5° 後斜穿進入置中太空梭狀梯形 Spaceship Sensor Head 左側本體並從底部出光口射至 Line Image（同時由 Grating 36G 引出內迴路 L1 至 Filter 61 → HgCdTe 60）；Spaceship 正中央搭載 CMOS 垂直俯瞰、右側斜邊搭載 PMT 於雷射對側 65°–75° 收光並銜接右側 10 kHz 熱發射外迴路 L2（E/T Logic 120 → LPF 130 → PID）；下方為 4 層加熱吸盤、對稱外緣 Lift Pins (700) 與雙層水冷 Skirt (500：Lower Skirt 與晶圓齊平、Upper Skirt 外圍略高)。',
       chamberArch: 'veeco_lsa',
       isAtmospheric: true,
       isOpenAmbient: true,
@@ -614,7 +614,7 @@
       defaultChuckTempC: 400,
       defaultDwellTimeMs: 0.4,
       defaultLaserPowerDensityKwCm2: 58.5,
-      description: '300mm Veeco LSA101®（純單光束 Rofin CO₂ 10.6 µm 開放式常壓雷射尖峰退火平台；依 US8014427B1 FIG. 1A/1C、US7744274B1 FIG. 1、US8691598B1 FIG. 1、US7731798B2 FIG. 2/7C、US7767927B2）：開放式常壓周圍氣氛（Open ATM Ambient, ~760 Torr，虛線開放邊界），無真空腔與無 LSA201 微腔。左側外部獨立光學模組框（Rofin CO₂ (20) 10.6 µm → FM1 → FM2 → CL1 → SF1 空間濾波器 → CL2 → FM3 → FM4 → Knife-Edge (50) → CRL → CFL）出射之 CO₂ 雷射水平穿入上方開放式 Spaceship 本體，經其內整合之 Turning Mirror (34) 轉向後由下方出光口以精準 74°–75° p 偏振布魯斯特角斜射至晶圓 Line Image；Turning Mirror (34) 上之弱繞射光柵 Grating (36G) 引出內迴路 L1 至 Filter (61) → HgCdTe (60) → Rofin CO₂ (20) PID；Spaceship 同時搭載向下之 CMOS（US7767927B2）與 PMT 光電倍增管垂直俯瞰 Line Image。右側以 65°–75° 布魯斯特角經 P-polarizer → Relay Lens → Fiber Bundle → 10 kHz Emission Detector → E/T Logic (120) → LPF (130) → PID 構成外迴路 L2 雙迴路抑噪控溫（~±10°C）。晶圓下方為 4 層加熱 Chuck（Top Plate / Heater Module ~400–450°C / Insulator / Cooling Plate）、底部中央驅動左右對稱外緣伸出之 Lift Pins (700)（穿過 Cooling Plate 孔位 720，退火縮回收於 Top Plate 邊緣凹槽），晶圓外緣為雙層水冷 Skirt (500)（Lower Skirt 緊鄰晶圓外緣且上表面與晶圓完全齊平、向外延伸為寬平板水冷環；Upper Skirt 位於外圍上層呈階梯狀且略高於晶圓），整體搭載於 XY Scanning Stage (25–1000 mm/s)。'
+      description: '300mm Veeco LSA101®（純單光束 Rofin CO₂ 10.6 µm 開放式常壓雷射尖峰退火平台；依 US8014427B1 FIG. 1A/1C、US7744274B1 FIG. 1、US8691598B1 FIG. 1、US7731798B2 FIG. 2/7C、US7767927B2）：開放式常壓周圍氣氛（Open ATM Ambient, ~760 Torr，虛線開放邊界），無真空腔與無 LSA201 微腔。左側外部獨立光學模組框（Rofin CO₂ (20) 10.6 µm → FM1 → FM2 → CL1 → SF1 空間濾波器 → CL2 → FM3 → FM4 → Knife-Edge (50) → CRL → CFL）於右牆出口處由 Turning Mirror (34) 轉成精準 74.5° p 偏振布魯斯特角斜向出射，並由 Turning Mirror (34) 上之弱繞射光柵 Grating (36G) 沿模組內引出內迴路 L1 至 Filter (61) → HgCdTe (60) → Rofin CO₂ (20) PID。晶圓正上方對稱置中懸掛太空梭狀梯形開放式 Spaceship Sensor Head（Open ATM Sensor）：74.5° CO₂ 雷射斜穿進入 Spaceship 左側斜邊進光窗、穿過內部光學通道後由底部出光口射至晶圓 Line Image；正中央裝設 CMOS（US7767927B2）垂直俯瞰 Line Image；右側斜邊（雷射入射對面）裝設 PMT 光電倍增管以對稱 65°–75° 角度收光並銜接右側 P-polarizer → Relay Lens → Fiber Bundle → 10 kHz Emission Detector → E/T Logic (120) → LPF (130) → PID 構成外迴路 L2 雙迴路抑噪控溫（~±10°C）。晶圓下方為 4 層加熱 Chuck（Top Plate / Heater Module ~400–450°C / Insulator / Cooling Plate）、底部中央驅動左右對稱外緣伸出之 Lift Pins (700)（穿過 Cooling Plate 孔位 720，退火縮回收於 Top Plate 邊緣凹槽），晶圓外緣為雙層水冷 Skirt (500)（Lower Skirt 緊鄰晶圓外緣且上表面與晶圓完全齊平、向外延伸為寬平板水冷環；Upper Skirt 位於外圍上層呈階梯狀且略高於晶圓），整體搭載於 XY Scanning Stage (25–1000 mm/s)。'
     }
   };
 
@@ -2125,7 +2125,7 @@
       chuckTempC: 400,
       dwellTimeMs: 0.4,
       laserPowerDensityKwCm2: 58.5,
-      note: '標準純單光束 USJ 雷射尖峰退火（參考 US8014427B1、US8691598B1、US7744274B1、US7767927B2、US7731798B2）：CO₂ 雷射自左側獨立光學模組（Rofin CO₂ (20) 10.6 µm → FM1 → FM2 → CL1 → SF1 → CL2 → FM3 → FM4 → Knife-Edge (50) → CRL → CFL）水平穿入 Spaceship 本體，經本體內 Turning Mirror (34) 轉向後自下方出光口以 74°–75° p 偏振布魯斯特角射向 Line Image（入射 ~58.5 kW/cm²，吸收 ~15.4 J/cm²），Spaceship 並搭載 CMOS 與 PMT 進行開放式量測；XY 平台以 250 mm/s（0.4 ms 駐留）帶動 4 層加熱吸盤（400°C）、晶圓與雙層水冷 Skirt (500：Lower Skirt 與晶圓齊平、Upper Skirt 外圍略高) 掃描，表層尖峰達 ~1300°C，並由 Spaceship 內 Turning Mirror (34) 上之內迴路 L1 (Grating 36G → Filter 61 → HgCdTe 60) 與右側外迴路 L2 (10 kHz Emission Detector → E/T Logic 120 → LPF 130 → PID) 雙迴路穩控（~±10°C）。開放式常壓周圍氣氛（Open ATM ~760 Torr）。'
+      note: '標準純單光束 USJ 雷射尖峰退火（參考 US8014427B1、US8691598B1、US7744274B1、US7767927B2、US7731798B2）：CO₂ 雷射自左側獨立光學模組（Rofin CO₂ (20) 10.6 µm → FM1 → FM2 → CL1 → SF1 → CL2 → FM3 → FM4 → Knife-Edge (50) → CRL → CFL）出口之 Turning Mirror (34) 轉成 74.5° p 偏振布魯斯特角斜向射出，穿入置中於晶圓正上方的太空梭狀梯形 Spaceship 左側本體並由底部出光口射至 Line Image（入射 ~58.5 kW/cm²，吸收 ~15.4 J/cm²）；Spaceship 正中央搭載 CMOS 垂直俯瞰、右側斜邊（雷射對側）搭載 PMT 以 65°–75° 收光並回授外迴路 L2；XY 平台以 250 mm/s（0.4 ms 駐留）帶動 4 層加熱吸盤（400°C）、晶圓與雙層水冷 Skirt (500：Lower Skirt 與晶圓齊平、Upper Skirt 外圍略高) 掃描，表層尖峰達 ~1300°C，並由左側光學模組內 Turning Mirror (34) 上之內迴路 L1 (Grating 36G → Filter 61 → HgCdTe 60) 與右側外迴路 L2 (10 kHz Emission Detector → E/T Logic 120 → LPF 130 → PID) 雙迴路穩控（~±10°C）。開放式常壓周圍氣氛（Open ATM ~760 Torr）。'
     },
     lsa_ultrashort_200us: {
       id: 'lsa_ultrashort_200us',
@@ -2147,7 +2147,7 @@
       chuckTempC: 350,
       dwellTimeMs: 0.2,
       laserPowerDensityKwCm2: 91,
-      note: '超短 200 µs 極低熱預算純單光束退火（參考 Ultratech Datasheet、Semiconductor Digest 2014）：採用 LSA101 最短駐留 0.2 ms（200 µs，XY 平台高速 500 mm/s 掃描），CO₂ 雷射水平穿入 Spaceship 本體並經其內 Turning Mirror (34) 由下方出光口以 74°–75° 布魯斯特角照射（入射 ~91 kW/cm²，吸收 ~12.0 J/cm²，Spaceship 搭載 CMOS 與 PMT），於 350°C 加熱吸盤與雙層水冷 Skirt (500：Lower Skirt 齊平、Upper Skirt 外圍略高) 保護下瞬間升溫至 ~1350°C 達成近無擴散（Diffusionless）活化並壓縮熱擴散深度至數十微米內；由雙迴路 L1/L2 10 kHz 閉迴路穩控（~±10°C）。開放式常壓周圍氣氛（Open ATM ~760 Torr）。'
+      note: '超短 200 µs 極低熱預算純單光束退火（參考 Ultratech Datasheet、Semiconductor Digest 2014）：採用 LSA101 最短駐留 0.2 ms（200 µs，XY 平台高速 500 mm/s 掃描），CO₂ 雷射經左側光學模組出口 Turning Mirror (34) 轉成 74.5° 布魯斯特角後斜穿進入置中太空梭狀梯形 Spaceship 左側本體，由底部出光口照射 Line Image（入射 ~91 kW/cm²，吸收 ~12.0 J/cm²；Spaceship 正中央 CMOS 垂直俯瞰、右側斜邊 PMT 對側 65°–75° 收光回授 L2），於 350°C 加熱吸盤與雙層水冷 Skirt (500：Lower Skirt 齊平、Upper Skirt 外圍略高) 保護下瞬間升溫至 ~1350°C 達成近無擴散（Diffusionless）活化並壓縮熱擴散深度至數十微米內；由雙迴路 L1/L2 10 kHz 閉迴路穩控（~±10°C）。開放式常壓周圍氣氛（Open ATM ~760 Torr）。'
     },
     lsa_nisi_contact: {
       id: 'lsa_nisi_contact',
@@ -2169,7 +2169,7 @@
       chuckTempC: 250,
       dwellTimeMs: 1.0,
       laserPowerDensityKwCm2: 37,
-      note: '純單光束低溫 NiSi 矽化物 / FinFET 接觸層退火（無 Dual-Beam）：將 4 層加熱吸盤維持於 250°C 低熱預算基準並搭配雙層水冷 Skirt (500：Lower Skirt 與晶圓齊平、Upper Skirt 外圍略高)，CO₂ 雷射水平穿入 Spaceship 本體（搭載 CMOS 與 PMT）經其內 Turning Mirror (34) 自下方出光口以 74°–75° 布魯斯特角與 1.0 ms 駐留（100 mm/s，入射 ~37 kW/cm²，吸收 ~21.8 J/cm²）將表層精準升溫至 ~950°C 降低接觸電阻並抑制金屬團聚；由雙迴路 L1/L2 10 kHz 閉迴路穩控。開放式常壓周圍氣氛（Open ATM ~760 Torr）。'
+      note: '純單光束低溫 NiSi 矽化物 / FinFET 接觸層退火（無 Dual-Beam）：將 4 層加熱吸盤維持於 250°C 低熱預算基準並搭配雙層水冷 Skirt (500：Lower Skirt 與晶圓齊平、Upper Skirt 外圍略高)，CO₂ 雷射經左側光學模組出口 Turning Mirror (34) 轉成 74.5° 布魯斯特角後斜穿進入置中太空梭狀梯形 Spaceship 左側本體（正中央 CMOS 垂直俯瞰、右側斜邊 PMT 對側 65°–75° 收光回授 L2）並由底部出光口以 1.0 ms 駐留（100 mm/s，入射 ~37 kW/cm²，吸收 ~21.8 J/cm²）將表層精準升溫至 ~950°C 降低接觸電阻並抑制金屬團聚；由雙迴路 L1/L2 10 kHz 閉迴路穩控。開放式常壓周圍氣氛（Open ATM ~760 Torr）。'
     },
     lsa_millisecond_soak: {
       id: 'lsa_millisecond_soak',
@@ -2191,7 +2191,7 @@
       chuckTempC: 400,
       dwellTimeMs: 5.0,
       laserPowerDensityKwCm2: 15,
-      note: '毫秒級延伸純單光束退火（參考 Semiconductor Digest 2014、US7731798B2）：CO₂ 雷射水平穿入 Spaceship 本體（搭載 CMOS 與 PMT）經其內 Turning Mirror (34) 自下方出光口以 74°–75° 布魯斯特角照射，將駐留延展至 5.0 ms（XY 平台 20 mm/s 掃描，入射 ~15 kW/cm²，吸收 ~49.5 J/cm²），於 400°C 4 層加熱吸盤與雙層水冷 Skirt (500：Lower Skirt 與晶圓齊平、Upper Skirt 外圍略高) 基準下加熱表層至 ~1200°C，適度加深熱擴散深度以修復深佈植晶格損傷與降低接面漏電，同時由雙迴路 L1/L2 10 kHz 閉迴路穩控峰溫。開放式常壓周圍氣氛（Open ATM ~760 Torr）。'
+      note: '毫秒級延伸純單光束退火（參考 Semiconductor Digest 2014、US7731798B2）：CO₂ 雷射經左側光學模組出口 Turning Mirror (34) 轉成 74.5° 布魯斯特角後斜穿進入置中太空梭狀梯形 Spaceship 左側本體（正中央 CMOS 垂直俯瞰、右側斜邊 PMT 對側 65°–75° 收光回授 L2）並由底部出光口射至 Line Image，將駐留延展至 5.0 ms（XY 平台 20 mm/s 掃描，入射 ~15 kW/cm²，吸收 ~49.5 J/cm²），於 400°C 4 層加熱吸盤與雙層水冷 Skirt (500：Lower Skirt 與晶圓齊平、Upper Skirt 外圍略高) 基準下加熱表層至 ~1200°C，適度加深熱擴散深度以修復深佈植晶格損傷與降低接面漏電，同時由雙迴路 L1/L2 10 kHz 閉迴路穩控峰溫。開放式常壓周圍氣氛（Open ATM ~760 Torr）。'
     }
   };
 
@@ -3214,7 +3214,7 @@
       ],
       soakWindow: [0.6, 1.0],
       coolStart: 1.0,
-      objective: '參考 US8014427B1（FIG. 1A/1C）、US8691598B1（FIG. 1）、US7744274B1（FIG. 1）、US7767927B2 與 US7731798B2（FIG. 2/7C）：CO₂ 雷射自左側獨立光學模組（Rofin CO₂ (20) 10.6 µm → FM1 → FM2 → CL1 → SF1 → CL2 → FM3 → FM4 → Knife-Edge (50) → CRL → CFL）水平穿入 Spaceship 本體，經其內 Turning Mirror (34) 轉向後自下方出光口以 74°–75° p 偏振布魯斯特角射向晶圓 Line Image（入射 ~58.5 kW/cm²，吸收 ~15.4 J/cm²），Spaceship 並搭載 CMOS 與 PMT 進行開放式量測；下方 XY 掃描平台帶動 4 層加熱吸盤（400°C）與晶圓以 0.4 ms 駐留快速掃過，將表層加熱至 ~1300°C 活化超淺接面摻質，並由 Spaceship 內 Turning Mirror (34) 上之內迴路 L1 (Grating 36G → Filter 61 → HgCdTe 60) 與右側外迴路 L2 (10 kHz Emission Detector → E/T Logic 120 → LPF 130 → PID) 雙迴路穩控（~±10°C）。',
+      objective: '參考 US8014427B1（FIG. 1A/1C）、US8691598B1（FIG. 1）、US7744274B1（FIG. 1）、US7767927B2 與 US7731798B2（FIG. 2/7C）：CO₂ 雷射自左側獨立光學模組（Rofin CO₂ (20) 10.6 µm → FM1 → FM2 → CL1 → SF1 → CL2 → FM3 → FM4 → Knife-Edge (50) → CRL → CFL）出口之 Turning Mirror (34) 轉成 74.5° p 偏振布魯斯特角斜向射出，穿入置中於晶圓正上方之太空梭狀梯形 Spaceship 左側本體並由底部出光口聚焦至晶圓 Line Image（入射 ~58.5 kW/cm²，吸收 ~15.4 J/cm²）；Spaceship 正中央搭載 CMOS 垂直俯瞰、右側斜邊（雷射入射對面）搭載 PMT 以 65°–75° 收光並銜接外迴路 L2；下方 XY 掃描平台帶動 4 層加熱吸盤（400°C）與晶圓以 0.4 ms 駐留快速掃過，將表層加熱至 ~1300°C 活化超淺接面摻質，並由左側光學模組內 Turning Mirror (34) 上之內迴路 L1 (Grating 36G → Filter 61 → HgCdTe 60) 與右側外迴路 L2 (10 kHz Emission Detector → E/T Logic 120 → LPF 130 → PID) 雙迴路穩控（~±10°C）。',
       flowRationale: '開放式常壓周圍氣氛（Open ATM Boundary, ~760 Torr）受 4 層加熱 Chuck（US7731798B2）浮力自然對流與 XY 平台掃描帶動；晶圓外緣為雙層水冷 Skirt (500)（Lower Skirt 上表面與晶圓完全齊平、Upper Skirt 位於外圍上層且略高於晶圓），Lift Pins (700) 對稱縮回於 Chuck 外緣；無真空系統與無 LSA201 微腔。'
     },
     lsa_ultrashort_200us: {
@@ -3233,7 +3233,7 @@
       ],
       soakWindow: [0.3, 0.5],
       coolStart: 0.5,
-      objective: '參考 Ultratech Datasheet 與 Semiconductor Digest 2014：於 200 µs（0.2 ms）最短駐留與 500 mm/s 高速 XY 平台掃描下，CO₂ 雷射水平穿入 Spaceship 本體（搭載 CMOS 與 PMT）並經其內 Turning Mirror (34) 由下方出光口以 74°–75° 布魯斯特角照射（入射 ~91 kW/cm²，吸收 ~12.0 J/cm²），將表層推升至 ~1350°C 上限並將熱擴散深度壓縮至數十微米內，最大限度抑制先進 FinFET / USJ 摻質擴散。',
+      objective: '參考 Ultratech Datasheet 與 Semiconductor Digest 2014：於 200 µs（0.2 ms）最短駐留與 500 mm/s 高速 XY 平台掃描下，CO₂ 雷射經左側光學模組出口 Turning Mirror (34) 轉成 74.5° 布魯斯特角後斜穿進入置中太空梭狀梯形 Spaceship 左側本體（正中央 CMOS 垂直俯瞰、右側斜邊 PMT 對側 65°–75° 收光回授 L2）並由底部出光口照射 Line Image（入射 ~91 kW/cm²，吸收 ~12.0 J/cm²），將表層推升至 ~1350°C 上限並將熱擴散深度壓縮至數十微米內，最大限度抑制先進 FinFET / USJ 摻質擴散。',
       flowRationale: '開放式常壓周圍氣氛（Open ATM Boundary, ~760 Torr）受 4 層加熱 Chuck 浮力自然對流與平台掃描帶動，晶圓外緣由雙層水冷 Skirt (500：Lower Skirt 與晶圓齊平、Upper Skirt 外圍略高) 承接超掃光束；無真空系統與無 LSA201 微腔。'
     },
     lsa_nisi_contact: {
@@ -3252,7 +3252,7 @@
       ],
       soakWindow: [1.5, 2.5],
       coolStart: 2.5,
-      objective: '針對先進 NiSi 矽化物與 FinFET 接觸層退火（純單光束、無 Dual-Beam）：將 4 層加熱 Chuck 維持於 250°C 低溫基準保護金屬閘極與下層元件，CO₂ 雷射水平穿入 Spaceship 本體（搭載 CMOS 與 PMT）經其內 Turning Mirror (34) 自下方出光口以 74°–75° 布魯斯特角與 1.0 ms 駐留（入射 ~37 kW/cm²，吸收 ~21.8 J/cm²）將表層精準加熱至 ~950°C 降低接觸電阻並抑制金屬團聚，由雙迴路 L1/L2 10 kHz PID 穩控。',
+      objective: '針對先進 NiSi 矽化物與 FinFET 接觸層退火（純單光束、無 Dual-Beam）：將 4 層加熱 Chuck 維持於 250°C 低溫基準保護金屬閘極與下層元件，CO₂ 雷射經左側光學模組出口 Turning Mirror (34) 轉成 74.5° 布魯斯特角後斜穿進入置中太空梭狀梯形 Spaceship 左側本體（正中央 CMOS 垂直俯瞰、右側斜邊 PMT 對側 65°–75° 收光回授 L2）並由底部出光口以 1.0 ms 駐留照射 Line Image（入射 ~37 kW/cm²，吸收 ~21.8 J/cm²），將表層精準加熱至 ~950°C 降低接觸電阻並抑制金屬團聚，由雙迴路 L1/L2 10 kHz PID 穩控。',
       flowRationale: '開放式常壓周圍氣氛（Open ATM Boundary, ~760 Torr）受加熱 Chuck 自然對流與 XY 平台掃描帶動；晶圓外緣為雙層水冷 Skirt (500：Lower Skirt 上表面與晶圓齊平、Upper Skirt 外圍上層略高) 保護外緣；無真空系統與無 LSA201 微腔。'
     },
     lsa_millisecond_soak: {
@@ -3271,7 +3271,7 @@
       ],
       soakWindow: [7.5, 12.5],
       coolStart: 12.5,
-      objective: '參考 Semiconductor Digest 2014 與 US7731798B2：CO₂ 雷射水平穿入 Spaceship 本體（搭載 CMOS 與 PMT）經其內 Turning Mirror (34) 自下方出光口以 74°–75° 布魯斯特角照射，將駐留延展至 5.0 ms（XY 掃描速度 20 mm/s，入射 ~15 kW/cm²，吸收 ~49.5 J/cm²）並於 400°C 4 層加熱吸盤基準下達 ~1200°C 峰溫，適度加深熱擴散深度以修復深佈植晶格損傷並降低接面漏電流。',
+      objective: '參考 Semiconductor Digest 2014 與 US7731798B2：CO₂ 雷射經左側光學模組出口 Turning Mirror (34) 轉成 74.5° 布魯斯特角後斜穿進入置中太空梭狀梯形 Spaceship 左側本體（正中央 CMOS 垂直俯瞰、右側斜邊 PMT 對側 65°–75° 收光回授 L2）並由底部出光口照射 Line Image，將駐留延展至 5.0 ms（XY 掃描速度 20 mm/s，入射 ~15 kW/cm²，吸收 ~49.5 J/cm²）並於 400°C 4 層加熱吸盤基準下達 ~1200°C 峰溫，適度加深熱擴散深度以修復深佈植晶格損傷並降低接面漏電流。',
       flowRationale: '開放式常壓周圍氣氛（Open ATM Boundary, ~760 Torr）受 4 層加熱 Chuck 浮力自然對流與平台掃描帶動，晶圓外緣配置雙層水冷 Skirt (500：Lower Skirt 與晶圓齊平、Upper Skirt 外圍略高)；無真空系統與無 LSA201 微腔。'
     }
   };

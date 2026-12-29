@@ -4,11 +4,12 @@
  *
  * Physical Model & Hardware Authenticity (Pure Single-Beam Rofin CO2 10.6 µm):
  *   - Left-side Independent Optical Module (US8014427B1 FIG. 1A/1C, US8691598B1 FIG. 1):
- *     Rofin CO2 Laser (10.6 µm) -> FM1–FM4 folded optical path -> CL1 -> SF1 (Spatial Filter) -> CL2
- *     -> Knife-Edge Aperture -> CRL -> CFL, entering the open ATM air domain at p-polarized Brewster
+ *     Rofin CO2 Laser (20, 10.6 µm) -> FM1 -> FM2 -> CL1 -> SF1 (Spatial Filter) -> FM3 -> CL2 -> FM4
+ *     -> Knife-Edge Aperture (50) -> CRL -> CFL, entering the open ATM air domain at p-polarized Brewster
  *     angle (~74°–75° to Si surface normal) to form a sharp Line Image on the 300 mm wafer.
  *   - Dual-Loop Closed-Loop Noise Suppression & Temperature Control (US8691598B1 & US7744274B1):
- *     * Inner Loop L1: Weak grating / tap off fold mirror -> HgCdTe Power Detector -> CO2 laser power PID.
+ *     * Inner Loop L1: Weak diffraction grating Grating (36G) on FM2 -> narrow-band Filter (61)
+ *       -> HgCdTe (60) Power Detector -> CO2 laser power PID.
  *     * Outer Loop L2: Right-side Brewster (65°–75°) thermal emission pickup -> P-polarizer -> Relay Lens
  *       -> Fiber Bundle -> 10 kHz Emission Detector (~±10°C stability) -> outer PID feedback to CO2 laser.
  *   - 4-Layer Heated Wafer Chuck (US7731798B2 FIG. 2 & 7C: Top Plate, Heater Module, Insulator,
@@ -23,9 +24,9 @@
  *     Gaussian FWHM absorbed fluence (J/cm² abs).
  *
  * Sources cited (verified public patents & references only):
- *   - US8014427B1 (FIG. 1A/1C: CO2 laser folded optics FM1–FM4, CL1, SF1, CL2, Knife-Edge, CRL, CFL)
+ *   - US8014427B1 (FIG. 1A/1C: CO2 laser folded optics FM1 -> FM2 -> CL1 -> SF1 -> FM3 -> CL2 -> FM4 -> Knife-Edge (50) -> CRL -> CFL)
  *   - US7744274B1 (FIG. 1: Brewster thermal emission collection P-polarizer, Relay Lens, Fiber Bundle, 10 kHz Detector)
- *   - US8691598B1 (FIG. 1: Dual-loop control — Inner Loop L1 HgCdTe power detector + Outer Loop L2 PID)
+ *   - US8691598B1 (FIG. 1: Dual-loop control — Inner Loop L1 Grating 36G -> Filter 61 -> HgCdTe 60 + Outer Loop L2 PID)
  *   - US7731798B2 (FIG. 2 & 7C: 4-layer Heated Chuck, Water-Cooled Skirt 500, Lift Pins 700)
  *   - US20060113290A1 / Ultratech LSA101 Datasheet / Semiconductor Digest 2014
  */

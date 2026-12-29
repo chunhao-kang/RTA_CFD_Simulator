@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>300mm RTA / RTP / DSA / Pyra / Helios / FLA / Veeco LSA101® — 2D Coupled CFD Solver (v80)</title>
-  <link rel="stylesheet" href="styles.css?v=80" />
+  <title>300mm RTA / RTP / DSA / Pyra / Helios / FLA / Veeco LSA101® — 2D Coupled CFD Solver (v81)</title>
+  <link rel="stylesheet" href="styles.css?v=81" />
 </head>
 <body>
   <div class="app-shell">
@@ -597,7 +597,7 @@
         <!-- 6 (Veeco LSA101® Mode). Pure Single-Beam Rofin CO2 10.6 µm Open ATM Laser Spike Anneal Controls -->
         <section id="lsaControlSection" class="panel-section lsa-section hidden">
           <div class="section-title">
-            <span>6. CO₂ 10.6 µm 雷射與掃描 · Veeco LSA101®</span>
+            <span>6. CO₂ <span class="unit-preserve" style="text-transform:none">10.6 µm</span> 雷射與掃描 · Veeco LSA101®</span>
             <span class="tag tag-lsa">開放常壓 LSA</span>
           </div>
 
@@ -665,7 +665,7 @@
           </div>
 
           <div id="lsaInfoLine" class="mwbc-info-line mono">Chuck 400°C → Peak ~1300°C · 58.5 kW/cm² (15.4 J/cm² abs) · vₓ 250 mm/s</div>
-          <p id="lsaAssumptionsNote" class="hint-text lsa-assumptions-note">開放式常壓周圍氣氛（Open ATM Boundary, ~760 Torr），無真空腔與無 LSA201 微腔。左側獨立光學模組（US8014427B1：Rofin CO₂ 10.6 µm → FM1–FM4 → CL1 → SF1 → CL2 → Knife-Edge → CRL → CFL）以 ~74°–75° p-偏振布魯斯特角斜射形成 Line Image，並由 HgCdTe 構成內迴路 L1（US8691598B1）；右側經 P-polarizer → Relay Lens → Fiber Bundle → 10 kHz Emission Detector 構成外迴路 L2 PID（US7744274B1，~±10°C）。</p>
+          <p id="lsaAssumptionsNote" class="hint-text lsa-assumptions-note">開放式常壓周圍氣氛（Open ATM Boundary, ~760 Torr），無真空腔與無 LSA201 微腔。左側獨立光學模組（US8014427B1：Rofin CO₂ (20) 10.6 µm → FM1 → FM2 → CL1 → SF1 → FM3 → CL2 → FM4 → Knife-Edge (50) → CRL → CFL）以 ~74°–75° p-偏振布魯斯特角斜射形成 Line Image，並由 FM2 弱繞射光柵 Grating (36G) → Filter (61) → HgCdTe (60) 構成內迴路 L1（US8691598B1）；右側經 P-polarizer → Relay Lens → Fiber Bundle → 10 kHz Emission Detector 構成外迴路 L2 PID（US7744274B1，~±10°C）。</p>
         </section>
 
         <!-- 7. Dynamic Process Experiments -->
@@ -1205,19 +1205,19 @@
   </div>
 
   <!-- Scripts loaded in clean dependency order (works over both HTTP and direct file://) -->
-  <script src="js/constants.js?v=80"></script>
-  <script src="js/colormaps.js?v=80"></script>
-  <script src="js/thermalModel.js?v=80"></script>
-  <script src="js/dsaThermalModel.js?v=80"></script>
-  <script src="js/pyraThermalModel.js?v=80"></script>
-  <script src="js/heliosThermalModel.js?v=80"></script>
-  <script src="js/flaThermalModel.js?v=80"></script>
-  <script src="js/lsaThermalModel.js?v=80"></script>
-  <script src="js/solver.js?v=80"></script>
-  <script src="js/topSolver.js?v=80"></script>
-  <script src="js/renderer.js?v=80"></script>
-  <script src="js/topRenderer.js?v=80"></script>
-  <script src="js/charts.js?v=80"></script>
-  <script src="js/app.js?v=80"></script>
+  <script src="js/constants.js?v=81"></script>
+  <script src="js/colormaps.js?v=81"></script>
+  <script src="js/thermalModel.js?v=81"></script>
+  <script src="js/dsaThermalModel.js?v=81"></script>
+  <script src="js/pyraThermalModel.js?v=81"></script>
+  <script src="js/heliosThermalModel.js?v=81"></script>
+  <script src="js/flaThermalModel.js?v=81"></script>
+  <script src="js/lsaThermalModel.js?v=81"></script>
+  <script src="js/solver.js?v=81"></script>
+  <script src="js/topSolver.js?v=81"></script>
+  <script src="js/renderer.js?v=81"></script>
+  <script src="js/topRenderer.js?v=81"></script>
+  <script src="js/charts.js?v=81"></script>
+  <script src="js/app.js?v=81"></script>
 </body>
 </html>

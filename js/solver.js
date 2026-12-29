@@ -1698,14 +1698,14 @@
       if (isPyraAnneal) {
         // =========================================================================
         // AMAT PRODUCER® PYRA® ANNEAL (GERSHWIN) TWIN SITE ARCHITECTURE (chamberArch === 'pyra_anneal'):
-        //   - Producer® Twin Chamber® (GT3) 完整雙站並排（Site A 左站 + Site B 右站）
+        //   - Producer® Twin Chamber® (GT3) 完整雙站並排（Site A 左站 + Site B 右站，中央連通共享腔體空間）
         //   - 水平網域維持 nx = 492 × ny = 74；重新定義 Pyra 水平比例 dx = twinTotalWidthMm / 492（約 984 mm -> 2.00 mm/cell）
         //   - 版面由左至右：
-        //       左外牆(對稱無側邊傳片口；Dual Slit Valves 位於正面) | Site A 製程腔（Heater 內側下方設獨立排氣口 j=0）|
-        //       Twin Chamber 連續封閉中央隔牆（j = 0..ny-1 全高 CELL_WALL，兩站流場完全獨立隔離）|
-        //       Site B 製程腔（Heater 內側下方設獨立排氣口 j=0）| 右外牆
-        //   - 兩站各自於 heater 靠中心側外緣下方之腔底設有對稱獨立排氣口（Dual Site Inner-Bottom Exhaust → PCV / Vacuum Pump），
-        //     並移除實機不存在之雙層 Emissive Liner 與中央共用排氣通道
+        //       左外牆(對稱無側邊傳片口；Dual Slit Valves 位於正面) | Site A 製程腔（Heater 內側下方設排氣口 j=0）|
+        //       Site A 與 Site B 中央連通共享腔體空間（i = 250..263、j = 0..ny-1 全為 CELL_FLUID，左右流場與壓力自由互通，無中央隔牆、無中央排氣口）|
+        //       Site B 製程腔（Heater 內側下方設排氣口 j=0）| 右外牆
+        //   - 兩站各自於 heater 靠中心側外緣下方之腔底設有對稱排氣口（Site A i=217..236、Site B i=277..296，j=0），
+        //     於腔底下方匯流後共用單一 PCV 蝶閥控壓排至乾泵；實機無雙層 Emissive Liner
         //   - 每站獨立配置：頂部 Matte Showerhead (50%/50% 均勻向下進氣 v<0)、300mm 晶圓、雙區電阻式陶瓷加熱盤 + Vacuum Chuck +
         //     中心支撐軸 + 3×Lift Pins（未公開細部尺寸為文獻／工程可調參數）
         // =========================================================================
@@ -1719,11 +1719,11 @@
         this.xCenter = this.xChamL + this.Wchamber * 0.5;
         this.effDepth = (Math.PI / 4) * (ch.chamberDiaMm * 1e-3); // Single-site cylindrical effective depth
 
-        // Solid continuous Twin Chamber center divider wall hermetically separating Site A & Site B (j = 0..ny-1)
+        // Central communicating shared chamber span between Site A & Site B (i = 250..263, j = 0..ny-1 all CELL_FLUID)
         const halfTwinCells = Math.floor(cNxPyra / 2); // 235
         const iTwinMidL = iChamLPyra + halfTwinCells - 1; // 256
         const iTwinMidR = iChamLPyra + halfTwinCells;     // 257
-        const halfDivCells = 7; // 14 cells = 28 mm solid Twin Chamber partition wall -> 228 cells per site exact symmetry
+        const halfDivCells = 7; // 14 cells = 28 mm central communicating bridge span -> 228 cells per site exact symmetry
         const iDivL = iTwinMidL - halfDivCells + 1; // 250
         const iDivR = iTwinMidR + halfDivCells - 1; // 263
 
@@ -1848,18 +1848,19 @@
         const siteA = buildTwinSite('A', 'SITE A', iChamLPyra, iDivL - 1);
         const siteB = buildTwinSite('B', 'SITE B', iDivR + 1, nx - 1);
 
-        // 5. Continuous Solid Twin Chamber Center Divider Wall from floor (j = 0) to ceiling (j = ny - 1):
-        //    Completely seals Site A from Site B (ZERO central exhaust plenum and ZERO cross-site communication!)
+        // 5. Open Central Communicating Shared Chamber Space between Site A and Site B (i = 250..263, j = 0..ny-1):
+        //    Restored to CELL_FLUID so Site A & Site B communicate freely in flow and pressure (NO solid divider wall, NO central exhaust outlet)
         for (let j = 0; j < ny; j++) {
           for (let i = iDivL; i <= iDivR; i++) {
-            this.cellType[this.idx(i, j)] = CELL_WALL;
+            this.cellType[this.idx(i, j)] = CELL_FLUID;
           }
         }
 
         const centerDivider = {
           iL: iDivL,
           iR: iDivR,
-          xCenter: this.xCenter
+          xCenter: this.xCenter,
+          isOpen: true
         };
 
         this.geom = {
@@ -1965,9 +1966,10 @@
           }
         }
 
-        // Dual Site Inner-Bottom Exhaust Outlets at chamber floor (j = 0):
-        //   - Site A: between Site A heater inner (right) edge and closed center divider wall
-        //   - Site B: between closed center divider wall and Site B heater inner (left) edge
+        // Dual Site Inner-Bottom Exhaust Outlets at chamber floor (j = 0), converging below floor into a single shared PCV:
+        //   - Site A: i = 217..236 (below Site A heater inner/right edge)
+        //   - Site B: i = 277..296 (below Site B heater inner/left edge)
+        //   - Center bridge (i = 250..263, j = 0) remains solid floor (NO central exhaust outlet)
         for (const site of [siteA, siteB]) {
           for (let i = site.iExhL; i <= site.iExhR; i++) {
             if (this.cellType[this.idx(i, 0)] === CELL_FLUID) {
@@ -5689,7 +5691,7 @@
         const inCenterDiv = cd && i >= cd.iL && i <= cd.iR;
         if (inCenterDiv) {
           xMmOut = ((i + 0.5) * this.dx - cd.xCenter) * 1000;
-          regionNameOut = 'Twin Chamber 中央隔牆 (Center Divider Wall · 兩站隔離)';
+          regionNameOut = 'Site A 與 Site B 中央連通共享腔體空間';
         } else {
           const siteP = this.getPyraSiteForCol(i);
           if (siteP) {
@@ -5699,7 +5701,7 @@
               i >= siteP.iExhL && i <= siteP.iExhR &&
               j < (this.geom.jPedBot || this.geom.jWaferBot);
             if (inInnerBottomExh) {
-              regionNameOut = `${siteP.label} · Heater 內側下方獨立排氣區 (Inner-Bottom Exhaust → PCV / Pump)`;
+              regionNameOut = `${siteP.label} · Heater 內側下方排氣口 (匯流至共用單一 PCV → Pump)`;
             } else {
               regionNameOut = `${siteP.label} · ${regionNameOut}`;
             }

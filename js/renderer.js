@@ -806,9 +806,9 @@
         : (isPyraSide
           ? Math.max(92, Math.min(112, cw * 0.175))
           : Math.max(80, Math.min(104, cw * 0.17)));
-      // Exact hardware heights: Vulcan top=45px / bot=38px; Radiance tall honeycomb top=77px / bot=48px; Pyra Twin top=47px / bot=66px; Astra DSA external Gantry top=88px; Veeco LSA L2 top=84px (clean L2/Open-ATM separation) / bot=54px
+      // Exact hardware heights: Vulcan top=45px / bot=38px; Radiance tall honeycomb top=77px / bot=48px; Pyra Twin top=47px / bot=96px (two drop-legs -> Y-manifold -> single shared PCV -> Pump + labels); Astra DSA external Gantry top=88px; Veeco LSA L2 top=84px (clean L2/Open-ATM separation) / bot=54px
       const padT = isVeecoLsaSide ? 84 : (isRadianceSide ? 112 : (isLaserDsaSide ? 88 : (isPyraSide ? 78 : 72)));
-      const padB = isVeecoLsaSide ? 54 : (isPyraSide ? 82 : (isBottomHeat ? 64 : 74));
+      const padB = isVeecoLsaSide ? 54 : (isPyraSide ? 96 : (isBottomHeat ? 64 : 74));
 
       const availW = Math.max(160, cw - padL - padR);
       const availH = Math.max(72, ch - padT - padB);
@@ -1215,7 +1215,7 @@
         const hdrY = plenY - hdrH - 3;
         this.upperLidTopY = hdrY - 7;
 
-        // Water-cooled Twin Chamber upper lid spanning Site A, Center Divider & Site B
+        // Water-cooled Twin Chamber upper lid spanning Site A, Central Communicating Space & Site B
         this.drawHatchedRect(ctx, xChamPx - 6, lidTopY, chamW + 12, lidH, '#e5e9f0', '#94a3b8', '#334155', 6);
 
         // Common Gas Delivery Manifold Header bar splitting 50%/50% into Site A & Site B Plenums
@@ -1264,70 +1264,115 @@
         ctx.strokeRect(xChamPx - 1.2, r.y - 1.2, chamW + 2.4, r.h + 2.4);
 
         // Solid Twin Chamber Base Plate
-        const baseH = 11;
+        const baseH = 9;
         const baseY = r.y + r.h;
         this.drawHatchedRect(ctx, xChamPx - 6, baseY, chamW + 12, baseH, '#e5e9f0', '#94a3b8', '#334155', 7);
 
-        // Dual Site Inner-Bottom Exhaust Drop-Legs punched through base plate below each heater's inner edge
-        const dropEndP = baseY + 34;
-        const vyP = baseY + 19;
+        // v91: Dual Site Inner-Bottom Exhaust Drop-Legs (NO per-site valves) converging below floor
+        // via a clean Y-Manifold into ONE central main exhaust pipe with ONE shared PCV butterfly valve -> Dry Pump
+        const iExhAL = Number.isFinite(sA.iExhL) ? sA.iExhL : g.pyraExhLeft0;
+        const iExhAR = Number.isFinite(sA.iExhR) ? sA.iExhR : g.pyraExhLeft1;
+        const iExhBL = Number.isFinite(sB.iExhL) ? sB.iExhL : g.pyraExhRight0;
+        const iExhBR = Number.isFinite(sB.iExhR) ? sB.iExhR : g.pyraExhRight1;
+
+        const exAL = this.physToCanvas(iExhAL * s.dx, 0).cx;
+        const exAR = this.physToCanvas((iExhAR + 1) * s.dx, 0).cx;
+        const exAMid = 0.5 * (exAL + exAR);
+        const exBL = this.physToCanvas(iExhBL * s.dx, 0).cx;
+        const exBR = this.physToCanvas((iExhBR + 1) * s.dx, 0).cx;
+        const exBMid = 0.5 * (exBL + exBR);
+
+        const halfSep = Math.max(8, 0.5 * (exBMid - exAMid));
+        const legW = Math.max(9, Math.min(18, Math.min(exAR - exAL + 1.5, halfSep * 1.12)));
+        const legAL = exAMid - legW * 0.5;
+        const legAR = exAMid + legW * 0.5;
+        const legBL = exBMid - legW * 0.5;
+        const legBR = exBMid + legW * 0.5;
+
+        const mainW = Math.max(15, Math.min(22, legW + 4));
+        const mainL = twinMidX - mainW * 0.5;
+        const mainR = twinMidX + mainW * 0.5;
+
+        const manTopY = baseY + 18;
+        const manBotY = baseY + 28;
+        const trunkEndY = baseY + 55;
+        const vyP = baseY + 41;
         const pcvPctP = s.metrics.pcvOpenPct || 35;
         const pcvOverP = !!(s.metrics.pumpOverloaded || s.metrics.pcvAlarm);
         const angP = (((pcvPctP / 100) * 90) * Math.PI) / 180;
 
-        const drawSiteDropLeg = (iExhL, iExhR) => {
-          const exL = this.physToCanvas(iExhL * s.dx, 0).cx;
-          const exR = this.physToCanvas((iExhR + 1) * s.dx, 0).cx;
-          const exMidX = 0.5 * (exL + exR);
-          const dropW = Math.max(14, Math.min(22, exR - exL + 1.5));
-          const dropX = exMidX - dropW * 0.5;
+        // Unified Y-Manifold + Two Vertical Drop-Legs + Single Central Main Pipe
+        ctx.save();
+        ctx.fillStyle = '#f5f3ff';
+        ctx.strokeStyle = pcvOverP ? '#dc2626' : '#5b21b6';
+        ctx.lineWidth = 1.3;
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        ctx.moveTo(legAL, baseY - 1);
+        ctx.lineTo(legAL, manTopY);
+        ctx.lineTo(mainL, manBotY);
+        ctx.lineTo(mainL, trunkEndY);
+        ctx.lineTo(mainR, trunkEndY);
+        ctx.lineTo(mainR, manBotY);
+        ctx.lineTo(legBR, manTopY);
+        ctx.lineTo(legBR, baseY - 1);
+        ctx.lineTo(legBL, baseY - 1);
+        ctx.lineTo(legBL, manTopY - 2);
+        ctx.lineTo(twinMidX, manBotY - 5.5);
+        ctx.lineTo(legAR, manTopY - 2);
+        ctx.lineTo(legAR, baseY - 1);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
 
-          ctx.fillStyle = '#f5f3ff';
-          ctx.strokeStyle = pcvOverP ? '#dc2626' : '#5b21b6';
-          ctx.lineWidth = 1.3;
-          ctx.fillRect(dropX, baseY - 1, dropW, dropEndP - baseY + 1);
-          ctx.strokeRect(dropX, baseY - 1, dropW, dropEndP - baseY + 1);
+        // Downward purple flow arrows ONLY inside Site A & Site B drop-legs (no per-site valves)
+        this.drawFlowArrow(ctx, exAMid, baseY + 2, exAMid, manTopY - 2, '#5b21b6', 1.25);
+        this.drawFlowArrow(ctx, exBMid, baseY + 2, exBMid, manTopY - 2, '#5b21b6', 1.25);
+        if (halfSep >= 14) {
+          this.drawFlowArrow(ctx, exAMid + 2, manTopY + 1, twinMidX - 4, manBotY - 2, '#6d28d9', 1.05);
+          this.drawFlowArrow(ctx, exBMid - 2, manTopY + 1, twinMidX + 4, manBotY - 2, '#6d28d9', 1.05);
+        }
 
-          // Animated Butterfly Throttle Valve (PCV) inside this site's Inner-Bottom Exhaust drop-leg
-          const bladeRP = dropW * 0.37;
-          ctx.save();
-          ctx.translate(exMidX, vyP);
-          ctx.rotate(angP);
-          ctx.strokeStyle = pcvOverP ? '#dc2626' : '#c2410c';
-          ctx.lineWidth = 2.2;
-          ctx.beginPath();
-          ctx.moveTo(-bladeRP, 0);
-          ctx.lineTo(bladeRP, 0);
-          ctx.stroke();
-          ctx.fillStyle = '#1e293b';
-          ctx.beginPath();
-          ctx.arc(0, 0, 2.0, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.fillStyle = '#ffffff';
-          ctx.beginPath();
-          ctx.arc(0, 0, 0.8, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.restore();
+        // Single Shared Animated Butterfly Throttle Valve (PCV) in the converged central main pipe
+        const bladeRP = mainW * 0.39;
+        ctx.save();
+        ctx.translate(twinMidX, vyP);
+        ctx.rotate(angP);
+        ctx.strokeStyle = pcvOverP ? '#dc2626' : '#c2410c';
+        ctx.lineWidth = 2.3;
+        ctx.beginPath();
+        ctx.moveTo(-bladeRP, 0);
+        ctx.lineTo(bladeRP, 0);
+        ctx.stroke();
+        ctx.fillStyle = '#1e293b';
+        ctx.beginPath();
+        ctx.arc(0, 0, 2.1, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(0, 0, 0.85, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
 
-          // Downward exhaust flow arrows above & below Throttle Valve (PCV) -> Vacuum Pump
-          this.drawFlowArrow(ctx, exMidX, baseY + 1, exMidX, vyP - 6, '#5b21b6', 1.2);
-          this.drawFlowArrow(ctx, exMidX, vyP + 6, exMidX, dropEndP + 2, '#5b21b6', 1.35);
+        // Compact inline PCV indicator tag next to the single shared valve
+        ctx.save();
+        ctx.font = '700 7.1px "SF Mono", "JetBrains Mono", monospace';
+        ctx.fillStyle = pcvOverP ? '#dc2626' : '#c2410c';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('PCV', mainR + 4, vyP);
+        ctx.restore();
 
-          return { cx: exMidX, l: dropX, r: dropX + dropW, w: dropW, y: vyP, endY: dropEndP };
-        };
+        // Downward exhaust arrow exiting single PCV toward Dry Pump
+        this.drawFlowArrow(ctx, twinMidX, vyP + 6, twinMidX, trunkEndY + 4, '#5b21b6', 1.35);
 
-        this.pyraSiteAExh = drawSiteDropLeg(
-          Number.isFinite(sA.iExhL) ? sA.iExhL : g.pyraExhLeft0,
-          Number.isFinite(sA.iExhR) ? sA.iExhR : g.pyraExhLeft1
-        );
-        this.pyraSiteBExh = drawSiteDropLeg(
-          Number.isFinite(sB.iExhL) ? sB.iExhL : g.pyraExhRight0,
-          Number.isFinite(sB.iExhR) ? sB.iExhR : g.pyraExhRight1
-        );
+        this.pyraSiteAExh = { cx: exAMid, l: legAL, r: legAR, w: legW, y: vyP, legMidY: baseY + 17, endY: trunkEndY };
+        this.pyraSiteBExh = { cx: exBMid, l: legBL, r: legBR, w: legW, y: vyP, legMidY: baseY + 17, endY: trunkEndY };
         this.exhaustDropCenterX = twinMidX;
-        this.exhaustDropEndY = dropEndP;
-        dropEndY = dropEndP;
-        this.bottomHardwareY = dropEndP + 3;
+        this.exhaustDropEndY = trunkEndY;
+        dropEndY = trunkEndY;
+        this.bottomHardwareY = trunkEndY + 4;
       } else if (g.isLaserDsa) {
         // =========================================================================
         // AMAT VANTAGE® ASTRA™ DSA CROSS-SECTION EXTERNAL HARDWARE (chamberArch === 'laser_dsa'):
@@ -4543,13 +4588,14 @@
 
       if (g.isPyraAnneal) {
         // =========================================================================
-        // AMAT PRODUCER® PYRA® ANNEAL (GERSHWIN) TWIN SITE INTERNAL HARDWARE:
-        //   - Site A (Left) + Solid Center Divider Wall (Middle) + Site B (Right)
+        // AMAT PRODUCER® PYRA® ANNEAL (GERSHWIN) TWIN SITE INTERNAL HARDWARE (v91):
+        //   - Site A (Left) + Open Central Communicating Shared Space (Middle) + Site B (Right)
         //   - Each site renders: Top Matte Showerhead (Ø316 mm), Inner-Bottom Exhaust floor port
-        //     (between heater inner edge & center divider wall), Central Ceramic Support Stem,
-        //     Dual-Zone Resistive Ceramic Heater Pedestal (Inner/Outer Coils + Vacuum Chuck),
-        //     3×120° Synchronized Lift Pins, and 300 mm Silicon Wafer (no Ghost Wafer when lifted!)
-        //   - Center divider wall seals Site A and Site B from chamber top to chamber floor
+        //     (below heater inner edge; both drop-legs converge below floor to ONE shared PCV),
+        //     Central Ceramic Support Stem, Dual-Zone Resistive Ceramic Heater Pedestal
+        //     (Inner/Outer Coils + Vacuum Chuck), 3×120° Synchronized Lift Pins, and
+        //     300 mm Silicon Wafer (no Ghost Wafer when lifted!)
+        //   - v91: Center divider wall removed so Site A & Site B share an open communicating space
         // =========================================================================
         const py = (s.metrics && s.metrics.pyra) || (s.pyraThermalModel ? s.pyraThermalModel.getState() : null);
         const innerPwr = py && Number.isFinite(py.innerPowerPct) ? Math.max(0, Math.min(1, py.innerPowerPct / 100)) : 0.32;
@@ -4569,7 +4615,6 @@
             iStemL: g.iStemL, iStemR: g.iStemR,
             iExhL: g.pyraExhLeft0, iExhR: g.pyraExhLeft1
           }];
-        const cd = g.twinSites && g.twinSites.centerDivider;
 
         const wTopY = r.y + (s.ny - 1 - g.jWaferTop) * cellH;
         const wBotY = r.y + (s.ny - g.jWaferBot) * cellH;
@@ -4583,12 +4628,7 @@
         const stemBotY = r.y + r.h;
         const stemH = Math.max(8, stemBotY - pedBotY);
 
-        // 0. Solid Continuous Twin Chamber Center Divider Wall (hermetically seals Site A from Site B, top to floor)
-        if (cd) {
-          const divL = r.x + cd.iL * cellW;
-          const divW = Math.max(4, (cd.iR - cd.iL + 1) * cellW);
-          this.drawHatchedRect(ctx, divL, r.y, divW, r.h, '#cbd5e1', '#64748b', '#1e293b', 4.5);
-        }
+        // v91: Central region between Site A and Site B is open fluid (shared communicating chamber space — no center hatched wall)
 
         const drawCoilDots = (x0, x1, coilYP, count, pwr, fillHot, strokeCol) => {
           if (x1 <= x0 + 6) return;
@@ -6452,6 +6492,16 @@
           }
         }
       }
+      // 2b. Producer Pyra (v91): Extra streamline seeds in the open central communicating space between Site A & Site B
+      if (g.isPyraAnneal && g.twinSites && g.twinSites.centerDivider) {
+        const cdSeed = g.twinSites.centerDivider;
+        const midSeedI = Math.round(0.5 * (cdSeed.iL + cdSeed.iR));
+        for (let sj = 4; sj < s.ny - 3; sj += Math.max(5, Math.round(6e-3 / s.dy))) {
+          if (s.cellType[s.idx(midSeedI, sj)] === F.CELL_FLUID) {
+            seeds.push([(midSeedI + 0.5) * s.dx, (sj + 0.5) * s.dy, false]);
+          }
+        }
+      }
 
       const traceDir = (x0, y0, dirSign, maxSteps) => {
         const pts = [];
@@ -6466,24 +6516,18 @@
           const sp0 = Math.hypot(u0, v0);
           if (sp0 < minSp) break;
           if (g.isPyraAnneal) {
-            if (g.twinSites && g.twinSites.centerDivider && g.twinSites.A && g.twinSites.B) {
-              // Twin Site Pyra: each site sweeps inward toward its own inner-bottom exhaust & drains downward (v < 0)
-              const cdS = g.twinSites.centerDivider;
+            if (g.twinSites && g.twinSites.A && g.twinSites.B) {
+              // Twin Site Pyra (v91): open central communicating space allows bidirectional flow across center;
+              // each site sweeps inward toward its inner-bottom exhaust & drains downward (v < 0)
+              const xExhZoneA = (g.twinSites.A.iPedR + 1) * s.dx;
+              const xExhZoneB = g.twinSites.B.iPedL * s.dx;
               const yPedTop = (g.jPedTop || 18) * s.dy;
-              if (x < cdS.xCenter) {
-                const xExhZone = (g.twinSites.A.iPedR + 1) * s.dx;
-                if (x >= xExhZone && y < yPedTop) {
-                  if (v0 > 0.004 * maxSp) hasBackflow = true;
-                } else if (u0 < -0.004 * maxSp) {
-                  hasBackflow = true;
-                }
-              } else {
-                const xExhZone = g.twinSites.B.iPedL * s.dx;
-                if (x <= xExhZone && y < yPedTop) {
-                  if (v0 > 0.004 * maxSp) hasBackflow = true;
-                } else if (u0 > 0.004 * maxSp) {
-                  hasBackflow = true;
-                }
+              if (x >= xExhZoneA && x <= xExhZoneB) {
+                if (y < yPedTop && v0 > 0.004 * maxSp) hasBackflow = true;
+              } else if (x < xExhZoneA) {
+                if (u0 < -0.004 * maxSp) hasBackflow = true;
+              } else if (u0 > 0.004 * maxSp) {
+                hasBackflow = true;
               }
             } else {
               const isLeftSide = x < g.xCenter - 0.01;
@@ -6671,23 +6715,17 @@
         const yCellPhys = (j + 0.5) * s.dy;
         let isBackflow = false;
         if (g.isPyraAnneal) {
-          if (g.twinSites && g.twinSites.centerDivider && g.twinSites.A && g.twinSites.B) {
-            const cdV = g.twinSites.centerDivider;
+          if (g.twinSites && g.twinSites.A && g.twinSites.B) {
+            // v91: Open central communicating space permits bidirectional horizontal flow between Site A & Site B
+            const xExhZoneA = (g.twinSites.A.iPedR + 1) * s.dx;
+            const xExhZoneB = g.twinSites.B.iPedL * s.dx;
             const yPedTop = (g.jPedTop || 18) * s.dy;
-            if (xCellPhys < cdV.xCenter) {
-              const xExhZone = (g.twinSites.A.iPedR + 1) * s.dx;
-              if (xCellPhys >= xExhZone && yCellPhys < yPedTop) {
-                isBackflow = v > 0.004 * maxSp;
-              } else {
-                isBackflow = u < -0.004 * maxSp;
-              }
+            if (xCellPhys >= xExhZoneA && xCellPhys <= xExhZoneB) {
+              isBackflow = yCellPhys < yPedTop && v > 0.004 * maxSp;
+            } else if (xCellPhys < xExhZoneA) {
+              isBackflow = u < -0.004 * maxSp;
             } else {
-              const xExhZone = g.twinSites.B.iPedL * s.dx;
-              if (xCellPhys <= xExhZone && yCellPhys < yPedTop) {
-                isBackflow = v > 0.004 * maxSp;
-              } else {
-                isBackflow = u > 0.004 * maxSp;
-              }
+              isBackflow = u > 0.004 * maxSp;
             }
           } else {
             isBackflow = (xCellPhys < g.xCenter - 0.01 && u > 0.003 * maxSp) || (xCellPhys > g.xCenter + 0.01 && u < -0.003 * maxSp);
@@ -8056,12 +8094,12 @@
           }
         }
 
-        // Bottom Site A & Site B Chuck Vacuum Status Pills (strictly outboard of the two Inner-Bottom Exhaust drop-legs — zero overlap!)
+        // Bottom Site A & Site B Chuck Vacuum Status Pills (outboard of the two upper drop-legs — zero overlap with Y-manifold or single PCV!)
         const pcvPct = (s.metrics.pcvOpenPct || 0).toFixed(0);
         const pcvStuckOn = !!s.metrics.pcvAlarm;
-        const exA = this.pyraSiteAExh || { cx: chamMidX - 24, l: chamMidX - 32, r: chamMidX - 16, w: 16, y: r.y + r.h + 19, endY: r.y + r.h + 34 };
-        const exB = this.pyraSiteBExh || { cx: chamMidX + 24, l: chamMidX + 16, r: chamMidX + 32, w: 16, y: r.y + r.h + 19, endY: r.y + r.h + 34 };
-        const dropEndPy = this.exhaustDropEndY || exA.endY || (r.y + r.h + 34);
+        const exA = this.pyraSiteAExh || { cx: chamMidX - 24, l: chamMidX - 32, r: chamMidX - 16, w: 16, y: r.y + r.h + 41, legMidY: r.y + r.h + 17, endY: r.y + r.h + 55 };
+        const exB = this.pyraSiteBExh || { cx: chamMidX + 24, l: chamMidX + 16, r: chamMidX + 32, w: 16, y: r.y + r.h + 41, legMidY: r.y + r.h + 17, endY: r.y + r.h + 55 };
+        const dropEndPy = this.exhaustDropEndY || exA.endY || (r.y + r.h + 55);
         const tsAnn = g.twinSites;
 
         if (tsAnn && tsAnn.A && tsAnn.B) {
@@ -8081,7 +8119,7 @@
           if ((ctx.measureText(pillVacTxt).width + 10) > minSiteSpan) pillVacTxt = tinyVacTxt;
           const pillVacW = Math.min(minSiteSpan - 2, ctx.measureText(pillVacTxt).width + 10);
           const pillVacH = 14;
-          const pillVacY = exA.y - pillVacH * 0.5 + 1;
+          const pillVacY = Math.max(r.y + r.h + 11, (exA.legMidY || (r.y + r.h + 17)) - pillVacH * 0.5);
 
           const drawVacPill = (targetCx, minX, maxX) => {
             const px = Math.max(minX, Math.min(maxX - pillVacW, targetCx - pillVacW * 0.5));
@@ -8100,47 +8138,25 @@
           drawVacPill(siteBCx, rightLimitL, r.x + r.w);
         }
 
-        // Dedicated non-overlapping labels for Site A & Site B Inner-Bottom Exhausts strictly BELOW both drop-legs
-        const exhLineY = Math.min((chH || 450) - 21, dropEndPy + 12);
-        const availHalfW = Math.max(76, Math.min(chamMidX - 12, (cw || 500) - chamMidX - 12));
-        ctx.font = '700 7.7px "SF Mono", "JetBrains Mono", monospace';
-        const pickExhLabel = (siteName, shortSite) => {
-          const cands = pcvStuckOn
-            ? [
-              `${siteName} Inner-Bottom Exh → PCV 卡滯 ${pcvPct}%`,
-              `${siteName} 內側下排氣 → PCV 卡滯 ${pcvPct}%`,
-              `${shortSite} 內側下排 → PCV 卡滯 ${pcvPct}%`
-            ]
-            : [
-              `${siteName} Inner-Bottom Exhaust → PCV ${pcvPct}% → Pump`,
-              `${siteName} Inner-Bottom Exh → PCV ${pcvPct}% → Pump`,
-              `${siteName} Inner-Bottom Exh → PCV ${pcvPct}%`,
-              `${siteName} 內側下排氣 → PCV ${pcvPct}%`,
-              `${shortSite} 內側下排 → PCV ${pcvPct}%`
-            ];
-          for (const cTxt of cands) {
-            if (ctx.measureText(cTxt).width <= availHalfW) return cTxt;
-          }
-          return cands[cands.length - 1];
-        };
+        // v91: Dedicated single-line converged exhaust & shared single PCV label strictly BELOW trunk & pump arrow
+        const exhLineY = Math.min((chH || 450) - 21, dropEndPy + 15);
+        const maxExhW = Math.max(180, (cw || 500) - 16);
+        ctx.font = '700 7.9px "SF Mono", "JetBrains Mono", monospace';
+        const exhSingleTxt = pcvStuckOn
+          ? `Site A + Site B 排氣管匯流 → 共用單一 PCV 卡滯 (${pcvPct}%) → Pump`
+          : `Site A + Site B 排氣管匯流 → 共用單一 PCV (${pcvPct}%) → Pump`;
         ctx.fillStyle = pcvStuckOn ? '#dc2626' : '#5b21b6';
-        ctx.textAlign = 'right';
-        ctx.fillText(pickExhLabel('Site A', 'A'), chamMidX - 7, exhLineY, availHalfW);
         ctx.textAlign = 'center';
-        ctx.fillStyle = '#94a3b8';
-        ctx.fillText('|', chamMidX, exhLineY);
-        ctx.fillStyle = pcvStuckOn ? '#dc2626' : '#5b21b6';
-        ctx.textAlign = 'left';
-        ctx.fillText(pickExhLabel('Site B', 'B'), chamMidX + 7, exhLineY, availHalfW);
+        ctx.fillText(exhSingleTxt, chamMidX, exhLineY, maxExhW);
 
-        // Bottom Twin Chamber Title strictly below Dual Exhaust row (guaranteed zero overlap!)
+        // Bottom Twin Chamber Title strictly below converged PCV row (guaranteed zero overlap!)
         ctx.textAlign = 'center';
         ctx.fillStyle = '#334155';
         ctx.font = '600 8.3px "Helvetica Neue", "Inter", sans-serif';
-        const botY = Math.min((chH || 450) - 7, exhLineY + 13);
+        const botY = Math.min((chH || 450) - 7, exhLineY + 14);
         const botPyraTxt = (cw || 500) < 480
-          ? `Producer® Twin Chamber® · Dual Inner-Bottom Exh (${Math.round(dispPTorr)}T) · 正面雙傳片口`
-          : `Producer® Twin Chamber® (Site A + Site B) · Dual Site Inner-Bottom Exhaust (${Math.round(dispPTorr)} Torr) · 正面雙傳片口`;
+          ? `Producer® Twin Chamber® · 中央連通共享腔體 (${Math.round(dispPTorr)}T) · 正面雙傳片口`
+          : `Producer® Twin Chamber® (Site A + Site B 中央連通共享腔體) · 內側下排匯流共用單一 PCV (${Math.round(dispPTorr)} Torr) · 正面雙傳片口`;
         ctx.fillText(botPyraTxt, chamMidX, botY, Math.max(180, (cw || 500) - 16));
         ctx.restore();
         return;

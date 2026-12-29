@@ -437,6 +437,28 @@
       };
     }
 
+    /**
+     * Producer® Pyra® (v91): Trace a smooth, continuous communicating dual-cavity outline
+     * joining Site A (left circle) and Site B (right circle) across the central communicating passage
+     * (half-height `halfH` in pixels). Used for both CFD clip path and chamber housing walls.
+     */
+    tracePyraDualCavityPath(ctx, pA, pB, rad, halfH) {
+      const dxHalf = Math.max(1, (pB.cx - pA.cx) * 0.5);
+      const clampedHalfH = Math.max(4, Math.min(rad * 0.88, halfH));
+      let alpha = Math.asin(clampedHalfH / rad);
+      if (rad * Math.cos(alpha) > dxHalf * 0.96) {
+        const cosMax = Math.max(0.05, Math.min(0.99, (dxHalf * 0.96) / rad));
+        alpha = Math.acos(cosMax);
+      }
+      const bridgeX = rad * Math.cos(alpha);
+      const bridgeH = rad * Math.sin(alpha);
+      ctx.beginPath();
+      ctx.arc(pA.cx, pA.cy, rad, alpha, Math.PI * 2 - alpha, false);
+      ctx.lineTo(pB.cx - bridgeX, pB.cy - bridgeH);
+      ctx.arc(pB.cx, pB.cy, rad, Math.PI + alpha, Math.PI * 3 - alpha, false);
+      ctx.closePath();
+    }
+
     render() {
       const canvas = this.canvas;
       const ctx = this.ctx;
@@ -562,13 +584,14 @@
         const hCorner = c.rad * ((s.heliosCornerRad || 0.08 * s.R) / s.R);
         this.roundRect(ctx, c.cx - hHalfW, c.cy - hHalfH, hHalfW * 2, hHalfH * 2, hCorner);
       } else if (isPyraTwinTop) {
-        // Two independent circular chambers (Site A & Site B) separated by closed Twin Chamber center divider wall
+        // v91: Smooth communicating dual-cavity outline (Site A + Central Communicating Passage + Site B)
         const ts = s.twinSites;
         const pA = this.physToCanvas(ts.A.cx, ts.A.cz);
         const pB = this.physToCanvas(ts.B.cx, ts.B.cz);
-        ctx.arc(pA.cx, pA.cy, fluidClipRad, 0, Math.PI * 2);
-        ctx.moveTo(pB.cx + fluidClipRad, pB.cy);
-        ctx.arc(pB.cx, pB.cy, fluidClipRad, 0, Math.PI * 2);
+        const bridgeHalfM = (ts.centerBridge && Number.isFinite(ts.centerBridge.halfZ))
+          ? ts.centerBridge.halfZ
+          : (s.rFluidMax || s.R) * 0.56;
+        this.tracePyraDualCavityPath(ctx, pA, pB, fluidClipRad, bridgeHalfM * pxPerM);
       } else {
         ctx.arc(c.cx, c.cy, fluidClipRad, 0, Math.PI * 2);
         if (!s.isLaserDsa && !s.isPyraAnneal && !s.isMattsonHelios && !s.isScreenFla) {
@@ -828,20 +851,24 @@
         return;
       }
 
-      // Producer Pyra Anneal Twin Site: Outer Twin Chamber® Module Frame + Site A & Site B Isolated Circles
-      // + Solid Twin Chamber Center Partition Wall (NO central exhaust bridge!) + Front Dual Slit Valves (6 o'clock)
+      // Producer Pyra Anneal Twin Site (v91): Outer Twin Chamber® Module Frame + Smooth Communicating Dual-Cavity
+      // (Site A + Open Central Communicating Passage + Site B; NO solid hatched center partition wall) + Front Dual Slit Valves (6 o'clock)
       if (s.isPyraAnneal && s.twinSites && s.twinSites.A && s.twinSites.B) {
         const ts = s.twinSites;
         const pA = this.physToCanvas(ts.A.cx, ts.A.cz);
         const pB = this.physToCanvas(ts.B.cx, ts.B.cz);
         const siteOuterR = c.rad + 5;
+        const bridgeHalfM = (ts.centerBridge && Number.isFinite(ts.centerBridge.halfZ))
+          ? ts.centerBridge.halfZ
+          : (s.rFluidMax || s.R) * 0.56;
+        const bridgeHalfPx = bridgeHalfM * pxPerM;
         const framePad = 8;
         const frameL = pA.cx - siteOuterR - framePad;
         const frameR = pB.cx + siteOuterR + framePad;
         const frameT = c.cy - siteOuterR - framePad;
         const frameB = c.cy + siteOuterR + framePad;
 
-        // 1. Producer® Twin Chamber® outer module body frame enclosing both isolated sites
+        // 1. Producer® Twin Chamber® outer module body frame enclosing the communicating dual-site cavity
         ctx.save();
         ctx.fillStyle = '#f1f5f9';
         ctx.strokeStyle = '#334155';
@@ -851,14 +878,7 @@
         ctx.stroke();
         ctx.restore();
 
-        // 2. Solid Twin Chamber Center Partition Wall sealing Site A and Site B (no central exhaust bridge!)
-        const rawGapL = pA.cx + siteOuterR - 1;
-        const rawGapR = pB.cx - siteOuterR + 1;
-        const divW = Math.max(5, rawGapR - rawGapL);
-        const divL = c.cx - divW * 0.5;
-        this.drawHatchedRect(ctx, divL, frameT + 5, divW, (frameB - frameT) - 10, '#cbd5e1', '#64748b', '#334155', 5);
-
-        // 3. Front Dual Slit Valves (6 o'clock of Site A & Site B facing mainframe transfer robot)
+        // 2. Front Dual Slit Valves (6 o'clock of Site A & Site B facing mainframe transfer robot)
         const svHalfW = Math.max(18, c.rad * 0.56);
         const svDepth = 8;
         const svGateH = 6;
@@ -873,24 +893,18 @@
           ctx.stroke();
         }
 
-        // 4. Outer Housing Rings & Dark Cavity Backdrops for Site A & Site B (completely separate circles)
-        for (const pSite of [pA, pB]) {
-          ctx.beginPath();
-          ctx.arc(pSite.cx, pSite.cy, siteOuterR, 0, Math.PI * 2);
-          ctx.fillStyle = '#dde3ec';
-          ctx.fill();
-          ctx.strokeStyle = '#334155';
-          ctx.lineWidth = 1.7;
-          ctx.stroke();
-        }
+        // 3. Smooth Continuous Communicating Dual-Cavity Outer Housing Wall (no solid center partition wall)
+        this.tracePyraDualCavityPath(ctx, pA, pB, siteOuterR, bridgeHalfPx + 5);
+        ctx.fillStyle = '#dde3ec';
+        ctx.fill();
+        ctx.strokeStyle = '#334155';
+        ctx.lineWidth = 1.7;
+        ctx.stroke();
 
-        // Dark cavity backdrops (holds CFD colormap cleanly inside each site)
+        // 4. Smooth Continuous Dark Cavity Backdrop spanning Site A + Central Communicating Passage + Site B
+        this.tracePyraDualCavityPath(ctx, pA, pB, c.rad, bridgeHalfPx);
         ctx.fillStyle = '#1e293b';
-        for (const pSite of [pA, pB]) {
-          ctx.beginPath();
-          ctx.arc(pSite.cx, pSite.cy, c.rad, 0, Math.PI * 2);
-          ctx.fill();
-        }
+        ctx.fill();
 
         this.insertBox = { x: frameL - 20, y: frameT, w: 16, h: frameB - frameT, svDoorPx: frameL, svHalfPx: c.rad };
         this.pyraTopFrame = { L: frameL, R: frameR, T: frameT, B: frameB, svBotY: frameB + svDepth + svGateH - 2 };
@@ -2211,10 +2225,10 @@
 
       if (isPyraTop) {
         // =========================================================================
-        // AMAT PRODUCER® PYRA® ANNEAL TWIN SITE TOP-DOWN OVERLAY:
-        //   - Site A (Left) + Site B (Right) isolated side-by-side circular chambers inside Twin Chamber module
-        //   - Independent Inner-Bottom Exhaust port symbols beneath each heater's center-facing edge:
-        //     Site A at 3 o'clock inner side, Site B at 9 o'clock inner side (just outside pedestal)
+        // AMAT PRODUCER® PYRA® ANNEAL TWIN SITE TOP-DOWN OVERLAY (v91):
+        //   - Site A (Left) + Open Central Communicating Space + Site B (Right) inside Twin Chamber module
+        //   - Site A (3 o'clock inner side) & Site B (9 o'clock inner side) Inner-Bottom Exhaust floor ports
+        //     (both drop-legs converge beneath floor to ONE shared PCV -> Dry Pump)
         //   - Each site displays: 300 mm Wafer (0 RPM), Dual-Zone Heater boundary (r=95mm dashed),
         //     Matte Showerhead hole-array projection, and synchronized 3×120° Lift Pins (PIN1/PIN2/PIN3)
         // =========================================================================
@@ -2242,7 +2256,7 @@
         this.pyraTopExhA = null;
         this.pyraTopExhB = null;
 
-        // 1. Render both isolated circular chambers (Site A left, Site B right) + each site's Inner-Bottom Exhaust port symbol
+        // 1. Render both communicating chambers (Site A left, Site B right) + each site's Inner-Bottom Exhaust port symbol
         for (const sc of siteCenters) {
           // Ceramic Heater Pedestal collar ring outside 300 mm wafer (waferR -> pedR)
           ctx.beginPath();
@@ -2256,7 +2270,7 @@
           ctx.arc(sc.cx, sc.cy, pedR, 0, Math.PI * 2);
           ctx.stroke();
 
-          // Independent Inner-Bottom Exhaust Port symbol (Site A 3 o'clock inner side, Site B 9 o'clock inner side, outside pedestal)
+          // Inner-Bottom Exhaust Port symbol (Site A 3 o'clock inner side, Site B 9 o'clock inner side, outside pedestal)
           if (Number.isFinite(sc.exhX) && Number.isFinite(sc.exhZ)) {
             const pExh = this.physToCanvas(sc.exhX, sc.exhZ);
             const portR = Math.max(5.5, Math.min(9.5, (sc.exhRad || 0.038) * pxPerM * 0.56));
@@ -4338,15 +4352,21 @@
           ctx.restore();
         }
 
-        // Top Process Summary + Two Non-Overlapping Site A & Site B Inner-Bottom Exhaust Callout Pills with Leader Lines
+        // Top Converged Single PCV Summary + Two Non-Overlapping Site A & Site B Inner-Bottom Exhaust Callout Pills with Leader Lines
         const exhPillY = Math.max(44, pf.T - 12);
         const sumLineY = Math.max(29, exhPillY - 15);
+        const pcvPctTop = Math.round(
+          Number.isFinite(s.pcvOpenPct)
+            ? s.pcvOpenPct
+            : (s.params && s.params.pcvStuckEnabled ? s.params.pcvStuckOpenPct : 35)
+        );
+        const pcvStuckTop = !!s.pcvAlarm;
         ctx.textAlign = 'center';
-        ctx.font = '600 7.6px "SF Mono", "JetBrains Mono", monospace';
-        ctx.fillStyle = '#334155';
-        const topSumTxt = cw < 420
-          ? `${Math.round(s.getEffectivePressureTorr())}T · ${s.params.carrierFlowSlm.toFixed(1)} SLM ${s.params.gasId} (50%/50%) · 雙站獨立下排`
-          : `${Math.round(s.getEffectivePressureTorr())} Torr · ${s.params.carrierFlowSlm.toFixed(1)} SLM ${s.params.gasId} (50%/50%) · Dual Site Inner-Bottom Exhaust → PCV / Pump`;
+        ctx.font = '700 7.7px "SF Mono", "JetBrains Mono", monospace';
+        ctx.fillStyle = pcvStuckTop ? '#dc2626' : '#5b21b6';
+        const topSumTxt = pcvStuckTop
+          ? `Site A + Site B 排氣管匯流 → 共用單一 PCV 卡滯 (${pcvPctTop}%) → Pump`
+          : `Site A + Site B 排氣管匯流 → 共用單一 PCV (${pcvPctTop}%) → Pump`;
         ctx.fillText(topSumTxt, c.cx, sumLineY, Math.max(180, cw - 16));
 
         const availExhHalf = Math.max(76, c.cx - 10);
@@ -4424,8 +4444,8 @@
         const botY = Math.min(ch - 7, Math.max(svLblY + 11, pf.svBotY + 19));
         ctx.fillText(
           cw < 450
-            ? 'Twin Site (A+B) · Showerhead 50%/50% → Heater 內側下方獨立排氣 · PIN1–PIN3 · 0 RPM'
-            : 'Producer® Twin Chamber® (Site A + Site B) · Showerhead 50%/50% → Heater 內側下方獨立排氣 · PIN1–PIN3 · 0 RPM',
+            ? 'Twin Site (A+B 中央連通共享腔體) · Showerhead 50%/50% → 下方匯流共用單一 PCV · 0 RPM'
+            : 'Producer® Twin Chamber® (Site A + Site B 中央連通共享腔體) · Showerhead 50%/50% → 內側下排匯流共用單一 PCV · PIN1–PIN3 · 0 RPM',
           c.cx,
           botY,
           Math.max(180, cw - 16)

@@ -1043,7 +1043,7 @@
         : (isHelios
           ? '常壓排氣背壓控制 (ATM Door-side Exhaust)'
           : (isPyra
-            ? '控壓閥 PCV (Dual Site Inner-Bottom Exhaust → Pump)'
+            ? '共用單一控壓閥 PCV (Site A + Site B 匯流 → Pump)'
             : (ch.isAtmospheric
               ? '排氣節流閥 (Atm Exhaust)'
               : 'PCV 84 蝶閥開度')));
@@ -1857,6 +1857,8 @@
     } else if (isPyraChamber()) {
       const pySt = pyraThermalModel ? pyraThermalModel.getState() : null;
       topSolver.params.waferTempC = (pySt && Number.isFinite(pySt.waferMeanTempC)) ? pySt.waferMeanTempC : solver.params.waferTempC;
+      topSolver.pcvOpenPct = solver.metrics.pcvOpenPct;
+      topSolver.pcvAlarm = !!solver.metrics.pcvAlarm;
     } else if (isDsaChamber()) {
       topSolver.params.waferTempC = dsaThermalModel ? dsaThermalModel.preheatTempC : solver.params.waferTempC;
     } else if (thermalModel && thermalModel.controlMode === 'pid' && typeof solver.metrics.waferMeanTempC === 'number') {
@@ -3733,6 +3735,10 @@
   }
 
   function renderAll() {
+    if (isPyraChamber()) {
+      topSolver.pcvOpenPct = solver.metrics.pcvOpenPct;
+      topSolver.pcvAlarm = !!solver.metrics.pcvAlarm;
+    }
     if (perspectiveMode !== 'top') renderer.render();
     if (perspectiveMode !== 'side') topRenderer.render();
     if (bottomChartMode === 'lsa_time' && lsaTimeChart) {

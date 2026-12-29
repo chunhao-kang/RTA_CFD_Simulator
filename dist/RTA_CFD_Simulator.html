@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>300mm RTA / RTP / DSA / Pyra / Helios / FLA / Veeco LSA101® — 2D Coupled CFD Solver (v90)</title>
+  <title>300mm RTA / RTP / DSA / Pyra / Helios / FLA / Veeco LSA101® — 2D Coupled CFD Solver (v91)</title>
   <style>
 /* ==========================================================================
    AMAT Vantage® Vulcan® / Radiance® RTP 2D CFD — Academic Scientific Workbench Theme
@@ -4153,8 +4153,8 @@ html, body {
       image: 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAMCAgMCAgMDAwMEAwMEBQgFBQQEBQoHBwYIDAoMDAsKCwsNDhIQDQ4RDgsLEBYQERMUFRUVDA8XGBYUGBIUFRT/2wBDAQMEBAUEBQkFBQkUDQsNFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBT/wAARCAHCAlgDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwD9U6KKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKiubqGzgeaeVIYUGWkkYKoHuTXHeM/irpPhQPBGwv8AUBx5ETcKf9pu30614V4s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1V7sjlR/0zHJ/ix0r9FNM0uz0XTraw0+1hsbG2jEUNtbxhI40AwFVRwAPQVaor5OtWnXlzTZ68KcaatEKKKKwNAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAK84+PvwL0L9ob4eXPhPXpZ7WFpVuILu1I8y3lUEBxng8MQQexr0eimm07oNzxb9mT9lbwv8Asv8Ahy/sdFuLnV9T1GUS3usX4Xz5sDCIMfdRR0X1JNe00UUNuTuxJJKyCiiikMKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooA//2Q==',
       shortSpecs: ['300 mm', 'Twin Site', '雙區電阻加熱'],
       heatingMethodLabel: '雙區電阻加熱盤 (Dual-Zone Resistive · Twin Site)',
-      pressureControlLabel: '減壓 / 常壓 (18–760 Torr · Dual Site Inner-Bottom Exhaust → PCV / Vacuum Pump)',
-      summary: 'Twin Site（Site A + Site B 並排，中央連續隔牆隔離）雙區電阻加熱盤＋雙組頂部 Matte Showerhead 均勻向下進氣（50%/50% 分流）＋雙站各別於 Heater 內側下方獨立排氣（Dual Site Inner-Bottom Exhaust → PCV / Vacuum Pump）＋Vacuum Chuck＋3×Lift Pins。',
+      pressureControlLabel: '減壓 / 常壓 (18–760 Torr · Site A + Site B 排氣管匯流 → 共用單一 PCV → Pump)',
+      summary: 'Twin Site（Site A 與 Site B 中央連通共享腔體空間）雙區電阻加熱盤＋雙組頂部 Matte Showerhead 均勻向下進氣（50%/50% 分流）＋雙站各別由 Heater 內側下方排出，腔底下方匯流後共用單一 PCV 控壓至乾泵（Pump）＋Vacuum Chuck＋3×Lift Pins。',
       chamberArch: 'pyra_anneal',
       isTwinSite: true,
       isAtmospheric: false,          // 減壓／常壓 18–760 Torr（接真空泵＋控壓閥 PCV）
@@ -4169,7 +4169,7 @@ html, body {
       waferDiaMm: 300,
       chamberDiaMm: 430,             // 文獻／工程可調參數，非實測機台尺寸（單站有效內徑）
       twinTotalWidthMm: 984,         // 文獻／工程可調參數，非實測機台尺寸（Twin Chamber 剖面全網域寬度，dx = 984 / 492 = 2.00 mm）
-      centerExhaustWidthMm: 64,      // 保留舊鍵相容佔位（v87 起兩站中央為封閉實體隔牆，無中央共用排氣通道）
+      centerExhaustWidthMm: 64,      // 保留舊鍵相容佔位（v91 中央為 Site A 與 Site B 連通共享腔體空間，非中央排氣出口）
       twinSitePitchMm: 508,          // 文獻／工程可調參數，非實測機台尺寸（Site A 與 Site B 中心距）
       reflectorDiaMm: 316,           // 文獻／工程可調參數，非實測機台尺寸
       showerheadDiaMm: 316,          // 文獻／工程可調參數，非實測機台尺寸（頂部 Matte Showerhead 直徑 ~310–320 mm）
@@ -4201,7 +4201,7 @@ html, body {
       liftPinDiaMm: 3.2,
       liftPinTubeDiaMm: 6.0,
       liftPinAnglesDeg: [90, 210, 330],
-      description: '300mm AMAT Producer® Pyra® Anneal (Gershwin，Producer® Twin Chamber® GT3 完整 Twin Site：Site A + Site B 並排且以連續中央隔牆完全隔離，18–760 Torr 減壓／常壓，參考公開產品資訊與 US20260028689A1)：兩站各自配置雙區電阻式陶瓷加熱盤（Inner Zone r = 0–95 mm / Outer Zone r = 95–155 mm）、Vacuum Chuck 真空吸附（0 RPM）、3×120° 同步 Lift Pins 與正面 Dual Slit Valves；上方共用進氣總管 50%/50% 分流至雙組 Matte Showerhead（Ø316 mm）均勻垂直向下噴氣，兩站氣流繞過晶圓與加熱盤邊緣後，各自匯入自己 Heater 內側（靠兩站中心側）下方之獨立排氣口（Dual Site Inner-Bottom Exhaust → PCV / Vacuum Pump）向下排出（未公開細部尺寸為文獻／工程可調參數，非實測機台尺寸）。'
+      description: '300mm AMAT Producer® Pyra® Anneal (Gershwin，Producer® Twin Chamber® GT3 完整 Twin Site：Site A 與 Site B 中央連通共享腔體空間，18–760 Torr 減壓／常壓，參考公開產品資訊與 US20260028689A1)：兩站各自配置雙區電阻式陶瓷加熱盤（Inner Zone r = 0–95 mm / Outer Zone r = 95–155 mm）、Vacuum Chuck 真空吸附（0 RPM）、3×120° 同步 Lift Pins 與正面 Dual Slit Valves；上方共用進氣總管 50%/50% 分流至雙組 Matte Showerhead（Ø316 mm）均勻垂直向下噴氣，雙站各別由 Heater 內側下方排出，兩支排氣管於腔底下方匯流後共用單一 PCV 控壓排出至乾泵（Dry Pump），並依賴 Site A / Site B 對稱進氣與中央連通維持壓力平衡（未公開細部尺寸為文獻／工程可調參數，非實測機台尺寸）。'
     },
     mattson_helios_300: {
       id: 'mattson_helios_300',
@@ -4822,11 +4822,11 @@ html, body {
     }
 
     if (isPyraAnneal) {
-      // AMAT Producer® Pyra® Anneal (Gershwin) — Producer® Twin Chamber® (Twin Site: Site A + Site B + Solid Center Divider + Dual Site Inner-Bottom Exhaust)
+      // AMAT Producer® Pyra® Anneal (Gershwin) — Producer® Twin Chamber® (Twin Site v91: Site A + Open Central Communicating Space + Site B, Converged Single PCV)
       // （未公開細部尺寸為文獻／工程可調參數，非實測機台尺寸）：
       //   - 上方共用進氣 50%/50% 分流至 Site A / Site B 兩組頂部 Matte Showerhead (Ø316 mm) 均勻垂直向下進氣
       //   - 兩站各自具雙區電阻式陶瓷加熱盤 (Inner r=0–95 mm, Outer r=95–155 mm) + Vacuum Chuck + 中心支撐軸 + 3×Lift Pins
-      //   - 兩站中央以連續實體隔牆完全隔離，兩站各自於 Heater 內側下方設有獨立排氣口 (Dual Site Inner-Bottom Exhaust -> PCV / Vacuum Pump)
+      //   - Site A 與 Site B 中央連通共享腔體空間；兩站各自於 Heater 內側下方排出，腔底下方匯流後共用單一 PCV 控壓排出至乾泵
       const totalHeightMm = ch.upperGapMm + ch.waferThickMm + ch.lowerGapMm;
       const waferBotMm = ch.lowerGapMm;
       const waferTopMm = waferBotMm + ch.waferThickMm;
@@ -5688,7 +5688,7 @@ html, body {
       windowTempC: 70,
       rpm: 0,
       soakTimeSec: 120,
-      note: 'Low-k 介電層除氣穩定化（300°C、500 Torr 微減壓、He/N₂ 混合氣、恆溫 120 s，主載氣模擬採 He 高導熱物性）：利用 Twin Site 50%/50% Showerhead 均勻掃氣與雙站各別於 Heater 內側下方獨立排氣（Dual Site Inner-Bottom Exhaust → PCV / Vacuum Pump）微減壓抽出，迅速移除多孔 Low-k 層殘留水氣與揮發性副產物。'
+      note: 'Low-k 介電層除氣穩定化（300°C、500 Torr 微減壓、He/N₂ 混合氣、恆溫 120 s，主載氣模擬採 He 高導熱物性）：利用 Twin Site 50%/50% Showerhead 均勻掃氣與雙站各別由 Heater 內側下方排出、腔底下方匯流後共用單一 PCV 控壓至乾泵，並依賴 Site A / Site B 對稱進氣與中央連通維持壓力平衡，迅速移除多孔 Low-k 層殘留水氣與揮發性副產物。'
     },
 
     // --- MATTSON HELIOS® XP 300mm DOUBLE-SIDED LINEAR HALOGEN LAMP ATM RTP PRESETS (760 Torr, O2 < 1 ppm) ---
@@ -6732,7 +6732,7 @@ html, body {
       soakWindow: [28, 148],
       coolStart: 148,
       objective: '用於先進 BEOL 銅／鈷（Cu/Co）導線與接觸孔之微減壓長溫迴流退火（350°C、120 s），於 N₂ + 4% H₂ 還原氣氛下消除金屬氧化物並促進無孔隙（Void-Free）填孔與晶粒長大。',
-      flowRationale: 'Twin Site 上方共用進氣 50%/50% 分流至 Site A 與 Site B 頂部 Matte Showerhead 均勻向下噴氣撞擊晶圓表面，兩站氣流繞過晶圓與加熱盤邊緣後，各自匯入自己 Heater 內側下方獨立排氣口（Dual Site Inner-Bottom Exhaust → PCV / Vacuum Pump）向下排出，於 530 Torr 維持穩定均勻溫度與氣流場。'
+      flowRationale: 'Twin Site 上方共用進氣 50%/50% 分流至 Site A 與 Site B 頂部 Matte Showerhead 均勻向下噴氣撞擊晶圓表面，雙站各別由 Heater 內側下方排出，兩支排氣管於腔底下方匯流後共用單一 PCV 控壓排出至乾泵，並依賴 Site A / Site B 對稱進氣與中央連通共享腔體空間維持壓力平衡，於 530 Torr 維持穩定均勻溫度與氣流場。'
     },
     pyra_mp_cure: {
       title: '多重圖案化薄膜改質 (US20260028689A1)',
@@ -6752,7 +6752,7 @@ html, body {
       soakWindow: [20, 140],
       coolStart: 140,
       objective: '參考 US20260028689A1，在 150°C 超低溫與 530 Torr N₂ 下進行 120 s 多重圖案化薄膜改質，強化微影圖案抗蝕刻性與線寬粗糙度（LWR）控制而不傷及熱敏感下層結構。',
-      flowRationale: '150°C 低溫段自然浮力微弱，頂部 Showerhead 垂直向下衝擊流於晶圓表面形成均勻邊界層，氣流繞過加熱盤後由各站 Heater 內側下方獨立排氣（Dual Site Inner-Bottom Exhaust → PCV / Vacuum Pump）平順排出，配合雙區電阻加熱盤獨立補償邊緣熱損達成極致跨晶圓均溫性。'
+      flowRationale: '150°C 低溫段自然浮力微弱，頂部 Showerhead 垂直向下衝擊流於晶圓表面形成均勻邊界層，雙站各別由 Heater 內側下方排出，下方匯流後共用單一 PCV 控壓，並依賴 Site A / Site B 對稱進氣與中央連通維持壓力平衡，配合雙區電阻加熱盤獨立補償邊緣熱損達成極致跨晶圓均溫性。'
     },
     pyra_mol_silicide: {
       title: 'MOL 接觸層低溫長溫退火 (Producer® Pyra®)',
@@ -6772,7 +6772,7 @@ html, body {
       soakWindow: [26, 116],
       coolStart: 116,
       objective: '針對中段製程（MOL）接觸金屬與阻障層執行 420°C、90 s 長溫退火，透過穩態低中溫熱預算降低接觸電阻（Rc）並確保晶圓內與晶圓間高度重複性。',
-      flowRationale: '760 Torr 常壓高密度 N₂ 由 Site A 與 Site B 雙組 Matte Showerhead 向下均勻沖刷晶圓後，各自繞過加熱盤並匯入 Heater 內側下方獨立排氣口（Dual Site Inner-Bottom Exhaust → PCV / Vacuum Pump）排出，有效壓制高溫自然浮力羽流並維持雙站一致性。'
+      flowRationale: '760 Torr 常壓高密度 N₂ 由 Site A 與 Site B 雙組 Matte Showerhead 向下均勻沖刷晶圓後，雙站各別由 Heater 內側下方排出，下方匯流後共用單一 PCV 控壓至乾泵，並依賴 Site A / Site B 對稱進氣與中央連通維持壓力平衡，有效壓制高溫自然浮力羽流並維持雙站一致性。'
     },
     pyra_lowk_soak: {
       title: 'Low-k 介電層除氣穩定化 (He/N₂ Soak)',
@@ -6792,7 +6792,7 @@ html, body {
       soakWindow: [26, 146],
       coolStart: 146,
       objective: '於 300°C、500 Torr 微減壓與 He/N₂ 混合氛圍下執行 120 s 除氣退火，徹底排除多孔 Low-k 介電層內殘留水氣與製程副產物並穩定 k 值與機械強度。',
-      flowRationale: '500 Torr 微減壓與高導熱低密度 He/N₂ 透過雙站 Matte Showerhead 垂直向下均勻掃氣，並由雙站各別於 Heater 內側下方獨立排氣（Dual Site Inner-Bottom Exhaust → PCV / Vacuum Pump）抽出，加速除氣置換並保持優異徑向溫控均勻度。'
+      flowRationale: '500 Torr 微減壓與高導熱低密度 He/N₂ 透過雙站 Matte Showerhead 垂直向下均勻掃氣，雙站各別由 Heater 內側下方排出，下方匯流後共用單一 PCV 控壓至乾泵，並依賴 Site A / Site B 對稱進氣與中央連通維持壓力平衡，加速除氣置換並保持優異徑向溫控均勻度。'
     },
     helios_usj_spike: {
       title: 'USJ 雙面尖峰退火 (Mattson Helios® XP)',
@@ -14033,14 +14033,14 @@ html, body {
       if (isPyraAnneal) {
         // =========================================================================
         // AMAT PRODUCER® PYRA® ANNEAL (GERSHWIN) TWIN SITE ARCHITECTURE (chamberArch === 'pyra_anneal'):
-        //   - Producer® Twin Chamber® (GT3) 完整雙站並排（Site A 左站 + Site B 右站）
+        //   - Producer® Twin Chamber® (GT3) 完整雙站並排（Site A 左站 + Site B 右站，中央連通共享腔體空間）
         //   - 水平網域維持 nx = 492 × ny = 74；重新定義 Pyra 水平比例 dx = twinTotalWidthMm / 492（約 984 mm -> 2.00 mm/cell）
         //   - 版面由左至右：
-        //       左外牆(對稱無側邊傳片口；Dual Slit Valves 位於正面) | Site A 製程腔（Heater 內側下方設獨立排氣口 j=0）|
-        //       Twin Chamber 連續封閉中央隔牆（j = 0..ny-1 全高 CELL_WALL，兩站流場完全獨立隔離）|
-        //       Site B 製程腔（Heater 內側下方設獨立排氣口 j=0）| 右外牆
-        //   - 兩站各自於 heater 靠中心側外緣下方之腔底設有對稱獨立排氣口（Dual Site Inner-Bottom Exhaust → PCV / Vacuum Pump），
-        //     並移除實機不存在之雙層 Emissive Liner 與中央共用排氣通道
+        //       左外牆(對稱無側邊傳片口；Dual Slit Valves 位於正面) | Site A 製程腔（Heater 內側下方設排氣口 j=0）|
+        //       Site A 與 Site B 中央連通共享腔體空間（i = 250..263、j = 0..ny-1 全為 CELL_FLUID，左右流場與壓力自由互通，無中央隔牆、無中央排氣口）|
+        //       Site B 製程腔（Heater 內側下方設排氣口 j=0）| 右外牆
+        //   - 兩站各自於 heater 靠中心側外緣下方之腔底設有對稱排氣口（Site A i=217..236、Site B i=277..296，j=0），
+        //     於腔底下方匯流後共用單一 PCV 蝶閥控壓排至乾泵；實機無雙層 Emissive Liner
         //   - 每站獨立配置：頂部 Matte Showerhead (50%/50% 均勻向下進氣 v<0)、300mm 晶圓、雙區電阻式陶瓷加熱盤 + Vacuum Chuck +
         //     中心支撐軸 + 3×Lift Pins（未公開細部尺寸為文獻／工程可調參數）
         // =========================================================================
@@ -14054,11 +14054,11 @@ html, body {
         this.xCenter = this.xChamL + this.Wchamber * 0.5;
         this.effDepth = (Math.PI / 4) * (ch.chamberDiaMm * 1e-3); // Single-site cylindrical effective depth
 
-        // Solid continuous Twin Chamber center divider wall hermetically separating Site A & Site B (j = 0..ny-1)
+        // Central communicating shared chamber span between Site A & Site B (i = 250..263, j = 0..ny-1 all CELL_FLUID)
         const halfTwinCells = Math.floor(cNxPyra / 2); // 235
         const iTwinMidL = iChamLPyra + halfTwinCells - 1; // 256
         const iTwinMidR = iChamLPyra + halfTwinCells;     // 257
-        const halfDivCells = 7; // 14 cells = 28 mm solid Twin Chamber partition wall -> 228 cells per site exact symmetry
+        const halfDivCells = 7; // 14 cells = 28 mm central communicating bridge span -> 228 cells per site exact symmetry
         const iDivL = iTwinMidL - halfDivCells + 1; // 250
         const iDivR = iTwinMidR + halfDivCells - 1; // 263
 
@@ -14183,18 +14183,19 @@ html, body {
         const siteA = buildTwinSite('A', 'SITE A', iChamLPyra, iDivL - 1);
         const siteB = buildTwinSite('B', 'SITE B', iDivR + 1, nx - 1);
 
-        // 5. Continuous Solid Twin Chamber Center Divider Wall from floor (j = 0) to ceiling (j = ny - 1):
-        //    Completely seals Site A from Site B (ZERO central exhaust plenum and ZERO cross-site communication!)
+        // 5. Open Central Communicating Shared Chamber Space between Site A and Site B (i = 250..263, j = 0..ny-1):
+        //    Restored to CELL_FLUID so Site A & Site B communicate freely in flow and pressure (NO solid divider wall, NO central exhaust outlet)
         for (let j = 0; j < ny; j++) {
           for (let i = iDivL; i <= iDivR; i++) {
-            this.cellType[this.idx(i, j)] = CELL_WALL;
+            this.cellType[this.idx(i, j)] = CELL_FLUID;
           }
         }
 
         const centerDivider = {
           iL: iDivL,
           iR: iDivR,
-          xCenter: this.xCenter
+          xCenter: this.xCenter,
+          isOpen: true
         };
 
         this.geom = {
@@ -14300,9 +14301,10 @@ html, body {
           }
         }
 
-        // Dual Site Inner-Bottom Exhaust Outlets at chamber floor (j = 0):
-        //   - Site A: between Site A heater inner (right) edge and closed center divider wall
-        //   - Site B: between closed center divider wall and Site B heater inner (left) edge
+        // Dual Site Inner-Bottom Exhaust Outlets at chamber floor (j = 0), converging below floor into a single shared PCV:
+        //   - Site A: i = 217..236 (below Site A heater inner/right edge)
+        //   - Site B: i = 277..296 (below Site B heater inner/left edge)
+        //   - Center bridge (i = 250..263, j = 0) remains solid floor (NO central exhaust outlet)
         for (const site of [siteA, siteB]) {
           for (let i = site.iExhL; i <= site.iExhR; i++) {
             if (this.cellType[this.idx(i, 0)] === CELL_FLUID) {
@@ -18024,7 +18026,7 @@ html, body {
         const inCenterDiv = cd && i >= cd.iL && i <= cd.iR;
         if (inCenterDiv) {
           xMmOut = ((i + 0.5) * this.dx - cd.xCenter) * 1000;
-          regionNameOut = 'Twin Chamber 中央隔牆 (Center Divider Wall · 兩站隔離)';
+          regionNameOut = 'Site A 與 Site B 中央連通共享腔體空間';
         } else {
           const siteP = this.getPyraSiteForCol(i);
           if (siteP) {
@@ -18034,7 +18036,7 @@ html, body {
               i >= siteP.iExhL && i <= siteP.iExhR &&
               j < (this.geom.jPedBot || this.geom.jWaferBot);
             if (inInnerBottomExh) {
-              regionNameOut = `${siteP.label} · Heater 內側下方獨立排氣區 (Inner-Bottom Exhaust → PCV / Pump)`;
+              regionNameOut = `${siteP.label} · Heater 內側下方排氣口 (匯流至共用單一 PCV → Pump)`;
             } else {
               regionNameOut = `${siteP.label} · ${regionNameOut}`;
             }
@@ -18449,22 +18451,25 @@ html, body {
         return;
       }
 
-      // Producer Pyra Anneal Twin Site (Site A left + Site B right, isolated by closed Twin Chamber divider,
-      // with independent Inner-Bottom Exhaust sinks on Site A 3 o'clock & Site B 9 o'clock outside heater pedestals):
+      // Producer Pyra Anneal Twin Site (Site A left + Site B right, connected by open central communicating passage,
+      // with Inner-Bottom Exhaust sinks on Site A 3 o'clock & Site B 9 o'clock outside heater pedestals):
       // Strictly isolated to isPyraAnneal so Vulcan / Radiance / Astra DSA / Helios / FLA / LSA remain cell-for-cell identical!
       if (this.isPyraAnneal) {
         const pitchM = (gMm.twinSitePitchMm || 508.0) * 1e-3;
         const halfPitchM = pitchM * 0.5;
-        this.Ldom = 1.04; // 1040 mm square domain -> dx = 10.0 mm/cell exact, fits both 430mm chambers + solid Twin divider
+        this.Ldom = 1.04; // 1040 mm square domain -> dx = 10.0 mm/cell exact, fits both 430mm chambers + central communicating passage
         this.dx = this.Ldom / n;
         this.cx = this.Ldom * 0.5;
         this.cz = this.Ldom * 0.5;
         const cxA = this.cx - halfPitchM;
         const cxB = this.cx + halfPitchM;
         const cz = this.cz;
-        const rFluidMaxPyra = this.R - 0.6 * this.dx; // 209 mm -> solid 90 mm Twin divider between Site A & Site B
+        const rFluidMaxPyra = this.R - 0.6 * this.dx; // 209 mm per circular cavity
+        // Central communicating passage half-height (~117 mm -> ~234 mm tall, clearly legible & strictly within the ±209 mm circle envelope)
+        const bridgeHalfZ = rFluidMaxPyra * 0.56;
+        const bridgeHalfChordX = Math.sqrt(Math.max(0, rFluidMaxPyra * rFluidMaxPyra - bridgeHalfZ * bridgeHalfZ));
 
-        // Independent Inner-Bottom Exhaust port centers (Site A 3 o'clock inner side; Site B 9 o'clock inner side)
+        // Inner-Bottom Exhaust port centers (Site A 3 o'clock inner side; Site B 9 o'clock inner side)
         // positioned immediately outside each heater pedestal (r = 155 mm) inside each circular cavity (r <= 209 mm)
         const exhRadOffsetM = Math.min(rFluidMaxPyra - 0.025, this.Rpedestal + 0.027); // 182 mm from site center
         const exhPortRadM = 0.038; // 38 mm effective sink radius (~36 sink cells per site for smooth convergence)
@@ -18486,11 +18491,22 @@ html, body {
           B: { id: 'B', label: 'SITE B', cx: cxB, cz, exhX: exhBx, exhZ: cz, exhRad: exhPortRadM },
           pitch: pitchM,
           halfPitch: halfPitchM,
+          centerBridge: {
+            cx: this.cx,
+            cz,
+            halfZ: bridgeHalfZ,
+            xL: cxA + bridgeHalfChordX,
+            xR: cxB - bridgeHalfChordX,
+            gapXL: cxA + rFluidMaxPyra,
+            gapXR: cxB - rFluidMaxPyra
+          },
           centerDivider: {
             cx: this.cx,
             cz,
+            halfZ: bridgeHalfZ,
             xL: cxA + rFluidMaxPyra,
-            xR: cxB - rFluidMaxPyra
+            xR: cxB - rFluidMaxPyra,
+            isOpen: true
           }
         };
 
@@ -18511,8 +18527,9 @@ html, body {
             const rB = Math.hypot(xPhys - cxB, zRel);
             const inSiteA = rA <= rFluidMaxPyra;
             const inSiteB = rB <= rFluidMaxPyra;
-            // Closed Twin Chamber divider: NO central fluid bridge between Site A and Site B!
-            if (!inSiteA && !inSiteB) continue;
+            // Open central communicating passage between Site A & Site B (TOP_FLUID, flow & pressure communicate freely)
+            const inCenterBridge = xPhys >= cxA && xPhys <= cxB && Math.abs(zRel) <= bridgeHalfZ;
+            if (!inSiteA && !inSiteB && !inCenterBridge) continue;
 
             const id = this.idx(i, j);
             this.cellType[id] = TOP_FLUID;
@@ -18525,7 +18542,7 @@ html, body {
               this.regionType[id] = REG_PYRA_LINER_CHANNEL;
             }
 
-            // Dual Site Independent Inner-Bottom Exhaust sinks:
+            // Dual Site Inner-Bottom Exhaust sinks (preserved at each heater's inner side; NO center sink):
             //   - Site A: 3 o'clock inner side just outside heater pedestal
             //   - Site B: 9 o'clock inner side just outside heater pedestal
             if (inSiteA && rA > this.Rpedestal && Math.hypot(xPhys - exhAx, zRel) <= exhPortRadM) {
@@ -20592,26 +20609,27 @@ html, body {
       let rMmOut = rMm;
       let thetaDegOut = thetaDeg;
       let pyraSitePrefix = '';
-      let inCenterDivider = false;
+      let inCenterSharedSpace = false;
       if (isPyraAnneal && this.twinSites && this.twinSites.A && this.twinSites.B) {
         const xPhys = (i + 0.5) * this.dx;
         const zPhys = (j + 0.5) * this.dx;
         const cd = this.twinSites.centerDivider;
-        if (!isFluid && cd && xPhys >= cd.xL && xPhys <= cd.xR && Math.abs(zPhys - cd.cz) <= this.R) {
-          inCenterDivider = true;
+        const dA = Math.hypot(xPhys - this.twinSites.A.cx, zPhys - this.twinSites.A.cz);
+        const dB = Math.hypot(xPhys - this.twinSites.B.cx, zPhys - this.twinSites.B.cz);
+        const site = dA <= dB ? this.twinSites.A : this.twinSites.B;
+        pyraSitePrefix = `${site.label} · `;
+        if (isFluid && !this.baseRingSink[id] && cd && xPhys >= cd.xL && xPhys <= cd.xR && Math.abs(zPhys - cd.cz) <= (cd.halfZ || this.R)) {
+          inCenterSharedSpace = true;
+          xMmOut = (xPhys - cd.cx) * 1000;
+          rMmOut = Math.hypot(xMmOut, zMm);
+          thetaDegOut = Math.atan2(zMm, xMmOut) * (180 / Math.PI);
         } else {
-          const dA = Math.hypot(xPhys - this.twinSites.A.cx, zPhys - this.twinSites.A.cz);
-          const dB = Math.hypot(xPhys - this.twinSites.B.cx, zPhys - this.twinSites.B.cz);
-          const site = dA <= dB ? this.twinSites.A : this.twinSites.B;
-          pyraSitePrefix = `${site.label} · `;
           xMmOut = (xPhys - site.cx) * 1000;
           rMmOut = Math.hypot(xMmOut, zMm);
           thetaDegOut = Math.atan2(zMm, xMmOut) * (180 / Math.PI);
         }
       }
-      let regionName = inCenterDivider
-        ? 'Twin Chamber 中央隔牆 (Center Divider Wall · 兩站隔離)'
-        : '腔體外殼 (Chamber Wall)';
+      let regionName = '腔體外殼 (Chamber Wall)';
       if (isFluid) {
         const reg = this.regionType[id];
         if (isVeecoLsa) {
@@ -20628,8 +20646,10 @@ html, body {
           } else {
             regionName = '開放式常壓周圍氣氛 (Open ATM Ambient ~760 Torr · 自然對流＋掃描帶動)';
           }
+        } else if (isPyraAnneal && inCenterSharedSpace) {
+          regionName = 'Site A 與 Site B 中央連通共享腔體空間';
         } else if (isPyraAnneal && this.baseRingSink[id]) {
-          regionName = `${pyraSitePrefix}Heater 內側下方獨立排氣口 (Inner-Bottom Exhaust → PCV / Pump)`;
+          regionName = `${pyraSitePrefix}Heater 內側下方排氣口 (下方匯流 → 共用單一 PCV → Pump)`;
         } else if (reg === REG_WAFER) {
           if (isScreenFla) {
             regionName = '300 mm 靜止晶圓上方流場 (SCREEN LA-3000-F · 氙氣閃光燈脈衝)';
@@ -20654,7 +20674,7 @@ html, body {
         } else if (reg === REG_PYRA_PEDESTAL) {
           regionName = `${pyraSitePrefix}雙區電阻陶瓷加熱盤外緣 (Pedestal Outer Edge)`;
         } else if (reg === REG_PYRA_LINER_CHANNEL) {
-          regionName = `${pyraSitePrefix}腔體外環流道 (流向 Heater 內側下方獨立排氣口)`;
+          regionName = `${pyraSitePrefix}腔體外環流道 (流向 Heater 內側下方排氣口)`;
         } else if (reg === REG_HEATED_CHUCK) {
           regionName = '加熱真空吸盤外緣上方 (Over Heated Vacuum Chuck)';
         } else if (reg === REG_EDGE_RING) {
@@ -21528,9 +21548,9 @@ html, body {
         : (isPyraSide
           ? Math.max(92, Math.min(112, cw * 0.175))
           : Math.max(80, Math.min(104, cw * 0.17)));
-      // Exact hardware heights: Vulcan top=45px / bot=38px; Radiance tall honeycomb top=77px / bot=48px; Pyra Twin top=47px / bot=66px; Astra DSA external Gantry top=88px; Veeco LSA L2 top=84px (clean L2/Open-ATM separation) / bot=54px
+      // Exact hardware heights: Vulcan top=45px / bot=38px; Radiance tall honeycomb top=77px / bot=48px; Pyra Twin top=47px / bot=96px (two drop-legs -> Y-manifold -> single shared PCV -> Pump + labels); Astra DSA external Gantry top=88px; Veeco LSA L2 top=84px (clean L2/Open-ATM separation) / bot=54px
       const padT = isVeecoLsaSide ? 84 : (isRadianceSide ? 112 : (isLaserDsaSide ? 88 : (isPyraSide ? 78 : 72)));
-      const padB = isVeecoLsaSide ? 54 : (isPyraSide ? 82 : (isBottomHeat ? 64 : 74));
+      const padB = isVeecoLsaSide ? 54 : (isPyraSide ? 96 : (isBottomHeat ? 64 : 74));
 
       const availW = Math.max(160, cw - padL - padR);
       const availH = Math.max(72, ch - padT - padB);
@@ -21937,7 +21957,7 @@ html, body {
         const hdrY = plenY - hdrH - 3;
         this.upperLidTopY = hdrY - 7;
 
-        // Water-cooled Twin Chamber upper lid spanning Site A, Center Divider & Site B
+        // Water-cooled Twin Chamber upper lid spanning Site A, Central Communicating Space & Site B
         this.drawHatchedRect(ctx, xChamPx - 6, lidTopY, chamW + 12, lidH, '#e5e9f0', '#94a3b8', '#334155', 6);
 
         // Common Gas Delivery Manifold Header bar splitting 50%/50% into Site A & Site B Plenums
@@ -21986,70 +22006,115 @@ html, body {
         ctx.strokeRect(xChamPx - 1.2, r.y - 1.2, chamW + 2.4, r.h + 2.4);
 
         // Solid Twin Chamber Base Plate
-        const baseH = 11;
+        const baseH = 9;
         const baseY = r.y + r.h;
         this.drawHatchedRect(ctx, xChamPx - 6, baseY, chamW + 12, baseH, '#e5e9f0', '#94a3b8', '#334155', 7);
 
-        // Dual Site Inner-Bottom Exhaust Drop-Legs punched through base plate below each heater's inner edge
-        const dropEndP = baseY + 34;
-        const vyP = baseY + 19;
+        // v91: Dual Site Inner-Bottom Exhaust Drop-Legs (NO per-site valves) converging below floor
+        // via a clean Y-Manifold into ONE central main exhaust pipe with ONE shared PCV butterfly valve -> Dry Pump
+        const iExhAL = Number.isFinite(sA.iExhL) ? sA.iExhL : g.pyraExhLeft0;
+        const iExhAR = Number.isFinite(sA.iExhR) ? sA.iExhR : g.pyraExhLeft1;
+        const iExhBL = Number.isFinite(sB.iExhL) ? sB.iExhL : g.pyraExhRight0;
+        const iExhBR = Number.isFinite(sB.iExhR) ? sB.iExhR : g.pyraExhRight1;
+
+        const exAL = this.physToCanvas(iExhAL * s.dx, 0).cx;
+        const exAR = this.physToCanvas((iExhAR + 1) * s.dx, 0).cx;
+        const exAMid = 0.5 * (exAL + exAR);
+        const exBL = this.physToCanvas(iExhBL * s.dx, 0).cx;
+        const exBR = this.physToCanvas((iExhBR + 1) * s.dx, 0).cx;
+        const exBMid = 0.5 * (exBL + exBR);
+
+        const halfSep = Math.max(8, 0.5 * (exBMid - exAMid));
+        const legW = Math.max(9, Math.min(18, Math.min(exAR - exAL + 1.5, halfSep * 1.12)));
+        const legAL = exAMid - legW * 0.5;
+        const legAR = exAMid + legW * 0.5;
+        const legBL = exBMid - legW * 0.5;
+        const legBR = exBMid + legW * 0.5;
+
+        const mainW = Math.max(15, Math.min(22, legW + 4));
+        const mainL = twinMidX - mainW * 0.5;
+        const mainR = twinMidX + mainW * 0.5;
+
+        const manTopY = baseY + 18;
+        const manBotY = baseY + 28;
+        const trunkEndY = baseY + 55;
+        const vyP = baseY + 41;
         const pcvPctP = s.metrics.pcvOpenPct || 35;
         const pcvOverP = !!(s.metrics.pumpOverloaded || s.metrics.pcvAlarm);
         const angP = (((pcvPctP / 100) * 90) * Math.PI) / 180;
 
-        const drawSiteDropLeg = (iExhL, iExhR) => {
-          const exL = this.physToCanvas(iExhL * s.dx, 0).cx;
-          const exR = this.physToCanvas((iExhR + 1) * s.dx, 0).cx;
-          const exMidX = 0.5 * (exL + exR);
-          const dropW = Math.max(14, Math.min(22, exR - exL + 1.5));
-          const dropX = exMidX - dropW * 0.5;
+        // Unified Y-Manifold + Two Vertical Drop-Legs + Single Central Main Pipe
+        ctx.save();
+        ctx.fillStyle = '#f5f3ff';
+        ctx.strokeStyle = pcvOverP ? '#dc2626' : '#5b21b6';
+        ctx.lineWidth = 1.3;
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        ctx.moveTo(legAL, baseY - 1);
+        ctx.lineTo(legAL, manTopY);
+        ctx.lineTo(mainL, manBotY);
+        ctx.lineTo(mainL, trunkEndY);
+        ctx.lineTo(mainR, trunkEndY);
+        ctx.lineTo(mainR, manBotY);
+        ctx.lineTo(legBR, manTopY);
+        ctx.lineTo(legBR, baseY - 1);
+        ctx.lineTo(legBL, baseY - 1);
+        ctx.lineTo(legBL, manTopY - 2);
+        ctx.lineTo(twinMidX, manBotY - 5.5);
+        ctx.lineTo(legAR, manTopY - 2);
+        ctx.lineTo(legAR, baseY - 1);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
 
-          ctx.fillStyle = '#f5f3ff';
-          ctx.strokeStyle = pcvOverP ? '#dc2626' : '#5b21b6';
-          ctx.lineWidth = 1.3;
-          ctx.fillRect(dropX, baseY - 1, dropW, dropEndP - baseY + 1);
-          ctx.strokeRect(dropX, baseY - 1, dropW, dropEndP - baseY + 1);
+        // Downward purple flow arrows ONLY inside Site A & Site B drop-legs (no per-site valves)
+        this.drawFlowArrow(ctx, exAMid, baseY + 2, exAMid, manTopY - 2, '#5b21b6', 1.25);
+        this.drawFlowArrow(ctx, exBMid, baseY + 2, exBMid, manTopY - 2, '#5b21b6', 1.25);
+        if (halfSep >= 14) {
+          this.drawFlowArrow(ctx, exAMid + 2, manTopY + 1, twinMidX - 4, manBotY - 2, '#6d28d9', 1.05);
+          this.drawFlowArrow(ctx, exBMid - 2, manTopY + 1, twinMidX + 4, manBotY - 2, '#6d28d9', 1.05);
+        }
 
-          // Animated Butterfly Throttle Valve (PCV) inside this site's Inner-Bottom Exhaust drop-leg
-          const bladeRP = dropW * 0.37;
-          ctx.save();
-          ctx.translate(exMidX, vyP);
-          ctx.rotate(angP);
-          ctx.strokeStyle = pcvOverP ? '#dc2626' : '#c2410c';
-          ctx.lineWidth = 2.2;
-          ctx.beginPath();
-          ctx.moveTo(-bladeRP, 0);
-          ctx.lineTo(bladeRP, 0);
-          ctx.stroke();
-          ctx.fillStyle = '#1e293b';
-          ctx.beginPath();
-          ctx.arc(0, 0, 2.0, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.fillStyle = '#ffffff';
-          ctx.beginPath();
-          ctx.arc(0, 0, 0.8, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.restore();
+        // Single Shared Animated Butterfly Throttle Valve (PCV) in the converged central main pipe
+        const bladeRP = mainW * 0.39;
+        ctx.save();
+        ctx.translate(twinMidX, vyP);
+        ctx.rotate(angP);
+        ctx.strokeStyle = pcvOverP ? '#dc2626' : '#c2410c';
+        ctx.lineWidth = 2.3;
+        ctx.beginPath();
+        ctx.moveTo(-bladeRP, 0);
+        ctx.lineTo(bladeRP, 0);
+        ctx.stroke();
+        ctx.fillStyle = '#1e293b';
+        ctx.beginPath();
+        ctx.arc(0, 0, 2.1, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(0, 0, 0.85, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
 
-          // Downward exhaust flow arrows above & below Throttle Valve (PCV) -> Vacuum Pump
-          this.drawFlowArrow(ctx, exMidX, baseY + 1, exMidX, vyP - 6, '#5b21b6', 1.2);
-          this.drawFlowArrow(ctx, exMidX, vyP + 6, exMidX, dropEndP + 2, '#5b21b6', 1.35);
+        // Compact inline PCV indicator tag next to the single shared valve
+        ctx.save();
+        ctx.font = '700 7.1px "SF Mono", "JetBrains Mono", monospace';
+        ctx.fillStyle = pcvOverP ? '#dc2626' : '#c2410c';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('PCV', mainR + 4, vyP);
+        ctx.restore();
 
-          return { cx: exMidX, l: dropX, r: dropX + dropW, w: dropW, y: vyP, endY: dropEndP };
-        };
+        // Downward exhaust arrow exiting single PCV toward Dry Pump
+        this.drawFlowArrow(ctx, twinMidX, vyP + 6, twinMidX, trunkEndY + 4, '#5b21b6', 1.35);
 
-        this.pyraSiteAExh = drawSiteDropLeg(
-          Number.isFinite(sA.iExhL) ? sA.iExhL : g.pyraExhLeft0,
-          Number.isFinite(sA.iExhR) ? sA.iExhR : g.pyraExhLeft1
-        );
-        this.pyraSiteBExh = drawSiteDropLeg(
-          Number.isFinite(sB.iExhL) ? sB.iExhL : g.pyraExhRight0,
-          Number.isFinite(sB.iExhR) ? sB.iExhR : g.pyraExhRight1
-        );
+        this.pyraSiteAExh = { cx: exAMid, l: legAL, r: legAR, w: legW, y: vyP, legMidY: baseY + 17, endY: trunkEndY };
+        this.pyraSiteBExh = { cx: exBMid, l: legBL, r: legBR, w: legW, y: vyP, legMidY: baseY + 17, endY: trunkEndY };
         this.exhaustDropCenterX = twinMidX;
-        this.exhaustDropEndY = dropEndP;
-        dropEndY = dropEndP;
-        this.bottomHardwareY = dropEndP + 3;
+        this.exhaustDropEndY = trunkEndY;
+        dropEndY = trunkEndY;
+        this.bottomHardwareY = trunkEndY + 4;
       } else if (g.isLaserDsa) {
         // =========================================================================
         // AMAT VANTAGE® ASTRA™ DSA CROSS-SECTION EXTERNAL HARDWARE (chamberArch === 'laser_dsa'):
@@ -25265,13 +25330,14 @@ html, body {
 
       if (g.isPyraAnneal) {
         // =========================================================================
-        // AMAT PRODUCER® PYRA® ANNEAL (GERSHWIN) TWIN SITE INTERNAL HARDWARE:
-        //   - Site A (Left) + Solid Center Divider Wall (Middle) + Site B (Right)
+        // AMAT PRODUCER® PYRA® ANNEAL (GERSHWIN) TWIN SITE INTERNAL HARDWARE (v91):
+        //   - Site A (Left) + Open Central Communicating Shared Space (Middle) + Site B (Right)
         //   - Each site renders: Top Matte Showerhead (Ø316 mm), Inner-Bottom Exhaust floor port
-        //     (between heater inner edge & center divider wall), Central Ceramic Support Stem,
-        //     Dual-Zone Resistive Ceramic Heater Pedestal (Inner/Outer Coils + Vacuum Chuck),
-        //     3×120° Synchronized Lift Pins, and 300 mm Silicon Wafer (no Ghost Wafer when lifted!)
-        //   - Center divider wall seals Site A and Site B from chamber top to chamber floor
+        //     (below heater inner edge; both drop-legs converge below floor to ONE shared PCV),
+        //     Central Ceramic Support Stem, Dual-Zone Resistive Ceramic Heater Pedestal
+        //     (Inner/Outer Coils + Vacuum Chuck), 3×120° Synchronized Lift Pins, and
+        //     300 mm Silicon Wafer (no Ghost Wafer when lifted!)
+        //   - v91: Center divider wall removed so Site A & Site B share an open communicating space
         // =========================================================================
         const py = (s.metrics && s.metrics.pyra) || (s.pyraThermalModel ? s.pyraThermalModel.getState() : null);
         const innerPwr = py && Number.isFinite(py.innerPowerPct) ? Math.max(0, Math.min(1, py.innerPowerPct / 100)) : 0.32;
@@ -25291,7 +25357,6 @@ html, body {
             iStemL: g.iStemL, iStemR: g.iStemR,
             iExhL: g.pyraExhLeft0, iExhR: g.pyraExhLeft1
           }];
-        const cd = g.twinSites && g.twinSites.centerDivider;
 
         const wTopY = r.y + (s.ny - 1 - g.jWaferTop) * cellH;
         const wBotY = r.y + (s.ny - g.jWaferBot) * cellH;
@@ -25305,12 +25370,7 @@ html, body {
         const stemBotY = r.y + r.h;
         const stemH = Math.max(8, stemBotY - pedBotY);
 
-        // 0. Solid Continuous Twin Chamber Center Divider Wall (hermetically seals Site A from Site B, top to floor)
-        if (cd) {
-          const divL = r.x + cd.iL * cellW;
-          const divW = Math.max(4, (cd.iR - cd.iL + 1) * cellW);
-          this.drawHatchedRect(ctx, divL, r.y, divW, r.h, '#cbd5e1', '#64748b', '#1e293b', 4.5);
-        }
+        // v91: Central region between Site A and Site B is open fluid (shared communicating chamber space — no center hatched wall)
 
         const drawCoilDots = (x0, x1, coilYP, count, pwr, fillHot, strokeCol) => {
           if (x1 <= x0 + 6) return;
@@ -27174,6 +27234,16 @@ html, body {
           }
         }
       }
+      // 2b. Producer Pyra (v91): Extra streamline seeds in the open central communicating space between Site A & Site B
+      if (g.isPyraAnneal && g.twinSites && g.twinSites.centerDivider) {
+        const cdSeed = g.twinSites.centerDivider;
+        const midSeedI = Math.round(0.5 * (cdSeed.iL + cdSeed.iR));
+        for (let sj = 4; sj < s.ny - 3; sj += Math.max(5, Math.round(6e-3 / s.dy))) {
+          if (s.cellType[s.idx(midSeedI, sj)] === F.CELL_FLUID) {
+            seeds.push([(midSeedI + 0.5) * s.dx, (sj + 0.5) * s.dy, false]);
+          }
+        }
+      }
 
       const traceDir = (x0, y0, dirSign, maxSteps) => {
         const pts = [];
@@ -27188,24 +27258,18 @@ html, body {
           const sp0 = Math.hypot(u0, v0);
           if (sp0 < minSp) break;
           if (g.isPyraAnneal) {
-            if (g.twinSites && g.twinSites.centerDivider && g.twinSites.A && g.twinSites.B) {
-              // Twin Site Pyra: each site sweeps inward toward its own inner-bottom exhaust & drains downward (v < 0)
-              const cdS = g.twinSites.centerDivider;
+            if (g.twinSites && g.twinSites.A && g.twinSites.B) {
+              // Twin Site Pyra (v91): open central communicating space allows bidirectional flow across center;
+              // each site sweeps inward toward its inner-bottom exhaust & drains downward (v < 0)
+              const xExhZoneA = (g.twinSites.A.iPedR + 1) * s.dx;
+              const xExhZoneB = g.twinSites.B.iPedL * s.dx;
               const yPedTop = (g.jPedTop || 18) * s.dy;
-              if (x < cdS.xCenter) {
-                const xExhZone = (g.twinSites.A.iPedR + 1) * s.dx;
-                if (x >= xExhZone && y < yPedTop) {
-                  if (v0 > 0.004 * maxSp) hasBackflow = true;
-                } else if (u0 < -0.004 * maxSp) {
-                  hasBackflow = true;
-                }
-              } else {
-                const xExhZone = g.twinSites.B.iPedL * s.dx;
-                if (x <= xExhZone && y < yPedTop) {
-                  if (v0 > 0.004 * maxSp) hasBackflow = true;
-                } else if (u0 > 0.004 * maxSp) {
-                  hasBackflow = true;
-                }
+              if (x >= xExhZoneA && x <= xExhZoneB) {
+                if (y < yPedTop && v0 > 0.004 * maxSp) hasBackflow = true;
+              } else if (x < xExhZoneA) {
+                if (u0 < -0.004 * maxSp) hasBackflow = true;
+              } else if (u0 > 0.004 * maxSp) {
+                hasBackflow = true;
               }
             } else {
               const isLeftSide = x < g.xCenter - 0.01;
@@ -27393,23 +27457,17 @@ html, body {
         const yCellPhys = (j + 0.5) * s.dy;
         let isBackflow = false;
         if (g.isPyraAnneal) {
-          if (g.twinSites && g.twinSites.centerDivider && g.twinSites.A && g.twinSites.B) {
-            const cdV = g.twinSites.centerDivider;
+          if (g.twinSites && g.twinSites.A && g.twinSites.B) {
+            // v91: Open central communicating space permits bidirectional horizontal flow between Site A & Site B
+            const xExhZoneA = (g.twinSites.A.iPedR + 1) * s.dx;
+            const xExhZoneB = g.twinSites.B.iPedL * s.dx;
             const yPedTop = (g.jPedTop || 18) * s.dy;
-            if (xCellPhys < cdV.xCenter) {
-              const xExhZone = (g.twinSites.A.iPedR + 1) * s.dx;
-              if (xCellPhys >= xExhZone && yCellPhys < yPedTop) {
-                isBackflow = v > 0.004 * maxSp;
-              } else {
-                isBackflow = u < -0.004 * maxSp;
-              }
+            if (xCellPhys >= xExhZoneA && xCellPhys <= xExhZoneB) {
+              isBackflow = yCellPhys < yPedTop && v > 0.004 * maxSp;
+            } else if (xCellPhys < xExhZoneA) {
+              isBackflow = u < -0.004 * maxSp;
             } else {
-              const xExhZone = g.twinSites.B.iPedL * s.dx;
-              if (xCellPhys <= xExhZone && yCellPhys < yPedTop) {
-                isBackflow = v > 0.004 * maxSp;
-              } else {
-                isBackflow = u > 0.004 * maxSp;
-              }
+              isBackflow = u > 0.004 * maxSp;
             }
           } else {
             isBackflow = (xCellPhys < g.xCenter - 0.01 && u > 0.003 * maxSp) || (xCellPhys > g.xCenter + 0.01 && u < -0.003 * maxSp);
@@ -28778,12 +28836,12 @@ html, body {
           }
         }
 
-        // Bottom Site A & Site B Chuck Vacuum Status Pills (strictly outboard of the two Inner-Bottom Exhaust drop-legs — zero overlap!)
+        // Bottom Site A & Site B Chuck Vacuum Status Pills (outboard of the two upper drop-legs — zero overlap with Y-manifold or single PCV!)
         const pcvPct = (s.metrics.pcvOpenPct || 0).toFixed(0);
         const pcvStuckOn = !!s.metrics.pcvAlarm;
-        const exA = this.pyraSiteAExh || { cx: chamMidX - 24, l: chamMidX - 32, r: chamMidX - 16, w: 16, y: r.y + r.h + 19, endY: r.y + r.h + 34 };
-        const exB = this.pyraSiteBExh || { cx: chamMidX + 24, l: chamMidX + 16, r: chamMidX + 32, w: 16, y: r.y + r.h + 19, endY: r.y + r.h + 34 };
-        const dropEndPy = this.exhaustDropEndY || exA.endY || (r.y + r.h + 34);
+        const exA = this.pyraSiteAExh || { cx: chamMidX - 24, l: chamMidX - 32, r: chamMidX - 16, w: 16, y: r.y + r.h + 41, legMidY: r.y + r.h + 17, endY: r.y + r.h + 55 };
+        const exB = this.pyraSiteBExh || { cx: chamMidX + 24, l: chamMidX + 16, r: chamMidX + 32, w: 16, y: r.y + r.h + 41, legMidY: r.y + r.h + 17, endY: r.y + r.h + 55 };
+        const dropEndPy = this.exhaustDropEndY || exA.endY || (r.y + r.h + 55);
         const tsAnn = g.twinSites;
 
         if (tsAnn && tsAnn.A && tsAnn.B) {
@@ -28803,7 +28861,7 @@ html, body {
           if ((ctx.measureText(pillVacTxt).width + 10) > minSiteSpan) pillVacTxt = tinyVacTxt;
           const pillVacW = Math.min(minSiteSpan - 2, ctx.measureText(pillVacTxt).width + 10);
           const pillVacH = 14;
-          const pillVacY = exA.y - pillVacH * 0.5 + 1;
+          const pillVacY = Math.max(r.y + r.h + 11, (exA.legMidY || (r.y + r.h + 17)) - pillVacH * 0.5);
 
           const drawVacPill = (targetCx, minX, maxX) => {
             const px = Math.max(minX, Math.min(maxX - pillVacW, targetCx - pillVacW * 0.5));
@@ -28822,47 +28880,25 @@ html, body {
           drawVacPill(siteBCx, rightLimitL, r.x + r.w);
         }
 
-        // Dedicated non-overlapping labels for Site A & Site B Inner-Bottom Exhausts strictly BELOW both drop-legs
-        const exhLineY = Math.min((chH || 450) - 21, dropEndPy + 12);
-        const availHalfW = Math.max(76, Math.min(chamMidX - 12, (cw || 500) - chamMidX - 12));
-        ctx.font = '700 7.7px "SF Mono", "JetBrains Mono", monospace';
-        const pickExhLabel = (siteName, shortSite) => {
-          const cands = pcvStuckOn
-            ? [
-              `${siteName} Inner-Bottom Exh → PCV 卡滯 ${pcvPct}%`,
-              `${siteName} 內側下排氣 → PCV 卡滯 ${pcvPct}%`,
-              `${shortSite} 內側下排 → PCV 卡滯 ${pcvPct}%`
-            ]
-            : [
-              `${siteName} Inner-Bottom Exhaust → PCV ${pcvPct}% → Pump`,
-              `${siteName} Inner-Bottom Exh → PCV ${pcvPct}% → Pump`,
-              `${siteName} Inner-Bottom Exh → PCV ${pcvPct}%`,
-              `${siteName} 內側下排氣 → PCV ${pcvPct}%`,
-              `${shortSite} 內側下排 → PCV ${pcvPct}%`
-            ];
-          for (const cTxt of cands) {
-            if (ctx.measureText(cTxt).width <= availHalfW) return cTxt;
-          }
-          return cands[cands.length - 1];
-        };
+        // v91: Dedicated single-line converged exhaust & shared single PCV label strictly BELOW trunk & pump arrow
+        const exhLineY = Math.min((chH || 450) - 21, dropEndPy + 15);
+        const maxExhW = Math.max(180, (cw || 500) - 16);
+        ctx.font = '700 7.9px "SF Mono", "JetBrains Mono", monospace';
+        const exhSingleTxt = pcvStuckOn
+          ? `Site A + Site B 排氣管匯流 → 共用單一 PCV 卡滯 (${pcvPct}%) → Pump`
+          : `Site A + Site B 排氣管匯流 → 共用單一 PCV (${pcvPct}%) → Pump`;
         ctx.fillStyle = pcvStuckOn ? '#dc2626' : '#5b21b6';
-        ctx.textAlign = 'right';
-        ctx.fillText(pickExhLabel('Site A', 'A'), chamMidX - 7, exhLineY, availHalfW);
         ctx.textAlign = 'center';
-        ctx.fillStyle = '#94a3b8';
-        ctx.fillText('|', chamMidX, exhLineY);
-        ctx.fillStyle = pcvStuckOn ? '#dc2626' : '#5b21b6';
-        ctx.textAlign = 'left';
-        ctx.fillText(pickExhLabel('Site B', 'B'), chamMidX + 7, exhLineY, availHalfW);
+        ctx.fillText(exhSingleTxt, chamMidX, exhLineY, maxExhW);
 
-        // Bottom Twin Chamber Title strictly below Dual Exhaust row (guaranteed zero overlap!)
+        // Bottom Twin Chamber Title strictly below converged PCV row (guaranteed zero overlap!)
         ctx.textAlign = 'center';
         ctx.fillStyle = '#334155';
         ctx.font = '600 8.3px "Helvetica Neue", "Inter", sans-serif';
-        const botY = Math.min((chH || 450) - 7, exhLineY + 13);
+        const botY = Math.min((chH || 450) - 7, exhLineY + 14);
         const botPyraTxt = (cw || 500) < 480
-          ? `Producer® Twin Chamber® · Dual Inner-Bottom Exh (${Math.round(dispPTorr)}T) · 正面雙傳片口`
-          : `Producer® Twin Chamber® (Site A + Site B) · Dual Site Inner-Bottom Exhaust (${Math.round(dispPTorr)} Torr) · 正面雙傳片口`;
+          ? `Producer® Twin Chamber® · 中央連通共享腔體 (${Math.round(dispPTorr)}T) · 正面雙傳片口`
+          : `Producer® Twin Chamber® (Site A + Site B 中央連通共享腔體) · 內側下排匯流共用單一 PCV (${Math.round(dispPTorr)} Torr) · 正面雙傳片口`;
         ctx.fillText(botPyraTxt, chamMidX, botY, Math.max(180, (cw || 500) - 16));
         ctx.restore();
         return;
@@ -30471,6 +30507,28 @@ html, body {
       };
     }
 
+    /**
+     * Producer® Pyra® (v91): Trace a smooth, continuous communicating dual-cavity outline
+     * joining Site A (left circle) and Site B (right circle) across the central communicating passage
+     * (half-height `halfH` in pixels). Used for both CFD clip path and chamber housing walls.
+     */
+    tracePyraDualCavityPath(ctx, pA, pB, rad, halfH) {
+      const dxHalf = Math.max(1, (pB.cx - pA.cx) * 0.5);
+      const clampedHalfH = Math.max(4, Math.min(rad * 0.88, halfH));
+      let alpha = Math.asin(clampedHalfH / rad);
+      if (rad * Math.cos(alpha) > dxHalf * 0.96) {
+        const cosMax = Math.max(0.05, Math.min(0.99, (dxHalf * 0.96) / rad));
+        alpha = Math.acos(cosMax);
+      }
+      const bridgeX = rad * Math.cos(alpha);
+      const bridgeH = rad * Math.sin(alpha);
+      ctx.beginPath();
+      ctx.arc(pA.cx, pA.cy, rad, alpha, Math.PI * 2 - alpha, false);
+      ctx.lineTo(pB.cx - bridgeX, pB.cy - bridgeH);
+      ctx.arc(pB.cx, pB.cy, rad, Math.PI + alpha, Math.PI * 3 - alpha, false);
+      ctx.closePath();
+    }
+
     render() {
       const canvas = this.canvas;
       const ctx = this.ctx;
@@ -30596,13 +30654,14 @@ html, body {
         const hCorner = c.rad * ((s.heliosCornerRad || 0.08 * s.R) / s.R);
         this.roundRect(ctx, c.cx - hHalfW, c.cy - hHalfH, hHalfW * 2, hHalfH * 2, hCorner);
       } else if (isPyraTwinTop) {
-        // Two independent circular chambers (Site A & Site B) separated by closed Twin Chamber center divider wall
+        // v91: Smooth communicating dual-cavity outline (Site A + Central Communicating Passage + Site B)
         const ts = s.twinSites;
         const pA = this.physToCanvas(ts.A.cx, ts.A.cz);
         const pB = this.physToCanvas(ts.B.cx, ts.B.cz);
-        ctx.arc(pA.cx, pA.cy, fluidClipRad, 0, Math.PI * 2);
-        ctx.moveTo(pB.cx + fluidClipRad, pB.cy);
-        ctx.arc(pB.cx, pB.cy, fluidClipRad, 0, Math.PI * 2);
+        const bridgeHalfM = (ts.centerBridge && Number.isFinite(ts.centerBridge.halfZ))
+          ? ts.centerBridge.halfZ
+          : (s.rFluidMax || s.R) * 0.56;
+        this.tracePyraDualCavityPath(ctx, pA, pB, fluidClipRad, bridgeHalfM * pxPerM);
       } else {
         ctx.arc(c.cx, c.cy, fluidClipRad, 0, Math.PI * 2);
         if (!s.isLaserDsa && !s.isPyraAnneal && !s.isMattsonHelios && !s.isScreenFla) {
@@ -30862,20 +30921,24 @@ html, body {
         return;
       }
 
-      // Producer Pyra Anneal Twin Site: Outer Twin Chamber® Module Frame + Site A & Site B Isolated Circles
-      // + Solid Twin Chamber Center Partition Wall (NO central exhaust bridge!) + Front Dual Slit Valves (6 o'clock)
+      // Producer Pyra Anneal Twin Site (v91): Outer Twin Chamber® Module Frame + Smooth Communicating Dual-Cavity
+      // (Site A + Open Central Communicating Passage + Site B; NO solid hatched center partition wall) + Front Dual Slit Valves (6 o'clock)
       if (s.isPyraAnneal && s.twinSites && s.twinSites.A && s.twinSites.B) {
         const ts = s.twinSites;
         const pA = this.physToCanvas(ts.A.cx, ts.A.cz);
         const pB = this.physToCanvas(ts.B.cx, ts.B.cz);
         const siteOuterR = c.rad + 5;
+        const bridgeHalfM = (ts.centerBridge && Number.isFinite(ts.centerBridge.halfZ))
+          ? ts.centerBridge.halfZ
+          : (s.rFluidMax || s.R) * 0.56;
+        const bridgeHalfPx = bridgeHalfM * pxPerM;
         const framePad = 8;
         const frameL = pA.cx - siteOuterR - framePad;
         const frameR = pB.cx + siteOuterR + framePad;
         const frameT = c.cy - siteOuterR - framePad;
         const frameB = c.cy + siteOuterR + framePad;
 
-        // 1. Producer® Twin Chamber® outer module body frame enclosing both isolated sites
+        // 1. Producer® Twin Chamber® outer module body frame enclosing the communicating dual-site cavity
         ctx.save();
         ctx.fillStyle = '#f1f5f9';
         ctx.strokeStyle = '#334155';
@@ -30885,14 +30948,7 @@ html, body {
         ctx.stroke();
         ctx.restore();
 
-        // 2. Solid Twin Chamber Center Partition Wall sealing Site A and Site B (no central exhaust bridge!)
-        const rawGapL = pA.cx + siteOuterR - 1;
-        const rawGapR = pB.cx - siteOuterR + 1;
-        const divW = Math.max(5, rawGapR - rawGapL);
-        const divL = c.cx - divW * 0.5;
-        this.drawHatchedRect(ctx, divL, frameT + 5, divW, (frameB - frameT) - 10, '#cbd5e1', '#64748b', '#334155', 5);
-
-        // 3. Front Dual Slit Valves (6 o'clock of Site A & Site B facing mainframe transfer robot)
+        // 2. Front Dual Slit Valves (6 o'clock of Site A & Site B facing mainframe transfer robot)
         const svHalfW = Math.max(18, c.rad * 0.56);
         const svDepth = 8;
         const svGateH = 6;
@@ -30907,24 +30963,18 @@ html, body {
           ctx.stroke();
         }
 
-        // 4. Outer Housing Rings & Dark Cavity Backdrops for Site A & Site B (completely separate circles)
-        for (const pSite of [pA, pB]) {
-          ctx.beginPath();
-          ctx.arc(pSite.cx, pSite.cy, siteOuterR, 0, Math.PI * 2);
-          ctx.fillStyle = '#dde3ec';
-          ctx.fill();
-          ctx.strokeStyle = '#334155';
-          ctx.lineWidth = 1.7;
-          ctx.stroke();
-        }
+        // 3. Smooth Continuous Communicating Dual-Cavity Outer Housing Wall (no solid center partition wall)
+        this.tracePyraDualCavityPath(ctx, pA, pB, siteOuterR, bridgeHalfPx + 5);
+        ctx.fillStyle = '#dde3ec';
+        ctx.fill();
+        ctx.strokeStyle = '#334155';
+        ctx.lineWidth = 1.7;
+        ctx.stroke();
 
-        // Dark cavity backdrops (holds CFD colormap cleanly inside each site)
+        // 4. Smooth Continuous Dark Cavity Backdrop spanning Site A + Central Communicating Passage + Site B
+        this.tracePyraDualCavityPath(ctx, pA, pB, c.rad, bridgeHalfPx);
         ctx.fillStyle = '#1e293b';
-        for (const pSite of [pA, pB]) {
-          ctx.beginPath();
-          ctx.arc(pSite.cx, pSite.cy, c.rad, 0, Math.PI * 2);
-          ctx.fill();
-        }
+        ctx.fill();
 
         this.insertBox = { x: frameL - 20, y: frameT, w: 16, h: frameB - frameT, svDoorPx: frameL, svHalfPx: c.rad };
         this.pyraTopFrame = { L: frameL, R: frameR, T: frameT, B: frameB, svBotY: frameB + svDepth + svGateH - 2 };
@@ -32245,10 +32295,10 @@ html, body {
 
       if (isPyraTop) {
         // =========================================================================
-        // AMAT PRODUCER® PYRA® ANNEAL TWIN SITE TOP-DOWN OVERLAY:
-        //   - Site A (Left) + Site B (Right) isolated side-by-side circular chambers inside Twin Chamber module
-        //   - Independent Inner-Bottom Exhaust port symbols beneath each heater's center-facing edge:
-        //     Site A at 3 o'clock inner side, Site B at 9 o'clock inner side (just outside pedestal)
+        // AMAT PRODUCER® PYRA® ANNEAL TWIN SITE TOP-DOWN OVERLAY (v91):
+        //   - Site A (Left) + Open Central Communicating Space + Site B (Right) inside Twin Chamber module
+        //   - Site A (3 o'clock inner side) & Site B (9 o'clock inner side) Inner-Bottom Exhaust floor ports
+        //     (both drop-legs converge beneath floor to ONE shared PCV -> Dry Pump)
         //   - Each site displays: 300 mm Wafer (0 RPM), Dual-Zone Heater boundary (r=95mm dashed),
         //     Matte Showerhead hole-array projection, and synchronized 3×120° Lift Pins (PIN1/PIN2/PIN3)
         // =========================================================================
@@ -32276,7 +32326,7 @@ html, body {
         this.pyraTopExhA = null;
         this.pyraTopExhB = null;
 
-        // 1. Render both isolated circular chambers (Site A left, Site B right) + each site's Inner-Bottom Exhaust port symbol
+        // 1. Render both communicating chambers (Site A left, Site B right) + each site's Inner-Bottom Exhaust port symbol
         for (const sc of siteCenters) {
           // Ceramic Heater Pedestal collar ring outside 300 mm wafer (waferR -> pedR)
           ctx.beginPath();
@@ -32290,7 +32340,7 @@ html, body {
           ctx.arc(sc.cx, sc.cy, pedR, 0, Math.PI * 2);
           ctx.stroke();
 
-          // Independent Inner-Bottom Exhaust Port symbol (Site A 3 o'clock inner side, Site B 9 o'clock inner side, outside pedestal)
+          // Inner-Bottom Exhaust Port symbol (Site A 3 o'clock inner side, Site B 9 o'clock inner side, outside pedestal)
           if (Number.isFinite(sc.exhX) && Number.isFinite(sc.exhZ)) {
             const pExh = this.physToCanvas(sc.exhX, sc.exhZ);
             const portR = Math.max(5.5, Math.min(9.5, (sc.exhRad || 0.038) * pxPerM * 0.56));
@@ -34372,15 +34422,21 @@ html, body {
           ctx.restore();
         }
 
-        // Top Process Summary + Two Non-Overlapping Site A & Site B Inner-Bottom Exhaust Callout Pills with Leader Lines
+        // Top Converged Single PCV Summary + Two Non-Overlapping Site A & Site B Inner-Bottom Exhaust Callout Pills with Leader Lines
         const exhPillY = Math.max(44, pf.T - 12);
         const sumLineY = Math.max(29, exhPillY - 15);
+        const pcvPctTop = Math.round(
+          Number.isFinite(s.pcvOpenPct)
+            ? s.pcvOpenPct
+            : (s.params && s.params.pcvStuckEnabled ? s.params.pcvStuckOpenPct : 35)
+        );
+        const pcvStuckTop = !!s.pcvAlarm;
         ctx.textAlign = 'center';
-        ctx.font = '600 7.6px "SF Mono", "JetBrains Mono", monospace';
-        ctx.fillStyle = '#334155';
-        const topSumTxt = cw < 420
-          ? `${Math.round(s.getEffectivePressureTorr())}T · ${s.params.carrierFlowSlm.toFixed(1)} SLM ${s.params.gasId} (50%/50%) · 雙站獨立下排`
-          : `${Math.round(s.getEffectivePressureTorr())} Torr · ${s.params.carrierFlowSlm.toFixed(1)} SLM ${s.params.gasId} (50%/50%) · Dual Site Inner-Bottom Exhaust → PCV / Pump`;
+        ctx.font = '700 7.7px "SF Mono", "JetBrains Mono", monospace';
+        ctx.fillStyle = pcvStuckTop ? '#dc2626' : '#5b21b6';
+        const topSumTxt = pcvStuckTop
+          ? `Site A + Site B 排氣管匯流 → 共用單一 PCV 卡滯 (${pcvPctTop}%) → Pump`
+          : `Site A + Site B 排氣管匯流 → 共用單一 PCV (${pcvPctTop}%) → Pump`;
         ctx.fillText(topSumTxt, c.cx, sumLineY, Math.max(180, cw - 16));
 
         const availExhHalf = Math.max(76, c.cx - 10);
@@ -34458,8 +34514,8 @@ html, body {
         const botY = Math.min(ch - 7, Math.max(svLblY + 11, pf.svBotY + 19));
         ctx.fillText(
           cw < 450
-            ? 'Twin Site (A+B) · Showerhead 50%/50% → Heater 內側下方獨立排氣 · PIN1–PIN3 · 0 RPM'
-            : 'Producer® Twin Chamber® (Site A + Site B) · Showerhead 50%/50% → Heater 內側下方獨立排氣 · PIN1–PIN3 · 0 RPM',
+            ? 'Twin Site (A+B 中央連通共享腔體) · Showerhead 50%/50% → 下方匯流共用單一 PCV · 0 RPM'
+            : 'Producer® Twin Chamber® (Site A + Site B 中央連通共享腔體) · Showerhead 50%/50% → 內側下排匯流共用單一 PCV · PIN1–PIN3 · 0 RPM',
           c.cx,
           botY,
           Math.max(180, cw - 16)
@@ -38647,7 +38703,7 @@ html, body {
         : (isHelios
           ? '常壓排氣背壓控制 (ATM Door-side Exhaust)'
           : (isPyra
-            ? '控壓閥 PCV (Dual Site Inner-Bottom Exhaust → Pump)'
+            ? '共用單一控壓閥 PCV (Site A + Site B 匯流 → Pump)'
             : (ch.isAtmospheric
               ? '排氣節流閥 (Atm Exhaust)'
               : 'PCV 84 蝶閥開度')));
@@ -39461,6 +39517,8 @@ html, body {
     } else if (isPyraChamber()) {
       const pySt = pyraThermalModel ? pyraThermalModel.getState() : null;
       topSolver.params.waferTempC = (pySt && Number.isFinite(pySt.waferMeanTempC)) ? pySt.waferMeanTempC : solver.params.waferTempC;
+      topSolver.pcvOpenPct = solver.metrics.pcvOpenPct;
+      topSolver.pcvAlarm = !!solver.metrics.pcvAlarm;
     } else if (isDsaChamber()) {
       topSolver.params.waferTempC = dsaThermalModel ? dsaThermalModel.preheatTempC : solver.params.waferTempC;
     } else if (thermalModel && thermalModel.controlMode === 'pid' && typeof solver.metrics.waferMeanTempC === 'number') {
@@ -41337,6 +41395,10 @@ html, body {
   }
 
   function renderAll() {
+    if (isPyraChamber()) {
+      topSolver.pcvOpenPct = solver.metrics.pcvOpenPct;
+      topSolver.pcvAlarm = !!solver.metrics.pcvAlarm;
+    }
     if (perspectiveMode !== 'top') renderer.render();
     if (perspectiveMode !== 'side') topRenderer.render();
     if (bottomChartMode === 'lsa_time' && lsaTimeChart) {

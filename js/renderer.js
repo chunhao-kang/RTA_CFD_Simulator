@@ -806,8 +806,8 @@
         : (isPyraSide
           ? Math.max(92, Math.min(112, cw * 0.175))
           : Math.max(80, Math.min(104, cw * 0.17)));
-      // Exact hardware heights: Vulcan top=45px / bot=38px; Radiance tall honeycomb top=77px / bot=48px; Pyra Twin top=47px / bot=66px; Astra DSA external Gantry top=88px; Veeco LSA L2 top=66px / bot=54px
-      const padT = isVeecoLsaSide ? 66 : (isRadianceSide ? 112 : (isLaserDsaSide ? 88 : (isPyraSide ? 78 : 72)));
+      // Exact hardware heights: Vulcan top=45px / bot=38px; Radiance tall honeycomb top=77px / bot=48px; Pyra Twin top=47px / bot=66px; Astra DSA external Gantry top=88px; Veeco LSA L2 top=84px (clean L2/Open-ATM separation) / bot=54px
+      const padT = isVeecoLsaSide ? 84 : (isRadianceSide ? 112 : (isLaserDsaSide ? 88 : (isPyraSide ? 78 : 72)));
       const padB = isVeecoLsaSide ? 54 : (isPyraSide ? 82 : (isBottomHeat ? 64 : 74));
 
       const availW = Math.max(160, cw - padL - padR);
@@ -1906,7 +1906,7 @@
 
       if (g.isVeecoLsa) {
         // =========================================================================
-        // VEECO LSA101® (v82) PURE SINGLE-BEAM SIDE VIEW ARCHITECTURE:
+        // VEECO LSA101® (v83) PURE SINGLE-BEAM SIDE VIEW ARCHITECTURE:
         //   1. Dashed Open ATM Boundary enclosing unobstructed central open-air flow domain (~760 Torr)
         //   2. Left External Independent Optical Module Box (US8014427B1 FIG. 1A/1C & US8691598B1 FIG. 1):
         //        Rofin CO2 (20) -> FM1 -> FM2 -> CL1 -> SF1 -> CL2 -> FM3 -> FM4 -> Knife-Edge (50) -> CRL -> CFL -> Turning Mirror (34)
@@ -1981,9 +1981,11 @@
         ctx.lineTo(chamR, stTopY);
         ctx.stroke();
         ctx.setLineDash([]);
-        // Subtle open-air rising thermal plume cues at open top boundary
-        this.drawFlowArrow(ctx, chamL + chamW * 0.25, r.y + 9, chamL + chamW * 0.25, r.y - 3, '#94a3b8', 1.0);
-        this.drawFlowArrow(ctx, chamL + chamW * 0.75, r.y + 9, chamL + chamW * 0.75, r.y - 3, '#94a3b8', 1.0);
+        // Subtle open-air rising thermal plume cues at open top boundary (placed in right open-air zone, clear of Spaceship & Open ATM pill)
+        this.drawFlowArrow(ctx, chamL + chamW * 0.85, r.y + 9, chamL + chamW * 0.85, r.y - 3, '#94a3b8', 1.0);
+        if (chamW >= 420) {
+          this.drawFlowArrow(ctx, chamL + chamW * 0.74, r.y + 9, chamL + chamW * 0.74, r.y - 3, '#94a3b8', 1.0);
+        }
         ctx.restore();
 
         // 1. XY Scanning Stage (25–1000 mm/s) — NO granite base, NO air-bearing details!
@@ -2321,12 +2323,43 @@
         const boxR = Math.max(198, chamL - 12);
         const boxL = Math.max(12, boxR - 306);
         const boxW = boxR - boxL;
-        const boxT = r.y + 1;
         const boxB = stBotY - 1;
-        const boxH = Math.max(138, boxB - boxT);
+        const rawBoxH = Math.max(138, boxB - (r.y + 1));
         const hdrH = 16;
         const optFont = boxW >= 245 ? 8.3 : 7.5;
         const optFontSm = boxW >= 245 ? 7.8 : 7.0;
+
+        // Z-Folded Optical Path Coordinates inside Left Box:
+        //   Bottom rail (yBot, ->):  Rofin CO2 (20) -> FM1
+        //   Mid-right leg (xFoldR, ↑): FM1 -> FM2 (plain fold mirror, NO grating!)
+        //   Mid rail (yMid, <-):     FM2 -> CL1 -> SF1 -> CL2 -> FM3   (CL2 strictly between SF1 and FM3!)
+        //   Left leg (xLeftM, ↑):    FM3 -> FM4
+        //   Top rail (yTop, ->):     FM4 -> Knife-Edge (50) -> CRL -> CFL -> Turning Mirror (34) [Grating 36G]
+        //   Right L1 column (xTM, ↓): Turning Mirror (34) [Grating 36G] -> Filter (61) -> HgCdTe (60) -> bottom L1 bus -> Rofin CO2 PID
+        const focalX = chamMidX;
+        const focalY = wTopY;
+        const xLeftM = boxL + Math.max(15, Math.min(22, boxW * 0.08));
+        const xFoldR = boxL + Math.round(boxW * 0.64);
+        const hgW = Math.min(60, Math.max(46, boxR - xFoldR - 14));
+        const hgX = boxR - 5 - hgW;
+        const xTM = hgX + hgW * 0.5;
+
+        const yL1Bus = boxB - 8;
+        const laserBoxH = Math.min(26, Math.max(20, rawBoxH * 0.13));
+        const yBot = yL1Bus - laserBoxH * 0.5 - 8.5;
+
+        // Exact 74.5° Brewster incidence angle to wafer surface normal (90° - 74.5° = 15.5° elevation)
+        // Computed dynamically without restrictive upper-fraction clamping so 74.0°–75.0° holds on wide & narrow canvases
+        const brewsterElevRad = (15.5 * Math.PI) / 180;
+        const dxToFocal = Math.max(60, focalX - xTM);
+        const idealExitY = focalY - dxToFocal * Math.tan(brewsterElevRad);
+        const yTopMin = r.y + 1 + hdrH + 18;
+        const yTopMax = Math.max(yTopMin + 10, Math.min(yBot - 62, focalY - 14));
+        const yTop = Math.max(yTopMin, Math.min(yTopMax, idealExitY));
+        const yMid = yTop + (yBot - yTop) * 0.49;
+
+        const boxT = Math.max(r.y + 1, Math.min(boxB - 138, yTop - hdrH - 24, r.y + 44));
+        const boxH = Math.max(138, boxB - boxT);
 
         // Optical Module Enclosure
         ctx.save();
@@ -2345,29 +2378,6 @@
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText('OPTICAL MODULE (US8014427B1)', boxL + boxW * 0.5, boxT + hdrH * 0.54, boxW - 8);
-
-        // Z-Folded Optical Path Coordinates inside Left Box:
-        //   Bottom rail (yBot, ->):  Rofin CO2 (20) -> FM1
-        //   Mid-right leg (xFoldR, ↑): FM1 -> FM2 (plain fold mirror, NO grating!)
-        //   Mid rail (yMid, <-):     FM2 -> CL1 -> SF1 -> CL2 -> FM3   (CL2 strictly between SF1 and FM3!)
-        //   Left leg (xLeftM, ↑):    FM3 -> FM4
-        //   Top rail (yTop, ->):     FM4 -> Knife-Edge (50) -> CRL -> CFL -> Turning Mirror (34) [Grating 36G]
-        //   Right L1 column (xTM, ↓): Turning Mirror (34) [Grating 36G] -> Filter (61) -> HgCdTe (60) -> bottom L1 bus -> Rofin CO2 PID
-        const focalX = chamMidX;
-        const focalY = wTopY;
-        const xLeftM = boxL + Math.max(15, Math.min(22, boxW * 0.08));
-        const xFoldR = boxL + Math.round(boxW * 0.64);
-        const hgW = Math.min(60, Math.max(46, boxR - xFoldR - 14));
-        const hgX = boxR - 5 - hgW;
-        const xTM = hgX + hgW * 0.5;
-
-        const dxToFocal = Math.max(60, focalX - xTM);
-        const idealExitY = focalY - dxToFocal * Math.tan(15.5 * Math.PI / 180);
-        const yTop = Math.max(boxT + hdrH + 20, Math.min(boxT + boxH * 0.27, idealExitY));
-        const yL1Bus = boxB - 8;
-        const laserBoxH = Math.min(26, Math.max(21, boxH * 0.13));
-        const yBot = yL1Bus - laserBoxH * 0.5 - 8.5;
-        const yMid = yTop + (yBot - yTop) * 0.49;
 
         const laserBoxX = boxL + 8;
         const laserBoxW = Math.min(96, Math.max(62, (xFoldR - laserBoxX) - 22));
@@ -2675,9 +2685,10 @@
         ctx.fillText(l1Txt, l1PillCx, yL1Bus + 0.3);
         ctx.restore();
 
-        // 7. PURE SINGLE-BEAM CO2 10.6 µm BREWSTER INCIDENT BEAM (~74°–75° p-pol) -> LINE IMAGE
+        // 7. PURE SINGLE-BEAM CO2 10.6 µm BREWSTER INCIDENT BEAM (exact 74.5° p-pol) -> LINE IMAGE
+        //    Collinear with Turning Mirror (34) -> focal point so pixel angle to wafer normal is strictly 74.0°–75.0°
         const emitX = boxR + 2;
-        const emitY = yExit;
+        const emitY = yTop + ((emitX - xTM) / Math.max(1, focalX - xTM)) * (focalY - yTop);
         ctx.save();
         ctx.strokeStyle = 'rgba(220, 38, 38, 0.30)';
         ctx.lineWidth = 7.2;
@@ -2700,13 +2711,13 @@
         ctx.lineTo(focalX, focalY);
         ctx.stroke();
 
-        // Surface normal dashed line + Brewster angle arc (~74°–75°)
+        // Surface normal dashed line + Brewster angle arc (exact 74.5°)
         ctx.strokeStyle = 'rgba(30, 41, 59, 0.45)';
         ctx.lineWidth = 0.9;
         ctx.setLineDash([2.5, 2.5]);
         ctx.beginPath();
         ctx.moveTo(focalX, focalY);
-        ctx.lineTo(focalX, Math.max(r.y + 18, focalY - 34));
+        ctx.lineTo(focalX, Math.max(r.y + 52, focalY - 30));
         ctx.stroke();
         ctx.setLineDash([]);
 
@@ -2854,8 +2865,9 @@
         ctx.fillStyle = '#0c4a6e';
         ctx.fillText('(10 kHz · L2)', detBoxCx, detBoxY + 21.5, detBoxW - 6);
 
-        // OUTER LOOP L2 PID FEEDBACK: Clean dashed path from Emission Detector -> top margin -> left of Optical Module -> directly into Rofin CO2 PID!
-        const yLoop2 = r.y - 13;
+        // OUTER LOOP L2 PID FEEDBACK: Clean dashed path from Emission Detector -> top margin (strictly separated
+        // 25 px above Open ATM Boundary dashed line) -> left of Optical Module -> directly into Rofin CO2 PID!
+        const yLoop2 = r.y - 25;
         const xL2Left = Math.max(4.5, boxL - 7);
         ctx.strokeStyle = '#0284c7';
         ctx.lineWidth = 1.5;
@@ -2915,6 +2927,158 @@
         }
         ctx.restore();
 
+        // 10. OVERHEAD SPACESHIP SENSOR HEAD (v83: Open-ATM Suspended Overhead Metrology Assembly, NOT a sealed chamber!)
+        //     Fixed trapezoid / saucer-like metallic housing suspended vertically above wafer Line Image in Open ATM,
+        //     carrying downward CMOS (high-speed camera / photodetector array, US7767927B2) and PMT (photomultiplier tube)
+        //     sensor windows with fine dashed downward sightlines to Line Image — strictly clear of left CO2 beam & right cyan cone!
+        const openAirH = Math.max(60, focalY - r.y);
+        const shipW = chamW >= 460
+          ? 164
+          : (chamW >= 320 ? 142 : Math.max(116, Math.min(134, Math.round(chamW * 0.56))));
+        const shipHwTop = shipW * 0.34;
+        const shipHwMid = shipW * 0.50;
+        const shipHwBot = shipW * 0.42;
+        const shipCx = focalX;
+
+        const yBeamAtShipL = focalY - shipHwMid * Math.tan(brewsterElevRad);
+        const yCyanAtShipR = focalY - (shipHwMid / Math.max(40, xPol - focalX)) * Math.max(12, focalY - (yPol - 6.5));
+        const maxShipBotY = Math.min(yBeamAtShipL, yCyanAtShipR) - 18;
+
+        const idealShipH = openAirH >= 150 ? 45 : (openAirH >= 115 ? 40 : 35);
+        const shipTopY = r.y + Math.max(7, Math.min(18, (openAirH - idealShipH) * 0.13));
+        const shipBotY = Math.min(maxShipBotY, shipTopY + idealShipH);
+        const shipH = Math.max(30, shipBotY - shipTopY);
+        const shipMidY = shipTopY + shipH * 0.46;
+
+        const winH = Math.max(10.5, Math.min(12.5, shipH * 0.28));
+        const winW = Math.min(44, Math.max(32, shipHwBot * 0.76));
+        const winY = shipBotY - winH + 1.0;
+        const winOffX = shipHwBot * 0.48;
+        const xCmos = shipCx - winOffX;
+        const xPmt = shipCx + winOffX;
+
+        ctx.save();
+        // Fine downward sightlines from CMOS (violet) & PMT (emerald/teal) toward Line Image high-temp zone
+        // Visually distinct from left red CO2 beam & right sky-blue/cyan emission cone
+        const drawSightline = (sx, sy, tx, ty, strokeCol) => {
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.72)';
+          ctx.lineWidth = 2.4;
+          ctx.setLineDash([3.2, 3.0]);
+          ctx.beginPath();
+          ctx.moveTo(sx, sy);
+          ctx.lineTo(tx, ty);
+          ctx.stroke();
+
+          ctx.strokeStyle = strokeCol;
+          ctx.lineWidth = 1.15;
+          ctx.setLineDash([3.2, 3.0]);
+          ctx.beginPath();
+          ctx.moveTo(sx, sy);
+          ctx.lineTo(tx, ty);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          // Subtle mid-span downward sightline arrowhead pointing toward Line Image
+          const sAng = Math.atan2(ty - sy, tx - sx);
+          drawBeamDirArrow(sx + (tx - sx) * 0.56, sy + (ty - sy) * 0.56, sAng, strokeCol);
+        };
+        drawSightline(xCmos, shipBotY + 3.2, focalX - 4, focalY - 2, '#7c3aed');
+        drawSightline(xPmt, shipBotY + 3.2, focalX + 4, focalY - 2, '#059669');
+
+        // Slim overhead open-frame suspension struts (shows suspended open-air metrology head, NOT a sealed hood)
+        const strutOffX = shipHwTop * 0.58;
+        for (const stX of [shipCx - strutOffX, shipCx + strutOffX]) {
+          ctx.fillStyle = '#cbd5e1';
+          ctx.strokeStyle = '#475569';
+          ctx.lineWidth = 0.85;
+          ctx.fillRect(stX - 1.5, r.y, 3.0, Math.max(4, shipTopY - r.y));
+          ctx.strokeRect(stX - 1.5, r.y, 3.0, Math.max(4, shipTopY - r.y));
+        }
+
+        // Trapezoid / UFO-saucer metallic Spaceship Sensor Head housing
+        const shipGrad = ctx.createLinearGradient(shipCx, shipTopY, shipCx, shipBotY);
+        shipGrad.addColorStop(0, '#f8fafc');
+        shipGrad.addColorStop(0.42, '#e2e8f0');
+        shipGrad.addColorStop(0.54, '#cbd5e1');
+        shipGrad.addColorStop(1, '#94a3b8');
+        ctx.fillStyle = shipGrad;
+        ctx.strokeStyle = '#1e293b';
+        ctx.lineWidth = 1.35;
+        ctx.beginPath();
+        ctx.moveTo(shipCx - shipHwTop, shipTopY);
+        ctx.lineTo(shipCx + shipHwTop, shipTopY);
+        ctx.lineTo(shipCx + shipHwMid, shipMidY);
+        ctx.lineTo(shipCx + shipHwBot, shipBotY);
+        ctx.lineTo(shipCx - shipHwBot, shipBotY);
+        ctx.lineTo(shipCx - shipHwMid, shipMidY);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Crisp metallic saucer bevel seam across mid-belly
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.80)';
+        ctx.lineWidth = 1.0;
+        ctx.beginPath();
+        ctx.moveTo(shipCx - shipHwMid + 2, shipMidY);
+        ctx.lineTo(shipCx + shipHwMid - 2, shipMidY);
+        ctx.stroke();
+
+        // Spaceship Sensor Head title + Open ATM Sensor subtitle inside housing
+        const shipTitleFont = shipW >= 145 ? 8.0 : 7.2;
+        const shipSubFont = shipW >= 145 ? 6.8 : 6.2;
+        ctx.fillStyle = '#0f172a';
+        ctx.font = `700 ${shipTitleFont}px "SF Mono", "JetBrains Mono", monospace`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('Spaceship Sensor Head', shipCx, shipTopY + shipH * 0.23, shipW * 0.80);
+
+        ctx.fillStyle = '#334155';
+        ctx.font = `600 ${shipSubFont}px "Helvetica Neue", "Inter", "PingFang TC", sans-serif`;
+        const shipSubTxt = shipW >= 142 ? 'Open ATM Sensor · 開放式量測' : 'Open ATM Sensor';
+        ctx.fillText(shipSubTxt, shipCx, shipTopY + shipH * 0.47, shipW * 0.88);
+
+        // Downward optical sensor window 1: CMOS (high-speed camera / photodetector array, US7767927B2)
+        const winFont = shipW >= 145 ? 7.6 : 7.0;
+        ctx.fillStyle = '#c4b5fd';
+        ctx.strokeStyle = '#6d28d9';
+        ctx.lineWidth = 0.9;
+        ctx.beginPath();
+        ctx.ellipse(xCmos, winY + winH, winW * 0.28, 2.4, 0, 0, Math.PI);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#ede9fe';
+        ctx.strokeStyle = '#6d28d9';
+        ctx.lineWidth = 1.1;
+        this.roundRect(ctx, xCmos - winW * 0.5, winY, winW, winH, 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#4c1d95';
+        ctx.font = `700 ${winFont}px "SF Mono", "JetBrains Mono", monospace`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('CMOS', xCmos, winY + winH * 0.53);
+
+        // Downward optical sensor window 2: PMT (Photomultiplier Tube)
+        ctx.fillStyle = '#6ee7b7';
+        ctx.strokeStyle = '#047857';
+        ctx.lineWidth = 0.9;
+        ctx.beginPath();
+        ctx.ellipse(xPmt, winY + winH, winW * 0.28, 2.4, 0, 0, Math.PI);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#d1fae5';
+        ctx.strokeStyle = '#047857';
+        ctx.lineWidth = 1.1;
+        this.roundRect(ctx, xPmt - winW * 0.5, winY, winW, winH, 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#065f46';
+        ctx.font = `700 ${winFont}px "SF Mono", "JetBrains Mono", monospace`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('PMT', xPmt, winY + winH * 0.53);
+        ctx.restore();
+
         // Store layout coordinates for clean non-overlapping labels in drawAnnotations()
         this.lsaFocalX = focalX;
         this.lsaFocalY = focalY;
@@ -2933,6 +3097,12 @@
         this.lsaDetBoxY = detBoxY;
         this.lsaDetBoxH = detBoxH;
         this.lsaL2Y = yLoop2;
+        this.lsaShipL = shipCx - shipHwMid;
+        this.lsaShipR = shipCx + shipHwMid;
+        this.lsaShipTopY = shipTopY;
+        this.lsaShipBotY = shipBotY;
+        this.lsaCmosX = xCmos;
+        this.lsaPmtX = xPmt;
         this.lsaWaferTopY = wTopY;
         this.lsaChuckTopY = chTopY;
         this.lsaChuckBotY = chBotY;
@@ -6498,7 +6668,7 @@
       ctx.fillStyle = '#334155';
       ctx.fillText(metaTxt, pillX + metaW - 5, pillY + 9.5);
 
-      // VEECO LSA101® (v82) Dedicated Side-View Annotations (all drawn LAST with opaque pills + leader lines)
+      // VEECO LSA101® (v83) Dedicated Side-View Annotations (all drawn LAST with opaque pills + leader lines)
       if (g.isVeecoLsa) {
         const lsa = (s.metrics && s.metrics.lsa) || (s.lsaThermalModel ? s.lsaThermalModel.getState() : null);
         const peakC = Math.round(lsa ? lsa.T_peak_surface : 1300);
@@ -6551,13 +6721,23 @@
           ctx.restore();
         };
 
-        // Top status pill cleanly between Fig. 1(a) and top-right metadata pill
-        const badgeTxt = `Rofin CO₂ 10.6 µm Single · Peak ${peakC}°C · ${fluJ} J/cm² abs`;
+        // Top status pill cleanly between Fig. 1(a) and top-right metadata pill (adaptive compact text prevents wrapping into L2!)
+        const availHdrGap = pillX - 132;
+        let badgeTxt = `Rofin CO₂ 10.6 µm Single · Peak ${peakC}°C · ${fluJ} J/cm² abs`;
         ctx.save();
         ctx.font = '700 8.0px "SF Mono", "JetBrains Mono", monospace';
-        const bw = ctx.measureText(badgeTxt).width + 12;
-        const bx = (pillX - 132 >= bw + 8) ? Math.round(132 + (pillX - 132 - bw) * 0.5) : 10;
-        const by = (pillX - 132 >= bw + 8) ? 5 : 24;
+        let bw = ctx.measureText(badgeTxt).width + 12;
+        if (availHdrGap < bw + 8) {
+          badgeTxt = `Rofin CO₂ 10.6 µm · Peak ${peakC}°C · ${fluJ} J/cm²`;
+          bw = ctx.measureText(badgeTxt).width + 12;
+        }
+        if (availHdrGap < bw + 8) {
+          badgeTxt = `CO₂ 10.6 µm · Peak ${peakC}°C`;
+          bw = ctx.measureText(badgeTxt).width + 12;
+        }
+        const badgeFitsTop = availHdrGap >= bw + 8;
+        const bx = badgeFitsTop ? Math.round(132 + (availHdrGap - bw) * 0.5) : 10;
+        const by = badgeFitsTop ? 5 : 23.5;
         ctx.fillStyle = '#fef2f2';
         ctx.strokeStyle = '#dc2626';
         ctx.lineWidth = 1.1;
@@ -6571,16 +6751,16 @@
         ctx.restore();
 
         // Outer Loop L2 PID Feedback pill (US8691598B1 FIG. 1: E/T Logic 120 -> LPF 130 -> PID -> Rofin CO2)
-        // Clamped strictly inside canvas width & strictly below top red status badge (zero overlap or clipping!)
-        const yLoop2Ann = this.lsaL2Y || (r.y - 13);
+        // Strictly clear of top red status badge AND strictly above the raised Outer Loop L2 blue dashed line (r.y - 25)
+        const yLoop2Ann = this.lsaL2Y || (r.y - 25);
         ctx.save();
-        const l2Font = cwEff >= 760 ? 8.0 : 7.5;
+        const l2Font = cwEff >= 760 ? 8.0 : 7.4;
         ctx.font = `700 ${l2Font}px "SF Mono", "JetBrains Mono", monospace`;
         const l2Txt = 'Outer Loop L2 · 10 kHz Emission → E/T Logic (120) → LPF (130) → PID → Rofin CO₂';
         const l2W = Math.min(cwEff - 16, ctx.measureText(l2Txt).width + 12);
         const l2X = Math.max(8, Math.min(cwEff - l2W - 8, chamMidX - l2W * 0.5));
         const l2H = 14.0;
-        const l2TopY = Math.max(by + 18.5, Math.min(yLoop2Ann - l2H - 1.5, yLoop2Ann - l2H - 2.0));
+        const l2TopY = Math.max(by + 18.5, yLoop2Ann - l2H - 4.5);
         ctx.fillStyle = 'rgba(240, 249, 255, 0.97)';
         ctx.strokeStyle = '#0284c7';
         ctx.lineWidth = 0.95;
@@ -6592,44 +6772,87 @@
         ctx.textBaseline = 'middle';
         ctx.fillText(l2Txt, l2X + l2W * 0.5, l2TopY + l2H * 0.52, l2W - 8);
 
-        // Open ATM Boundary pill cleanly inside top of open-air domain (opaque so streamlines never cross text)
-        const atmTxt = 'Open ATM Boundary (~760 Torr · 自然對流)';
-        ctx.font = `600 ${Math.max(7.6, lsaFont - 0.4)}px "SF Mono", "JetBrains Mono", monospace`;
-        const atmW = ctx.measureText(atmTxt).width + 10;
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+        // Open ATM Boundary pill repositioned to upper-left blank area of open-air domain (clear of overhead Spaceship!)
+        const shipLAnn = this.lsaShipL || (chamMidX - 75);
+        const shipBotAnn = this.lsaShipBotY || (r.y + 52);
+        const cmosXAnn = this.lsaCmosX || (chamMidX - 28);
+        const pmtXAnn = this.lsaPmtX || (chamMidX + 28);
+        const leftShipClearW = shipLAnn - chamLAnn - 10;
+        let atmTxt = 'Open ATM Boundary (~760 Torr · 自然對流)';
+        const atmFont = Math.max(7.4, lsaFont - 0.5);
+        ctx.font = `600 ${atmFont}px "SF Mono", "JetBrains Mono", monospace`;
+        let atmW = ctx.measureText(atmTxt).width + 10;
+        let atmX = chamLAnn + 5;
+        let atmY = r.y + 3.5;
+        if (leftShipClearW < atmW) {
+          atmTxt = 'Open ATM (~760 Torr)';
+          atmW = ctx.measureText(atmTxt).width + 9;
+          if (leftShipClearW >= atmW) {
+            atmX = chamLAnn + 4;
+            atmY = r.y + 3.5;
+          } else {
+            atmTxt = 'Open ATM (~760T)';
+            atmW = ctx.measureText(atmTxt).width + 8;
+            if (leftShipClearW >= atmW) {
+              atmX = chamLAnn + 4;
+              atmY = r.y + 3.5;
+            } else {
+              // Narrow split fallback: sit cleanly in the 25px band between blue L2 dashed line & gray Open ATM top border
+              atmX = Math.max(chamLAnn + 2, chamMidX - atmW * 0.5);
+              atmY = r.y - 16.5;
+            }
+          }
+        }
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.94)';
         ctx.strokeStyle = '#cbd5e1';
-        ctx.lineWidth = 0.8;
-        this.roundRect(ctx, chamMidX - atmW * 0.5, r.y + 3, atmW, 13, 2);
+        ctx.lineWidth = 0.85;
+        this.roundRect(ctx, atmX, atmY, atmW, 13, 2);
         ctx.fill();
         ctx.stroke();
         ctx.fillStyle = '#334155';
-        ctx.fillText(atmTxt, chamMidX, r.y + 9.7);
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(atmTxt, atmX + atmW * 0.5, atmY + 6.7);
 
-        // Incident Brewster p-pol ray & Line Image callouts (opaque pills above streamlines)
+        // Incident Brewster p-pol ray & Line Image callouts (opaque pills strictly clear of Spaceship & CMOS/PMT sightlines!)
         const focalX = this.lsaFocalX || chamMidX;
         const focalY = this.lsaFocalY || (r.y + r.h * 0.62);
         const emitX = this.lsaEmitX || (xChamPx - 8);
         const emitY = this.lsaEmitY || (r.y + r.h * 0.30);
 
-        const incTxt = '~74°–75° Brewster p-pol';
+        const liTxt = 'Line Image';
+        ctx.font = `700 ${lsaFont}px "SF Mono", "JetBrains Mono", monospace`;
+        const liW = ctx.measureText(liTxt).width + 9;
+        const liH = lsaFont + 5.2;
+        const sightSpanY = Math.max(12, (focalY - 2) - (shipBotAnn + 3));
+        const liBy = Math.max(shipBotAnn + liH * 0.5 + 8, focalY - (chamWAnn >= 420 ? 38 : 28));
+        const sightT = Math.max(0, Math.min(1, (liBy - (shipBotAnn + 3)) / sightSpanY));
+        const xCmosAtLi = cmosXAnn + ((focalX - 4) - cmosXAnn) * sightT;
+        const liBx = Math.max(chamLAnn + 6, xCmosAtLi - liW - 8);
+
+        const incTxt = chamWAnn >= 300 ? '~74°–75° Brewster p-pol' : '~74.5° Brewster';
         ctx.font = `700 ${lsaFont}px "SF Mono", "JetBrains Mono", monospace`;
         const incW = ctx.measureText(incTxt).width + 9;
         const incH = lsaFont + 5.2;
-        const liTxt = 'Line Image';
-        const liW = ctx.measureText(liTxt).width + 9;
-        const liBy = Math.max(r.y + 26, focalY - 29);
 
         const beamSpanX = Math.max(1, focalX - emitX);
-        const yBeamAt = (bx) => emitY + ((bx - emitX) / beamSpanX) * (focalY - emitY);
-        const incBx = Math.max(chamLAnn + 5, Math.min(focalX - incW - 8, 0.5 * (emitX + focalX) - incW * 0.35));
+        const yBeamAt = (bxVal) => emitY + ((bxVal - emitX) / beamSpanX) * (focalY - emitY);
+        const incMaxRight = Math.min(shipLAnn - 6, liBx - 6);
+        const incBx = Math.max(
+          chamLAnn + 5,
+          Math.min(Math.max(chamLAnn + 5, incMaxRight - incW), emitX + Math.max(16, beamSpanX * 0.14))
+        );
         const yBeamLeft = yBeamAt(incBx);
         const yBeamRight = yBeamAt(incBx + incW);
-        const minTopAboveBeam = r.y + 18.5;
-        let incBy = yBeamLeft - 7.0 - incH * 0.5;
+        const minTopAboveBeam = atmY >= r.y ? (atmY + 16.5) : (r.y + 8);
+        let incBy = yBeamLeft - 7.5 - incH * 0.5;
         let incPlacedAbove = true;
+        if (incBx + incW > liBx - 4 && Math.abs(incBy - liBy) < (incH + liH) * 0.5 + 3) {
+          incBy = Math.max(shipBotAnn + incH * 0.5 + 3, liBy - (incH + liH) * 0.5 - 3);
+        }
         if (incBy - incH * 0.5 < minTopAboveBeam) {
           incPlacedAbove = false;
-          incBy = yBeamRight + 7.0 + incH * 0.5;
+          incBy = yBeamRight + 7.5 + incH * 0.5;
         }
         const incCx = incBx + incW * 0.5;
         const yBeamMid = yBeamAt(incCx);
@@ -6642,7 +6865,8 @@
         );
         drawLsaPill(incTxt, incBx, incBy, '#991b1b', 'rgba(255, 255, 255, 0.96)', '#fca5a5', lsaFont);
 
-        drawLsaPill(liTxt, focalX - liW * 0.5, liBy, '#991b1b', 'rgba(255, 255, 255, 0.95)', '#ef4444', lsaFont);
+        drawLsaLeader(liBx + liW, liBy + 2, focalX - 6, focalY - 3, '#dc2626');
+        drawLsaPill(liTxt, liBx, liBy, '#991b1b', 'rgba(255, 255, 255, 0.96)', '#ef4444', lsaFont);
 
         // Right Brewster Emission optics labels (P-polarizer, Relay Lens, Fiber Bundle) — crisp >= 8px pills, away from boundary!
         const polX = this.lsaPolX || (chamRAnn + 28);
@@ -6653,12 +6877,14 @@
         const fbMidY = 0.5 * ((this.lsaFbStartY || (relY - 4)) + (this.lsaFbEndY || (r.y + 33)));
         const rightOptFont = (cwEff - chamRAnn) >= 175 ? 8.4 : 7.6;
 
-        // 65°–75° Brewster angle pill on right emission ray inside open domain
+        // 65°–75° Brewster angle pill on right emission ray inside open domain (strictly clear of Spaceship & PMT sightline)
         const emAngTxt = '65°–75°';
         ctx.font = `700 ${lsaFont}px "SF Mono", "JetBrains Mono", monospace`;
         const emAngW = ctx.measureText(emAngTxt).width + 9;
-        const emAngBx = Math.max(focalX + 14, Math.min(chamRAnn - emAngW - 4, 0.5 * (focalX + chamRAnn) - emAngW * 0.5));
-        const emAngBy = Math.max(r.y + 24, 0.5 * (focalY + polY) - 14);
+        const emAngBy = Math.max(shipBotAnn + lsaFont * 0.5 + 8, 0.5 * (focalY + polY) - 14);
+        const pmtT = Math.max(0, Math.min(1, (emAngBy - (shipBotAnn + 3)) / sightSpanY));
+        const xPmtAtEm = pmtXAnn + ((focalX + 4) - pmtXAnn) * pmtT;
+        const emAngBx = Math.max(xPmtAtEm + 10, Math.min(chamRAnn - emAngW - 4, 0.5 * (focalX + chamRAnn) - emAngW * 0.5));
         drawLsaPill(emAngTxt, emAngBx, emAngBy, '#0369a1', 'rgba(255, 255, 255, 0.94)', '#7dd3fc', lsaFont);
 
         // P-polarizer & Fiber Bundle pills strictly clear of chamRAnn boundary, right canvas edge, and each other
@@ -6700,8 +6926,12 @@
         const skLabelL = chamWAnn >= 380 ? 'Water-Cooled Skirt (500)' : 'Skirt (500)';
         ctx.font = `700 ${lsaFont}px "SF Mono", "JetBrains Mono", monospace`;
         const skLW = ctx.measureText(skLabelL).width + 9;
+        const skPillH = lsaFont + 5.2;
         const skPillY = Math.max(r.y + 42, skY - 18);
-        const skLBx = Math.max(chamLAnn + 5, Math.min(focalX - skLW - 24, skLX + skW * 0.5 - skLW * 0.5));
+        let skLBx = Math.max(chamLAnn + 5, Math.min(focalX - skLW - 24, skLX + skW * 0.5 - skLW * 0.5));
+        if (Math.abs(skPillY - liBy) < (skPillH + liH) * 0.5 + 2 && skLBx + skLW > liBx - 4) {
+          skLBx = Math.max(chamLAnn + 5, liBx - skLW - 5);
+        }
         drawLsaLeader(skLBx + skLW * 0.5, skPillY + (lsaFont + 5) * 0.5, skLX + skW * 0.5, skY, '#1d4ed8');
         drawLsaPill(skLabelL, skLBx, skPillY, '#1d4ed8', 'rgba(239, 246, 255, 0.96)', '#3b82f6', lsaFont);
 
@@ -6765,7 +6995,7 @@
         ctx.fillStyle = '#64748b';
         ctx.font = '500 7.6px "Helvetica Neue", "Inter", "PingFang TC", sans-serif';
         ctx.fillText(
-          'US8014427B1 (CO₂→FM1→FM2→CL1→SF1→CL2→FM3→FM4→Knife-Edge→CRL→CFL→TM 34) · US8691598B1 L1(36G)/L2(120/130) · US7744274B1 10 kHz · US7731798B2 Chuck/Pins/Skirt',
+          'US8014427B1 (CO₂→FM1→FM2→CL1→SF1→CL2→FM3→FM4→Knife-Edge→CRL→CFL→TM 34) · US8691598B1 L1/L2 · US7767927B2 Spaceship (CMOS/PMT) · US7744274B1 · US7731798B2',
           fullCenterX,
           botLine2Y,
           maxCapW

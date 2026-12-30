@@ -2574,7 +2574,7 @@
             regionName = '開放式常壓周圍氣氛 (Open ATM Ambient ~760 Torr · 自然對流＋掃描帶動)';
           }
         } else if (isPyraAnneal && inCenterPassage) {
-          regionName = '連通通道 / Inter-Site Passage';
+          regionName = 'Heater 上方局部連通通道（Inter-Site Passage）';
         } else if (isPyraAnneal && this.baseRingSink[id]) {
           regionName = `${pyraSitePrefix}Heater 內側下方排氣口 (下方匯流 → 共用單一 PCV → Pump)`;
         } else if (reg === REG_WAFER) {

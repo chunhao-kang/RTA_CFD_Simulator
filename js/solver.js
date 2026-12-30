@@ -1697,12 +1697,13 @@
 
       if (isPyraAnneal) {
         // =========================================================================
-        // AMAT PRODUCER® PYRA® ANNEAL (GERSHWIN) TWIN SITE ARCHITECTURE (chamberArch === 'pyra_anneal'):
-        //   - Producer® Twin Chamber® (GT3) 完整雙站並排（Site A 左站 + Site B 右站，中央連通共享腔體空間）
+        // AMAT PRODUCER® PYRA® ANNEAL (GERSHWIN) TWIN SITE ARCHITECTURE (chamberArch === 'pyra_anneal', v93):
+        //   - Producer® Twin Chamber® (GT3) 完整雙站並排（Site A 左站 + Site B 右站，以中央腔壁區隔並於 Heater 上方製程間隙設局部連通通道）
         //   - 水平網域維持 nx = 492 × ny = 74；重新定義 Pyra 水平比例 dx = twinTotalWidthMm / 492（約 984 mm -> 2.00 mm/cell）
         //   - 版面由左至右：
         //       左外牆(對稱無側邊傳片口；Dual Slit Valves 位於正面) | Site A 製程腔（Heater 內側下方設排氣口 j=0）|
-        //       Site A 與 Site B 中央連通共享腔體空間（i = 250..263、j = 0..ny-1 全為 CELL_FLUID，左右流場與壓力自由互通，無中央隔牆、無中央排氣口）|
+        //       中央實體腔壁 Common Chamber Wall（i = 250..263；j = 0..45 與 j = 60..73 為 CELL_WALL，
+        //       僅於 Heater／晶圓上方製程間隙 j = 46..59 保留 14 格局部連通通道 CELL_FLUID，無中央排氣口）|
         //       Site B 製程腔（Heater 內側下方設排氣口 j=0）| 右外牆
         //   - 兩站各自於 heater 靠中心側外緣下方之腔底設有對稱排氣口（Site A i=217..236、Site B i=277..296，j=0），
         //     於腔底下方匯流後共用單一 PCV 蝶閥控壓排至乾泵；實機無雙層 Emissive Liner
@@ -1720,7 +1721,7 @@
         this.effDepth = (Math.PI / 4) * (ch.chamberDiaMm * 1e-3); // Single-site cylindrical effective depth
 
         // Central Common Chamber Wall span between Site A & Site B (i = 250..263):
-        //   v92: Solid Common Chamber Wall (CELL_WALL) above & below a local Inter-Site Passage (j = 26..39, CELL_FLUID)
+        //   v93: Solid Common Chamber Wall (CELL_WALL) above & below a local Inter-Site Passage above Heater/Wafer (j = 46..59, CELL_FLUID)
         const halfTwinCells = Math.floor(cNxPyra / 2); // 235
         const iTwinMidL = iChamLPyra + halfTwinCells - 1; // 256
         const iTwinMidR = iChamLPyra + halfTwinCells;     // 257
@@ -1849,12 +1850,12 @@
         const siteA = buildTwinSite('A', 'SITE A', iChamLPyra, iDivL - 1);
         const siteB = buildTwinSite('B', 'SITE B', iDivR + 1, nx - 1);
 
-        // 5. Common Chamber Wall between Site A and Site B (i = 250..263) with Local Inter-Site Passage (j = 26..39):
-        //    - Upper solid wall (j = 40..ny-1) separates Site A & Site B Showerhead process zones (CELL_WALL)
-        //    - Local Inter-Site Passage (j = 26..39, 14/74 = 18.9% cavity height, aligned with heater/lower-chamber side) stays CELL_FLUID
-        //    - Lower solid wall (j = 0..25) separates the lower floor bays (CELL_WALL); NO central exhaust outlet
-        const jPassBot = Math.max(jPedBot + 1, Math.min(jPedTop - 4, 26)); // j = 26
-        const jPassTop = Math.min(jPedTop - 1, Math.max(jPassBot + 8, 39)); // j = 39
+        // 5. Common Chamber Wall between Site A and Site B (i = 250..263) with Local Inter-Site Passage above Heater/Wafer (v93):
+        //    - Upper solid wall (j = 60..ny-1, CELL_WALL) separates Site A & Site B Showerhead top zones (leaves >= 3 cells below jShowerBot = 67)
+        //    - Local Inter-Site Passage (j = 46..59, 14/74 = 18.9% cavity height, in process gap above Heater jPedTop = 40 & Wafer jWaferTop = 43) stays CELL_FLUID
+        //    - Lower solid wall (j = 0..45, CELL_WALL) separates Heater pedestals & lower floor bays (leaves >= 2 cells above jWaferTop = 43); NO central exhaust outlet
+        const jPassBot = Math.max(jWaferTop + 3, jPedTop + 4); // j = 46 (above jWaferTop = 43 & jPedTop = 40)
+        const jPassTop = Math.min(jShowerBot - 3, jPassBot + 13); // j = 59 (14 cells, below jShowerBot = 67)
         for (let j = 0; j < ny; j++) {
           const isPassageRow = j >= jPassBot && j <= jPassTop;
           for (let i = iDivL; i <= iDivR; i++) {
@@ -5704,7 +5705,7 @@
             Number.isFinite(cd.jPassBot) && Number.isFinite(cd.jPassTop) &&
             j >= cd.jPassBot && j <= cd.jPassTop;
           regionNameOut = inPassage
-            ? '連通通道 / Inter-Site Passage'
+            ? 'Heater 上方局部連通通道 / Passage'
             : '中央腔壁 (Common Chamber Wall)';
         } else {
           const siteP = this.getPyraSiteForCol(i);

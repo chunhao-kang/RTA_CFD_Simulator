@@ -4459,23 +4459,94 @@
         drawPyraExhCallout(true, this.pyraTopExhA);
         drawPyraExhCallout(false, this.pyraTopExhB);
 
-        // v92: Compact Inter-Site Passage pill perched cleanly on the lower central hatched partition wall
-        // (100% clear of Site A/B wafers, top exhaust leader lines, exhaust ports & bottom Dual Slit Valves)
+        // v93: Multi-line "Heater 上方局部連通通道（Inter-Site Passage）" callout placed cleanly in the wide
+        // lower V-wedge between Site A & Site B circular cavities with an upward leader line to the narrow passage
+        // (100% clear of both exhaust ports, wafers, Lift Pins & bottom Dual Slit Valves, zero clipping)
         if (Number.isFinite(pf.bridgeHalfPx)) {
           const pGapPx = pf.bridgeHalfPx;
-          const passPillTxt = c.rad >= 56 ? '連通通道' : 'Pass.';
+          const dxSites = (this.pyraTopSiteA && this.pyraTopSiteB)
+            ? Math.abs(this.pyraTopSiteB.cx - this.pyraTopSiteA.cx)
+            : (c.rad * 2.36);
+
           ctx.save();
-          ctx.font = '700 6.8px "Helvetica Neue", "Inter", "PingFang TC", sans-serif';
-          const ppw = ctx.measureText(passPillTxt).width + 8;
-          const pph = 12;
-          const ppy = Math.min(pf.B - pph - 4, c.cy + pGapPx + 12);
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+
+          const twoLines = ['Heater 上方局部連通通道', '（Inter-Site Passage）'];
+          const threeLines = ['Heater 上方', '局部連通通道', '（Inter-Site Passage）'];
+
+          const wedgeGapAtY = (yPos) => {
+            const dy = Math.max(0, yPos - c.cy);
+            const rOuter = c.rad + 4;
+            if (dy >= rOuter) return Math.max(60, dxSites - 8);
+            const chordHalf = Math.sqrt(Math.max(0, rOuter * rOuter - dy * dy));
+            return Math.max(24, dxSites - 2 * chordHalf - 6);
+          };
+
+          let passFont = c.rad >= 130 ? 7.2 : (c.rad >= 95 ? 6.7 : 6.0);
+          let passLines = twoLines;
+          let lineStep = passFont + 2.2;
+          let pph = passLines.length * lineStep + 4.8;
+          let ppy = pf.B - pph - 3.5;
+
+          ctx.font = `700 ${passFont}px "Helvetica Neue", "Inter", "PingFang TC", sans-serif`;
+          let maxTxtW = Math.max(...passLines.map((ln) => ctx.measureText(ln).width));
+          let ppw = maxTxtW + 9;
+          let availW = wedgeGapAtY(ppy);
+
+          if (ppw > availW) {
+            passFont = Math.max(5.8, passFont - 0.5);
+            ctx.font = `700 ${passFont}px "Helvetica Neue", "Inter", "PingFang TC", sans-serif`;
+            lineStep = passFont + 2.0;
+            pph = twoLines.length * lineStep + 4.4;
+            ppy = pf.B - pph - 3.5;
+            maxTxtW = Math.max(...twoLines.map((ln) => ctx.measureText(ln).width));
+            ppw = maxTxtW + 8;
+            availW = wedgeGapAtY(ppy);
+          }
+
+          if (ppw > availW) {
+            passLines = threeLines;
+            passFont = Math.min(passFont, 5.8);
+            ctx.font = `700 ${passFont}px "Helvetica Neue", "Inter", "PingFang TC", sans-serif`;
+            lineStep = passFont + 1.9;
+            pph = passLines.length * lineStep + 4.4;
+            ppy = Math.max(c.cy + pGapPx + 8, pf.B - pph - 3.0);
+            maxTxtW = Math.max(...passLines.map((ln) => ctx.measureText(ln).width));
+            ppw = maxTxtW + 8;
+            availW = wedgeGapAtY(ppy);
+            if (ppw > availW && availW >= 36) {
+              passFont = Math.max(4.9, passFont * ((availW - 7) / Math.max(1, maxTxtW)));
+              ctx.font = `700 ${passFont.toFixed(2)}px "Helvetica Neue", "Inter", "PingFang TC", sans-serif`;
+              lineStep = passFont + 1.7;
+              pph = passLines.length * lineStep + 4.0;
+              ppy = Math.max(c.cy + pGapPx + 7, pf.B - pph - 3.0);
+              maxTxtW = Math.max(...passLines.map((ln) => ctx.measureText(ln).width));
+              ppw = Math.min(availW, maxTxtW + 7);
+            }
+          }
+
+          ppy = Math.min(pf.B - pph - 2.5, Math.max(c.cy + pGapPx + 6, ppy));
           if (ppy > c.cy + pGapPx + 4) {
-            // Short leader tick pointing up into the narrow Inter-Site Passage
+            const targetY = c.cy + pGapPx - 0.5;
+            ctx.strokeStyle = 'rgba(15, 23, 42, 0.45)';
+            ctx.lineWidth = 2.0;
+            ctx.beginPath();
+            ctx.moveTo(c.cx, ppy);
+            ctx.lineTo(c.cx, targetY);
+            ctx.stroke();
             ctx.strokeStyle = '#0284c7';
             ctx.lineWidth = 1.05;
             ctx.beginPath();
             ctx.moveTo(c.cx, ppy);
-            ctx.lineTo(c.cx, c.cy + pGapPx + 1.5);
+            ctx.lineTo(c.cx, targetY);
+            ctx.stroke();
+            ctx.fillStyle = '#e0f2fe';
+            ctx.strokeStyle = '#0369a1';
+            ctx.lineWidth = 0.85;
+            ctx.beginPath();
+            ctx.arc(c.cx, targetY, 1.8, 0, Math.PI * 2);
+            ctx.fill();
             ctx.stroke();
 
             ctx.fillStyle = 'rgba(240, 249, 255, 0.96)';
@@ -4485,9 +4556,10 @@
             ctx.fill();
             ctx.stroke();
             ctx.fillStyle = '#0369a1';
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            ctx.fillText(passPillTxt, c.cx, ppy + pph * 0.5 + 0.3);
+            for (let li = 0; li < passLines.length; li++) {
+              const ly = ppy + pph * 0.5 + (li - (passLines.length - 1) * 0.5) * lineStep + 0.25;
+              ctx.fillText(passLines[li], c.cx, ly, ppw - 4);
+            }
           }
           ctx.restore();
         }
@@ -4506,8 +4578,8 @@
         const botY = Math.min(ch - 7, Math.max(svLblY + 11, pf.svBotY + 19));
         ctx.fillText(
           cw < 450
-            ? 'Twin Site · 中央腔壁區隔＋窄連通通道均壓 · 下方匯流共用單一 PCV · 0 RPM'
-            : 'Producer® Twin Chamber® · 雙站以中央腔壁（Common Chamber Wall）區隔＋窄連通通道（Inter-Site Passage）均壓 · 內側下排匯流共用單一 PCV · 0 RPM',
+            ? 'Twin Site · 中央腔壁區隔＋Heater 上方局部連通通道均壓 · 下方匯流共用單一 PCV · 0 RPM'
+            : 'Producer® Twin Chamber® · 雙站以中央腔壁（Common Chamber Wall）區隔＋Heater 上方局部連通通道（Inter-Site Passage）均壓 · 內側下排匯流共用單一 PCV · 0 RPM',
           c.cx,
           botY,
           Math.max(180, cw - 16)

@@ -1,6 +1,6 @@
 /**
  * 2D Top-Down (x-z Horizontal Plane) MAC Staggered-Grid CFD Solver
- * for AMAT Vantage® Vulcan® / Radiance® RTP Chambers.
+ * for AMAT Vantage® Vulcan® / Centura® Radiance® RTP Chambers.
  *
  * Models the depth-averaged horizontal gas flow above the rotating silicon wafer:
  *   - Circular chamber geometry with left slit-valve multi-nozzle laminar injection

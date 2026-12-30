@@ -1,6 +1,6 @@
 /**
  * High-DPI 2D Top-Down (x-z Horizontal Plane) CFD Renderer
- * for AMAT Vantage® Vulcan® / Radiance® RTP Chambers.
+ * for AMAT Vantage® Vulcan® / Centura® Radiance® RTP Chambers.
  *
  * Renders:
  *   - Smoothly clipped circular CFD heatmap (Velocity, Temperature, Pressure, O2, Vorticity, Age)
@@ -4840,9 +4840,13 @@
             : `晶圓 · Uni/Support Ring · 3×頂針(r=${pinRLabel}mm·120°) · 反射板He2孔直出 · P1–P7`)
           : (s.hasMwbc && chCfg.id !== 'radiance_300'
             ? `晶圓 · Edge Ring/支撐筒 · Rotor Cover · 3×頂針孔(r=${pinRLabel}mm) · MWBC · P1–P7`
-            : `晶圓與定位缺口 · Edge Ring · Rotor Cover · 3×頂針孔(r=${pinRLabel}mm·120°) · P1–P7`));
+            : (chCfg.id === 'radiance_300'
+              ? (cw < 480
+                ? `晶圓·Edge Ring·Rotor Cover(內側下方無流動/3mm底封)·3×頂針·P1–P7`
+                : `晶圓與定位缺口 · Edge Ring · Rotor Cover(內側至腔底無流動/3mm間隙底封) · 3×頂針孔(r=${pinRLabel}mm·120°) · P1–P7`)
+              : `晶圓與定位缺口 · Edge Ring · Rotor Cover · 3×頂針孔(r=${pinRLabel}mm·120°) · P1–P7`)));
       const botY = Math.min(ch - 8, c.cy + c.rad + 18);
-      if (isNestedAnn) {
+      if (isNestedAnn || chCfg.id === 'radiance_300') {
         ctx.fillText(botTxt, c.cx, botY, Math.max(200, cw - 12));
       } else {
         ctx.fillText(botTxt, c.cx, botY);

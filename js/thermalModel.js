@@ -1,6 +1,6 @@
 /**
  * 7-Zone Radial Wafer Thermal Radiation, Optical Pyrometry & Multi-Zone PID Controller
- * for AMAT Vantage® Vulcan® (Backside-Heated) / Radiance® (Frontside-Heated) 300 mm RTP Chambers.
+ * for AMAT Vantage® Vulcan® (Backside-Heated) / Centura® Radiance® (Frontside-Heated) 300 mm RTP Chambers.
  *
  * Physical Sub-Models (Phase 1):
  *   1. 7 concentric annular silicon wafer zones (P1–P7, r = 0–150 mm) + 1 Ring node

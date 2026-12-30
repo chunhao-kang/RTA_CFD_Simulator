@@ -1,5 +1,5 @@
 /**
- * High-DPI 2D Cross-Section CFD Renderer for AMAT Vantage® Vulcan® / Radiance® RTP Chambers
+ * High-DPI 2D Cross-Section CFD Renderer for AMAT Vantage® Vulcan® / Centura® Radiance® RTP Chambers
  * Renders:
  *   - Bilinear upscaled CFD colormaps (Velocity, Temperature, Pressure, O2, Vorticity, Stagnation Age)
  *   - RK2-advected Lagrangian flow tracer particles
@@ -5937,6 +5937,26 @@
         if (rotL1 > rotL0) ctx.strokeRect(rotL0, rotTopY, rotL1 - rotL0, rotH);
         if (rotR1 > rotR0) ctx.strokeRect(rotR0, rotTopY, rotR1 - rotR0, rotH);
 
+        // AMAT Centura® Radiance® ONLY (v95):
+        // Symmetric chamber-internal no-flow solid structure between Rotor Cover inner edge and Support Cylinder
+        // outer edge, from below Edge Ring / Rotor Cover down to chamber floor (j = 0..jNoFlowTop).
+        if (
+          s.params.chamberId === 'radiance_300' &&
+          Number.isFinite(g.jNoFlowTop) && g.jNoFlowTop >= 0 &&
+          Number.isFinite(g.iNoFlowL0) && g.iNoFlowL1 >= g.iNoFlowL0 &&
+          Number.isFinite(g.iNoFlowR0) && g.iNoFlowR1 >= g.iNoFlowR0
+        ) {
+          const nfTopY = r.y + (s.ny - 1 - g.jNoFlowTop) * cellH;
+          const nfBotY = r.y + r.h;
+          const nfH = Math.max(4, nfBotY - nfTopY);
+          const nfL0 = r.x + g.iNoFlowL0 * cellW;
+          const nfL1 = r.x + (g.iNoFlowL1 + 1) * cellW;
+          const nfR0 = r.x + g.iNoFlowR0 * cellW;
+          const nfR1 = r.x + (g.iNoFlowR1 + 1) * cellW;
+          this.drawHatchedRect(ctx, nfL0, nfTopY, Math.max(2, nfL1 - nfL0), nfH, '#e5e9f0', '#94a3b8', '#334155', 5);
+          this.drawHatchedRect(ctx, nfR0, nfTopY, Math.max(2, nfR1 - nfR0), nfH, '#e5e9f0', '#94a3b8', '#334155', 5);
+        }
+
         // Rotating Quartz Support Cylinder (sleeved strictly inside Edge Ring downward outer shoulder)
         const suppTopY = r.y + (s.ny - 1 - g.jSuppTop) * cellH;
         const suppBotY = r.y + (s.ny - g.jSuppBot) * cellH;
@@ -5963,7 +5983,7 @@
         ctx.strokeRect(cylL0, suppTopY, cylL1 - cylL0, suppH);
         ctx.strokeRect(cylR0, suppTopY, cylR1 - cylR0, suppH);
 
-        // AMAT VANTAGE® RADIANCE® (US10845249B2 FIG. 1 ITEMS 330/334/335):
+        // AMAT CENTURA® RADIANCE® (US10845249B2 FIG. 1 ITEMS 330/334/335):
         // Raised Central Water-Cooled Reflector Pedestal (iCylInL+1..iCylInR-1, y=0..jReflPedTop),
         // placing the polished nickel-plated Reflector Plate (335) ~5 mm beneath the wafer backside while
         // keeping the outer annular groove open down to y=0 for Support Cylinder, Maglev Rotor & Lower Purge!
@@ -6431,6 +6451,11 @@
 
       for (let k = 0; k < this.particles.length; k++) {
         const pt = this.particles[k];
+        if (s.params.chamberId === 'radiance_300') {
+          const ciP = Math.min(s.nx - 1, Math.max(0, Math.floor(pt.x / s.dx)));
+          const cjP = Math.min(s.ny - 1, Math.max(0, Math.floor(pt.y / s.dy)));
+          if (s.cellType[s.idx(ciP, cjP)] !== F.CELL_FLUID) continue;
+        }
         const p0 = this.physToCanvas(pt.px, pt.py);
         const p1 = this.physToCanvas(pt.x, pt.y);
         const segLen = Math.hypot(p1.cx - p0.cx, p1.cy - p0.cy);
@@ -9066,12 +9091,16 @@
             : `內嵌下燈頭(106) · 四層旋轉支撐 · 3×固定石英頂針(r=${pinRLabel}mm) · 上冷卻反射板(180) He直出`)
           : (g.hasMwbc && ch.id !== 'radiance_300'
             ? `水冷蜂巢燈頭(310) · 階梯 Edge Ring/支撐筒 · 5mm 反射腔+MWBC · 3×頂針 · P1–P7`
-            : `水冷蜂巢燈頭(310) · 階梯 Edge Ring/支撐筒 · 5mm 水冷反射台座(330/335) · 3×頂針 · P1–P7`);
+            : (ch.id === 'radiance_300'
+              ? ((cw || 600) < 560
+                ? `蜂巢燈頭(310) · Rotor Cover內側至腔底無流動(3mm間隙底封) · 5mm反射腔 · 3×頂針 · P1–P7`
+                : `水冷蜂巢燈頭(310) · Edge Ring/支撐筒 · Rotor Cover內側至腔底無流動結構(3mm間隙底封) · 5mm反射腔 · 3×頂針 · P1–P7`)
+              : `水冷蜂巢燈頭(310) · 階梯 Edge Ring/支撐筒 · 5mm 水冷反射台座(330/335) · 3×頂針 · P1–P7`));
         const minBotY = g.isNestedBackside
           ? Math.max((this.bottomHardwareY || (r.y + r.h + 24)) + 16, (this.exhaustDropEndY || (r.y + r.h + 22)) + 23)
           : ((this.bottomHardwareY || (r.y + r.h + 38)) + 13);
         const botY = Math.min((chH || 450) - 8, minBotY);
-        if (g.isNestedBackside) {
+        if (g.isNestedBackside || ch.id === 'radiance_300') {
           ctx.fillText(botLabel, (cw || 600) * 0.5, botY, Math.max(220, (cw || 600) - 16));
         } else {
           ctx.fillText(botLabel, chamMidX, botY);

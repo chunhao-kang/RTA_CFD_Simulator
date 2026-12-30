@@ -1,5 +1,5 @@
 /**
- * AMAT Vantage® Vulcan® / Radiance® RTP Chamber CFD Simulator (v78)
+ * AMAT Vantage® Vulcan® / Centura® Radiance® RTP Chamber CFD Simulator (v95)
  * Physical constants, temperature-dependent gas properties,
  * chamber geometries (based on US7414224B2 Vulcan backside RTP, US10845249B2 FIG. 1 / US6280183B1 / US10128144B2 / US6897131B2 Radiance specs,
  * and WO2009109896A1 Fig. 1–6 confirmed Mattson Helios® XP structure),
@@ -259,21 +259,21 @@
     },
     radiance_300: {
       id: 'radiance_300',
-      name: 'Radiance® (300 mm · 真空正照 · 1–760T)',
-      galleryTitle: 'AMAT Vantage® Radiance®',
-      shortName: 'Radiance 300mm 真空',
-      platform: 'Radiance',
+      name: 'AMAT Centura® Radiance® (300 mm · 真空正照 · 1–760T)',
+      galleryTitle: 'AMAT Centura® Radiance®',
+      shortName: 'AMAT Centura® Radiance® 300mm 真空',
+      platform: 'Centura® Radiance®',
       vendor: 'AMAT',
       category: 'RTP',
       heatingTag: '正照',
       pressureTag: '真空',
       image: 'assets/tools/radiance.jpg',
       shortSpecs: ['300 mm', '正照', '真空'],
-      summary: '上置蜂巢燈頭搭配 1–900 Torr 真空／全壓反應腔與下置 7 點光管測溫，主力覆蓋低壓 USJ、ISSG 與 RTN 製程；無下腔吹掃（Low Purge）。',
+      summary: '上置蜂巢燈頭搭配 1–760 Torr 真空／全壓反應腔與下置 7 點光管測溫，主力覆蓋低壓 USJ、ISSG 與 RTN 製程；Rotor Cover 內側至腔底為無流動結構區（3 mm 間隙不再是往下流道）；無下腔吹掃（Low Purge）。',
       chamberArch: 'radiance_top',
-      isAtmospheric: false,  // Full vacuum-to-atmospheric RTP chamber (1–900 Torr, primary 4–100 Torr USJ / ISSG / RTN)
+      isAtmospheric: false,  // Full vacuum-to-atmospheric RTP chamber (1–760 Torr, primary 4–100 Torr USJ / ISSG / RTN)
       minPressureTorr: 1,
-      maxPressureTorr: 900,
+      maxPressureTorr: 760,
       defaultPressureTorr: 10,
       defaultPresetId: 'us6897131',
       heatingSide: 'top',    // Top honeycomb lamphead + upper quartz window; bottom reflector plate + P1-P7 pyrometers (US6897131B2)
@@ -311,7 +311,7 @@
       liftPinDiaMm: 3.2,               // 工程可調參數，非實測機台尺寸（石英／陶瓷頂針桿徑）
       liftPinTubeDiaMm: 6.0,           // 工程可調參數，非實測機台尺寸（底部反射板與下腔升降套筒導管外徑）
       liftPinAnglesDeg: [90, 210, 330],// 工程可調參數，非實測機台尺寸（120° 均佈方位角，避開 P1–P7 光管孔位）
-      description: '300mm AMAT Vantage® / Centura® Radiance® 真空／全壓正照式 RTP 腔體（1–760 Torr，主力 4–100 Torr 低壓 USJ / ISSG / RTN，US10845249B2 FIG. 1 / US6897131B2 / US6280183B1 / US10128144B2）：上方配置高聳水冷蜂巢燈頭陣列（310/311/313/314）與水冷上石英窗（312），左側保留 Centura 45° 斜向傳片閥座與 30 孔下噴式 Gas Insert；下方中央水冷反射基座（330/335）抬升至晶圓背面僅 ~5 mm 緊湊反射腔間隙（專利範圍 3–9 mm）並貫穿 7 點光管高溫計（P1–P7, 334）與 3×120° 頂針套筒；外側環狀轉子井容置單片階梯式 Edge Ring、旋轉石英支撐筒、同心 Rotor Cover 與磁浮轉子；反射板直接對向晶圓背面，形成 5 mm 反射腔。實機無下腔吹掃（Low Purge）。'
+      description: '300mm AMAT Centura® Radiance® 真空／全壓正照式 RTP 腔體（1–760 Torr，主力 4–100 Torr 低壓 USJ / ISSG / RTN，US10845249B2 FIG. 1 / US6897131B2 / US6280183B1 / US10128144B2）：上方配置高聳水冷蜂巢燈頭陣列（310/311/313/314）與水冷上石英窗（312），左側保留 Centura 45° 斜向傳片閥座與 30 孔下噴式 Gas Insert；下方中央水冷反射基座（330/335）抬升至晶圓背面僅 ~5 mm 緊湊反射腔間隙（專利範圍 3–9 mm）並貫穿 7 點光管高溫計（P1–P7, 334）與 3×120° 頂針套筒；外側配置單片階梯式 Edge Ring、旋轉石英支撐筒、同心 Rotor Cover 與磁浮轉子，其中 Rotor Cover 內側、旋轉支撐筒外側、Edge Ring 下方至腔底為無流動結構區，使 Edge Ring 與 Rotor Cover 之間的 3 mm 間隙不再是往下的流道；反射板直接對向晶圓背面，形成 5 mm 反射腔。實機無下腔吹掃（Low Purge）。'
     },
     astra_dsa_300: {
       id: 'astra_dsa_300',
@@ -1473,7 +1473,7 @@
   /**
    * Verified Applied Materials (AMAT) RTP patent presets, strictly matched by chamber pressure class:
    *   - Vantage® Vulcan® (6 Atmospheric ~760 Torr backside-heated RTP patents)
-   *   - Radiance® (8 Vacuum / Low-Pressure 4–450 Torr frontside-heated RTP patents)
+   *   - Centura® Radiance® (8 Vacuum / Low-Pressure 4–450 Torr frontside-heated RTP patents)
    */
   const PRESETS = {
     // --- VULCAN 300mm ATMOSPHERIC RTP PATENTS (~760 Torr) ---

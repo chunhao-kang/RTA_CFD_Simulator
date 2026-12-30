@@ -1,5 +1,5 @@
 /**
- * 2D MAC Staggered-Grid CFD Solver for AMAT Vantage® Vulcan® / Radiance® RTP Chambers
+ * 2D MAC Staggered-Grid CFD Solver for AMAT Vantage® Vulcan® / Centura® Radiance® RTP Chambers
  *
  * Solves coupled:
  *   1. Incompressible / Low-Mach Navier-Stokes Momentum (u, v on staggered MAC faces)
@@ -55,6 +55,7 @@
   const CELL_HELIOS_LINER_PLATE = 33; // Mattson Helios® XP (WO2009109896A1 Fig. 1): Porous Quartz Distribution Plate / Liner Plate (36) solid rim (46) & solid webs
   const CELL_HELIOS_COLLAR_RING = 34; // Mattson Helios® XP (WO2009109896A1 Fig. 1-3): Open-Ring Collar Ring (38) enclosing upper plenum
   const CELL_HELIOS_CENTER_SHAFT = 35;// Mattson Helios® XP (WO2009109896A1 Fig. 1): Central Rotating Wafer Tray Shaft (32, Ø~10 mm)
+  const CELL_RADIANCE_NOFLOW = 36;    // AMAT Centura® Radiance® ONLY (v95): No-flow solid structure inside Rotor Cover / outside Support Cylinder below Edge Ring to chamber floor
 
   // Face boundary flags
   const FACE_INTERIOR = 0;
@@ -2409,6 +2410,8 @@
       let jMwbcGapBot = -1, jMwbcGapTop = -1;
       let mwbcHoles = [];
       let jReflPedTop = -1;
+      let iNoFlowL0 = -1, iNoFlowL1 = -1, iNoFlowR0 = -1, iNoFlowR1 = -1;
+      let jNoFlowBot = -1, jNoFlowTop = -1;
       const isRadianceTop = !isNested && (ch.chamberArch || 'radiance_top') === 'radiance_top';
 
       if (isNested) {
@@ -2538,15 +2541,45 @@
           }
         }
 
-        // AMAT Vantage® Radiance® (US10845249B2 FIG. 1 items 330/335):
+        // AMAT Centura® Radiance® (US10845249B2 FIG. 1 items 330/335):
         // Raised central Water-Cooled Reflector Pedestal inside Support Cylinder ID (iCylInL+1..iCylInR-1),
         // leaving a compact ~5 mm wafer-to-reflector gap beneath the wafer backside while keeping the outer
-        // annular groove open down to y = 0 for the quartz Support Cylinder, Maglev Rotor & lower purge ports!
+        // annular groove open down to y = 0 for the quartz Support Cylinder & Maglev Rotor.
         if (isRadianceTop && Number.isFinite(gMm.reflectorPedestalTopMm)) {
           jReflPedTop = Math.max(1, Math.min(jWaferBot - 3, Math.round((gMm.reflectorPedestalTopMm * 1e-3) / this.dy)));
           for (let j = 0; j <= jReflPedTop; j++) {
             for (let i = iCylInL + 1; i <= iCylInR - 1; i++) {
               this.cellType[this.idx(i, j)] = CELL_COOL_PLATE;
+            }
+          }
+        }
+
+        // AMAT Centura® Radiance® ONLY (v95):
+        // Seal the region between Rotor Cover inner edge (iRcInL / iRcInR) and Rotating Support Cylinder
+        // outer edge (iCylOutL / iCylOutR), below Edge Ring / Rotor Cover down to chamber floor (j = 0..jNoFlowTop),
+        // as a no-flow solid structure so the 3 mm Edge Ring–Rotor Cover gap is closed at its bottom and is no longer
+        // a downward flow passage. Preserves the 3 mm geometric gap above, magnetic rotor wells outside, and 5 mm reflective cavity inside.
+        if (isRadianceTop && ch.id === 'radiance_300' && hasRotorCover && jRcBot > 0) {
+          jNoFlowBot = 0;
+          jNoFlowTop = Math.min(jRcBot, jShoulderBot) - 1;
+          iNoFlowL0 = iRcInL + 1;
+          iNoFlowL1 = iCylOutL - 1;
+          iNoFlowR0 = iCylOutR + 1;
+          iNoFlowR1 = iRcInR - 1;
+          if (jNoFlowTop >= jNoFlowBot) {
+            for (let j = jNoFlowBot; j <= jNoFlowTop; j++) {
+              for (let i = iNoFlowL0; i <= iNoFlowL1; i++) {
+                const id = this.idx(i, j);
+                if (this.cellType[id] === CELL_FLUID) {
+                  this.cellType[id] = CELL_RADIANCE_NOFLOW;
+                }
+              }
+              for (let i = iNoFlowR0; i <= iNoFlowR1; i++) {
+                const id = this.idx(i, j);
+                if (this.cellType[id] === CELL_FLUID) {
+                  this.cellType[id] = CELL_RADIANCE_NOFLOW;
+                }
+              }
             }
           }
         }
@@ -2635,6 +2668,8 @@
         iCoolL, iCoolR, jCoolBot,
         jReflPedTop,
         hasRaisedReflectorPedestal: isRadianceTop && jReflPedTop >= 1,
+        iNoFlowL0, iNoFlowL1, iNoFlowR0, iNoFlowR1,
+        jNoFlowBot, jNoFlowTop,
         iChamL,
         iIns0, iIns1,
         iSvFlange,
@@ -3435,7 +3470,7 @@
             const frac = j / Math.max(1, g.jWaferBot);
             const tTop = g.isFourLayer ? (Twin + 0.72 * (Tw - Twin)) : (Twin + 0.85 * (Tw - Twin));
             this.T[id] = TbotWall + frac * (tTop - TbotWall);
-          } else if (ct === CELL_WALL) {
+          } else if (ct === CELL_WALL || ct === CELL_RADIANCE_NOFLOW) {
             this.T[id] = Twin + 15;
           } else {
             // Smooth initial thermal stratification between wafer and top lid/window & bottom window/reflector
@@ -4012,7 +4047,7 @@
             const frac = j / Math.max(1, g.jWaferBot);
             const tTop = g.isFourLayer ? TsuppRing : Tedge;
             this.T[id] = TbotBase + frac * (tTop - TbotBase);
-          } else if (ct === CELL_WALL) {
+          } else if (ct === CELL_WALL || ct === CELL_RADIANCE_NOFLOW) {
             this.T[id] = Twall;
           }
         }
@@ -4775,6 +4810,36 @@
             for (let i = g.iCylInL + 1; i < g.iCylInR; i++) {
               const id = this.idx(i, j);
               if (this.cellType[id] === CELL_FLUID) this.p[id] -= cavMean;
+            }
+          }
+        }
+        // On AMAT Centura® Radiance® (v95), sealing the Rotor Cover inner no-flow region (iNoFlowL0..L1, iNoFlowR0..R1)
+        // isolates the left and right lower rotor wells into enclosed Neumann pockets — pin their mean pressure to zero.
+        if (g.jNoFlowTop >= 0 && g.iNoFlowL0 > g.iChamL && g.iNoFlowR1 >= 0 && g.iNoFlowR1 < nx - 1) {
+          const wells = [
+            [g.iChamL, g.iNoFlowL0 - 1],
+            [g.iNoFlowR1 + 1, nx - 1]
+          ];
+          for (const [w0, w1] of wells) {
+            let wSum = 0;
+            let wCnt = 0;
+            for (let j = 0; j <= g.jNoFlowTop; j++) {
+              for (let i = w0; i <= w1; i++) {
+                const id = this.idx(i, j);
+                if (this.cellType[id] === CELL_FLUID) {
+                  wSum += this.p[id];
+                  wCnt++;
+                }
+              }
+            }
+            if (wCnt > 0) {
+              const wMean = wSum / wCnt;
+              for (let j = 0; j <= g.jNoFlowTop; j++) {
+                for (let i = w0; i <= w1; i++) {
+                  const id = this.idx(i, j);
+                  if (this.cellType[id] === CELL_FLUID) this.p[id] -= wMean;
+                }
+              }
             }
           }
         }
@@ -5719,7 +5784,8 @@
         '中心軸承與保持架 (Central Cage / Ball Bearing)',
         '多孔石英分氣板 / Liner Plate (36 · 中心多孔 42/44 + 實心緣 46)',
         '開口環形石英領環 (Collar Ring · 38)',
-        '中心旋轉軸心 (Wafer Tray Central Shaft · 32, Ø~10 mm)'
+        '中心旋轉軸心 (Wafer Tray Central Shaft · 32, Ø~10 mm)',
+        '腔體內部無流動結構區 (Rotor Cover 內側 / Edge Ring 下方至腔底)'
       ];
       const uc = 0.5 * (this.u[this.uIdx(i, j)] + this.u[this.uIdx(i + 1, j)]);
       const vc = 0.5 * (this.v[this.vIdx(i, j)] + this.v[this.vIdx(i, j + 1)]);
@@ -5803,6 +5869,7 @@
     CELL_HELIOS_LINER_PLATE, CELL_HELIOS_COLLAR_RING, CELL_HELIOS_CENTER_SHAFT,
     CELL_FLA_LAMP_CHAMBER, CELL_FLA_QUARTZ_WINDOW, CELL_FLA_SUSCEPTOR, CELL_FLA_ASSIST_LAMP,
     CELL_LSA_OPTICS_HEAD, CELL_LSA_CHUCK, CELL_LSA_XY_STAGE,
+    CELL_RADIANCE_NOFLOW,
     FACE_INTERIOR, FACE_SOLID, FACE_INLET_TOP, FACE_OUTLET_TOP, FACE_INLET_PURGE, FACE_OUTLET_PURGE, FACE_INLET_HE_QUENCH, FACE_INLET_WINDOW_PURGE
   };
 })(typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : this));

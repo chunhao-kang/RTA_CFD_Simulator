@@ -1,5 +1,5 @@
 /**
- * AMAT Vantage® Vulcan® / Radiance® RTP Chamber CFD Simulator — Application Controller
+ * AMAT Vantage® Vulcan® / Centura® Radiance® RTP Chamber CFD Simulator — Application Controller
  * Orchestrates coupled 2D Side Cross-Section (x-y) and 2D Top-Down (x-z) CFD solvers,
  * perspective switcher (Split / Side / Top), process presets, O2 purge & Spike Anneal tests.
  */
@@ -22,7 +22,7 @@
 
   // Chamber-aware pressure slider mappings:
   //   - Vulcan (Atmospheric chamber) & Producer Pyra (18–760 Torr): linear (1 Torr precision)
-  //   - Radiance (Vacuum/Full-range chamber): logarithmic 1..900 Torr
+  //   - AMAT Centura® Radiance® (Vacuum/Full-range chamber): logarithmic 1..760 Torr
   function pressureToSlider(p, ch) {
     const isLinear = !!(ch && (ch.isAtmospheric || ch.chamberArch === 'pyra_anneal'));
     const pMin = (ch && ch.minPressureTorr) || (isLinear ? 700 : 1);
@@ -2204,7 +2204,7 @@
     });
   }
 
-  // Event Listeners — Pressure (chamber-aware atmospheric 700–800 Torr on Vulcan vs 1–900 Torr on Radiance)
+  // Event Listeners — Pressure (chamber-aware atmospheric 700–800 Torr on Vulcan vs 1–760 Torr on Radiance)
   el.pressureSlider.addEventListener('input', () => {
     setCustomParam({ pressureTorr: sliderToPressure(parseFloat(el.pressureSlider.value), solver.getChamber()) });
   });
@@ -3300,7 +3300,8 @@
     }
     const link = document.createElement('a');
     const vendorPrefix = isVeecoLsaChamber() ? 'Veeco' : (isScreenFlaChamber() ? 'SCREEN' : (isHeliosChamber() ? 'Mattson' : 'AMAT'));
-    link.download = `${vendorPrefix}_${p.chamberId}_${perspectiveMode}_${p.pressureTorr}Torr_${p.carrierFlowSlm}SLM_${renderer.viewMode}.png`;
+    const exportChamberTag = p.chamberId === 'radiance_300' ? 'Centura_Radiance' : p.chamberId;
+    link.download = `${vendorPrefix}_${exportChamberTag}_${perspectiveMode}_${p.pressureTorr}Torr_${p.carrierFlowSlm}SLM_${renderer.viewMode}.png`;
     link.href = dataUrl;
     link.click();
   });
@@ -3309,8 +3310,11 @@
   el.btnExportCsv.addEventListener('click', () => {
     const p = solver.params;
     const m = solver.metrics;
+    const csvHeaderTitle = p.chamberId === 'radiance_300'
+      ? '# AMAT Centura® Radiance® 2D CFD Export (Side x-y & Top-Down x-z)'
+      : '# AMAT Vantage Vulcan / Radiance RTP & Astra DSA 2D CFD Export (Side x-y & Top-Down x-z)';
     const rows = [
-      '# AMAT Vantage Vulcan / Radiance RTP & Astra DSA 2D CFD Export (Side x-y & Top-Down x-z)',
+      csvHeaderTitle,
       `# Chamber,${solver.getChamber().shortName}`,
       isDsaChamber()
         ? `# Gas,${p.gasId},AmbientAtm_Torr,${(p.ambientAtmTorr || 760).toFixed(1)},GaugePressure_Torr,${(p.gaugePressureTorr || 2).toFixed(1)},Pressure_Abs_Torr,${p.pressureTorr.toFixed(1)},Carrier_SLM,${p.carrierFlowSlm},O2_Set_ppm,${p.o2SetPpm}`
@@ -3335,7 +3339,9 @@
     const link = document.createElement('a');
     link.href = url;
     const vendorPrefixCsv = isVeecoLsaChamber() ? 'Veeco_LSA' : (isScreenFlaChamber() ? 'SCREEN_FLA' : (isHeliosChamber() ? 'Mattson_RTP' : 'AMAT_RTP'));
-    link.download = `${vendorPrefixCsv}_${p.chamberId}_Profile_${p.pressureTorr}Torr_${p.carrierFlowSlm}SLM.csv`;
+    link.download = p.chamberId === 'radiance_300'
+      ? `AMAT_Centura_Radiance_Profile_${p.pressureTorr}Torr_${p.carrierFlowSlm}SLM.csv`
+      : `${vendorPrefixCsv}_${p.chamberId}_Profile_${p.pressureTorr}Torr_${p.carrierFlowSlm}SLM.csv`;
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   });

@@ -370,22 +370,23 @@
         return;
       }
 
-      // Producer Pyra Anneal Twin Site (Site A left + Site B right, connected by open central communicating passage,
-      // with Inner-Bottom Exhaust sinks on Site A 3 o'clock & Site B 9 o'clock outside heater pedestals):
+      // Producer Pyra Anneal Twin Site (v92: Two distinct circular cavities Site A left + Site B right,
+      // separated by solid central Common Chamber Wall TOP_WALL, linked at center by a narrow Inter-Site Passage,
+      // with Inner-Bottom Exhaust sinks retained on Site A 3 o'clock & Site B 9 o'clock outside heater pedestals):
       // Strictly isolated to isPyraAnneal so Vulcan / Radiance / Astra DSA / Helios / FLA / LSA remain cell-for-cell identical!
       if (this.isPyraAnneal) {
         const pitchM = (gMm.twinSitePitchMm || 508.0) * 1e-3;
         const halfPitchM = pitchM * 0.5;
-        this.Ldom = 1.04; // 1040 mm square domain -> dx = 10.0 mm/cell exact, fits both 430mm chambers + central communicating passage
+        this.Ldom = 1.04; // 1040 mm square domain -> dx = 10.0 mm/cell exact, fits both 430mm chambers + central partition & narrow passage
         this.dx = this.Ldom / n;
         this.cx = this.Ldom * 0.5;
         this.cz = this.Ldom * 0.5;
         const cxA = this.cx - halfPitchM;
         const cxB = this.cx + halfPitchM;
         const cz = this.cz;
-        const rFluidMaxPyra = this.R - 0.6 * this.dx; // 209 mm per circular cavity
-        // Central communicating passage half-height (~117 mm -> ~234 mm tall, clearly legible & strictly within the ±209 mm circle envelope)
-        const bridgeHalfZ = rFluidMaxPyra * 0.56;
+        const rFluidMaxPyra = this.R - 0.6 * this.dx; // 209 mm per circular cavity (diameter 418 mm)
+        // v92: Narrow central Inter-Site Passage half-height (~37.6 mm -> ~75.2 mm tall = 18.0% of circular cavity diameter, 8 grid cells)
+        const bridgeHalfZ = rFluidMaxPyra * 0.18;
         const bridgeHalfChordX = Math.sqrt(Math.max(0, rFluidMaxPyra * rFluidMaxPyra - bridgeHalfZ * bridgeHalfZ));
 
         // Inner-Bottom Exhaust port centers (Site A 3 o'clock inner side; Site B 9 o'clock inner side)
@@ -425,7 +426,8 @@
             halfZ: bridgeHalfZ,
             xL: cxA + rFluidMaxPyra,
             xR: cxB - rFluidMaxPyra,
-            isOpen: true
+            isOpen: false,
+            hasPassage: true
           }
         };
 
@@ -446,7 +448,7 @@
             const rB = Math.hypot(xPhys - cxB, zRel);
             const inSiteA = rA <= rFluidMaxPyra;
             const inSiteB = rB <= rFluidMaxPyra;
-            // Open central communicating passage between Site A & Site B (TOP_FLUID, flow & pressure communicate freely)
+            // v92: Narrow central Inter-Site Passage (TOP_FLUID) connecting Site A & Site B; rest of central region stays TOP_WALL
             const inCenterBridge = xPhys >= cxA && xPhys <= cxB && Math.abs(zRel) <= bridgeHalfZ;
             if (!inSiteA && !inSiteB && !inCenterBridge) continue;
 
@@ -2528,7 +2530,8 @@
       let rMmOut = rMm;
       let thetaDegOut = thetaDeg;
       let pyraSitePrefix = '';
-      let inCenterSharedSpace = false;
+      let inCenterPassage = false;
+      let inCenterWall = false;
       if (isPyraAnneal && this.twinSites && this.twinSites.A && this.twinSites.B) {
         const xPhys = (i + 0.5) * this.dx;
         const zPhys = (j + 0.5) * this.dx;
@@ -2538,7 +2541,12 @@
         const site = dA <= dB ? this.twinSites.A : this.twinSites.B;
         pyraSitePrefix = `${site.label} · `;
         if (isFluid && !this.baseRingSink[id] && cd && xPhys >= cd.xL && xPhys <= cd.xR && Math.abs(zPhys - cd.cz) <= (cd.halfZ || this.R)) {
-          inCenterSharedSpace = true;
+          inCenterPassage = true;
+          xMmOut = (xPhys - cd.cx) * 1000;
+          rMmOut = Math.hypot(xMmOut, zMm);
+          thetaDegOut = Math.atan2(zMm, xMmOut) * (180 / Math.PI);
+        } else if (!isFluid && cd && xPhys >= cd.xL - 0.02 && xPhys <= cd.xR + 0.02 && Math.abs(zPhys - cd.cz) <= this.R) {
+          inCenterWall = true;
           xMmOut = (xPhys - cd.cx) * 1000;
           rMmOut = Math.hypot(xMmOut, zMm);
           thetaDegOut = Math.atan2(zMm, xMmOut) * (180 / Math.PI);
@@ -2548,7 +2556,7 @@
           thetaDegOut = Math.atan2(zMm, xMmOut) * (180 / Math.PI);
         }
       }
-      let regionName = '腔體外殼 (Chamber Wall)';
+      let regionName = (isPyraAnneal && inCenterWall) ? '中央腔壁 (Common Chamber Wall)' : '腔體外殼 (Chamber Wall)';
       if (isFluid) {
         const reg = this.regionType[id];
         if (isVeecoLsa) {
@@ -2565,8 +2573,8 @@
           } else {
             regionName = '開放式常壓周圍氣氛 (Open ATM Ambient ~760 Torr · 自然對流＋掃描帶動)';
           }
-        } else if (isPyraAnneal && inCenterSharedSpace) {
-          regionName = 'Site A 與 Site B 中央連通共享腔體空間';
+        } else if (isPyraAnneal && inCenterPassage) {
+          regionName = '連通通道 / Inter-Site Passage';
         } else if (isPyraAnneal && this.baseRingSink[id]) {
           regionName = `${pyraSitePrefix}Heater 內側下方排氣口 (下方匯流 → 共用單一 PCV → Pump)`;
         } else if (reg === REG_WAFER) {

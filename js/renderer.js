@@ -1190,9 +1190,9 @@
         // =========================================================================
         // AMAT PRODUCER® PYRA® ANNEAL (GERSHWIN) TWIN SITE EXTERNAL HARDWARE (chamberArch === 'pyra_anneal'):
         //   TOP:    Common Gas Delivery Manifold splitting 50%/50% into Left (Site A) & Right (Site B) Matte Showerhead Plenums
-        //   BODY:   Producer® Twin Chamber® (GT3) Side-by-Side Site A + Solid Center Divider Wall + Site B
+        //   BODY:   Producer® Twin Chamber® (GT3) Side-by-Side Site A + Common Chamber Wall (with local Inter-Site Passage) + Site B
         //   BOTTOM: Solid Twin Base Plate + Dual Site Inner-Bottom Exhaust Drop-Legs (below each heater's inner edge)
-        //           -> Independent Animated Throttle Valves (PCV) -> Vacuum Pump
+        //           converging via Y-Manifold to ONE shared Animated Throttle Valve (PCV) -> Dry Pump
         // =========================================================================
         const ts = g.twinSites;
         const sA = ts && ts.A ? ts.A : g;
@@ -1215,7 +1215,7 @@
         const hdrY = plenY - hdrH - 3;
         this.upperLidTopY = hdrY - 7;
 
-        // Water-cooled Twin Chamber upper lid spanning Site A, Central Communicating Space & Site B
+        // Water-cooled Twin Chamber upper lid spanning Site A, Common Chamber Wall & Site B
         this.drawHatchedRect(ctx, xChamPx - 6, lidTopY, chamW + 12, lidH, '#e5e9f0', '#94a3b8', '#334155', 6);
 
         // Common Gas Delivery Manifold Header bar splitting 50%/50% into Site A & Site B Plenums
@@ -4588,14 +4588,14 @@
 
       if (g.isPyraAnneal) {
         // =========================================================================
-        // AMAT PRODUCER® PYRA® ANNEAL (GERSHWIN) TWIN SITE INTERNAL HARDWARE (v91):
-        //   - Site A (Left) + Open Central Communicating Shared Space (Middle) + Site B (Right)
+        // AMAT PRODUCER® PYRA® ANNEAL (GERSHWIN) TWIN SITE INTERNAL HARDWARE (v92):
+        //   - Site A (Left) + Common Chamber Wall with Local Inter-Site Passage (Middle) + Site B (Right)
         //   - Each site renders: Top Matte Showerhead (Ø316 mm), Inner-Bottom Exhaust floor port
         //     (below heater inner edge; both drop-legs converge below floor to ONE shared PCV),
         //     Central Ceramic Support Stem, Dual-Zone Resistive Ceramic Heater Pedestal
         //     (Inner/Outer Coils + Vacuum Chuck), 3×120° Synchronized Lift Pins, and
         //     300 mm Silicon Wafer (no Ghost Wafer when lifted!)
-        //   - v91: Center divider wall removed so Site A & Site B share an open communicating space
+        //   - v92: Common Chamber Wall restored above & below local Inter-Site Passage (j = 26..39)
         // =========================================================================
         const py = (s.metrics && s.metrics.pyra) || (s.pyraThermalModel ? s.pyraThermalModel.getState() : null);
         const innerPwr = py && Number.isFinite(py.innerPowerPct) ? Math.max(0, Math.min(1, py.innerPowerPct / 100)) : 0.32;
@@ -4628,7 +4628,51 @@
         const stemBotY = r.y + r.h;
         const stemH = Math.max(8, stemBotY - pedBotY);
 
-        // v91: Central region between Site A and Site B is open fluid (shared communicating chamber space — no center hatched wall)
+        // v92: Common Chamber Wall (upper + lower solid hatched segments) with local Inter-Site Passage left open for fluid
+        const cdWall = g.twinSites && g.twinSites.centerDivider;
+        if (cdWall && Number.isFinite(cdWall.iL) && Number.isFinite(cdWall.iR)) {
+          const divL = r.x + cdWall.iL * cellW;
+          const divR = r.x + (cdWall.iR + 1) * cellW;
+          const divW = Math.max(4, divR - divL);
+          const hasPass = Number.isFinite(cdWall.jPassBot) && Number.isFinite(cdWall.jPassTop) && cdWall.jPassTop >= cdWall.jPassBot;
+          if (hasPass) {
+            const passTopY = r.y + (s.ny - 1 - cdWall.jPassTop) * cellH;
+            const passBotY = r.y + (s.ny - cdWall.jPassBot) * cellH;
+            const upperWallH = Math.max(0, passTopY - r.y);
+            const lowerWallH = Math.max(0, (r.y + r.h) - passBotY);
+            if (upperWallH > 1) {
+              this.drawHatchedRect(ctx, divL, r.y, divW, upperWallH, '#cbd5e1', 'rgba(30, 41, 59, 0.36)', '#334155', 5);
+            }
+            if (lowerWallH > 1) {
+              this.drawHatchedRect(ctx, divL, passBotY, divW, lowerWallH, '#cbd5e1', 'rgba(30, 41, 59, 0.36)', '#334155', 5);
+            }
+            // Crisp portal edges framing the open Inter-Site Passage (heatmap, vectors & streamlines remain completely visible)
+            ctx.save();
+            ctx.strokeStyle = '#0f172a';
+            ctx.lineWidth = 1.3;
+            ctx.beginPath();
+            ctx.moveTo(divL - 0.5, passTopY);
+            ctx.lineTo(divR + 0.5, passTopY);
+            ctx.moveTo(divL - 0.5, passBotY);
+            ctx.lineTo(divR + 0.5, passBotY);
+            ctx.stroke();
+            ctx.restore();
+            this.pyraPassageBox = {
+              xL: divL,
+              xR: divR,
+              cx: 0.5 * (divL + divR),
+              topY: passTopY,
+              botY: passBotY,
+              midY: 0.5 * (passTopY + passBotY),
+              shBotY
+            };
+          } else {
+            this.drawHatchedRect(ctx, divL, r.y, divW, r.h, '#cbd5e1', 'rgba(30, 41, 59, 0.36)', '#334155', 5);
+            this.pyraPassageBox = null;
+          }
+        } else {
+          this.pyraPassageBox = null;
+        }
 
         const drawCoilDots = (x0, x1, coilYP, count, pwr, fillHot, strokeCol) => {
           if (x1 <= x0 + 6) return;
@@ -6492,13 +6536,16 @@
           }
         }
       }
-      // 2b. Producer Pyra (v91): Extra streamline seeds in the open central communicating space between Site A & Site B
+      // 2b. Producer Pyra (v92): Extra streamline seeds strictly inside the local Inter-Site Passage (never inside solid wall)
       if (g.isPyraAnneal && g.twinSites && g.twinSites.centerDivider) {
         const cdSeed = g.twinSites.centerDivider;
         const midSeedI = Math.round(0.5 * (cdSeed.iL + cdSeed.iR));
-        for (let sj = 4; sj < s.ny - 3; sj += Math.max(5, Math.round(6e-3 / s.dy))) {
+        const j0P = Number.isFinite(cdSeed.jPassBot) ? cdSeed.jPassBot + 1 : 27;
+        const j1P = Number.isFinite(cdSeed.jPassTop) ? cdSeed.jPassTop - 1 : 38;
+        const stepJP = Math.max(2, Math.floor((j1P - j0P) / 4));
+        for (let sj = j0P; sj <= j1P; sj += stepJP) {
           if (s.cellType[s.idx(midSeedI, sj)] === F.CELL_FLUID) {
-            seeds.push([(midSeedI + 0.5) * s.dx, (sj + 0.5) * s.dy, false]);
+            seeds.push([(midSeedI + 0.5) * s.dx, (sj + 0.5) * s.dy, true]);
           }
         }
       }
@@ -6517,12 +6564,21 @@
           if (sp0 < minSp) break;
           if (g.isPyraAnneal) {
             if (g.twinSites && g.twinSites.A && g.twinSites.B) {
-              // Twin Site Pyra (v91): open central communicating space allows bidirectional flow across center;
+              // Twin Site Pyra (v92): Common Chamber Wall separates upper Showerhead zones;
+              // local Inter-Site Passage (jPassBot..jPassTop) allows bidirectional pressure-equalizing flow;
               // each site sweeps inward toward its inner-bottom exhaust & drains downward (v < 0)
+              const cdTr = g.twinSites.centerDivider;
+              const xDivL = cdTr ? cdTr.iL * s.dx : g.xCenter;
+              const xDivR = cdTr ? (cdTr.iR + 1) * s.dx : g.xCenter;
+              const yPassBot = cdTr && Number.isFinite(cdTr.jPassBot) ? cdTr.jPassBot * s.dy : 0;
+              const yPassTop = cdTr && Number.isFinite(cdTr.jPassTop) ? (cdTr.jPassTop + 1) * s.dy : 0;
+              const inPassageBand = x >= xDivL && x <= xDivR && y >= yPassBot && y <= yPassTop;
               const xExhZoneA = (g.twinSites.A.iPedR + 1) * s.dx;
               const xExhZoneB = g.twinSites.B.iPedL * s.dx;
               const yPedTop = (g.jPedTop || 18) * s.dy;
-              if (x >= xExhZoneA && x <= xExhZoneB) {
+              if (inPassageBand) {
+                // Bidirectional equalizing flow inside the local Inter-Site Passage is normal
+              } else if (x >= xExhZoneA && x <= xExhZoneB) {
                 if (y < yPedTop && v0 > 0.004 * maxSp) hasBackflow = true;
               } else if (x < xExhZoneA) {
                 if (u0 < -0.004 * maxSp) hasBackflow = true;
@@ -6546,6 +6602,11 @@
           const xm = x + 0.5 * ds * ux0;
           const ym = y + 0.5 * ds * vy0;
           if (xm <= 0 || xm >= s.W || ym <= 0 || ym >= s.H) break;
+          if (g.isPyraAnneal) {
+            const ciM = Math.min(s.nx - 1, Math.max(0, Math.floor(xm / s.dx)));
+            const cjM = Math.min(s.ny - 1, Math.max(0, Math.floor(ym / s.dy)));
+            if (s.cellType[s.idx(ciM, cjM)] !== F.CELL_FLUID) break;
+          }
 
           const um = s.sampleU(xm, ym);
           const vm = s.sampleV(xm, ym);
@@ -8149,14 +8210,93 @@
         ctx.textAlign = 'center';
         ctx.fillText(exhSingleTxt, chamMidX, exhLineY, maxExhW);
 
+        // v92: Clean non-overlapping Common Chamber Wall + Inter-Site Passage callouts in central clear corridor
+        // strictly between Site A Showerhead/Wafer and Site B Showerhead/Wafer (zero overlap with existing labels)
+        if (this.pyraPassageBox && tsAnn && tsAnn.A && tsAnn.B) {
+          const pb = this.pyraPassageBox;
+          const clearL = this.physToCanvas((tsAnn.A.iShowerR + 2) * s.dx, 0).cx;
+          const clearR = this.physToCanvas((tsAnn.B.iShowerL - 1) * s.dx, 0).cx;
+          const clearW = Math.max(28, clearR - clearL);
+          const shBotDraw = Number.isFinite(pb.shBotY) ? pb.shBotY : (r.y + 16);
+
+          ctx.save();
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+
+          // Compact Inter-Site Passage pill perched above the passage with a short leader line pointing into the opening
+          const passCands = ['連通通道 / Passage', '連通通道', 'Passage'];
+          ctx.font = '700 6.9px "Helvetica Neue", "Inter", "PingFang TC", sans-serif';
+          let passTxt = passCands[passCands.length - 1];
+          for (const cand of passCands) {
+            if (ctx.measureText(cand).width + 8 <= clearW - 2) {
+              passTxt = cand;
+              break;
+            }
+          }
+          const passPillW = Math.min(clearW - 2, ctx.measureText(passTxt).width + 8);
+          const passPillH = 12.5;
+          const passPillY = Math.max(shBotDraw + 3, pb.topY - passPillH - 9);
+          const passPillX = pb.cx - passPillW * 0.5;
+
+          // Leader line from pill bottom down into the open Inter-Site Passage
+          const tipY = Math.min(pb.midY, pb.topY + 6);
+          ctx.strokeStyle = 'rgba(15, 23, 42, 0.55)';
+          ctx.lineWidth = 2.0;
+          ctx.beginPath();
+          ctx.moveTo(pb.cx, passPillY + passPillH);
+          ctx.lineTo(pb.cx, tipY);
+          ctx.stroke();
+          ctx.strokeStyle = '#0284c7';
+          ctx.lineWidth = 1.05;
+          ctx.beginPath();
+          ctx.moveTo(pb.cx, passPillY + passPillH);
+          ctx.lineTo(pb.cx, tipY);
+          ctx.stroke();
+          ctx.fillStyle = '#e0f2fe';
+          ctx.strokeStyle = '#0369a1';
+          ctx.lineWidth = 0.9;
+          ctx.beginPath();
+          ctx.arc(pb.cx, tipY, 1.9, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = 'rgba(240, 249, 255, 0.96)';
+          ctx.strokeStyle = '#0284c7';
+          ctx.lineWidth = 0.9;
+          this.roundRect(ctx, passPillX, passPillY, passPillW, passPillH, 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#0369a1';
+          ctx.fillText(passTxt, pb.cx, passPillY + passPillH * 0.5 + 0.3, passPillW - 4);
+
+          // Optional upper Common Chamber Wall micro-tag only if vertical room >= 18 px between Showerhead bottom & passage pill
+          const wallAvailH = passPillY - shBotDraw;
+          if (wallAvailH >= 18) {
+            ctx.font = '700 6.5px "Helvetica Neue", "Inter", "PingFang TC", sans-serif';
+            const wallTxt = (ctx.measureText('中央腔壁').width + 8 <= clearW - 2) ? '中央腔壁' : 'Wall';
+            const wallW = Math.min(clearW - 2, ctx.measureText(wallTxt).width + 7);
+            const wallH = 11.5;
+            const wallY = Math.max(shBotDraw + 2, shBotDraw + (wallAvailH - wallH) * 0.42);
+            ctx.fillStyle = 'rgba(248, 250, 252, 0.94)';
+            ctx.strokeStyle = '#475569';
+            ctx.lineWidth = 0.8;
+            this.roundRect(ctx, pb.cx - wallW * 0.5, wallY, wallW, wallH, 1.8);
+            ctx.fill();
+            ctx.stroke();
+            ctx.fillStyle = '#1e293b';
+            ctx.fillText(wallTxt, pb.cx, wallY + wallH * 0.5 + 0.3, wallW - 4);
+          }
+          ctx.restore();
+        }
+
         // Bottom Twin Chamber Title strictly below converged PCV row (guaranteed zero overlap!)
         ctx.textAlign = 'center';
         ctx.fillStyle = '#334155';
         ctx.font = '600 8.3px "Helvetica Neue", "Inter", sans-serif';
         const botY = Math.min((chH || 450) - 7, exhLineY + 14);
         const botPyraTxt = (cw || 500) < 480
-          ? `Producer® Twin Chamber® · 中央連通共享腔體 (${Math.round(dispPTorr)}T) · 正面雙傳片口`
-          : `Producer® Twin Chamber® (Site A + Site B 中央連通共享腔體) · 內側下排匯流共用單一 PCV (${Math.round(dispPTorr)} Torr) · 正面雙傳片口`;
+          ? `Producer® Twin Chamber® · 中央腔壁＋局部連通通道 (${Math.round(dispPTorr)}T) · 共用單一 PCV`
+          : `Producer® Twin Chamber® · 中央腔壁 (Common Chamber Wall)＋局部連通通道 (Inter-Site Passage) · 內側下排匯流共用單一 PCV (${Math.round(dispPTorr)} Torr)`;
         ctx.fillText(botPyraTxt, chamMidX, botY, Math.max(180, (cw || 500) - 16));
         ctx.restore();
         return;

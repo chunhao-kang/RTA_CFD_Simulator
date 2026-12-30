@@ -438,9 +438,9 @@
     }
 
     /**
-     * Producer® Pyra® (v91): Trace a smooth, continuous communicating dual-cavity outline
-     * joining Site A (left circle) and Site B (right circle) across the central communicating passage
-     * (half-height `halfH` in pixels). Used for both CFD clip path and chamber housing walls.
+     * Producer® Pyra® (v92): Trace a dual-circular-cavity outline joining Site A (left circle)
+     * and Site B (right circle) across the narrow central Inter-Site Passage (half-height `halfH` in pixels).
+     * Used for both CFD clip path and chamber housing walls.
      */
     tracePyraDualCavityPath(ctx, pA, pB, rad, halfH) {
       const dxHalf = Math.max(1, (pB.cx - pA.cx) * 0.5);
@@ -584,13 +584,13 @@
         const hCorner = c.rad * ((s.heliosCornerRad || 0.08 * s.R) / s.R);
         this.roundRect(ctx, c.cx - hHalfW, c.cy - hHalfH, hHalfW * 2, hHalfH * 2, hCorner);
       } else if (isPyraTwinTop) {
-        // v91: Smooth communicating dual-cavity outline (Site A + Central Communicating Passage + Site B)
+        // v92: Two distinct circular cavities (Site A & Site B) connected by a narrow central Inter-Site Passage
         const ts = s.twinSites;
         const pA = this.physToCanvas(ts.A.cx, ts.A.cz);
         const pB = this.physToCanvas(ts.B.cx, ts.B.cz);
         const bridgeHalfM = (ts.centerBridge && Number.isFinite(ts.centerBridge.halfZ))
           ? ts.centerBridge.halfZ
-          : (s.rFluidMax || s.R) * 0.56;
+          : (s.rFluidMax || s.R) * 0.18;
         this.tracePyraDualCavityPath(ctx, pA, pB, fluidClipRad, bridgeHalfM * pxPerM);
       } else {
         ctx.arc(c.cx, c.cy, fluidClipRad, 0, Math.PI * 2);
@@ -851,8 +851,9 @@
         return;
       }
 
-      // Producer Pyra Anneal Twin Site (v91): Outer Twin Chamber® Module Frame + Smooth Communicating Dual-Cavity
-      // (Site A + Open Central Communicating Passage + Site B; NO solid hatched center partition wall) + Front Dual Slit Valves (6 o'clock)
+      // Producer Pyra Anneal Twin Site (v92): Outer Twin Chamber® Module Frame + Two Distinct Circular Cavities
+      // (Site A & Site B) separated by Upper & Lower Hatched Central Common Chamber Wall Segments + Narrow Central Inter-Site Passage
+      // + Front Dual Slit Valves (6 o'clock)
       if (s.isPyraAnneal && s.twinSites && s.twinSites.A && s.twinSites.B) {
         const ts = s.twinSites;
         const pA = this.physToCanvas(ts.A.cx, ts.A.cz);
@@ -860,15 +861,15 @@
         const siteOuterR = c.rad + 5;
         const bridgeHalfM = (ts.centerBridge && Number.isFinite(ts.centerBridge.halfZ))
           ? ts.centerBridge.halfZ
-          : (s.rFluidMax || s.R) * 0.56;
-        const bridgeHalfPx = bridgeHalfM * pxPerM;
+          : (s.rFluidMax || s.R) * 0.18;
+        const bridgeHalfPx = Math.max(4, bridgeHalfM * pxPerM);
         const framePad = 8;
         const frameL = pA.cx - siteOuterR - framePad;
         const frameR = pB.cx + siteOuterR + framePad;
         const frameT = c.cy - siteOuterR - framePad;
         const frameB = c.cy + siteOuterR + framePad;
 
-        // 1. Producer® Twin Chamber® outer module body frame enclosing the communicating dual-site cavity
+        // 1. Producer® Twin Chamber® outer module body frame enclosing both circular sites & central partition wall
         ctx.save();
         ctx.fillStyle = '#f1f5f9';
         ctx.strokeStyle = '#334155';
@@ -893,21 +894,35 @@
           ctx.stroke();
         }
 
-        // 3. Smooth Continuous Communicating Dual-Cavity Outer Housing Wall (no solid center partition wall)
-        this.tracePyraDualCavityPath(ctx, pA, pB, siteOuterR, bridgeHalfPx + 5);
+        // 3. Outer Housing Contour for Two Distinct Circular Cavities + Narrow Inter-Site Passage
+        this.tracePyraDualCavityPath(ctx, pA, pB, siteOuterR, bridgeHalfPx + 4.5);
         ctx.fillStyle = '#dde3ec';
         ctx.fill();
         ctx.strokeStyle = '#334155';
-        ctx.lineWidth = 1.7;
+        ctx.lineWidth = 1.6;
         ctx.stroke();
 
-        // 4. Smooth Continuous Dark Cavity Backdrop spanning Site A + Central Communicating Passage + Site B
+        // 4. Upper & Lower Hatched Solid Central Common Chamber Wall Segments (above & below the narrow central passage)
+        const partHalfW = Math.max(7, (pB.cx - pA.cx) * 0.5 - c.rad * 0.88);
+        const partL = c.cx - partHalfW;
+        const partW = partHalfW * 2;
+        const upperPartTop = frameT + 1.5;
+        const upperPartH = Math.max(4, (c.cy - bridgeHalfPx) - upperPartTop);
+        const lowerPartTop = c.cy + bridgeHalfPx;
+        const lowerPartH = Math.max(4, (frameB - 1.5) - lowerPartTop);
+        this.drawHatchedRect(ctx, partL, upperPartTop, partW, upperPartH, '#cbd5e1', 'rgba(30, 41, 59, 0.36)', '#334155', 5);
+        this.drawHatchedRect(ctx, partL, lowerPartTop, partW, lowerPartH, '#cbd5e1', 'rgba(30, 41, 59, 0.36)', '#334155', 5);
+
+        // 5. Dark Cavity Backdrop & Crisp Inner Wall Contour carving out Site A circle + Narrow Central Passage + Site B circle
         this.tracePyraDualCavityPath(ctx, pA, pB, c.rad, bridgeHalfPx);
         ctx.fillStyle = '#1e293b';
         ctx.fill();
+        ctx.strokeStyle = '#334155';
+        ctx.lineWidth = 1.65;
+        ctx.stroke();
 
         this.insertBox = { x: frameL - 20, y: frameT, w: 16, h: frameB - frameT, svDoorPx: frameL, svHalfPx: c.rad };
-        this.pyraTopFrame = { L: frameL, R: frameR, T: frameT, B: frameB, svBotY: frameB + svDepth + svGateH - 2 };
+        this.pyraTopFrame = { L: frameL, R: frameR, T: frameT, B: frameB, svBotY: frameB + svDepth + svGateH - 2, bridgeHalfPx };
         this.pyraTopSiteA = pA;
         this.pyraTopSiteB = pB;
         return;
@@ -2225,8 +2240,8 @@
 
       if (isPyraTop) {
         // =========================================================================
-        // AMAT PRODUCER® PYRA® ANNEAL TWIN SITE TOP-DOWN OVERLAY (v91):
-        //   - Site A (Left) + Open Central Communicating Space + Site B (Right) inside Twin Chamber module
+        // AMAT PRODUCER® PYRA® ANNEAL TWIN SITE TOP-DOWN OVERLAY (v92):
+        //   - Site A (Left circular cavity) + Central Common Chamber Wall & Narrow Inter-Site Passage + Site B (Right circular cavity)
         //   - Site A (3 o'clock inner side) & Site B (9 o'clock inner side) Inner-Bottom Exhaust floor ports
         //     (both drop-legs converge beneath floor to ONE shared PCV -> Dry Pump)
         //   - Each site displays: 300 mm Wafer (0 RPM), Dual-Zone Heater boundary (r=95mm dashed),
@@ -3538,6 +3553,20 @@
           }
         }
       }
+      // 2b. Producer Pyra (v92): Priority streamline seeds inside the narrow central Inter-Site Passage
+      if (s.isPyraAnneal && s.twinSites && s.twinSites.centerBridge) {
+        const cb = s.twinSites.centerBridge;
+        const hz = cb.halfZ || 0.036;
+        for (const fracZ of [-0.45, 0, 0.45]) {
+          const sx = cb.cx;
+          const sz = cb.cz + fracZ * hz;
+          const ci = Math.floor(sx / s.dx);
+          const cj = Math.floor(sz / s.dx);
+          if (ci >= 0 && ci < n && cj >= 0 && cj < n && s.cellType[s.idx(ci, cj)] === TF.TOP_FLUID) {
+            seeds.push([sx, sz, true]);
+          }
+        }
+      }
 
       const traceDir = (x0, z0, dirSign, maxSteps) => {
         const pts = [];
@@ -4430,6 +4459,39 @@
         drawPyraExhCallout(true, this.pyraTopExhA);
         drawPyraExhCallout(false, this.pyraTopExhB);
 
+        // v92: Compact Inter-Site Passage pill perched cleanly on the lower central hatched partition wall
+        // (100% clear of Site A/B wafers, top exhaust leader lines, exhaust ports & bottom Dual Slit Valves)
+        if (Number.isFinite(pf.bridgeHalfPx)) {
+          const pGapPx = pf.bridgeHalfPx;
+          const passPillTxt = c.rad >= 56 ? '連通通道' : 'Pass.';
+          ctx.save();
+          ctx.font = '700 6.8px "Helvetica Neue", "Inter", "PingFang TC", sans-serif';
+          const ppw = ctx.measureText(passPillTxt).width + 8;
+          const pph = 12;
+          const ppy = Math.min(pf.B - pph - 4, c.cy + pGapPx + 12);
+          if (ppy > c.cy + pGapPx + 4) {
+            // Short leader tick pointing up into the narrow Inter-Site Passage
+            ctx.strokeStyle = '#0284c7';
+            ctx.lineWidth = 1.05;
+            ctx.beginPath();
+            ctx.moveTo(c.cx, ppy);
+            ctx.lineTo(c.cx, c.cy + pGapPx + 1.5);
+            ctx.stroke();
+
+            ctx.fillStyle = 'rgba(240, 249, 255, 0.96)';
+            ctx.strokeStyle = '#0284c7';
+            ctx.lineWidth = 0.85;
+            this.roundRect(ctx, c.cx - ppw * 0.5, ppy, ppw, pph, 2);
+            ctx.fill();
+            ctx.stroke();
+            ctx.fillStyle = '#0369a1';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(passPillTxt, c.cx, ppy + pph * 0.5 + 0.3);
+          }
+          ctx.restore();
+        }
+
         // Bottom Front: Dual Slit Valves callout cleanly below Site A & Site B front gates
         const svLblY = Math.min(ch - 19, pf.svBotY + 8);
         ctx.textAlign = 'center';
@@ -4444,8 +4506,8 @@
         const botY = Math.min(ch - 7, Math.max(svLblY + 11, pf.svBotY + 19));
         ctx.fillText(
           cw < 450
-            ? 'Twin Site (A+B 中央連通共享腔體) · Showerhead 50%/50% → 下方匯流共用單一 PCV · 0 RPM'
-            : 'Producer® Twin Chamber® (Site A + Site B 中央連通共享腔體) · Showerhead 50%/50% → 內側下排匯流共用單一 PCV · PIN1–PIN3 · 0 RPM',
+            ? 'Twin Site · 中央腔壁區隔＋窄連通通道均壓 · 下方匯流共用單一 PCV · 0 RPM'
+            : 'Producer® Twin Chamber® · 雙站以中央腔壁（Common Chamber Wall）區隔＋窄連通通道（Inter-Site Passage）均壓 · 內側下排匯流共用單一 PCV · 0 RPM',
           c.cx,
           botY,
           Math.max(180, cw - 16)

@@ -1719,11 +1719,12 @@
         this.xCenter = this.xChamL + this.Wchamber * 0.5;
         this.effDepth = (Math.PI / 4) * (ch.chamberDiaMm * 1e-3); // Single-site cylindrical effective depth
 
-        // Central communicating shared chamber span between Site A & Site B (i = 250..263, j = 0..ny-1 all CELL_FLUID)
+        // Central Common Chamber Wall span between Site A & Site B (i = 250..263):
+        //   v92: Solid Common Chamber Wall (CELL_WALL) above & below a local Inter-Site Passage (j = 26..39, CELL_FLUID)
         const halfTwinCells = Math.floor(cNxPyra / 2); // 235
         const iTwinMidL = iChamLPyra + halfTwinCells - 1; // 256
         const iTwinMidR = iChamLPyra + halfTwinCells;     // 257
-        const halfDivCells = 7; // 14 cells = 28 mm central communicating bridge span -> 228 cells per site exact symmetry
+        const halfDivCells = 7; // 14 cells = 28 mm Common Chamber Wall thickness -> 228 cells per site exact symmetry
         const iDivL = iTwinMidL - halfDivCells + 1; // 250
         const iDivR = iTwinMidR + halfDivCells - 1; // 263
 
@@ -1848,19 +1849,27 @@
         const siteA = buildTwinSite('A', 'SITE A', iChamLPyra, iDivL - 1);
         const siteB = buildTwinSite('B', 'SITE B', iDivR + 1, nx - 1);
 
-        // 5. Open Central Communicating Shared Chamber Space between Site A and Site B (i = 250..263, j = 0..ny-1):
-        //    Restored to CELL_FLUID so Site A & Site B communicate freely in flow and pressure (NO solid divider wall, NO central exhaust outlet)
+        // 5. Common Chamber Wall between Site A and Site B (i = 250..263) with Local Inter-Site Passage (j = 26..39):
+        //    - Upper solid wall (j = 40..ny-1) separates Site A & Site B Showerhead process zones (CELL_WALL)
+        //    - Local Inter-Site Passage (j = 26..39, 14/74 = 18.9% cavity height, aligned with heater/lower-chamber side) stays CELL_FLUID
+        //    - Lower solid wall (j = 0..25) separates the lower floor bays (CELL_WALL); NO central exhaust outlet
+        const jPassBot = Math.max(jPedBot + 1, Math.min(jPedTop - 4, 26)); // j = 26
+        const jPassTop = Math.min(jPedTop - 1, Math.max(jPassBot + 8, 39)); // j = 39
         for (let j = 0; j < ny; j++) {
+          const isPassageRow = j >= jPassBot && j <= jPassTop;
           for (let i = iDivL; i <= iDivR; i++) {
-            this.cellType[this.idx(i, j)] = CELL_FLUID;
+            this.cellType[this.idx(i, j)] = isPassageRow ? CELL_FLUID : CELL_WALL;
           }
         }
 
         const centerDivider = {
           iL: iDivL,
           iR: iDivR,
+          jPassBot,
+          jPassTop,
           xCenter: this.xCenter,
-          isOpen: true
+          isOpen: false,
+          hasPassage: true
         };
 
         this.geom = {
@@ -5691,7 +5700,12 @@
         const inCenterDiv = cd && i >= cd.iL && i <= cd.iR;
         if (inCenterDiv) {
           xMmOut = ((i + 0.5) * this.dx - cd.xCenter) * 1000;
-          regionNameOut = 'Site A 與 Site B 中央連通共享腔體空間';
+          const inPassage = ct === CELL_FLUID &&
+            Number.isFinite(cd.jPassBot) && Number.isFinite(cd.jPassTop) &&
+            j >= cd.jPassBot && j <= cd.jPassTop;
+          regionNameOut = inPassage
+            ? '連通通道 / Inter-Site Passage'
+            : '中央腔壁 (Common Chamber Wall)';
         } else {
           const siteP = this.getPyraSiteForCol(i);
           if (siteP) {

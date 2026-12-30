@@ -3357,6 +3357,7 @@
     const isHeliosNow = isHeliosChamber();
     const isRadianceNow = solver.params.chamberId === 'radiance_300';
     const isLsaNow = isVeecoLsaChamber();
+    const isPyraNow = isPyraChamber();
 
     if (spikeActive) {
       if (el.simTimeLabel) el.simTimeLabel.textContent = 'Recipe t =';
@@ -3382,8 +3383,8 @@
     const o2Str = m.o2MeanPpm < 10 ? m.o2MeanPpm.toFixed(1) : Math.round(m.o2MeanPpm);
     el.kpiPurgeEst.textContent = `<5ppm≈${m.estPurge5ppmSec.toFixed(1)}s · O₂ ${o2Str} ppm`;
 
-    // Uniformity (Helios, Radiance & Veeco LSA distinguish convective gas heat-flux 1σ from annealing WiW temperature uniformity)
-    const isConvFluxClarified = isHeliosNow || isRadianceNow || isLsaNow;
+    // Uniformity (Helios, Radiance, Veeco LSA & Producer Pyra distinguish convective gas heat-flux 1σ from annealing WiW temperature uniformity)
+    const isConvFluxClarified = isHeliosNow || isRadianceNow || isLsaNow || isPyraNow;
     el.kpiNu.textContent = `${m.wiwnuPct.toFixed(1)}%`;
     if (el.kpiNuLabel) {
       el.kpiNuLabel.textContent = isConvFluxClarified ? '氣體對流熱通量 1σ' : '晶圓熱通量均勻性';
@@ -3444,7 +3445,6 @@
 
     // Lower-Cavity Purge Pressure Balance (RTP) OR Differential Gauge Pressure (Astra DSA) OR Vacuum Chuck / Dual-Zone (Pyra) OR DTEC / Ripple™ (Helios) OR FLA Flash Peak (SCREEN) OR Open ATM LSA (Veeco)
     const isDsaNow = isDsaChamber();
-    const isPyraNow = isPyraChamber();
     const isFlaNow = isScreenFlaChamber();
     const ambTorr = Number.isFinite(m.ambientAtmTorr) ? m.ambientAtmTorr : (Number.isFinite(p.ambientAtmTorr) ? p.ambientAtmTorr : 760.0);
     const actGaugeTorr = Number.isFinite(m.actualGaugePressureTorr) ? m.actualGaugePressureTorr : (pAct - ambTorr);

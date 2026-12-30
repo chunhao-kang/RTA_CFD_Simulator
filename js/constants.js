@@ -387,7 +387,7 @@
       shortSpecs: ['300 mm', 'Twin Site', '雙區電阻加熱'],
       heatingMethodLabel: '雙區電阻加熱盤 (Dual-Zone Resistive · Twin Site)',
       pressureControlLabel: '減壓 / 常壓 (18–760 Torr · Site A + Site B 排氣管匯流 → 共用單一 PCV → Pump)',
-      summary: 'Twin Site（Site A 與 Site B 中央連通共享腔體空間）雙區電阻加熱盤＋雙組頂部 Matte Showerhead 均勻向下進氣（50%/50% 分流）＋雙站各別由 Heater 內側下方排出，腔底下方匯流後共用單一 PCV 控壓至乾泵（Pump）＋Vacuum Chuck＋3×Lift Pins。',
+      summary: 'Twin Site 雙區電阻加熱盤＋雙組頂部 Matte Showerhead 均勻向下進氣（50%/50% 分流）；雙站以中央腔壁（Common Chamber Wall）區隔製程區並設局部連通通道（Inter-Site Passage）均壓；底部兩支排氣管匯流共用單一 PCV 控壓＋Vacuum Chuck＋3×Lift Pins。',
       chamberArch: 'pyra_anneal',
       isTwinSite: true,
       isAtmospheric: false,          // 減壓／常壓 18–760 Torr（接真空泵＋控壓閥 PCV）
@@ -402,7 +402,7 @@
       waferDiaMm: 300,
       chamberDiaMm: 430,             // 文獻／工程可調參數，非實測機台尺寸（單站有效內徑）
       twinTotalWidthMm: 984,         // 文獻／工程可調參數，非實測機台尺寸（Twin Chamber 剖面全網域寬度，dx = 984 / 492 = 2.00 mm）
-      centerExhaustWidthMm: 64,      // 保留舊鍵相容佔位（v91 中央為 Site A 與 Site B 連通共享腔體空間，非中央排氣出口）
+      centerExhaustWidthMm: 64,      // 保留舊鍵相容佔位（v92 中央為實體 Common Chamber Wall＋局部連通通道 Inter-Site Passage，非中央排氣出口）
       twinSitePitchMm: 508,          // 文獻／工程可調參數，非實測機台尺寸（Site A 與 Site B 中心距）
       reflectorDiaMm: 316,           // 文獻／工程可調參數，非實測機台尺寸
       showerheadDiaMm: 316,          // 文獻／工程可調參數，非實測機台尺寸（頂部 Matte Showerhead 直徑 ~310–320 mm）
@@ -434,7 +434,7 @@
       liftPinDiaMm: 3.2,
       liftPinTubeDiaMm: 6.0,
       liftPinAnglesDeg: [90, 210, 330],
-      description: '300mm AMAT Producer® Pyra® Anneal (Gershwin，Producer® Twin Chamber® GT3 完整 Twin Site：Site A 與 Site B 中央連通共享腔體空間，18–760 Torr 減壓／常壓，參考公開產品資訊與 US20260028689A1)：兩站各自配置雙區電阻式陶瓷加熱盤（Inner Zone r = 0–95 mm / Outer Zone r = 95–155 mm）、Vacuum Chuck 真空吸附（0 RPM）、3×120° 同步 Lift Pins 與正面 Dual Slit Valves；上方共用進氣總管 50%/50% 分流至雙組 Matte Showerhead（Ø316 mm）均勻垂直向下噴氣，雙站各別由 Heater 內側下方排出，兩支排氣管於腔底下方匯流後共用單一 PCV 控壓排出至乾泵（Dry Pump），並依賴 Site A / Site B 對稱進氣與中央連通維持壓力平衡（未公開細部尺寸為文獻／工程可調參數，非實測機台尺寸）。'
+      description: '300mm AMAT Producer® Pyra® Anneal (Gershwin，Producer® Twin Chamber® GT3 完整 Twin Site，18–760 Torr 減壓／常壓，參考公開產品資訊與 US20260028689A1)：兩站各自配置雙區電阻式陶瓷加熱盤（Inner Zone r = 0–95 mm / Outer Zone r = 95–155 mm）、Vacuum Chuck 真空吸附（0 RPM）、3×120° 同步 Lift Pins 與正面 Dual Slit Valves；上方共用進氣總管 50%/50% 分流至雙組 Matte Showerhead（Ø316 mm）均勻垂直向下噴氣；雙站以中央腔壁（Common Chamber Wall）區隔製程區並設局部連通通道（Inter-Site Passage）均壓；底部兩支排氣管匯流共用單一 PCV 控壓排出至乾泵（Dry Pump）（未公開細部尺寸為文獻／工程可調參數，非實測機台尺寸）。'
     },
     mattson_helios_300: {
       id: 'mattson_helios_300',
@@ -1055,11 +1055,11 @@
     }
 
     if (isPyraAnneal) {
-      // AMAT Producer® Pyra® Anneal (Gershwin) — Producer® Twin Chamber® (Twin Site v91: Site A + Open Central Communicating Space + Site B, Converged Single PCV)
+      // AMAT Producer® Pyra® Anneal (Gershwin) — Producer® Twin Chamber® (Twin Site v92: Common Chamber Wall + Local Inter-Site Passage, Converged Single PCV)
       // （未公開細部尺寸為文獻／工程可調參數，非實測機台尺寸）：
       //   - 上方共用進氣 50%/50% 分流至 Site A / Site B 兩組頂部 Matte Showerhead (Ø316 mm) 均勻垂直向下進氣
       //   - 兩站各自具雙區電阻式陶瓷加熱盤 (Inner r=0–95 mm, Outer r=95–155 mm) + Vacuum Chuck + 中心支撐軸 + 3×Lift Pins
-      //   - Site A 與 Site B 中央連通共享腔體空間；兩站各自於 Heater 內側下方排出，腔底下方匯流後共用單一 PCV 控壓排出至乾泵
+      //   - 雙站以中央腔壁（Common Chamber Wall）區隔製程區並設局部連通通道（Inter-Site Passage）均壓；底部兩支排氣管匯流共用單一 PCV 控壓排出至乾泵
       const totalHeightMm = ch.upperGapMm + ch.waferThickMm + ch.lowerGapMm;
       const waferBotMm = ch.lowerGapMm;
       const waferTopMm = waferBotMm + ch.waferThickMm;
@@ -1921,7 +1921,7 @@
       windowTempC: 70,
       rpm: 0,
       soakTimeSec: 120,
-      note: 'Low-k 介電層除氣穩定化（300°C、500 Torr 微減壓、He/N₂ 混合氣、恆溫 120 s，主載氣模擬採 He 高導熱物性）：利用 Twin Site 50%/50% Showerhead 均勻掃氣與雙站各別由 Heater 內側下方排出、腔底下方匯流後共用單一 PCV 控壓至乾泵，並依賴 Site A / Site B 對稱進氣與中央連通維持壓力平衡，迅速移除多孔 Low-k 層殘留水氣與揮發性副產物。'
+      note: 'Low-k 介電層除氣穩定化（300°C、500 Torr 微減壓、He/N₂ 混合氣、恆溫 120 s，主載氣模擬採 He 高導熱物性）：利用 Twin Site 50%/50% Showerhead 均勻掃氣，雙站以中央腔壁（Common Chamber Wall）區隔製程區並設局部連通通道（Inter-Site Passage）均壓；底部兩支排氣管匯流共用單一 PCV 控壓至乾泵，迅速移除多孔 Low-k 層殘留水氣與揮發性副產物。'
     },
 
     // --- MATTSON HELIOS® XP 300mm DOUBLE-SIDED LINEAR HALOGEN LAMP ATM RTP PRESETS (760 Torr, O2 < 1 ppm) ---
@@ -2965,7 +2965,7 @@
       soakWindow: [28, 148],
       coolStart: 148,
       objective: '用於先進 BEOL 銅／鈷（Cu/Co）導線與接觸孔之微減壓長溫迴流退火（350°C、120 s），於 N₂ + 4% H₂ 還原氣氛下消除金屬氧化物並促進無孔隙（Void-Free）填孔與晶粒長大。',
-      flowRationale: 'Twin Site 上方共用進氣 50%/50% 分流至 Site A 與 Site B 頂部 Matte Showerhead 均勻向下噴氣撞擊晶圓表面，雙站各別由 Heater 內側下方排出，兩支排氣管於腔底下方匯流後共用單一 PCV 控壓排出至乾泵，並依賴 Site A / Site B 對稱進氣與中央連通共享腔體空間維持壓力平衡，於 530 Torr 維持穩定均勻溫度與氣流場。'
+      flowRationale: 'Twin Site 上方共用進氣 50%/50% 分流至 Site A 與 Site B 頂部 Matte Showerhead 均勻向下噴氣撞擊晶圓表面；雙站以中央腔壁（Common Chamber Wall）區隔製程區並設局部連通通道（Inter-Site Passage）均壓；底部兩支排氣管匯流共用單一 PCV 控壓排出至乾泵，於 530 Torr 維持穩定均勻溫度與氣流場。'
     },
     pyra_mp_cure: {
       title: '多重圖案化薄膜改質 (US20260028689A1)',
@@ -2985,7 +2985,7 @@
       soakWindow: [20, 140],
       coolStart: 140,
       objective: '參考 US20260028689A1，在 150°C 超低溫與 530 Torr N₂ 下進行 120 s 多重圖案化薄膜改質，強化微影圖案抗蝕刻性與線寬粗糙度（LWR）控制而不傷及熱敏感下層結構。',
-      flowRationale: '150°C 低溫段自然浮力微弱，頂部 Showerhead 垂直向下衝擊流於晶圓表面形成均勻邊界層，雙站各別由 Heater 內側下方排出，下方匯流後共用單一 PCV 控壓，並依賴 Site A / Site B 對稱進氣與中央連通維持壓力平衡，配合雙區電阻加熱盤獨立補償邊緣熱損達成極致跨晶圓均溫性。'
+      flowRationale: '150°C 低溫段自然浮力微弱，頂部 Showerhead 垂直向下衝擊流於晶圓表面形成均勻邊界層；雙站以中央腔壁（Common Chamber Wall）區隔製程區並設局部連通通道（Inter-Site Passage）均壓；底部兩支排氣管匯流共用單一 PCV 控壓，配合雙區電阻加熱盤獨立補償邊緣熱損達成極致跨晶圓均溫性。'
     },
     pyra_mol_silicide: {
       title: 'MOL 接觸層低溫長溫退火 (Producer® Pyra®)',
@@ -3005,7 +3005,7 @@
       soakWindow: [26, 116],
       coolStart: 116,
       objective: '針對中段製程（MOL）接觸金屬與阻障層執行 420°C、90 s 長溫退火，透過穩態低中溫熱預算降低接觸電阻（Rc）並確保晶圓內與晶圓間高度重複性。',
-      flowRationale: '760 Torr 常壓高密度 N₂ 由 Site A 與 Site B 雙組 Matte Showerhead 向下均勻沖刷晶圓後，雙站各別由 Heater 內側下方排出，下方匯流後共用單一 PCV 控壓至乾泵，並依賴 Site A / Site B 對稱進氣與中央連通維持壓力平衡，有效壓制高溫自然浮力羽流並維持雙站一致性。'
+      flowRationale: '760 Torr 常壓高密度 N₂ 由 Site A 與 Site B 雙組 Matte Showerhead 向下均勻沖刷晶圓；雙站以中央腔壁（Common Chamber Wall）區隔製程區並設局部連通通道（Inter-Site Passage）均壓；底部兩支排氣管匯流共用單一 PCV 控壓至乾泵，有效壓制高溫自然浮力羽流並維持雙站一致性。'
     },
     pyra_lowk_soak: {
       title: 'Low-k 介電層除氣穩定化 (He/N₂ Soak)',
@@ -3025,7 +3025,7 @@
       soakWindow: [26, 146],
       coolStart: 146,
       objective: '於 300°C、500 Torr 微減壓與 He/N₂ 混合氛圍下執行 120 s 除氣退火，徹底排除多孔 Low-k 介電層內殘留水氣與製程副產物並穩定 k 值與機械強度。',
-      flowRationale: '500 Torr 微減壓與高導熱低密度 He/N₂ 透過雙站 Matte Showerhead 垂直向下均勻掃氣，雙站各別由 Heater 內側下方排出，下方匯流後共用單一 PCV 控壓至乾泵，並依賴 Site A / Site B 對稱進氣與中央連通維持壓力平衡，加速除氣置換並保持優異徑向溫控均勻度。'
+      flowRationale: '500 Torr 微減壓與高導熱低密度 He/N₂ 透過雙站 Matte Showerhead 垂直向下均勻掃氣；雙站以中央腔壁（Common Chamber Wall）區隔製程區並設局部連通通道（Inter-Site Passage）均壓；底部兩支排氣管匯流共用單一 PCV 控壓至乾泵，加速除氣置換並保持優異徑向溫控均勻度。'
     },
     helios_usj_spike: {
       title: 'USJ 雙面尖峰退火 (Mattson Helios® XP)',

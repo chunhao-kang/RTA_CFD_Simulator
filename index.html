@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>300mm RTA / RTP / DSA / Pyra / Helios / FLA / Veeco LSA101® — 2D Coupled CFD Solver (v93)</title>
-  <link rel="stylesheet" href="styles.css?v=93" />
+  <title>300mm RTA / RTP / DSA / Pyra / Helios / FLA / Veeco LSA101® — 2D Coupled CFD Solver (v94)</title>
+  <link rel="stylesheet" href="styles.css?v=94" />
 </head>
 <body>
   <div class="app-shell">
@@ -98,13 +98,13 @@
             </div>
           </div>
           <div id="mwbcRow" class="control-row mwbc-row">
-            <label title="US9449858B2 透明石英反射防護蓋板 (含支撐柱間隙)">MWBC 套件 <span class="mono val-meta">(US9449858B2)</span></label>
+            <label title="US9449858B2 多孔透明石英蓋板（孔數孔徑未揭露，示意）與反射板支撐間隙">MWBC 套件 <span class="mono val-meta">(US9449858B2)</span></label>
             <div class="quick-chips" id="mwbcToggle">
               <button type="button" class="chip active" data-val="on">已安裝</button>
               <button type="button" class="chip" data-val="off">未安裝</button>
             </div>
           </div>
-          <div id="mwbcInfoLine" class="mwbc-info-line mono">透明石英反射防護蓋板 (含陶瓷支撐柱間隙)</div>
+          <div id="mwbcInfoLine" class="mwbc-info-line mono">多孔透明石英蓋板 (孔數孔徑未揭露，示意 · He經間隙→多孔推定)</div>
           <p id="chamberDesc" class="hint-text"></p>
         </section>
 
@@ -267,7 +267,7 @@
           <!-- Vulcan Upper Reflector 2-Hole Micro-He Quench (US8980767B2: 50–500 sccm) -->
           <div id="heQuenchGroup" class="control-group">
             <div class="control-row">
-              <label for="heQuenchSlider">反射板 He 急冷 (2孔 · sccm)</label>
+              <label for="heQuenchSlider" title="He 2 孔僅開於上反射板(180)底面：裝 MWBC 時出口落於反射板—MWBC 支撐間隙並經多孔蓋板擴散至晶圓上方（推定）；未裝 MWBC 時由反射板底面直出">反射板 He 急冷 (2孔 · sccm)</label>
               <span id="heQuenchVal" class="mono val-accent">0 sccm (待機)</span>
             </div>
             <input id="heQuenchSlider" type="range" min="0" max="500" step="5" value="0" class="slider slider-cyan" />
@@ -1205,19 +1205,19 @@
   </div>
 
   <!-- Scripts loaded in clean dependency order (works over both HTTP and direct file://) -->
-  <script src="js/constants.js?v=93"></script>
-  <script src="js/colormaps.js?v=93"></script>
-  <script src="js/thermalModel.js?v=93"></script>
-  <script src="js/dsaThermalModel.js?v=93"></script>
-  <script src="js/pyraThermalModel.js?v=93"></script>
-  <script src="js/heliosThermalModel.js?v=93"></script>
-  <script src="js/flaThermalModel.js?v=93"></script>
-  <script src="js/lsaThermalModel.js?v=93"></script>
-  <script src="js/solver.js?v=93"></script>
-  <script src="js/topSolver.js?v=93"></script>
-  <script src="js/renderer.js?v=93"></script>
-  <script src="js/topRenderer.js?v=93"></script>
-  <script src="js/charts.js?v=93"></script>
-  <script src="js/app.js?v=93"></script>
+  <script src="js/constants.js?v=94"></script>
+  <script src="js/colormaps.js?v=94"></script>
+  <script src="js/thermalModel.js?v=94"></script>
+  <script src="js/dsaThermalModel.js?v=94"></script>
+  <script src="js/pyraThermalModel.js?v=94"></script>
+  <script src="js/heliosThermalModel.js?v=94"></script>
+  <script src="js/flaThermalModel.js?v=94"></script>
+  <script src="js/lsaThermalModel.js?v=94"></script>
+  <script src="js/solver.js?v=94"></script>
+  <script src="js/topSolver.js?v=94"></script>
+  <script src="js/renderer.js?v=94"></script>
+  <script src="js/topRenderer.js?v=94"></script>
+  <script src="js/charts.js?v=94"></script>
+  <script src="js/app.js?v=94"></script>
 </body>
 </html>

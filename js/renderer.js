@@ -145,11 +145,24 @@
         const purgeProb = purgeActive ? (0.05 + 0.08 * Math.min(1, purgeSlm / 10)) : 0;
         const rnd = Math.random();
         if (heActive && rnd < heProb) {
-          // Spawn subtle ice-cyan He micro-plume particles directly out of Vulcan's 2 Upper Reflector ports!
-          const portI = g.hePorts[Math.floor(Math.random() * g.hePorts.length)];
+          // Spawn ice-cyan He micro-plume tracers:
+          //   - With MWBC installed (v94): 50% at reflector (180) bottom inside standoff gap (j = 69),
+          //     50% emerging downward through perforated MWBC quartz cover holes (j = 67..68) above wafer!
+          //   - Without MWBC: directly below reflector (180) ports at jHeFace = 70.
           const jHe = typeof g.jHeFace === 'number' ? g.jHeFace : s.ny;
-          x = (portI + 0.15 + Math.random() * 0.7) * s.dx;
-          y = (jHe - 0.35 - Math.random() * 0.4) * s.dy;
+          if (g.isNestedBackside && g.hasMwbc && Array.isArray(g.mwbcHoles) && g.mwbcHoles.length > 0 && Math.random() < 0.50) {
+            const portI = g.hePorts[Math.floor(Math.random() * g.hePorts.length)];
+            // Pick one of the nearby MWBC through-holes around the active He port (lateral gap spread -> pores)
+            const nearHoles = g.mwbcHoles.filter(([h0, h1]) => Math.abs(0.5 * (h0 + h1) - portI) <= 58);
+            const pool = nearHoles.length > 0 ? nearHoles : g.mwbcHoles;
+            const [h0, h1] = pool[Math.floor(Math.random() * pool.length)];
+            x = (h0 + 0.15 + Math.random() * Math.max(0.7, (h1 - h0 + 0.7))) * s.dx;
+            y = (g.jMwbcBot + 0.15 + Math.random() * 0.7) * s.dy;
+          } else {
+            const portI = g.hePorts[Math.floor(Math.random() * g.hePorts.length)];
+            x = (portI + 0.15 + Math.random() * 0.7) * s.dx;
+            y = (jHe - 0.25 - Math.random() * 0.50) * s.dy;
+          }
           isHe = true;
         } else if (purgeActive && rnd < (heProb + purgeProb)) {
           // Spawn emerald-tinted lower-cavity inert purge tracer particles out of bottom purge ports
@@ -5562,60 +5575,123 @@
 
         if (g.hasMwbc) {
           // =========================================================================
-          // AMAT MWBC KIT (US9449858B2 FIG. 4, ASSEMBLY 25) ON VULCAN UPPER REFLECTOR:
-          //   - Narrow thermal-isolation standoff gap (44) bridged by 4 ceramic standoffs (33)
-          //   - Multilayer dielectric reflective coating (35) on BACKSIDE (37) away from wafer
-          //     with blind pyrometer apertures for P1-P7 (42) -> light pipes never exposed to byproducts!
-          //   - Optically transparent doped quartz reflector cover plate (28) facing wafer (runs ~228°C)
+          // AMAT MWBC KIT (US9449858B2 FIG. 4, ASSEMBLY 25 · v94 PERFORATED QUARTZ COVER):
+          //   - Exact solver-aligned fluid standoff gap (44): j = jMwbcGapBot (69), cBotY .. qzY
+          //   - Perforated optically-clear quartz cover plate (28): j = jMwbcBot..jMwbcTop (67..68), qzY .. covBotY
+          //     with 22 evenly spaced schematic through-holes matching solver g.mwbcHoles 1-to-1
+          //     (hole count / diameter undisclosed by OEM, schematic only)
+          //   - Backside multilayer dielectric reflective coating (35) & borders drawn ONLY on solid quartz webs,
+          //     NEVER crossing or sealing through-hole openings!
           // =========================================================================
-          const covH = Math.max(6, covBotY - cBotY);
-          const gapH = Math.max(2.2, covH * 0.34);
-          const qzY = cBotY + gapH;
+          const qzY = (Number.isFinite(g.jMwbcTop) && g.jMwbcTop >= 0)
+            ? (r.y + (s.ny - 1 - g.jMwbcTop) * cellH)
+            : (cBotY + Math.max(2.2, (covBotY - cBotY) * 0.34));
+          const gapH = Math.max(2.0, qzY - cBotY);
           const qzH = Math.max(3.6, covBotY - qzY);
+          const mwbcHoles = Array.isArray(g.mwbcHoles) ? g.mwbcHoles : [];
 
-          // Thermal-isolation standoff gap (44)
-          ctx.fillStyle = '#f8fafc';
+          // Fluid thermal-isolation standoff gap (44, j = 69): subtle translucent tint so CFD field & lateral He flow show through
+          ctx.fillStyle = (s.heQuenchSccm || 0) > 0.5 ? 'rgba(207, 250, 254, 0.24)' : 'rgba(248, 250, 252, 0.26)';
           ctx.fillRect(cL, cBotY, cR - cL, gapH);
 
-          // 4 Ceramic Standoff Pins (33) spacing quartz plate (28) off water-cooled plate (180)
+          // 4 Ceramic Standoff Pins (33) seated strictly on solid quartz webs (±190 mm & ±114 mm, clear of holes, P1–P7 & He ports)
           ctx.fillStyle = '#475569';
-          for (const sf of [0.05, 0.34, 0.66, 0.95]) {
-            const sx = cL + sf * (cR - cL);
-            ctx.fillRect(sx - 2.0, cBotY, 4.0, gapH + 1.0);
+          for (const offMm of [-190, -114, 114, 190]) {
+            const sx = this.physToCanvas(g.xCenter + offMm * 1e-3, 0).cx;
+            if (sx > cL + 3 && sx < cR - 3) {
+              ctx.fillRect(sx - 1.8, cBotY, 3.6, gapH + 0.6);
+            }
           }
 
-          // Translucent Optically-Clear Quartz Cover Body (28)
-          const qCovGrad = ctx.createLinearGradient(cL, qzY, cL, covBotY);
-          qCovGrad.addColorStop(0, '#e0f2fe');
-          qCovGrad.addColorStop(0.5, '#f0f9ff');
-          qCovGrad.addColorStop(1, '#bae6fd');
-          ctx.fillStyle = qCovGrad;
-          ctx.fillRect(cL, qzY, cR - cL, qzH);
-          ctx.strokeStyle = '#0284c7';
-          ctx.lineWidth = 1.05;
-          ctx.strokeRect(cL, qzY, cR - cL, qzH);
+          // Build exact solid quartz web segments [s0, s1] between consecutive through-holes (1-to-1 with solver mask)
+          const solidSegs = [];
+          let curI = g.iMwbcL;
+          for (let hk = 0; hk < mwbcHoles.length; hk++) {
+            const [h0, h1] = mwbcHoles[hk];
+            if (h0 > curI) solidSegs.push([curI, h0 - 1]);
+            curI = h1 + 1;
+          }
+          if (curI <= g.iMwbcR) solidSegs.push([curI, g.iMwbcR]);
 
-          // Subtle diagonal glass refraction hatches on quartz plate (28)
-          ctx.save();
-          ctx.strokeStyle = 'rgba(2, 132, 199, 0.32)';
-          ctx.lineWidth = 0.75;
-          for (let gx = cL + 10; gx < cR - 8; gx += 22) {
+          // Translucent Optically-Clear Perforated Quartz Cover Body (28) — drawn segment-by-segment so through-holes stay 100% open
+          const qCovGrad = ctx.createLinearGradient(cL, qzY, cL, covBotY);
+          qCovGrad.addColorStop(0, '#dbeafe');
+          qCovGrad.addColorStop(0.5, '#f0f9ff');
+          qCovGrad.addColorStop(1, '#7dd3fc');
+
+          // Crisp open through-hole channel backing (keeps holes unmistakably visible on both dark and light CFD colormaps)
+          const heOnMwbc = (s.heQuenchSccm || 0) > 0.5;
+          for (let hk = 0; hk < mwbcHoles.length; hk++) {
+            const [h0, h1] = mwbcHoles[hk];
+            const hx0 = r.x + h0 * cellW;
+            const hx1 = r.x + (h1 + 1) * cellW;
+            const hw = Math.max(1.5, hx1 - hx0);
+            ctx.fillStyle = heOnMwbc ? 'rgba(34, 211, 238, 0.24)' : 'rgba(15, 23, 42, 0.14)';
+            ctx.fillRect(hx0, qzY, hw, qzH);
+          }
+
+          for (let sk = 0; sk < solidSegs.length; sk++) {
+            const [s0, s1] = solidSegs[sk];
+            const sx0 = r.x + s0 * cellW;
+            const sx1 = r.x + (s1 + 1) * cellW;
+            const sw = sx1 - sx0;
+            if (sw <= 0.4) continue;
+
+            // Quartz web fill
+            ctx.fillStyle = qCovGrad;
+            ctx.fillRect(sx0, qzY, sw, qzH);
+
+            // Subtle diagonal glass refraction hatch inside wider quartz webs
+            if (sw >= 8.5) {
+              ctx.save();
+              ctx.strokeStyle = 'rgba(2, 132, 199, 0.34)';
+              ctx.lineWidth = 0.7;
+              ctx.beginPath();
+              ctx.moveTo(sx0 + sw * 0.36, covBotY - 1);
+              ctx.lineTo(sx0 + sw * 0.36 + Math.min(3.5, sw * 0.25), qzY + 1.2);
+              ctx.stroke();
+              ctx.restore();
+            }
+
+            // Solid quartz segment border (bottom & vertical hole sidewalls — NEVER spans across hole openings!)
+            ctx.strokeStyle = '#0369a1';
+            ctx.lineWidth = 1.05;
             ctx.beginPath();
-            ctx.moveTo(gx, covBotY - 1);
-            ctx.lineTo(gx + 4, qzY + 1);
+            // Bottom edge
+            ctx.moveTo(sx0, covBotY - 0.35);
+            ctx.lineTo(sx1, covBotY - 0.35);
+            // Left vertical wall (chamber edge or hole right sidewall)
+            ctx.moveTo(sx0 + 0.45, qzY);
+            ctx.lineTo(sx0 + 0.45, covBotY);
+            // Right vertical wall (chamber edge or hole left sidewall)
+            ctx.moveTo(sx1 - 0.45, qzY);
+            ctx.lineTo(sx1 - 0.45, covBotY);
+            ctx.stroke();
+
+            // Extra high-contrast inner bore lip on hole sidewalls so every through-hole reads sharply at 1600x1000 & split view
+            ctx.strokeStyle = '#0f172a';
+            ctx.lineWidth = 0.75;
+            ctx.beginPath();
+            if (s0 > g.iMwbcL) {
+              ctx.moveTo(sx0 + 0.35, qzY);
+              ctx.lineTo(sx0 + 0.35, covBotY);
+            }
+            if (s1 < g.iMwbcR) {
+              ctx.moveTo(sx1 - 0.35, qzY);
+              ctx.lineTo(sx1 - 0.35, covBotY);
+            }
+            ctx.stroke();
+
+            // Backside Multilayer Dielectric Mirror Coating (35) facing baseplate (180) — strictly segmented, never sealing holes!
+            ctx.strokeStyle = '#d97706';
+            ctx.lineWidth = 1.75;
+            ctx.beginPath();
+            ctx.moveTo(sx0 + 0.4, qzY + 0.4);
+            ctx.lineTo(sx1 - 0.4, qzY + 0.4);
             ctx.stroke();
           }
-          ctx.restore();
 
-          // Backside Multilayer Dielectric Mirror Coating (35) facing baseplate (180)
-          ctx.strokeStyle = '#d97706';
-          ctx.lineWidth = 1.8;
-          ctx.beginPath();
-          ctx.moveTo(cL + 1, qzY);
-          ctx.lineTo(cR - 1, qzY);
-          ctx.stroke();
-
-          // 7 Pyrometer light pipes (42) stop cleanly at BLIND apertures in backside coating (35) — shielded by quartz!
+          // 7 Pyrometer light pipes (42) stop cleanly at BLIND apertures in backside coating (35) on solid quartz webs — shielded by quartz!
           for (const pr of probesIn) {
             const px = this.physToCanvas(g.xCenter + pr.rFrac * waferHalfMIn, 0).cx;
             if (px > cL + 2 && px < cR - 2) {
@@ -5623,7 +5699,7 @@
               ctx.fillRect(px - 1.1, cTopY, 2.2, (qzY - cTopY) + 0.5);
               // Clear blind aperture break in backside reflective coating (35)
               ctx.fillStyle = '#e0f2fe';
-              ctx.fillRect(px - 1.5, qzY - 1.0, 3.0, 2.0);
+              ctx.fillRect(px - 1.5, qzY - 0.8, 3.0, 2.0);
             }
           }
         } else {
@@ -5644,15 +5720,16 @@
           }
         }
 
-        // 2 Micro-He Quench through-holes pass cleanly through baseplate (180) & MWBC quartz cover (28) to covBotY
+        // 2 Micro-He Quench through-holes ONLY penetrate reflector/baseplate (180) and terminate cleanly at cBotY (j = 70)!
+        // They do NOT penetrate the standoff gap (44) or perforated MWBC quartz cover (28).
         const heOnIn = (s.heQuenchSccm || 0) > 0.5;
         if (g.hePorts && g.hePorts.length > 0) {
           for (const ic of g.hePorts) {
             const nxPx = this.physToCanvas((ic + 0.5) * s.dx, 0).cx;
-            ctx.fillStyle = heOnIn ? '#06b6d4' : 'rgba(15, 118, 110, 0.72)';
-            ctx.fillRect(nxPx - 1.15, cTopY, 2.3, covBotY - cTopY);
+            ctx.fillStyle = heOnIn ? '#06b6d4' : 'rgba(15, 118, 110, 0.78)';
+            ctx.fillRect(nxPx - 1.15, cTopY, 2.3, cBotY - cTopY);
             ctx.fillStyle = heOnIn ? '#0891b2' : '#0f766e';
-            ctx.fillRect(nxPx - 2.3, covBotY - 1.8, 4.6, 2.2);
+            ctx.fillRect(nxPx - 2.3, cBotY - 1.8, 4.6, 2.0);
           }
         }
 
@@ -6182,29 +6259,89 @@
         }
       }
 
-      // Subtle downward He micro-plume cues from Vulcan's 2 Upper Reflector through-holes (exiting bottom of cooling plate 180 or MWBC quartz cover 28!)
+      // He Quench flow cues from Vulcan's 2 Upper Reflector (180) through-holes (jHeFace = jCoolBot = 70):
+      //   - With MWBC installed (v94): He exits reflector bottom into standoff gap (j = 69), spreads laterally,
+      //     and diffuses downward through the perforated MWBC quartz cover holes (j = 67..68) above wafer (inferred path).
+      //   - Without MWBC: He exits directly from reflector plate (180) bottom into the open upper chamber.
       const heExitY = isNested ? (r.y + (s.ny - g.jHeFace) * cellH) : r.y;
+      const pyroSightTopY = isNested
+        ? (g.hasMwbc ? (r.y + (s.ny - g.jMwbcBot) * cellH) : (r.y + (s.ny - g.jCoolBot) * cellH))
+        : r.y;
       if (isBottomHeat && (s.heQuenchSccm || 0) > 0.5 && g.hePorts && g.hePorts.length > 0) {
         const flowFrac = Math.min(1, (s.heQuenchSccm || 0) / 500);
-        const jetLen = Math.min(16, Math.max(8, (wTopY - heExitY) * (0.28 + 0.22 * flowFrac)));
         ctx.save();
-        for (const ic of g.hePorts) {
-          const nxPx = this.physToCanvas((ic + 0.5) * s.dx, 0).cx;
-          const pGrad = ctx.createRadialGradient(nxPx, heExitY + 2, 1, nxPx, heExitY + jetLen * 0.7, jetLen * 1.1);
-          pGrad.addColorStop(0, `rgba(34, 211, 238, ${0.32 + 0.22 * flowFrac})`);
-          pGrad.addColorStop(1, 'rgba(34, 211, 238, 0)');
-          ctx.fillStyle = pGrad;
-          ctx.beginPath();
-          ctx.arc(nxPx, heExitY + jetLen * 0.5, jetLen * 1.1, 0, Math.PI * 2);
-          ctx.fill();
+        if (isNested && g.hasMwbc && Array.isArray(g.mwbcHoles) && g.mwbcHoles.length > 0) {
+          const gapBotY = (Number.isFinite(g.jMwbcTop) && g.jMwbcTop >= 0)
+            ? (r.y + (s.ny - 1 - g.jMwbcTop) * cellH)
+            : (heExitY + cellH);
+          const gapMidY = 0.5 * (heExitY + gapBotY);
+          const mwbcBotY = r.y + (s.ny - g.jMwbcBot) * cellH;
+          const spreadHalfPx = Math.min(68, Math.max(28, r.w * 0.14));
 
-          ctx.strokeStyle = 'rgba(15, 23, 42, 0.55)';
-          ctx.lineWidth = 2.6;
-          ctx.beginPath();
-          ctx.moveTo(nxPx, heExitY + 1);
-          ctx.lineTo(nxPx, heExitY + jetLen);
-          ctx.stroke();
-          this.drawFlowArrow(ctx, nxPx, heExitY + 1, nxPx, heExitY + jetLen, '#22d3ee', 1.55);
+          // 1. Lateral He spreading glow & micro-arrows inside standoff gap (j = 69) from each reflector He port
+          for (const ic of g.hePorts) {
+            const nxPx = this.physToCanvas((ic + 0.5) * s.dx, 0).cx;
+            const gLat = ctx.createLinearGradient(nxPx - spreadHalfPx, gapMidY, nxPx + spreadHalfPx, gapMidY);
+            gLat.addColorStop(0, 'rgba(34, 211, 238, 0)');
+            gLat.addColorStop(0.5, `rgba(34, 211, 238, ${0.42 + 0.28 * flowFrac})`);
+            gLat.addColorStop(1, 'rgba(34, 211, 238, 0)');
+            ctx.fillStyle = gLat;
+            ctx.fillRect(nxPx - spreadHalfPx, heExitY, spreadHalfPx * 2, Math.max(2.0, gapBotY - heExitY));
+
+            // Left / right lateral spreading micro-arrows inside standoff gap
+            const arrowSpan = Math.min(18, Math.max(9, spreadHalfPx * 0.34));
+            this.drawFlowArrow(ctx, nxPx - 2.5, gapMidY, nxPx - arrowSpan, gapMidY, '#06b6d4', 1.15);
+            this.drawFlowArrow(ctx, nxPx + 2.5, gapMidY, nxPx + arrowSpan, gapMidY, '#06b6d4', 1.15);
+          }
+
+          // 2. Diffused downward He plumes & micro-arrows emerging through MWBC perforations into chamber above wafer
+          const baseJetLen = Math.min(13, Math.max(6.5, (wTopY - mwbcBotY) * (0.20 + 0.18 * flowFrac)));
+          for (let hk = 0; hk < g.mwbcHoles.length; hk++) {
+            const [h0, h1] = g.mwbcHoles[hk];
+            const hMidI = 0.5 * (h0 + h1);
+            let minDistCells = Infinity;
+            for (const ic of g.hePorts) {
+              const d = Math.abs(hMidI - ic);
+              if (d < minDistCells) minDistCells = d;
+            }
+            if (minDistCells > 96) continue;
+            const atten = Math.exp(-(minDistCells * minDistCells) / (2 * 48 * 48));
+            const strength = (0.35 + 0.65 * atten) * (0.55 + 0.45 * flowFrac);
+            const hxMid = r.x + (hMidI + 0.5) * cellW;
+            const jetLen = baseJetLen * (0.55 + 0.45 * atten);
+
+            const pGrad = ctx.createRadialGradient(hxMid, mwbcBotY + 1, 0.8, hxMid, mwbcBotY + jetLen * 0.55, jetLen * 0.95);
+            pGrad.addColorStop(0, `rgba(34, 211, 238, ${(0.34 * strength).toFixed(3)})`);
+            pGrad.addColorStop(1, 'rgba(34, 211, 238, 0)');
+            ctx.fillStyle = pGrad;
+            ctx.beginPath();
+            ctx.arc(hxMid, mwbcBotY + jetLen * 0.45, jetLen * 0.95, 0, Math.PI * 2);
+            ctx.fill();
+
+            if (minDistCells <= 52) {
+              this.drawFlowArrow(ctx, hxMid, mwbcBotY + 0.8, hxMid, mwbcBotY + jetLen, '#22d3ee', 1.15);
+            }
+          }
+        } else {
+          const jetLen = Math.min(16, Math.max(8, (wTopY - heExitY) * (0.28 + 0.22 * flowFrac)));
+          for (const ic of g.hePorts) {
+            const nxPx = this.physToCanvas((ic + 0.5) * s.dx, 0).cx;
+            const pGrad = ctx.createRadialGradient(nxPx, heExitY + 2, 1, nxPx, heExitY + jetLen * 0.7, jetLen * 1.1);
+            pGrad.addColorStop(0, `rgba(34, 211, 238, ${0.32 + 0.22 * flowFrac})`);
+            pGrad.addColorStop(1, 'rgba(34, 211, 238, 0)');
+            ctx.fillStyle = pGrad;
+            ctx.beginPath();
+            ctx.arc(nxPx, heExitY + jetLen * 0.5, jetLen * 1.1, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.strokeStyle = 'rgba(15, 23, 42, 0.55)';
+            ctx.lineWidth = 2.6;
+            ctx.beginPath();
+            ctx.moveTo(nxPx, heExitY + 1);
+            ctx.lineTo(nxPx, heExitY + jetLen);
+            ctx.stroke();
+            this.drawFlowArrow(ctx, nxPx, heExitY + 1, nxPx, heExitY + jetLen, '#22d3ee', 1.55);
+          }
         }
         ctx.restore();
       }
@@ -6274,7 +6411,7 @@
         if (px > wL && px < wR) {
           ctx.beginPath();
           if (isBottomHeat) {
-            ctx.moveTo(px, heExitY);
+            ctx.moveTo(px, pyroSightTopY);
             ctx.lineTo(px, waferTopYDraw);
           } else {
             ctx.moveTo(px, radSightBotY);
@@ -8584,20 +8721,93 @@
         return;
       }
 
-      // Vulcan Upper Reflector 2-Hole Micro-He Quench callout (cleanly left of P1–P7 with guaranteed clearance!)
+      // Vulcan Upper Reflector 2-Hole Micro-He Quench & MWBC inferred flow-path callout
+      // Placed cleanly in the blank whitespace to the RIGHT of P1–P7 (left-aligned, strictly below top-right
+      // metadata pill & above upper lid, clear of P1–P7, He supply stub/arrow, lid & narrow split edges!)
       if (isBottomHeat && g.hePorts && g.hePorts.length > 0) {
         const heSccm = Math.round(s.heQuenchSccm || 0);
         const heOn = heSccm > 0;
-        const lidTop = this.upperLidTopY || (r.y - 29);
-        const p1Px = this.physToCanvas(g.xCenter + 0.081 * (ch.waferDiaMm * 0.5e-3), 0).cx;
-        ctx.textAlign = 'right';
-        ctx.fillStyle = heOn ? '#0e7490' : '#0f766e';
-        ctx.font = heOn ? '700 8.5px "SF Mono", "JetBrains Mono", monospace' : '600 8.3px "Helvetica Neue", "Inter", sans-serif';
-        ctx.fillText(
-          heOn ? `He ${heSccm} sccm (2孔)` : `反射板 He 2孔 (待機)`,
-          Math.max(xChamPx + 96, p1Px - 10),
-          Math.max(29, lidTop - 10)
-        );
+        const lidTop = this.upperLidTopY || (r.y - 18);
+        const cwEff = cw || (r.x + r.w + (this.padR || 88));
+        const waferHalfMV = (ch.waferDiaMm * 1e-3) * 0.5;
+        const probesV = (global.RTPConstants && global.RTPConstants.PYROMETER_PROBES) || [];
+        const thV = (s.metrics && s.metrics.thermal) || null;
+        const compactPyroV = (r.w < 340);
+
+        ctx.save();
+        ctx.font = compactPyroV
+          ? '600 7.4px "SF Mono", "JetBrains Mono", monospace'
+          : '600 7.9px "SF Mono", "JetBrains Mono", monospace';
+        let pyroRightEdge = this.physToCanvas(g.xCenter + 0.9313 * waferHalfMV, 0).cx + 18;
+        if (probesV.length > 0) {
+          pyroRightEdge = -Infinity;
+          for (let k = 0; k < probesV.length; k++) {
+            const pr = probesV[k];
+            const px = this.physToCanvas(g.xCenter + pr.rFrac * waferHalfMV, 0).cx;
+            const tPyro = thV && thV.T_pyroC && thV.T_pyroC[k] !== undefined
+              ? Math.round(thV.T_pyroC[k])
+              : null;
+            const lblTxt = tPyro !== null
+              ? (compactPyroV ? `${pr.id}:${tPyro}` : `${pr.id} ${tPyro}°`)
+              : pr.id;
+            const halfW = Math.max(3.5, ctx.measureText(lblTxt).width * 0.5);
+            if (px + halfW > pyroRightEdge) pyroRightEdge = px + halfW;
+          }
+        }
+
+        const gapFromP7 = compactPyroV ? 7 : 10;
+        const calloutX = Math.round(pyroRightEdge + gapFromP7);
+        const calloutMaxW = Math.max(48, (cwEff - 6) - calloutX);
+        const compactCallout = calloutMaxW < 116;
+
+        // Vertical placement strictly between top-right metadata pill bottom (pillY + 18 = 23) and upper lid top (lidTop >= 54)
+        const minY1 = (pillY + 18) + 6.5;
+        const lineGap = compactCallout ? 11.5 : 12.5;
+        const y2 = Math.max(minY1 + (compactCallout ? 9.5 : 10.5), lidTop - 9.0);
+        const y1 = Math.max(minY1, y2 - lineGap);
+
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        if (g.hasMwbc) {
+          const f1Px = compactCallout ? 7.4 : (heOn ? 8.2 : 8.1);
+          const f2Px = compactCallout ? 7.2 : 7.9;
+          ctx.fillStyle = heOn ? '#0e7490' : '#0f766e';
+          ctx.font = heOn
+            ? `700 ${f1Px}px "SF Mono", "JetBrains Mono", monospace`
+            : `600 ${f1Px}px "Helvetica Neue", "Inter", "PingFang TC", sans-serif`;
+          ctx.fillText(
+            heOn ? `He ${heSccm} sccm · 反射板2孔` : `反射板(180) He 2孔 (待機)`,
+            calloutX,
+            y1,
+            calloutMaxW
+          );
+          ctx.fillStyle = heOn ? '#0369a1' : '#0e7490';
+          ctx.font = `600 ${f2Px}px "Helvetica Neue", "Inter", "PingFang TC", sans-serif`;
+          ctx.fillText(
+            '→ 間隙 → MWBC多孔(推定)',
+            calloutX,
+            y2,
+            calloutMaxW
+          );
+        } else {
+          const fPx = compactCallout ? 7.4 : (heOn ? 8.3 : 8.1);
+          ctx.fillStyle = heOn ? '#0e7490' : '#0f766e';
+          ctx.font = heOn
+            ? `700 ${fPx}px "SF Mono", "JetBrains Mono", monospace`
+            : `600 ${fPx}px "Helvetica Neue", "Inter", "PingFang TC", sans-serif`;
+          const singleTxt = heOn ? `He ${heSccm} sccm (反射板2孔直出)` : `反射板(180) He 2孔 (待機·直出)`;
+          if (ctx.measureText(singleTxt).width <= calloutMaxW) {
+            const ySingle = Math.max(minY1 + 2.0, lidTop - 13.5);
+            ctx.fillText(singleTxt, calloutX, ySingle, calloutMaxW);
+          } else {
+            const l1Txt = heOn ? `He ${heSccm} sccm` : `反射板(180) He 2孔`;
+            const l2Txt = heOn ? `(反射板2孔直出)` : `(待機·直出)`;
+            ctx.fillText(l1Txt, calloutX, y1, calloutMaxW);
+            ctx.font = `600 ${Math.max(7.1, fPx - 0.2)}px "Helvetica Neue", "Inter", "PingFang TC", sans-serif`;
+            ctx.fillText(l2Txt, calloutX, y2, calloutMaxW);
+          }
+        }
+        ctx.restore();
       }
 
       // Left Slit Valve (Closed) & Ceiling Gas Insert Callouts
@@ -8846,18 +9056,26 @@
 
         ctx.textAlign = 'center';
         ctx.fillStyle = '#4b5563';
-        ctx.font = '500 8.8px "Helvetica Neue", "Inter", sans-serif';
+        ctx.font = '500 8.6px "Helvetica Neue", "Inter", "PingFang TC", sans-serif';
         const pinRLabel = Math.round(ch.liftPinPcrMm || 95);
         const botLabel = g.isNestedBackside
           ? (g.hasMwbc
-            ? `內嵌下燈頭(106) · 四層旋轉支撐 · 3×固定石英頂針(r=${pinRLabel}mm) · MWBC 蓋板`
-            : `內嵌下燈頭(106) · 四層旋轉支撐 · 3×固定石英頂針(r=${pinRLabel}mm) · 上冷卻板`)
+            ? ((cw || 600) < 540
+              ? `下燈頭(106)·四層支撐·MWBC多孔石英蓋板(孔數孔徑未揭露，示意)·He間隙→多孔(推定)`
+              : `內嵌下燈頭(106) · 四層旋轉支撐 · 3×頂針(r=${pinRLabel}mm) · MWBC多孔石英蓋板(28·孔數孔徑未揭露，示意) · He經間隙→多孔(推定)`)
+            : `內嵌下燈頭(106) · 四層旋轉支撐 · 3×固定石英頂針(r=${pinRLabel}mm) · 上冷卻反射板(180) He直出`)
           : (g.hasMwbc && ch.id !== 'radiance_300'
             ? `水冷蜂巢燈頭(310) · 階梯 Edge Ring/支撐筒 · 5mm 反射腔+MWBC · 3×頂針 · P1–P7`
             : `水冷蜂巢燈頭(310) · 階梯 Edge Ring/支撐筒 · 5mm 水冷反射台座(330/335) · 3×頂針 · P1–P7`);
-        const minBotY = (this.bottomHardwareY || (r.y + r.h + 38)) + 13;
+        const minBotY = g.isNestedBackside
+          ? Math.max((this.bottomHardwareY || (r.y + r.h + 24)) + 16, (this.exhaustDropEndY || (r.y + r.h + 22)) + 23)
+          : ((this.bottomHardwareY || (r.y + r.h + 38)) + 13);
         const botY = Math.min((chH || 450) - 8, minBotY);
-        ctx.fillText(botLabel, chamMidX, botY);
+        if (g.isNestedBackside) {
+          ctx.fillText(botLabel, (cw || 600) * 0.5, botY, Math.max(220, (cw || 600) - 16));
+        } else {
+          ctx.fillText(botLabel, chamMidX, botY);
+        }
       }
 
       ctx.restore();

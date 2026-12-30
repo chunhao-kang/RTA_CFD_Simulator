@@ -2406,6 +2406,8 @@
       let iLampL = -1, iLampR = -1, jWindowBot = -1, jWindowTop = -1;
       let iCoolL = -1, iCoolR = -1;
       let jMwbcBot = jCoolBot, jMwbcTop = -1, iMwbcL = -1, iMwbcR = -1;
+      let jMwbcGapBot = -1, jMwbcGapTop = -1;
+      let mwbcHoles = [];
       let jReflPedTop = -1;
       const isRadianceTop = !isNested && (ch.chamberArch || 'radiance_top') === 'radiance_top';
 
@@ -2469,15 +2471,45 @@
           }
         }
 
-        // MWBC Kit (US9449858B2 Fig. 4): Flush Full-Width Transparent Quartz Reflector Cover (28) + Standoff Gap (44)
+        // MWBC Kit (US9449858B2 Fig. 4, v94):
+        //   - Standoff Gap (44): j = jCoolBot - 1 (j = 69) remains laterally continuous CELL_FLUID across iMwbcL..iMwbcR
+        //     so He injected from reflector plate (180) at jHeFace = jCoolBot (70) spreads laterally inside the gap.
+        //   - Perforated Transparent Quartz Cover Plate (28): j = jCoolBot - mwbcCellsY .. jCoolBot - 2 (j = 67..68)
+        //     with 22 evenly spaced schematic through-holes (3 cells = 3.0 mm wide, uniform 19-cell = 19.0 mm pitch;
+        //     actual hole count & diameter undisclosed by OEM, schematic only).
         if (hasMwbc) {
           iMwbcL = iChamL;
           iMwbcR = nx - 1;
+          jMwbcGapBot = jCoolBot - 1;
+          jMwbcGapTop = jCoolBot - 1;
           jMwbcBot = jCoolBot - mwbcCellsY;
-          jMwbcTop = jCoolBot - 1;
+          jMwbcTop = Math.max(jMwbcBot, jCoolBot - 2);
           for (let j = jMwbcBot; j <= jMwbcTop; j++) {
             for (let i = iMwbcL; i <= iMwbcR; i++) {
               this.cellType[this.idx(i, j)] = CELL_MWBC_COVER;
+            }
+          }
+          const holeW = 3;
+          const holePitch = 19;
+          const halfCenterWeb = 8; // 16-cell center solid web (i = 269..284) matches 16-cell web between all adjacent holes
+          const rightHoles = [];
+          const leftHoles = [];
+          for (let i0 = iMidR + halfCenterWeb; i0 + holeW - 1 <= iMwbcR - 10; i0 += holePitch) {
+            const i1 = i0 + holeW - 1;
+            rightHoles.push([i0, i1]);
+            const m0 = (iMidL + iMidR) - i1;
+            const m1 = (iMidL + iMidR) - i0;
+            if (m0 >= iMwbcL + 10) {
+              leftHoles.push([m0, m1]);
+            }
+          }
+          leftHoles.reverse();
+          mwbcHoles = leftHoles.concat(rightHoles);
+          for (const [h0, h1] of mwbcHoles) {
+            for (let j = jMwbcBot; j <= jMwbcTop; j++) {
+              for (let i = h0; i <= h1; i++) {
+                this.cellType[this.idx(i, j)] = CELL_FLUID;
+              }
             }
           }
         }
@@ -2548,10 +2580,12 @@
       const jExhSideBot = jSvBot;
       const jExhSideTop = isNested ? jSvTop : Math.min(ny - 3, jExhSideBot + slitCells - 2);
 
-      // Authentic 2-Hole Upper Reflector He Quench ports on Vulcan (US8980767B2 / US8939760B2):
+      // Authentic 2-Hole Upper Reflector He Quench ports on Vulcan (US8980767B2 / US8939760B2, v94):
+      // Holes terminate at bottom of reflector plate (180, jHeFace = jCoolBot = 70) — NEVER through MWBC (28).
+      // With MWBC installed, He enters the standoff gap (j = 69), spreads laterally, and exits through MWBC pores (j = 67..68).
       // Symmetric pair at r = ±0.422 * R_wafer (~±63 mm on 300mm wafer), strictly clear of P1–P7 pyrometers!
       const hePorts = [];
-      const jHeFace = isNested ? (hasMwbc ? jMwbcBot : jCoolBot) : ny;
+      const jHeFace = isNested ? jCoolBot : ny;
       if ((ch.heatingSide || 'top') === 'bottom') {
         const rHeCells = Math.max(12, Math.round(halfWaferCells * 0.422));
         hePorts.push(iMidL - rHeCells + 1, iMidR + rHeCells - 1);
@@ -2592,6 +2626,7 @@
         hasRotorCover,
         hasMwbc,
         jMwbcBot, jMwbcTop, iMwbcL, iMwbcR,
+        jMwbcGapBot, jMwbcGapTop, mwbcHoles,
         heatingSide: ch.heatingSide || 'top',
         hePorts,
         jHeFace,
@@ -3159,7 +3194,7 @@
         }
       }
 
-      // Reset Vulcan 2-Hole He Quench port faces (at jHeFace on upper cooling plate 180 / MWBC cover 28, or j=ny otherwise)
+      // Reset Vulcan 2-Hole He Quench port faces (at jHeFace = jCoolBot on upper cooling/reflector plate 180)
       const jHe = typeof g.jHeFace === 'number' ? g.jHeFace : ny;
       if (g.hePorts && g.hePorts.length > 0) {
         for (const pi of g.hePorts) {
@@ -3538,8 +3573,9 @@
           }
         }
       } else {
-        for (let j = g.jWaferTop + 1; j < this.ny; j++) {
-          const f = (j - g.jWaferTop) / Math.max(1, this.ny - g.jWaferTop);
+        const jSeedTop = (g.isNestedBackside && g.hasMwbc && Number.isFinite(g.jMwbcBot)) ? g.jMwbcBot : this.ny;
+        for (let j = g.jWaferTop + 1; j < jSeedTop; j++) {
+          const f = (j - g.jWaferTop) / Math.max(1, jSeedTop - g.jWaferTop);
           const prof = 4 * f * (1 - f);
           for (let i = 1; i < this.nx; i++) {
             const uid = this.uIdx(i, j);
@@ -5655,7 +5691,9 @@
         this.geom.isNestedBackside ? '磁浮轉子 (Rotor · 寬環磁浮轉子)' : '磁浮轉子 (Magnetic Rotor)',
         '內嵌下燈頭 / 下石英窗 (106/114)',
         this.geom.hasRaisedReflectorPedestal ? '中央水冷反射台座與鍍鎳反射板 (330/335 · 5 mm 反射腔)' : '上水冷反射急冷板 (180)',
-        'MWBC 透明石英反射防護蓋板 (US9449858B2)',
+        this.geom.isNestedBackside
+          ? 'MWBC 多孔透明石英蓋板 (28 · 孔數孔徑未揭露，示意 · US9449858B2)'
+          : 'MWBC 透明石英反射防護蓋板 (US9449858B2)',
         '均勻環 (Uni Ring · 晶圓承載台階)',
         '支撐環 (Support Ring · 外延覆蓋至腔壁 3mm 間隙＋遮光肩部)',
         '加熱真空吸盤 (Heated Vacuum Chuck · 100–500°C 預熱 / 真空吸附)',
@@ -5690,10 +5728,22 @@
         ct === CELL_FLUID &&
         i >= this.geom.iExhInsL && i <= this.geom.iExhInsR &&
         j >= this.geom.jExhInsBot && j <= this.geom.jExhInsTop);
+      const inVulcanMwbcGap = !!(this.geom && this.geom.isNestedBackside && this.geom.hasMwbc &&
+        ct === CELL_FLUID &&
+        i >= this.geom.iMwbcL && i <= this.geom.iMwbcR &&
+        j >= this.geom.jMwbcGapBot && j <= this.geom.jMwbcGapTop);
+      const inVulcanMwbcHole = !!(this.geom && this.geom.isNestedBackside && this.geom.hasMwbc &&
+        ct === CELL_FLUID &&
+        i >= this.geom.iMwbcL && i <= this.geom.iMwbcR &&
+        j >= this.geom.jMwbcBot && j <= this.geom.jMwbcTop);
 
       let regionNameOut = inDsaExhInsert
         ? '排氣整流 Insert 區 (Door-side Exhaust Insert)'
-        : (inSvPocket ? svLabel : (inSvPlug ? '傳片閥凸台隔熱門 (Door Plug)' : (labels[ct] || 'Chamber')));
+        : (inVulcanMwbcGap
+          ? '反射板—MWBC 支撐間隙 Standoff Gap (44 · He 橫向擴散 · 推定)'
+          : (inVulcanMwbcHole
+            ? 'MWBC 蓋板穿孔流道 (28 · 孔數孔徑未揭露，示意 · He 經孔擴散推定)'
+            : (inSvPocket ? svLabel : (inSvPlug ? '傳片閥凸台隔熱門 (Door Plug)' : (labels[ct] || 'Chamber')))));
       let xMmOut = xMm;
 
       if (this.geom && this.geom.isPyraAnneal && this.geom.twinSites) {

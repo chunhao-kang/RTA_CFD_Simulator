@@ -4720,8 +4720,11 @@
 
       // Active Vulcan Upper Reflector 2-Hole Micro-He Quench status pill in top-right of Top View
       if (chCfg.heatingSide === 'bottom' && (s.heQuenchSccm || 0) > 0.5) {
-        const heTxt = `He ${Math.round(s.heQuenchSccm)} sccm (2孔)`;
-        ctx.font = '700 8.6px "SF Mono", "JetBrains Mono", monospace';
+        const heSccmTop = Math.round(s.heQuenchSccm);
+        const heTxt = cw < 520
+          ? (s.hasMwbc ? `He ${heSccmTop} sccm (2孔·推定)` : `He ${heSccmTop} sccm (2孔)`)
+          : (s.hasMwbc ? `He ${heSccmTop} sccm (反射板2孔→間隙·推定)` : `He ${heSccmTop} sccm (反射板2孔)`);
+        ctx.font = '700 8.5px "SF Mono", "JetBrains Mono", monospace';
         const hw = ctx.measureText(heTxt).width + 10;
         ctx.fillStyle = '#ecfeff';
         ctx.strokeStyle = '#0891b2';
@@ -4831,13 +4834,19 @@
         ? `300mm 晶圓 (平放 0 RPM) · Heated Chuck · 雷射線光束 Raster Scan（顯示帶寬 ~12mm · 物理寬 ${dsaSt ? Math.round(dsaSt.beamWidthUm) : 75}µm）`
         : (isNestedAnn
           ? (s.hasMwbc
-            ? `晶圓 · Uni/Support Ring · 3×頂針(r=${pinRLabel}mm·120°) · MWBC 蓋板 · P1–P7`
-            : `晶圓 · Uni/Support Ring · 3×頂針(r=${pinRLabel}mm·120°) · Support Cyl/Rotor · P1–P7`)
+            ? (cw < 480
+              ? `晶圓·支撐環·3×頂針·MWBC多孔蓋板(示意)·He反射板2孔(推定)·P1–P7`
+              : `晶圓 · Uni/Support Ring · 3×頂針(r=${pinRLabel}mm) · MWBC多孔蓋板(示意) · He反射板2孔→間隙(推定) · P1–P7`)
+            : `晶圓 · Uni/Support Ring · 3×頂針(r=${pinRLabel}mm·120°) · 反射板He2孔直出 · P1–P7`)
           : (s.hasMwbc && chCfg.id !== 'radiance_300'
             ? `晶圓 · Edge Ring/支撐筒 · Rotor Cover · 3×頂針孔(r=${pinRLabel}mm) · MWBC · P1–P7`
             : `晶圓與定位缺口 · Edge Ring · Rotor Cover · 3×頂針孔(r=${pinRLabel}mm·120°) · P1–P7`));
       const botY = Math.min(ch - 8, c.cy + c.rad + 18);
-      ctx.fillText(botTxt, c.cx, botY);
+      if (isNestedAnn) {
+        ctx.fillText(botTxt, c.cx, botY, Math.max(200, cw - 12));
+      } else {
+        ctx.fillText(botTxt, c.cx, botY);
+      }
 
       ctx.restore();
     }

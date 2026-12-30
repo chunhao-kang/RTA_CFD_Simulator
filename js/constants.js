@@ -208,7 +208,7 @@
       pressureTag: '常壓',
       image: 'assets/tools/vulcan.jpg',
       shortSpecs: ['300 mm', '背照', '常壓'],
-      summary: '下置內嵌式蜂巢燈頭消除圖案負載效應（PLE），搭配常壓四層旋轉支撐與上反射板 2 孔微量 He 急冷。',
+      summary: '下置內嵌式蜂巢燈頭消除圖案負載效應（PLE），搭配常壓四層旋轉支撐、多孔 MWBC 透明石英蓋板（孔數孔徑未揭露，示意）與上反射板 2 孔微量 He 急冷（經間隙與多孔蓋板擴散，推定）。',
       chamberArch: 'nested_backside', // US8939760B2 Fig. 1A / US8658947B2 Fig. 1 & 3: nested bottom lamphead inside enlarged levitated rotor & quartz support cylinder, stepped Support Ring extending to chamber wall (3 mm gap), external lead-screw stator lift
       isAtmospheric: true,   // Atmospheric-pressure RTP chamber (~740–780 Torr near 1 atm; NOT a low-P vacuum ISSG chamber!)
       minPressureTorr: 700,
@@ -255,7 +255,7 @@
       liftPinDiaMm: 3.2,               // 工程可調參數，非實測機台尺寸（石英／陶瓷頂針桿徑）
       liftPinTubeDiaMm: 6.0,           // 工程可調參數，非實測機台尺寸（下石英窗／燈頭內側 Lift Pin 導管／套筒外徑）
       liftPinAnglesDeg: [90, 210, 330],// 工程可調參數，非實測機台尺寸（120° 均佈方位角，避開 P1–P7 與 2 孔 He 急冷口）
-      description: '300mm AMAT Vantage® Vulcan® 常壓背照內嵌式 RTP（~760 Torr，US7414224B2 / US6280183B1 / US8939760B2）：下蜂巢燈頭（106）與完整無穿孔下石英窗（114）內嵌於四層旋轉支撐結構內徑中央——由下而上依序為寬環磁浮轉子（Rotor）→ 旋轉石英支撐筒（Support Cylinder）→ 外延階梯式支撐環（Support Ring，承載 Uni Ring 並一路向外延伸覆蓋整個外側環狀區域至距腔壁 3 mm 旋轉間隙，無固定式外側遮板，外側並具向下遮光肩部套住支撐筒外緣）→ 均勻環（Uni Ring，內側 2 mm 台階承載晶圓且上表面與晶圓齊平）；上置全寬平齊水冷反射急冷板（180）含 7 點上視高溫計、2 孔微量 He 急冷（50–500 sccm）與可選配 MWBC 透明石英反射防護蓋板（US9449858B2）；實機無下腔吹掃（Low Purge）。3 支固定式石英頂針（144）立於下石英窗上方，晶圓交接靠旋轉支撐總成／磁浮轉子升降完成。'
+      description: '300mm AMAT Vantage® Vulcan® 常壓背照內嵌式 RTP（~760 Torr，US7414224B2 / US6280183B1 / US8939760B2）：下蜂巢燈頭（106）與完整無穿孔下石英窗（114）內嵌於四層旋轉支撐結構內徑中央——由下而上依序為寬環磁浮轉子（Rotor）→ 旋轉石英支撐筒（Support Cylinder）→ 外延階梯式支撐環（Support Ring，承載 Uni Ring 並一路向外延伸覆蓋整個外側環狀區域至距腔壁 3 mm 旋轉間隙，無固定式外側遮板，外側並具向下遮光肩部套住支撐筒外緣）→ 均勻環（Uni Ring，內側 2 mm 台階承載晶圓且上表面與晶圓齊平）；上置全寬平齊水冷反射急冷板（180）含 7 點上視高溫計、2 孔微量 He 急冷（50–500 sccm；He 孔僅開於反射板 180 底面，未貫穿 MWBC）與可選配 MWBC 多孔透明石英蓋板（28，孔數孔徑未揭露，示意，US9449858B2）——安裝 MWBC 時 He 出口落於反射板與 MWBC 間之支撐間隙（44），沿間隙橫向擴散後經 MWBC 多孔散出至晶圓上方（推定）；未安裝 MWBC 時 He 由反射板底面直出；實機無下腔吹掃（Low Purge）。3 支固定式石英頂針（144）立於下石英窗上方，晶圓交接靠旋轉支撐總成／磁浮轉子升降完成。'
     },
     radiance_300: {
       id: 'radiance_300',
@@ -1493,7 +1493,7 @@
       waferTempC: 1050,
       windowTempC: 60,
       rpm: 240,
-      note: 'Vulcan 背照式 RTP 奠基專利（760 Torr 常壓）：下置燈頭照射無圖案晶圓背面消除 PLE，晶圓置於 Uni Ring（均勻環）內側 2 mm 承載台階且由下方 Support Ring 與支撐筒承托，上反射板構成黑體腔並於尖峰後由 2 孔注入微量 He 加速降溫。'
+      note: 'Vulcan 背照式 RTP 奠基專利（760 Torr 常壓）：下置燈頭照射無圖案晶圓背面消除 PLE，晶圓置於 Uni Ring（均勻環）內側 2 mm 承載台階且由下方 Support Ring 與支撐筒承托，上反射板（180）構成黑體腔並於尖峰後由反射板 2 孔注入微量 He（裝 MWBC 時出口於反射板—MWBC 間隙並經多孔石英蓋板擴散至晶圓上方，推定）加速降溫。'
     },
     us8939760: {
       id: 'us8939760',
@@ -1511,7 +1511,7 @@
       waferTempC: 1050,
       windowTempC: 55,
       rpm: 240,
-      note: '常壓 760 Torr 背照式快冷尖峰退火：上置水冷反射急冷板搭配峰溫後切換 10 SLM 高流與上反射板微量 He 導熱，大幅縮短 T_peak−50°C 尖峰停留時間。'
+      note: '常壓 760 Torr 背照式快冷尖峰退火：上置水冷反射急冷板（180）搭配峰溫後切換 10 SLM 高流與反射板 2 孔微量 He 急冷（裝 MWBC 時由反射板底面注入支撐間隙並經多孔石英蓋板擴散至晶圓上方，推定），大幅縮短 T_peak−50°C 尖峰停留時間。'
     },
     us8222574: {
       id: 'us8222574',
@@ -3374,7 +3374,7 @@
       peakSpec: isSpike
         ? `${Math.round(peakT)} °C · 尖峰寬 ${sharpWidth.toFixed(1)}s`
         : baseSpec.peakSpec,
-      flowRationale: `${baseSpec.flowRationale} 〔Vulcan 反射板 2 孔微量 He 急冷 · US8980767B2 / US8939760B2〕峰溫結束瞬間由上反射板 2 個對稱氣孔注入 ${heSccm} sccm（0.3 SLM）微量 He（維持 ΔP < 2 Torr 不吹動晶圓），於緊密腔間隙形成高導熱 He 邊界層使降溫斜率提升至 −${newCoolRate} °C/s，將尖峰寬度（T_peak−50°C）由 ${baseWidth.toFixed(1)} s 縮短至 ${sharpWidth.toFixed(1)} s。`
+      flowRationale: `${baseSpec.flowRationale} 〔Vulcan 反射板 2 孔微量 He 急冷 · US8980767B2 / US8939760B2〕峰溫結束瞬間由上反射板（180）2 個對稱氣孔注入 ${heSccm} sccm（0.3 SLM）微量 He（維持 ΔP < 2 Torr 不吹動晶圓）；安裝 MWBC 多孔透明石英蓋板（孔數孔徑未揭露，示意）時，He 出口落於反射板與 MWBC 間之支撐間隙並沿間隙橫向擴散，再經 MWBC 多孔散出至晶圓上方（推定）；未安裝 MWBC 時則由反射板底面直出，於緊密腔間隙形成高導熱 He 邊界層使降溫斜率提升至 −${newCoolRate} °C/s，將尖峰寬度（T_peak−50°C）由 ${baseWidth.toFixed(1)} s 縮短至 ${sharpWidth.toFixed(1)} s。`
     });
   }
 

@@ -1418,8 +1418,8 @@
       el.mwbcInfoLine.textContent = ch.id === 'radiance_300'
         ? ''
         : hasMwbc
-        ? `透明石英反射防護蓋板 (支撐間隙 ~1.3mm · 面溫 ~${covT}°C)`
-        : '標準金屬反射板（未安裝透明石英防護蓋板）';
+        ? `多孔透明石英蓋板 (孔數孔徑未揭露，示意 · He經間隙→多孔推定 · 面溫 ~${covT}°C)`
+        : '標準金屬反射板（未安裝 MWBC · He 2孔由反射板底面直出）';
     }
 
     el.gasSelect.value = p.gasId;
@@ -1690,7 +1690,7 @@
         max: 500,
         step: 10,
         disabled: !isVulcan,
-        title: isVulcan ? 'Vulcan 上反射板 2 孔 He 急冷 (0–500 sccm)' : 'Radiance 腔體無上反射板 He 急冷孔'
+        title: isVulcan ? 'Vulcan 上反射板(180) 2 孔 He 急冷 (0–500 sccm；裝 MWBC 時經間隙→多孔蓋板擴散，推定)' : 'Radiance 腔體無上反射板 He 急冷孔'
       }));
 
       const tdDel = document.createElement('td');

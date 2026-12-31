@@ -1,10 +1,10 @@
 # RTA / RTP / FLA / LSA — 2D Coupled CFD Workbench · v95
 
-[![Live Demo (GitHub Pages)](https://img.shields.io/badge/Live_Demo-GitHub_Pages-1d4ed8?style=flat-square)](https://chunhao-kang.github.io/amat-rtp-cfd-simulator/)
+[![Live Demo (GitHub Pages)](https://img.shields.io/badge/Live_Demo-GitHub_Pages-1d4ed8?style=flat-square)](https://chunhao-kang.github.io/RTA_CFD_Simulator/)
 
 零外部相依（Zero-Dependency）純瀏覽器即時 2D 耦合計算流體力學（CFD）與多區輻射／雙面線性燈／氙氣閃光退火（FLA）／CO₂ 10.6 µm 雷射尖峰退火（LSA）／毫秒雷射／雙區電阻熱控模擬平台，涵蓋 **Applied Materials (AMAT) 300 mm Vantage® Vulcan®（常壓背照內嵌式 RTP）**、**AMAT Centura® Radiance®（真空／全壓正照式 RTP）**、**Vantage® Astra™ DSA（毫秒級連續波雷射動態表面退火）**、**Producer® Pyra® Anneal（Gershwin，MOL/BEOL 低中溫長溫電阻加熱退火）**、**Mattson Helios® XP（300 mm 雙面線性鹵素燈薄型石英腔常壓 RTP）**、**SCREEN LA-3000-F（300 mm 氙氣閃光燈退火 Flash Lamp Annealer, FLA）** 與 **Veeco LSA101®（300 mm 開放式常壓純單光束 Rofin CO₂ 10.6 µm 雷射尖峰退火 Laser Spike Anneal, LSA）** 共 7 台 300 mm 機型，支援同步剖面（`x–y`）與上視（`x–z`）流場求解、7 區 RTP PID、Helios® XP 雙面 DTEC 與 Ripple™ 主動放射率補償／MBC、SCREEN LA-3000-F 兩段式預熱＋毫秒氙氣閃光 1D 深度熱模型、Veeco LSA101® 開放常壓純單光束 Rofin CO₂ 10.6 µm 布魯斯特角 1D 深度熱模型（含雙迴路 L1/L2 PID 與 4 層加熱吸盤／水冷 Skirt 500／Lift Pins 700）、1D 深度解析毫秒雷射熱傳導與 Raster Scan、Pyra 雙區電阻加熱盤熱模型、真實切向旋流（`u_θ`）與無下腔吹掃的封閉下腔、統一物理時間軸、34 組原廠專利／製程配方、自訂多步驟 Recipe 編輯器與 RCA 異常／故障注入分析。
 
-👉 **線上直接開啟模擬器**：https://chunhao-kang.github.io/amat-rtp-cfd-simulator/
+👉 **線上直接開啟模擬器**：https://chunhao-kang.github.io/RTA_CFD_Simulator/
 
 ## 本機啟動方式
 
@@ -15,7 +15,7 @@
    ```
    隨後於瀏覽器開啟 `http://127.0.0.1:8765/`。
 2. **直接開啟**：直接以 Chrome / Safari / Edge 開啟 `index.html` 亦可運行。
-3. **離線單檔**：直接以瀏覽器開啟 `dist/RTA_CFD_Simulator.html`，已內嵌 CSS、全部 JS 與 4 張原廠機台照片，不需伺服器即可離線使用。
+3. **離線單檔**：直接以瀏覽器開啟 `dist/RTA_CFD_Simulator.html`，已內嵌 CSS、全部 JS 與 7 張原廠機台照片，不需伺服器即可離線使用。
 
 ## 支援 300 mm 腔體架構與機台圖庫切換介面
 

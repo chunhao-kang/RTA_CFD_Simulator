@@ -820,7 +820,9 @@
 
       // Vertical indices (j=0 chamber floor / bottom reflector, j=ny-1 top ceiling / upper quartz window)
       const jWaferBot = Math.max(8, Math.round((gMm.waferBotMm * 1e-3) / this.dy));
-      const waferCellsY = Math.max(2, Math.round((ch.waferThickMm * 1e-3) / this.dy));
+      const waferCellsY = isLaserDsa
+        ? Math.max(1, Math.round((ch.waferThickMm * 1e-3) / this.dy))
+        : Math.max(2, Math.round((ch.waferThickMm * 1e-3) / this.dy));
       const jWaferTop = Math.min(ny - 12, jWaferBot + waferCellsY - 1);
       const ledgeCellsY = Math.max(1, Math.round((gMm.ledgeThickMm * 1e-3) / this.dy));
       const jLedgeBot = Math.max(6, jWaferBot - ledgeCellsY);
@@ -2110,12 +2112,32 @@
           }
         }
 
-        // Left Door-side Exhaust Flow-Straightening Insert (porous baffle seated immediately inside i = iChamL)
-        const exhInsWidthCells = Math.max(6, Math.round(8.0e-3 / this.dx));
-        const iExhInsL = iChamL;
-        const iExhInsR = Math.min(iWaferL - 4, iChamL + exhInsWidthCells - 1);
-        const jExhInsBot = jExhBotDsa;
-        const jExhInsTop = jExhTopDsa;
+        // 5. Astra DSA Open-Top Quartz Riverbed Flow-Guide Insert (v98, 開放式塊狀石英河道導流槽):
+        //    - NO flat perforated cover plate over the left Door-side Exhaust mouth (hasExhaustInsert = false).
+        //    - Solid machined quartz trough bed + chamfered upstream entry ramp seated on the left flush deck
+        //      between Heated Vacuum Chuck (6 mm clearance) and left Slit Valve / Door-side Exhaust sill (j = jWaferBot..jExhBotDsa-1),
+        //      forming the floor of the open-top riverbed channel (flanking quartz riverbanks rise symmetrically in Top View x-z!).
+        const iQuartzL = iChamL;
+        const iQuartzR = Math.max(iChamL + 16, iChuckL - Math.max(5, Math.round(6.0e-3 / this.dx)));
+        const jQuartzBot = jWaferBot;
+        const jQuartzBedTop = Math.max(jQuartzBot, jExhBotDsa - 1);
+        const jQuartzBankTop = Math.min(jExhTopDsa - 2, jExhBotDsa + Math.round((jExhTopDsa - jExhBotDsa) * 0.68));
+        const rampCols = Math.max(4, Math.min(8, Math.round(6.0e-3 / this.dx)));
+        for (let i = iQuartzL; i <= iQuartzR; i++) {
+          const isRamp = i > (iQuartzR - rampCols);
+          const jTopLoc = isRamp ? jQuartzBot : jQuartzBedTop;
+          for (let j = jQuartzBot; j <= jTopLoc; j++) {
+            const id = this.idx(i, j);
+            if (this.cellType[id] === CELL_FLUID) {
+              this.cellType[id] = CELL_WALL;
+            }
+          }
+        }
+
+        const iExhInsL = -1;
+        const iExhInsR = -1;
+        const jExhInsBot = -1;
+        const jExhInsTop = -1;
 
         this.geom = {
           W: this.W,
@@ -2128,8 +2150,10 @@
           geomMm: gMm,
           chamberArch: 'laser_dsa',
           isLaserDsa: true,
-          hasExhaustInsert: true,
+          hasExhaustInsert: false,
           iExhInsL, iExhInsR, jExhInsBot, jExhInsTop,
+          hasQuartzFlowGuide: true,
+          iQuartzL, iQuartzR, jQuartzBot, jQuartzBedTop, jQuartzBankTop,
           isNestedBackside: false,
           isFourLayer: false,
           hasRotorCover: false,
@@ -5924,6 +5948,14 @@
         ct === CELL_FLUID &&
         i >= this.geom.iExhInsL && i <= this.geom.iExhInsR &&
         j >= this.geom.jExhInsBot && j <= this.geom.jExhInsTop);
+      const inDsaQuartzBed = !!(this.geom && this.geom.isLaserDsa && this.geom.hasQuartzFlowGuide &&
+        ct === CELL_WALL &&
+        i >= this.geom.iQuartzL && i <= this.geom.iQuartzR &&
+        j >= this.geom.jQuartzBot && j <= this.geom.jQuartzBedTop);
+      const inDsaQuartzChannel = !!(this.geom && this.geom.isLaserDsa && this.geom.hasQuartzFlowGuide &&
+        ct === CELL_FLUID &&
+        i >= this.geom.iQuartzL && i <= this.geom.iQuartzR &&
+        j > this.geom.jQuartzBedTop && j <= this.geom.jExhSideTop);
       const inVulcanMwbcGap = !!(this.geom && this.geom.isNestedBackside && this.geom.hasMwbc &&
         ct === CELL_FLUID &&
         i >= this.geom.iMwbcL && i <= this.geom.iMwbcR &&
@@ -5948,17 +5980,21 @@
 
       let regionNameOut = inDsaExhInsert
         ? '排氣整流 Insert 區 (Door-side Exhaust Insert)'
-        : (inVulcanMwbcGap
-          ? '反射板—MWBC 支撐間隙 Standoff Gap (44 · He 橫向擴散 · 推定)'
-          : (inVulcanMwbcHole
-            ? 'MWBC 蓋板穿孔流道 (28 · 孔數孔徑未揭露，示意 · He 經孔擴散推定)'
-            : (inRadGrooveFluid
-              ? '腔體環形轉子凹槽 (Chamber Annular Rotor Groove 444 · 非接觸磁浮真空空間)'
-              : (inRadStatorBay
-                ? '外部磁浮定子室與線圈 (External Magnetic Stator 130/448 · 大氣側)'
-                : (inRadGrooveWall
-                  ? '腔體轉子凹槽不鏽鋼薄壁／安裝台階 (Chamber Groove Wall 108 / Ledge 134)'
-                  : (inSvPocket ? svLabel : (inSvPlug ? '傳片閥凸台隔熱門 (Door Plug)' : (labels[ct] || 'Chamber'))))))));
+        : (inDsaQuartzBed
+          ? '塊狀透明石英導流槽底 (Quartz Flow-Guide Insert · 河道槽塊示意)'
+          : (inDsaQuartzChannel
+            ? '開放式石英河道導流通道 (Quartz Flow-Guide Channel · 通往左側排氣口)'
+            : (inVulcanMwbcGap
+              ? '反射板—MWBC 支撐間隙 Standoff Gap (44 · He 橫向擴散 · 推定)'
+              : (inVulcanMwbcHole
+                ? 'MWBC 蓋板穿孔流道 (28 · 孔數孔徑未揭露，示意 · He 經孔擴散推定)'
+                : (inRadGrooveFluid
+                  ? '腔體環形轉子凹槽 (Chamber Annular Rotor Groove 444 · 非接觸磁浮真空空間)'
+                  : (inRadStatorBay
+                    ? '外部磁浮定子室與線圈 (External Magnetic Stator 130/448 · 大氣側)'
+                    : (inRadGrooveWall
+                      ? '腔體轉子凹槽不鏽鋼薄壁／安裝台階 (Chamber Groove Wall 108 / Ledge 134)'
+                      : (inSvPocket ? svLabel : (inSvPlug ? '傳片閥凸台隔熱門 (Door Plug)' : (labels[ct] || 'Chamber'))))))))));
       let xMmOut = xMm;
 
       if (this.geom && this.geom.isPyraAnneal && this.geom.twinSites) {

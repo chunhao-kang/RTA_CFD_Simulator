@@ -1144,7 +1144,7 @@
         } else {
           el.bottomRightTitle.textContent = dsaShowSpecTable
             ? 'Table 1  DSA 製程功能與規格說明'
-            : 'Fig. 3  尖峰瞬間深度溫度剖面 T(z) (0–775 µm)';
+            : 'Fig. 3  尖峰瞬間深度溫度剖面 T(z) (0–780 µm)';
         }
       }
     } else {

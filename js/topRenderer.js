@@ -2682,58 +2682,119 @@
           ctx.stroke();
         }
 
-        // Left 9 o'clock Door-side Exhaust Flow-Straightening Insert (arcuate porous baffle inside exit arc)
+        // Left 9 o'clock Open-Top Quartz Riverbed Flow-Guide Block (v98, 塊狀透明石英河道導流槽):
+        //   - Outer arc hugs left chamber wall (rOuter); inner arc clears Heated Vacuum Chuck (rInner).
+        //   - Two curved solid quartz embankments flank an OPEN converging central riverbed channel
+        //     leading straight into the 100% unobstructed Door-side Exhaust arc (NO flat perforated plate!).
         const exArcRad = (s.exhaustArcDeg || 20) * (Math.PI / 180);
-        if (s.hasExhaustInsert && s.exhaustInsert) {
-          const insHalfRad = s.exhaustInsert.halfAngleRad || (exArcRad + 0.05);
-          const physRInPx = c.rad * (s.exhaustInsert.rInner / s.R);
-          const rInsOutPx = c.rad - 0.6;
-          const rInsInPx = Math.max(chuckR + 3, Math.min(rInsOutPx - 6.5, physRInPx));
-          const aStart = Math.PI - insHalfRad;
-          const aEnd = Math.PI + insHalfRad;
+        if (s.hasQuartzFlowGuide && s.quartzFlowGuide) {
+          const qg = s.quartzFlowGuide;
+          const rInPx = c.rad * (qg.rInner / s.R);
+          const rOutPx = c.rad - 0.5;
+          const bankOutRad = qg.bankOuterRad || (58 * Math.PI / 180);
+          const mouthRad = qg.mouthHalfRad || (42 * Math.PI / 180);
+          const wMouthPx = qg.wMouthHalf * pxPerM;
+          const wExitPx = qg.wExitHalf * pxPerM;
+          const nPts = 18;
 
-          // Annular sector body of porous Exhaust Insert
-          ctx.beginPath();
-          ctx.arc(c.cx, c.cy, rInsOutPx, aStart, aEnd, false);
-          ctx.arc(c.cx, c.cy, rInsInPx, aEnd, aStart, true);
-          ctx.closePath();
-          ctx.fillStyle = 'rgba(237, 233, 254, 0.78)';
-          ctx.fill();
-
-          // Horizontal flow-straightening vane channels + pore dots clipped cleanly inside the arcuate insert
-          ctx.save();
-          ctx.clip();
-          const nVanes = 7;
-          const rMidPx = 0.5 * (rInsInPx + rInsOutPx);
-          for (let vk = 0; vk < nVanes; vk++) {
-            const frac = (vk + 0.5) / nVanes;
-            const ang = aStart + frac * (aEnd - aStart);
-            const yV = c.cy + Math.sin(ang) * rMidPx;
-            const dyV = yV - c.cy;
-            const xOut = c.cx - Math.sqrt(Math.max(0, rInsOutPx * rInsOutPx - dyV * dyV));
-            const xIn = c.cx - Math.sqrt(Math.max(0, rInsInPx * rInsInPx - dyV * dyV));
-            if (xIn > xOut + 2.0) {
-              ctx.strokeStyle = 'rgba(76, 29, 149, 0.72)';
-              ctx.lineWidth = 1.0;
-              ctx.beginPath();
-              ctx.moveTo(xOut + 0.6, yV);
-              ctx.lineTo(xIn - 0.6, yV);
-              ctx.stroke();
+          const buildBankPoints = (signY) => {
+            // signY = -1 (upper bank, ~9:40–10:55) or +1 (lower bank, ~7:05–8:20)
+            // Inner bell-mouth riverbed curve from rInPx -> rOutPx
+            const innerCurve = [];
+            for (let k = 0; k <= nPts; k++) {
+              const t = k / nPts;
+              const rCur = rInPx + t * (rOutPx - rInPx);
+              const sCurve = 0.5 - 0.5 * Math.cos(Math.PI * t);
+              const halfZ = wMouthPx * (1 - sCurve) + wExitPx * sCurve;
+              const sinA = Math.min(0.98, halfZ / Math.max(1, rCur));
+              const cosA = Math.sqrt(Math.max(0, 1 - sinA * sinA));
+              innerCurve.push([c.cx - rCur * cosA, c.cy + signY * rCur * sinA]);
             }
-            ctx.fillStyle = '#4c1d95';
-            ctx.beginPath();
-            ctx.arc(c.cx + Math.cos(ang) * rMidPx, c.cy + Math.sin(ang) * rMidPx, 1.05, 0, Math.PI * 2);
-            ctx.fill();
-          }
+            return innerCurve;
+          };
+
+          // 1. Subtle translucent quartz riverbed floor across the open central converging channel
+          const upCurve = buildBankPoints(-1);
+          const dnCurve = buildBankPoints(1);
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(c.cx, c.cy, rInPx, Math.PI - mouthRad, Math.PI + mouthRad, false);
+          for (let k = 0; k < upCurve.length; k++) ctx.lineTo(upCurve[k][0], upCurve[k][1]);
+          ctx.arc(c.cx, c.cy, rOutPx, Math.PI + exArcRad, Math.PI - exArcRad, true);
+          for (let k = dnCurve.length - 1; k >= 0; k--) ctx.lineTo(dnCurve[k][0], dnCurve[k][1]);
+          ctx.closePath();
+          ctx.fillStyle = 'rgba(186, 230, 253, 0.14)';
+          ctx.fill();
+          // Faint curved upstream lip showing the sculpted quartz trough floor entrance facing wafer/chuck
+          ctx.strokeStyle = 'rgba(125, 211, 252, 0.55)';
+          ctx.setLineDash([3, 3]);
+          ctx.lineWidth = 0.9;
+          ctx.beginPath();
+          ctx.arc(c.cx, c.cy, rInPx, Math.PI - mouthRad, Math.PI + mouthRad, false);
+          ctx.stroke();
+          ctx.setLineDash([]);
           ctx.restore();
 
-          ctx.strokeStyle = '#5b21b6';
-          ctx.lineWidth = 1.25;
-          ctx.stroke();
+          // 2. Sculpted Solid Transparent Quartz Riverbanks (upper & lower flanking blocks)
+          for (const signY of [-1, 1]) {
+            const curve = buildBankPoints(signY);
+            ctx.save();
+            ctx.beginPath();
+            if (signY < 0) {
+              // Upper bank: outer wall arc from (PI + exArcRad) -> (PI + bankOutRad), inner chuck-side arc back to mouthRad, then inner bell-mouth curve back to wall
+              ctx.arc(c.cx, c.cy, rOutPx, Math.PI + exArcRad, Math.PI + bankOutRad, false);
+              ctx.arc(c.cx, c.cy, rInPx, Math.PI + bankOutRad, Math.PI + mouthRad, true);
+              for (let k = 0; k < curve.length; k++) ctx.lineTo(curve[k][0], curve[k][1]);
+            } else {
+              // Lower bank: outer wall arc from (PI - bankOutRad) -> (PI - exArcRad), then inner bell-mouth curve back to rInPx, then inner chuck-side arc back to bankOutRad
+              ctx.arc(c.cx, c.cy, rOutPx, Math.PI - bankOutRad, Math.PI - exArcRad, false);
+              for (let k = curve.length - 1; k >= 0; k--) ctx.lineTo(curve[k][0], curve[k][1]);
+              ctx.arc(c.cx, c.cy, rInPx, Math.PI - mouthRad, Math.PI - bankOutRad, true);
+            }
+            ctx.closePath();
 
-          this.dsaTopExhInsRIn = rInsInPx;
-          this.dsaTopExhInsHalfRad = insHalfRad;
+            const qBankGrad = ctx.createLinearGradient(c.cx - rOutPx, c.cy, c.cx - rInPx * 0.5, c.cy);
+            qBankGrad.addColorStop(0.0, 'rgba(125, 211, 252, 0.88)');
+            qBankGrad.addColorStop(0.45, 'rgba(224, 242, 254, 0.90)');
+            qBankGrad.addColorStop(1.0, 'rgba(186, 230, 253, 0.85)');
+            ctx.fillStyle = qBankGrad;
+            ctx.fill();
+
+            // Subtle optical quartz glass specular diagonal hatching inside each solid bank
+            ctx.save();
+            ctx.clip();
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.48)';
+            ctx.lineWidth = 0.9;
+            for (let d = -c.rad; d < c.rad; d += 9) {
+              ctx.beginPath();
+              ctx.moveTo(c.cx - rOutPx - 4, c.cy + d);
+              ctx.lineTo(c.cx - rInPx * 0.3, c.cy + d - 28);
+              ctx.stroke();
+            }
+            ctx.restore();
+
+            ctx.strokeStyle = '#0284c7';
+            ctx.lineWidth = 1.3;
+            ctx.stroke();
+
+            // Crisp bright inner riverbank highlight guiding the eye along the converging channel
+            ctx.strokeStyle = '#e0f2fe';
+            ctx.lineWidth = 1.1;
+            ctx.beginPath();
+            for (let k = 0; k < curve.length; k++) {
+              if (k === 0) ctx.moveTo(curve[k][0], curve[k][1]);
+              else ctx.lineTo(curve[k][0], curve[k][1]);
+            }
+            ctx.stroke();
+            ctx.restore();
+          }
+
+          this.dsaTopQuartzRIn = rInPx;
+          this.dsaTopQuartzROut = rOutPx;
+          this.dsaTopQuartzBankRad = bankOutRad;
+          this.dsaTopExhInsRIn = null;
         } else {
+          this.dsaTopQuartzRIn = null;
           this.dsaTopExhInsRIn = null;
         }
 
@@ -4667,38 +4728,36 @@
         ctx.fillText('VACUUM CHUCK (0 RPM)', c.cx, chuckLblY);
         ctx.restore();
 
-        // Compact Exhaust Insert callout cleanly placed in lower-left interior quadrant (zero overlap with Door-side Exh / +2.0T Gauge)
-        if (s.hasExhaustInsert && Number.isFinite(this.dsaTopExhInsRIn)) {
+        // Compact Quartz Riverbed Flow-Guide callout cleanly placed in lower-left quadrant (zero overlap with Door-side Exh / +2.0T Gauge)
+        if (s.hasQuartzFlowGuide && Number.isFinite(this.dsaTopQuartzRIn)) {
           ctx.save();
-          const insTxt = 'Exhaust Insert';
-          ctx.font = '700 7.5px "SF Mono", "JetBrains Mono", monospace';
-          const itw = ctx.measureText(insTxt).width + 8;
-          const insHalfRad = this.dsaTopExhInsHalfRad || 0.4;
-          const rAnchor = 0.5 * (this.dsaTopExhInsRIn + c.rad);
-          const ancAng = Math.PI - insHalfRad * 0.72; // lower-left edge of left 9 o'clock insert (canvas +y is down -> sin > 0)
+          const qTxt = 'Quartz 導流河道 (示意)';
+          ctx.font = '700 7.3px "Helvetica Neue", "Inter", "PingFang TC", sans-serif';
+          const qtw = ctx.measureText(qTxt).width + 8;
+          const rAnchor = 0.52 * (this.dsaTopQuartzRIn + (this.dsaTopQuartzROut || c.rad));
+          const ancAng = Math.PI - 0.68; // lower-left quartz embankment (~7:45 o'clock, canvas +y down -> sin > 0)
           const ancX = c.cx + Math.cos(ancAng) * rAnchor;
           const ancY = c.cy + Math.sin(ancAng) * rAnchor;
 
-          const pillCx = Math.min(c.cx - itw * 0.5 - 8, Math.max(c.cx - c.rad * 0.80 + itw * 0.5, c.cx - c.rad * 0.46));
-          const pillY = c.cy + Math.min(c.rad * 0.64, Math.max(leftExhHalfH + 14, c.rad * 0.48));
-          const pillX = pillCx - itw * 0.5;
+          const pillX = Math.max(6, Math.min(c.cx - qtw - 10, c.cx - c.rad * 0.94));
+          const pillY = Math.min(ch - 26, c.cy + c.rad * 0.86);
 
-          ctx.strokeStyle = '#5b21b6';
+          ctx.strokeStyle = '#0284c7';
           ctx.lineWidth = 0.95;
           ctx.beginPath();
-          ctx.moveTo(pillX + 6, pillY - 6.5);
-          ctx.lineTo(ancX + 1.5, ancY + 1.5);
+          ctx.moveTo(pillX + qtw * 0.55, pillY - 6.5);
+          ctx.lineTo(ancX, ancY);
           ctx.stroke();
 
-          ctx.fillStyle = 'rgba(245, 243, 255, 0.95)';
-          ctx.strokeStyle = '#6d28d9';
+          ctx.fillStyle = 'rgba(240, 249, 255, 0.96)';
+          ctx.strokeStyle = '#0284c7';
           ctx.lineWidth = 0.95;
-          this.roundRect(ctx, pillX, pillY - 6.5, itw, 13, 2);
+          this.roundRect(ctx, pillX, pillY - 6.5, qtw, 13, 2);
           ctx.fill();
           ctx.stroke();
-          ctx.fillStyle = '#4c1d95';
+          ctx.fillStyle = '#0369a1';
           ctx.textAlign = 'center';
-          ctx.fillText(insTxt, pillCx, pillY + 0.3);
+          ctx.fillText(qTxt, pillX + qtw * 0.5, pillY + 0.3);
           ctx.restore();
         }
 
@@ -4709,7 +4768,7 @@
         const dsaSt = s.dsaThermalModel ? s.dsaThermalModel.getState() : null;
         const botY = Math.min(ch - 8, c.cy + c.rad + 18);
         ctx.fillText(
-          `腔外移動式 Gantry 垂直雷射掃描 · 右側 Gas Inlet (3時) → 左側 Exhaust Insert 整流排氣 (9時) · 光束寬 ${dsaSt ? Math.round(dsaSt.beamWidthUm) : 75}µm`,
+          `腔外移動式 Gantry 垂直雷射掃描 · 右側 Gas Inlet (3時) → 左側 Quartz 河道導流塊 → Door-side Exhaust (9時) · 780µm 晶圓`,
           c.cx,
           botY,
           Math.max(160, cw - 12)

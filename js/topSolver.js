@@ -51,9 +51,13 @@
       this.cellType = new Uint8Array(this.nCells);
       this.regionType = new Uint8Array(this.nCells);
       this.baseRingSink = new Uint8Array(this.nCells);
-      this.exhaustInsertMask = new Uint8Array(this.nCells); // Astra DSA Door-side Exhaust Flow-Straightening Insert mask
+      this.exhaustInsertMask = new Uint8Array(this.nCells); // Legacy DSA perforated insert mask (unused in v98)
       this.hasExhaustInsert = false;
       this.exhaustInsert = null;
+      this.quartzGuideMask = new Uint8Array(this.nCells);   // Astra DSA (v98): Solid quartz riverbed side-bank cells
+      this.quartzChannelMask = new Uint8Array(this.nCells); // Astra DSA (v98): Open converging quartz riverbed channel cells
+      this.hasQuartzFlowGuide = false;
+      this.quartzFlowGuide = null;
       this.inletSource = new Float32Array(this.nCells); // Volumetric depth-averaged Gas Insert source (1/s)
       this.purgeSource = new Float32Array(this.nCells); // Volumetric depth-averaged Lower-Cavity Purge upwelling along 360° rotating gap (1/s)
       this.uFlag = new Uint8Array(this.nU);
@@ -659,6 +663,10 @@
       this.exhaustInsertMask.fill(0);
       this.hasExhaustInsert = false;
       this.exhaustInsert = null;
+      this.quartzGuideMask.fill(0);
+      this.quartzChannelMask.fill(0);
+      this.hasQuartzFlowGuide = false;
+      this.quartzFlowGuide = null;
       this.inletSource.fill(0);
       this.purgeSource.fill(0);
 
@@ -698,6 +706,57 @@
       const exhaustHalfAngle = this.exhaustArcDeg * (Math.PI / 180);
       const dsaInletHalfAngle = this.dsaInletArcDeg * (Math.PI / 180);
       const flaInletHalfAngle = this.flaInletArcDeg * (Math.PI / 180);
+
+      // Astra DSA (v98): Sculpted Open-Top Quartz Riverbed Flow-Guide Block near Left 9 o'clock Slit Valve / Door-side Exhaust
+      //   - Outer arc hugs chamber inner wall (rFluidMax); inner arc keeps 6 mm clearance outside Heated Vacuum Chuck (rGuideIn).
+      //   - Central open converging river channel (河道) smoothly funnels gas from wide wafer-side mouth (±42°)
+      //     directly into the 100% open Door-side Exhaust opening (±20°), with NO flat perforated cover plate!
+      //   - Flanking upper & lower curved quartz embankments (up to ±58°) are solid TOP_WALL boundaries in CFD.
+      if (this.isLaserDsa) {
+        const rGuideIn = Math.min(rFluidMax - 0.020, this.Rchuck + 0.006);
+        const rGuideOut = rFluidMax;
+        const bankOuterRad = 58 * (Math.PI / 180);
+        const mouthHalfRad = 42 * (Math.PI / 180);
+        const wMouthHalf = rGuideIn * Math.sin(mouthHalfRad);
+        const wExitHalf = rGuideOut * Math.sin(exhaustHalfAngle);
+        let bankCount = 0;
+
+        for (let j = 0; j < n; j++) {
+          const z = (j + 0.5) * this.dx - cz;
+          for (let i = 0; i < n; i++) {
+            const id = this.idx(i, j);
+            if (this.cellType[id] !== TOP_FLUID) continue;
+            const x = (i + 0.5) * this.dx - cx;
+            if (x >= 0) continue;
+            const r = Math.hypot(x, z);
+            if (r < rGuideIn || r > rGuideOut) continue;
+            const angFromNegX = Math.abs(Math.atan2(z, -x));
+            if (angFromNegX > bankOuterRad) continue;
+            const t = Math.max(0, Math.min(1, (r - rGuideIn) / Math.max(1e-6, rGuideOut - rGuideIn)));
+            const sCurve = 0.5 - 0.5 * Math.cos(Math.PI * t);
+            const halfChanZ = wMouthHalf * (1 - sCurve) + wExitHalf * sCurve;
+            if (Math.abs(z) > halfChanZ) {
+              this.cellType[id] = TOP_WALL;
+              this.quartzGuideMask[id] = 1;
+              bankCount++;
+            } else {
+              this.quartzChannelMask[id] = 1;
+            }
+          }
+        }
+        if (bankCount > 0) {
+          this.hasQuartzFlowGuide = true;
+          this.quartzFlowGuide = {
+            rInner: rGuideIn,
+            rOuter: rGuideOut,
+            bankOuterRad,
+            mouthHalfRad,
+            exhaustHalfAngle,
+            wMouthHalf,
+            wExitHalf
+          };
+        }
+      }
 
       // Face flags
       this.uFlag.fill(TFACE_SOLID);
@@ -793,50 +852,11 @@
       this.rFluidMax = rFluidMax;
       this.rSinkInner = rFluidMax;
 
-      // Astra DSA Left 9 o'clock Door-side Exhaust Flow-Straightening Insert (arcuate porous baffle inside exit arc)
+      // Astra DSA (v98): Real fab chamber has NO flat perforated cover plate over the left 9 o'clock Door-side Exhaust arc.
+      // Keep exhaust opening cleanly unobstructed (hasExhaustInsert = false).
       if (this.isLaserDsa) {
-        const insThicknessM = Math.max(2.6 * this.dx, 0.014);
-        const rInsInner = Math.max(this.Rchuck + 0.010, rFluidMax - insThicknessM);
-        const insHalfAngle = (this.exhaustArcDeg + 3) * (Math.PI / 180);
-        let iExhInsL = n - 1;
-        let iExhInsR = 0;
-        let jExhInsBot = n - 1;
-        let jExhInsTop = 0;
-        let insCount = 0;
-
-        for (let j = 0; j < n; j++) {
-          const z = (j + 0.5) * this.dx - cz;
-          for (let i = 0; i < n; i++) {
-            const id = this.idx(i, j);
-            if (this.cellType[id] !== TOP_FLUID) continue;
-            const x = (i + 0.5) * this.dx - cx;
-            if (x >= 0) continue;
-            const r = Math.hypot(x, z);
-            if (r < rInsInner || r > rFluidMax) continue;
-            const angFromNegX = Math.abs(Math.atan2(z, -x));
-            if (angFromNegX <= insHalfAngle) {
-              this.exhaustInsertMask[id] = 1;
-              if (i < iExhInsL) iExhInsL = i;
-              if (i > iExhInsR) iExhInsR = i;
-              if (j < jExhInsBot) jExhInsBot = j;
-              if (j > jExhInsTop) jExhInsTop = j;
-              insCount++;
-            }
-          }
-        }
-        if (insCount > 0) {
-          this.hasExhaustInsert = true;
-          this.exhaustInsert = {
-            rInner: rInsInner,
-            rOuter: rFluidMax,
-            halfAngleRad: insHalfAngle,
-            thicknessM: Math.max(this.dx, rFluidMax - rInsInner),
-            iExhInsL,
-            iExhInsR,
-            jExhInsBot,
-            jExhInsTop
-          };
-        }
+        this.hasExhaustInsert = false;
+        this.exhaustInsert = null;
       }
 
       this.updateBoundaryVelocities();
@@ -2556,7 +2576,11 @@
           thetaDegOut = Math.atan2(zMm, xMmOut) * (180 / Math.PI);
         }
       }
-      let regionName = (isPyraAnneal && inCenterWall) ? '中央腔壁 (Common Chamber Wall)' : '腔體外殼 (Chamber Wall)';
+      let regionName = (isPyraAnneal && inCenterWall)
+        ? '中央腔壁 (Common Chamber Wall)'
+        : ((isLaserDsa && this.quartzGuideMask && this.quartzGuideMask[id])
+          ? '塊狀透明石英導流堤岸 (Quartz Flow-Guide Block · 河道側壁示意)'
+          : '腔體外殼 (Chamber Wall)');
       if (isFluid) {
         const reg = this.regionType[id];
         if (isVeecoLsa) {
@@ -2630,8 +2654,8 @@
             : (isMattsonHelios
               ? '薄型石英反應腔水平流道 (ATM · 右進左排 · STEAG/AST 路線)'
               : (isLaserDsa
-                ? ((this.exhaustInsertMask && this.exhaustInsertMask[id])
-                  ? '排氣整流 Insert 區 (Door-side Exhaust Insert)'
+                ? ((this.quartzChannelMask && this.quartzChannelMask[id])
+                  ? '開放式石英河道導流通道 (Quartz Flow-Guide Channel · 通往左側排氣口)'
                   : '腔體外環流道 (DSA Outer Chamber Flow · 右進左排)')
                 : (isNested
                   ? 'Support Ring—腔壁 3mm 旋轉間隙 (Wall Gap)'

@@ -3,12 +3,12 @@
  * for AMAT Vantage® Astra™ DSA (Dynamic Surface Anneal) 300 mm Chamber.
  *
  * Physical Model:
- *   - Solves 1D transient heat conduction through a 775 µm crystalline silicon wafer:
+ *   - Solves 1D transient heat conduction through a 780 µm crystalline silicon wafer:
  *       rho_Si * cp(T) * dT/dt = d/dz ( k_Si(T) * dT/dz )
- *   - Non-uniform finite-volume depth grid (0–775 µm):
+ *   - Non-uniform finite-volume depth grid (0–780 µm):
  *       * High-resolution surface layer 0–150 µm (46 cells, Δz starting at ~1.0 µm)
- *       * Smoothly stretched bulk substrate 150–775 µm (26 cells)
- *       * Bottom boundary (z = 775 µm): Heated Vacuum Chuck uniform backside thermal contact
+ *       * Smoothly stretched bulk substrate 150–780 µm (26 cells)
+ *       * Bottom boundary (z = 780 µm): Heated Vacuum Chuck uniform backside thermal contact
  *         boundary (Robin/convective-contact coupling h_c with T_preheat; engineering parameter)
  *   - Unconditionally stable Implicit Backward Euler solver with exact harmonic interface
  *     conductance and Thomas tridiagonal elimination (strict M-matrix, zero NaN risk).
@@ -38,10 +38,10 @@
   // Default DSA laser, heated chuck, and numerical parameters
   const DEFAULT_CONFIG = {
     waferDiaMm: 300.0,
-    waferThickUm: 775.0,             // 標準 300 mm 矽晶圓厚度 [µm]
+    waferThickUm: 780.0,             // 標準 300 mm 矽晶圓厚度 [µm]
     surfaceFineEndUm: 150.0,         // 表層高解析深度區間上限 [µm]
     nSurfaceCells: 46,               // 0–150 µm 細網格數
-    nBulkCells: 26,                  // 150–775 µm 底層網格數
+    nBulkCells: 26,                  // 150–780 µm 底層網格數
     rhoSi: 2329.0,                   // 單晶矽密度 [kg/m^3]
 
     // Adjustable DSA process parameters
@@ -144,10 +144,10 @@
   /**
    * Build non-uniform 1D finite-volume depth grid covering [0, waferThickUm]:
    *   - High-resolution geometrically stretched surface region [0, 150 µm]
-   *   - Smoothly stretched bulk substrate [150, 775 µm]
+   *   - Smoothly stretched bulk substrate [150, 780 µm]
    */
   function buildDepthGrid(waferThickUm, fineEndUm, nFine, nBulk) {
-    const totalUm = Math.max(200.0, waferThickUm || 775.0);
+    const totalUm = Math.max(200.0, waferThickUm || 780.0);
     const splitUm = Math.min(totalUm * 0.5, Math.max(50.0, fineEndUm || 150.0));
     const n1 = Math.max(16, Math.round(nFine || 46));
     const n2 = Math.max(10, Math.round(nBulk || 26));
@@ -454,7 +454,7 @@
           if (i < N - 1) {
             gDn = 1.0 / (0.5 * dzM[i] / kArr[i] + 0.5 * dzM[i + 1] / kArr[i + 1]);
           } else {
-            // Bottom boundary z = 775 µm: Heated Vacuum Chuck backside thermal contact resistance (1/h_c) in series with bottom half-cell
+            // Bottom boundary z = 780 µm: Heated Vacuum Chuck backside thermal contact resistance (1/h_c) in series with bottom half-cell
             // 工程參數：保留嚴格正對角優勢（M-matrix），不破壞毫秒熱曲線穩定性
             gDn = 1.0 / (0.5 * dzM[i] / kArr[i] + 1.0 / hChuckContact);
           }
@@ -503,7 +503,7 @@
         }
       }
 
-      // Build depth arrays including exact z = 0 µm surface point & z = 775 µm bottom chuck boundary
+      // Build depth arrays including exact z = 0 µm surface point & z = 780 µm bottom chuck boundary
       const depthUm = new Array(N + 2);
       const peakDepthTempC = new Array(N + 2);
       depthUm[0] = 0.0;

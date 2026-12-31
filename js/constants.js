@@ -325,7 +325,7 @@
       pressureTag: '常壓',
       image: 'assets/tools/astra_dsa.jpg',
       shortSpecs: ['300 mm', '雷射掃描', '常壓 +2T', '<1 ms Dwell'],
-      summary: '腔外移動式 Gantry 垂直雷射掃描（光學頭於頂部完整連續 Quartz Window 正上方固定高度水平移動，光束始終 90° 垂直穿透石英窗照射晶圓），Heated Vacuum Chuck 預熱真空吸附搭配右側（門對面）主進氣、左側 Door 側排氣（無 Shield Exhaust）與相對大氣壓 +2.0 Torr 差壓控制。',
+      summary: '腔外移動式 Gantry 垂直雷射掃描（光學頭於頂部完整連續 Quartz Window 正上方固定高度水平移動，光束始終 90° 垂直穿透石英窗照射 780 µm 晶圓），Heated Vacuum Chuck 預熱真空吸附搭配右側（門對面）主進氣、左側 Slit Valve／Door 側開放排氣與河道狀透明石英導流槽塊（無排氣口多孔擋片、無 Shield Exhaust）及相對大氣壓 +2.0 Torr 差壓控制。',
       chamberArch: 'laser_dsa',
       isAtmospheric: true,
       isDifferentialPressure: true,  // 相對環境大氣壓正壓差壓控制（pressureTorr = ambientAtmTorr + gaugePressureTorr）
@@ -344,7 +344,7 @@
       chamberDiaMm: 430,             // 文獻／工程可調參數：300 mm 腔體外徑（非實測機台尺寸）
       reflectorDiaMm: 300,
       upperGapMm: 26,                // 文獻／工程可調參數：晶圓上表面至頂部完整連續 Quartz Window 間距
-      waferThickMm: 2.5,             // 2D CFD 網格視覺厚度表示（1D 雷射熱模型採用精確 775 µm）
+      waferThickMm: 0.78,            // 實機 300 mm 矽晶圓標準厚度 780 µm（0.78 mm；剖面流場網格、視覺比例與 1D 雷射熱模型全面對齊 780 µm）
       lowerGapMm: 24,                // 文獻／工程可調參數：Heated Vacuum Chuck 與 X-Y Scanning Stage 垂直總高
       chuckDiaMm: 324,               // 文獻／工程可調參數：Heated Vacuum Chuck 真空加熱承載台外徑（完整托住 300 mm 晶圓）
       chuckThickMm: 10.5,            // 文獻／工程可調參數：Heated Vacuum Chuck 垂直厚度（內嵌加熱元素與真空抽氣溝槽）
@@ -371,7 +371,7 @@
       defaultBeamWidthUm: 75,
       defaultLaserAbsorptance: 0.55,
       defaultVacuumChuckClamped: true,
-      description: '300mm AMAT Vantage® Astra™ DSA 毫秒級動態表面退火腔體（相對大氣壓 +2.0 Torr 正壓差壓控制，預設 762.0 Torr Abs，參考 US7494272B2 / US20230411183A1）：採腔外移動式 Gantry 垂直雷射掃描架構——雷射光學頭位於頂部完整連續 Quartz Window（覆蓋整個 300 mm 晶圓掃描寬度）正上方之腔體外部，由可移動 Gantry 在固定高度水平移動，光束始終 90° 垂直穿透石英窗照射晶圓；晶圓由 100–500°C Heated Vacuum Chuck 均勻真空吸附並配置 X-Y 平台（0 RPM）；主製程進氣設於右側（門的對面，3 點鐘方向），流經晶圓上方往左側傳片門端（9 點鐘方向）Door-side Exhaust 排出（無 Shield Exhaust、無雙層遮罩圓周進氣；未公開細部尺寸為文獻／工程可調參數）。'
+      description: '300mm AMAT Vantage® Astra™ DSA 毫秒級動態表面退火腔體（相對大氣壓 +2.0 Torr 正壓差壓控制，預設 762.0 Torr Abs，參考 US7494272B2 / US20110204045A1 / AMAT 0200-35018 石英排氣導流件）：採腔外移動式 Gantry 垂直雷射掃描架構——雷射光學頭位於頂部完整連續 Quartz Window（覆蓋整個 300 mm 晶圓掃描寬度）正上方之腔體外部，由可移動 Gantry 在固定高度水平移動，光束始終 90° 垂直穿透石英窗照射 780 µm（0.78 mm）矽晶圓；晶圓由 100–500°C Heated Vacuum Chuck 均勻真空吸附並配置 X-Y 平台（0 RPM）；主製程進氣設於右側（門的對面，3 點鐘方向），流經晶圓上方往左側傳片門／排氣側（9 點鐘方向）開放式河道狀塊狀石英導流槽（Quartz Flow-Guide Insert，依實機特徵繪製之示意尺寸，排氣口正面完全開放無多孔擋片）平滑匯流至 Door-side Exhaust 排出（無 Shield Exhaust、無雙層遮罩圓周進氣）。'
     },
     producer_pyra_300: {
       id: 'producer_pyra_300',

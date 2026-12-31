@@ -5082,9 +5082,11 @@
 
         const wL = r.x + g.iWaferL * cellW;
         const wR = r.x + (g.iWaferR + 1) * cellW;
-        const wTopY = r.y + (s.ny - 1 - g.jWaferTop) * cellH;
         const wBotY = r.y + (s.ny - g.jWaferBot) * cellH;
-        const wH = Math.max(3, wBotY - wTopY);
+        // Exact physical 780 µm (0.78 mm) silicon wafer thickness proportion on Astra DSA (v98)
+        const physWaferH = (((s.getChamber().waferThickMm || 0.78) * 1e-3) / Math.max(1e-6, s.H)) * r.h;
+        const wH = Math.max(2.3, physWaferH);
+        const wTopY = wBotY - wH;
 
         const winL = r.x + g.iLaserWinL * cellW;
         const winR = r.x + (g.iLaserWinR + 1) * cellW;
@@ -5102,61 +5104,100 @@
         ctx.fillStyle = '#7c3aed';
         ctx.fillRect(xChamPx - 0.6, exhTopPx, 2.8, Math.max(8, exhBotPx - exhTopPx));
 
-        // 1b. Left Door-side Exhaust Flow-Straightening Insert (porous baffle / louver grate inside left exit throat)
-        if (g.hasExhaustInsert && Number.isFinite(g.iExhInsL) && Number.isFinite(g.iExhInsR)) {
-          const insL = r.x + g.iExhInsL * cellW;
-          const insR = r.x + (g.iExhInsR + 1) * cellW;
-          const insW = Math.max(6.5, insR - insL);
-          const insTopY = r.y + (s.ny - 1 - g.jExhInsTop) * cellH;
-          const insBotY = r.y + (s.ny - g.jExhInsBot) * cellH;
-          const insH = Math.max(10, insBotY - insTopY);
+        // 1b. Astra DSA Open-Top Quartz Riverbed Flow-Guide Insert (v98, 開放式塊狀石英河道導流槽):
+        //     - Exhaust mouth itself stays 100% OPEN (NO vertical perforated plate covering the opening!).
+        //     - Seated on left flush deck between Heated Vacuum Chuck & Slit Valve / Door-side Exhaust:
+        //       (a) Translucent far-side curved Quartz Riverbank elevation behind the open centerline channel
+        //       (b) Solid foreground machined Quartz Trough Bed + chamfered upstream entry ramp flush with exhaust sill
+        if (g.hasQuartzFlowGuide && Number.isFinite(g.iQuartzL) && Number.isFinite(g.iQuartzR)) {
+          const qL = r.x + g.iQuartzL * cellW;
+          const qR = r.x + (g.iQuartzR + 1) * cellW;
+          const qW = Math.max(14, qR - qL);
+          const qBotY = wBotY;
+          const qBedTopY = r.y + (s.ny - 1 - g.jQuartzBedTop) * cellH;
+          const qBankTopY = Math.max(exhTopPx + 3.0, r.y + (s.ny - 1 - g.jQuartzBankTop) * cellH);
+          const rampPx = Math.min(qW * 0.24, Math.max(6.0, 6.0 * cellW));
 
           ctx.save();
-          // Semi-translucent perforated baffle plate housing
-          const insGrad = ctx.createLinearGradient(insL, insTopY, insL + insW, insTopY);
-          insGrad.addColorStop(0, 'rgba(221, 214, 254, 0.84)');
-          insGrad.addColorStop(0.55, 'rgba(241, 245, 249, 0.72)');
-          insGrad.addColorStop(1, 'rgba(203, 213, 225, 0.80)');
-          ctx.fillStyle = insGrad;
-          ctx.fillRect(insL, insTopY, insW, insH);
-
-          // Horizontal flow-straightening vane channels + pore slits guiding leftward laminar outflow
-          const nSlots = Math.max(4, Math.min(7, Math.round(insH / 5.5)));
-          for (let sk = 1; sk < nSlots; sk++) {
-            const sy = insTopY + (sk / nSlots) * insH;
-            ctx.strokeStyle = 'rgba(76, 29, 149, 0.72)';
-            ctx.lineWidth = 1.05;
-            ctx.beginPath();
-            ctx.moveTo(insL + 0.8, sy);
-            ctx.lineTo(insL + insW - 0.8, sy);
-            ctx.stroke();
-
-            // Crisp micro-orifice pore dot along upstream face of insert
-            ctx.fillStyle = '#4c1d95';
-            ctx.beginPath();
-            ctx.arc(insL + insW * 0.68, sy - (insH / nSlots) * 0.5, 1.05, 0, Math.PI * 2);
-            ctx.fill();
-          }
-          // Last slot pore dot
-          ctx.fillStyle = '#4c1d95';
+          // (a) Background translucent curved Quartz Riverbank elevation (perspective view of far riverbank wall)
+          const bankGrad = ctx.createLinearGradient(qL, qBankTopY, qR, qBedTopY);
+          bankGrad.addColorStop(0.0, 'rgba(186, 230, 253, 0.30)');
+          bankGrad.addColorStop(0.55, 'rgba(224, 242, 254, 0.22)');
+          bankGrad.addColorStop(1.0, 'rgba(125, 211, 252, 0.14)');
           ctx.beginPath();
-          ctx.arc(insL + insW * 0.68, insBotY - (insH / nSlots) * 0.5, 1.05, 0, Math.PI * 2);
+          ctx.moveTo(qL, qBedTopY);
+          ctx.lineTo(qL, qBankTopY);
+          ctx.bezierCurveTo(
+            qL + qW * 0.38, qBankTopY,
+            qL + qW * 0.68, qBankTopY + (qBedTopY - qBankTopY) * 0.35,
+            qR - rampPx * 0.55, qBedTopY
+          );
+          ctx.closePath();
+          ctx.fillStyle = bankGrad;
           ctx.fill();
 
-          // Outer frame + compact top/bottom mounting flange tabs
-          ctx.strokeStyle = '#5b21b6';
-          ctx.lineWidth = 1.2;
-          ctx.strokeRect(insL, insTopY, insW, insH);
-          ctx.fillStyle = '#6d28d9';
-          ctx.fillRect(insL - 0.5, insTopY - 2.0, insW + 1.5, 2.2);
-          ctx.fillRect(insL - 0.5, insBotY - 0.2, insW + 1.5, 2.2);
+          // Subtle diagonal glass highlight streaks clipped inside the far-side quartz riverbank
+          ctx.save();
+          ctx.clip();
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.36)';
+          ctx.lineWidth = 0.85;
+          for (let gx = qL - 10; gx < qR + 12; gx += 9) {
+            ctx.beginPath();
+            ctx.moveTo(gx, qBedTopY);
+            ctx.lineTo(gx + 7, qBankTopY);
+            ctx.stroke();
+          }
           ctx.restore();
 
-          this.dsaExhInsL = insL;
-          this.dsaExhInsR = insL + insW;
-          this.dsaExhInsTopY = insTopY;
-          this.dsaExhInsBotY = insBotY;
+          // Dashed translucent upper contour of the far-side quartz riverbank rim
+          ctx.strokeStyle = 'rgba(2, 132, 199, 0.72)';
+          ctx.lineWidth = 1.05;
+          ctx.setLineDash([3.5, 2.2]);
+          ctx.beginPath();
+          ctx.moveTo(qL + 0.5, qBankTopY);
+          ctx.bezierCurveTo(
+            qL + qW * 0.38, qBankTopY,
+            qL + qW * 0.68, qBankTopY + (qBedTopY - qBankTopY) * 0.35,
+            qR - rampPx * 0.55, qBedTopY
+          );
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          // (b) Foreground solid Quartz Trough Bed + chamfered upstream entry ramp (flush with exhaust sill)
+          const bedGrad = ctx.createLinearGradient(qL, qBedTopY, qL, qBotY);
+          bedGrad.addColorStop(0.0, 'rgba(224, 242, 254, 0.94)');
+          bedGrad.addColorStop(0.45, 'rgba(186, 230, 253, 0.90)');
+          bedGrad.addColorStop(1.0, 'rgba(125, 211, 252, 0.95)');
+          ctx.beginPath();
+          ctx.moveTo(qL, qBotY);
+          ctx.lineTo(qL, qBedTopY);
+          ctx.lineTo(qR - rampPx, qBedTopY);
+          ctx.lineTo(qR, qBotY);
+          ctx.closePath();
+          ctx.fillStyle = bedGrad;
+          ctx.fill();
+          ctx.strokeStyle = '#0284c7';
+          ctx.lineWidth = 1.15;
+          ctx.stroke();
+
+          // Crisp quartz glass bevel ticks along trough bed cross-section
+          ctx.strokeStyle = 'rgba(3, 105, 161, 0.35)';
+          ctx.lineWidth = 0.75;
+          for (let tx = qL + 5; tx < qR - rampPx - 2; tx += 7) {
+            ctx.beginPath();
+            ctx.moveTo(tx, qBotY - 0.6);
+            ctx.lineTo(tx + 2.5, qBedTopY + 0.6);
+            ctx.stroke();
+          }
+          ctx.restore();
+
+          this.dsaQuartzL = qL;
+          this.dsaQuartzR = qR;
+          this.dsaQuartzTopY = qBankTopY;
+          this.dsaQuartzBedTopY = qBedTopY;
+          this.dsaExhInsL = null;
         } else {
+          this.dsaQuartzL = null;
           this.dsaExhInsL = null;
         }
 
@@ -5508,7 +5549,7 @@
         ctx.fillStyle = wGrad;
         ctx.fillRect(wL, wTopY, wR - wL, wH);
         ctx.strokeStyle = '#0f172a';
-        ctx.lineWidth = 1.2;
+        ctx.lineWidth = wH < 4.5 ? 0.85 : 1.15;
         ctx.strokeRect(wL, wTopY, wR - wL, wH);
 
         this.dsaFocalPx = focalPx;
@@ -8859,43 +8900,46 @@
         ctx.fillStyle = '#111827';
         ctx.fillText(`${s.params.carrierFlowSlm.toFixed(1)} SLM ${s.params.gasId}`, inLabelX, inBotY + 11);
 
-        // Exhaust Flow-Straightening Insert callout cleanly inside upper-left chamber (strictly below continuous Quartz Window!)
-        if (g.hasExhaustInsert && Number.isFinite(this.dsaExhInsR) && Number.isFinite(this.dsaExhInsTopY)) {
+        // Open-Top Quartz Riverbed Flow-Guide callout cleanly inside upper-left chamber (strictly below continuous Quartz Window!)
+        if (g.hasQuartzFlowGuide && Number.isFinite(this.dsaQuartzL) && Number.isFinite(this.dsaQuartzTopY)) {
           ctx.save();
-          const insTxt = 'Exhaust Insert';
-          ctx.font = '700 7.7px "SF Mono", "JetBrains Mono", monospace';
-          const itw = ctx.measureText(insTxt).width + 8;
-          const ibx = Math.min(r.x + r.w - itw - 8, this.dsaExhInsR + 7);
-          const minInsPillY = (Number.isFinite(this.dsaWinBotY) ? (this.dsaWinBotY + 3) : (r.y + 10));
-          const iby = Math.max(minInsPillY, this.dsaExhInsTopY - 17);
-          const insMidX = 0.5 * (this.dsaExhInsL + this.dsaExhInsR);
+          const qTxt = 'Quartz 導流槽 (河道·示意)';
+          ctx.font = '700 7.4px "Helvetica Neue", "Inter", "PingFang TC", sans-serif';
+          const qtw = ctx.measureText(qTxt).width + 8;
+          const qbx = Math.max(xChamPx + 4, Math.min(r.x + r.w - qtw - 8, this.dsaQuartzL + 4));
+          const minQry = (Number.isFinite(this.dsaWinBotY) ? (this.dsaWinBotY + 3) : (r.y + 10));
+          const qby = Math.max(minQry, Math.min(this.dsaQuartzTopY - 16, minQry + 4));
+          const qAncX = 0.5 * (this.dsaQuartzL + this.dsaQuartzR);
+          const qAncY = 0.5 * (this.dsaQuartzTopY + (this.dsaQuartzBedTopY || this.dsaQuartzTopY));
 
-          ctx.strokeStyle = '#5b21b6';
+          ctx.strokeStyle = '#0284c7';
           ctx.lineWidth = 0.95;
           ctx.beginPath();
-          ctx.moveTo(ibx, iby + 6.5);
-          ctx.lineTo(insMidX + 2, this.dsaExhInsTopY + 1.5);
+          ctx.moveTo(qbx + Math.min(18, qtw * 0.35), qby + 13);
+          ctx.lineTo(qAncX, qAncY);
           ctx.stroke();
 
-          ctx.fillStyle = 'rgba(245, 243, 255, 0.95)';
-          ctx.strokeStyle = '#6d28d9';
+          ctx.fillStyle = 'rgba(240, 249, 255, 0.95)';
+          ctx.strokeStyle = '#0284c7';
           ctx.lineWidth = 0.95;
-          this.roundRect(ctx, ibx, iby, itw, 13, 2);
+          this.roundRect(ctx, qbx, qby, qtw, 13, 2);
           ctx.fill();
           ctx.stroke();
-          ctx.fillStyle = '#4c1d95';
+          ctx.fillStyle = '#0369a1';
           ctx.textAlign = 'center';
-          ctx.fillText(insTxt, ibx + itw * 0.5, iby + 6.8);
+          ctx.fillText(qTxt, qbx + qtw * 0.5, qby + 6.8);
           ctx.restore();
         }
 
         // Compact hardware legend tucked cleanly at lower-right (below right Gas Inlet manifold, zero overlap!)
         const dsaLegItems = [
-          { label: '300mm 晶圓 (焦點)', fill: '#ef4444', stroke: '#7f1d1d' },
+          { label: '300mm 晶圓 (780µm)', fill: '#ef4444', stroke: '#7f1d1d' },
           { label: 'Heated Vac Chuck', fill: '#b45309', stroke: '#451a03' },
-          { label: 'X-Y Stage / 腔底', fill: '#94a3b8', stroke: '#1e293b' },
-          { label: 'Exhaust Insert', fill: '#ddd6fe', stroke: '#5b21b6' }
+          { label: 'X-Y Stage / 腔底', fill: '#94a3b8', stroke: '#1e293b' }
         ];
+        if (g.hasQuartzFlowGuide) {
+          dsaLegItems.push({ label: 'Quartz 導流槽', fill: '#bae6fd', stroke: '#0284c7' });
+        }
         const rowH = 10.6;
         const padV = 4;
         const legH = dsaLegItems.length * rowH + padV * 2;
@@ -8960,7 +9004,7 @@
         ctx.fillStyle = '#4b5563';
         ctx.font = '500 7.9px "Helvetica Neue", "Inter", "PingFang TC", sans-serif';
         ctx.fillText(
-          `右側進氣 → 左側 Exhaust Insert 整流排氣 · 齊平腔底 · Heated Vacuum Chuck (${preC}°C · x=${scanX >= 0 ? '+' : ''}${Math.round(scanX)}mm)`,
+          `右側進氣 → 左側開放式 Quartz 河道導流槽 → Door-side Exhaust · 780µm 晶圓 · Chuck (${preC}°C · x=${scanX >= 0 ? '+' : ''}${Math.round(scanX)}mm)`,
           chamMidX,
           botY2,
           maxCapW

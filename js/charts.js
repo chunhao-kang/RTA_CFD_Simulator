@@ -1140,7 +1140,7 @@
 
       const zArr = dsa.depthUm;
       const TArr = dsa.peakDepthTempC;
-      const zMax = dsa.waferThickUm || 775.0;
+      const zMax = dsa.waferThickUm || 780.0;
       const yMin = Math.max(0, Math.floor((dsa.preheatTempC - 80) / 100) * 100);
       const yStep = dsa.peakTempC > 1050 ? 300 : 200;
       const yMax = Math.ceil((Math.max(dsa.peakTempC, dsa.preheatTempC + 200) + 120) / yStep) * yStep;
@@ -1265,7 +1265,7 @@
       ctx.font = '600 9.8px "Helvetica Neue", "Inter", sans-serif';
       ctx.fillStyle = '#1d4ed8';
       ctx.textAlign = 'left';
-      ctx.fillText(`T_peak(z) 0–775 µm`, padL, 12);
+      ctx.fillText(`T_peak(z) 0–${Math.round(zMax)} µm`, padL, 12);
       ctx.textAlign = 'right';
       ctx.fillStyle = '#334155';
       ctx.font = '600 9.2px "SF Mono", "JetBrains Mono", monospace';

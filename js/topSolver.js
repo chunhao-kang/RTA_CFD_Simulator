@@ -251,8 +251,11 @@
       this.R = gMm.chamberRadMm * 1e-3;
       this.Rwafer = gMm.waferRadMm * 1e-3;
       this.Rsusceptor = (gMm.susceptorRadMm || 163.0) * 1e-3;
-      this.RhsIn = (gMm.hotShieldInRadMm || 152.5) * 1e-3;
-      this.RhsOut = (gMm.hotShieldOutRadMm || 174.5) * 1e-3;
+      this.RhsIn = (gMm.hotShieldInRadMm || 143.0) * 1e-3;
+      this.RhsOut = (gMm.hotShieldOutRadMm || 176.0) * 1e-3;
+      this.RringBaseIn = (gMm.ringBasementInRadMm || 166.0) * 1e-3;
+      this.RringBaseOut = (gMm.ringBasementOutRadMm || 179.0) * 1e-3;
+      this.RsegNail = (gMm.segmentRestNailPcrMm || 172.5) * 1e-3;
       this.RsharpPin = (gMm.sharpPinPcrMm || 105.0) * 1e-3;
       this.Rtray = (gMm.heliosTrayRadiusMm || 162.0) * 1e-3;
       this.Rliner = (gMm.heliosLinerRadMm || 178.0) * 1e-3;
@@ -2365,7 +2368,7 @@
               } else if (reg === REG_FLA_SUSCEPTOR) {
           regionName = '石英 Susceptor 承載環上方流場 (0 RPM 靜止)';
         } else if (reg === REG_HELIOS_HOTSHIELD) {
-          regionName = '6-Segment 薄型 SiC Guide Ring / HotShield™ (6×60° · US6752625B1) 上方流道';
+          regionName = '6×60° 薄型 SiC Guide Ring / HotShield™ (US6752625B1 · 下坐落於石英支撐釘 58500023 ＋ Ring Basement 58600071)';
         } else if (reg === REG_PYRA_PEDESTAL) {
                 Teq = TeqPyraPed;
               } else if (reg === REG_PYRA_LINER_CHANNEL) {
@@ -2625,7 +2628,7 @@
         } else if (reg === REG_FLA_SUSCEPTOR) {
           regionName = '石英 Susceptor 承載環上方流場 (0 RPM 靜止)';
         } else if (reg === REG_HELIOS_HOTSHIELD) {
-          regionName = '6-Segment 薄型 SiC Guide Ring / HotShield™ (6×60° · US6752625B1) 上方流道';
+          regionName = '6×60° 薄型 SiC Guide Ring / HotShield™ (US6752625B1 · 下坐落於石英支撐釘 58500023 ＋ Ring Basement 58600071)';
         } else if (reg === REG_PYRA_PEDESTAL) {
           regionName = `${pyraSitePrefix}雙區電阻陶瓷加熱盤外緣 (Pedestal Outer Edge)`;
         } else if (reg === REG_PYRA_LINER_CHANNEL) {

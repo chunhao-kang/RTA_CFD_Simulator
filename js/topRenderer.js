@@ -1869,6 +1869,26 @@
         ctx.stroke();
         ctx.restore();
 
+        // 4b. Stationary Transparent Quartz Ring Basement (PN 58600071 / US6752625B1 part 30, r = 166..179 mm, 0 RPM)
+        //     Positioned cleanly outside rotating Wafer Tray (r = 162 mm) underneath the outer perimeter of 6×60° SiC Guide Ring
+        const rbInR = c.rad * ((s.RringBaseIn || 0.166) / s.R);
+        const rbOutR = c.rad * ((s.RringBaseOut || 0.179) / s.R);
+        const segNailR = c.rad * ((s.RsegNail || 0.1725) / s.R);
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(c.cx, c.cy, rbOutR, 0, Math.PI * 2);
+        ctx.arc(c.cx, c.cy, rbInR, 0, Math.PI * 2, true);
+        ctx.fillStyle = 'rgba(186, 230, 253, 0.22)';
+        ctx.fill('evenodd');
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.72)';
+        ctx.lineWidth = 1.05;
+        ctx.setLineDash([4, 2.5]);
+        ctx.beginPath();
+        ctx.arc(c.cx, c.cy, rbOutR, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+
         // 5. 6-Segment Thin SiC Guide Ring / HotShield™ (6×60° annular segments per US6752625B1 Fig. 1)
         //    Drawn ABOVE 300 mm wafer so its inner edge (hsInR < waferR) clearly overlaps the wafer outer perimeter
         ctx.save();
@@ -1925,6 +1945,32 @@
           ctx.moveTo(xIn - sinA * 0.9, yIn + cosA * 0.9);
           ctx.lineTo(xOut - sinA * 0.9, yOut + cosA * 0.9);
           ctx.stroke();
+        }
+        // 5b. 12× Stationary Quartz Segment Rest Nails (PN 58500023 / 32 — 2 symmetric support pins per 60° segment at r = 172.5 mm)
+        //     + 3× Stationary Quartz Fulcrum Base Pads (PN 58500059 / 31 at 30°, 150°, 270° on outer Ring Basement rim)
+        for (let sk = 0; sk < segCount; sk++) {
+          for (const subDeg of [15, 45]) {
+            const angN = ((sk * 60 + subDeg) * Math.PI) / 180;
+            const nxP = c.cx + Math.cos(angN) * segNailR;
+            const nyP = c.cy - Math.sin(angN) * segNailR;
+            ctx.fillStyle = '#e0f2fe';
+            ctx.strokeStyle = '#0369a1';
+            ctx.lineWidth = 0.9;
+            ctx.beginPath();
+            ctx.arc(nxP, nyP, 1.85, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+          }
+        }
+        for (const fDeg of [30, 150, 270]) {
+          const angF = (fDeg * Math.PI) / 180;
+          const fxP = c.cx + Math.cos(angF) * rbOutR;
+          const fyP = c.cy - Math.sin(angF) * rbOutR;
+          ctx.fillStyle = '#bae6fd';
+          ctx.strokeStyle = '#0c4a6e';
+          ctx.lineWidth = 0.95;
+          ctx.fillRect(fxP - 2.3, fyP - 2.3, 4.6, 4.6);
+          ctx.strokeRect(fxP - 2.3, fyP - 2.3, 4.6, 4.6);
         }
         ctx.restore();
 
@@ -4506,11 +4552,12 @@
         ctx.font = '700 7.5px "Helvetica Neue", "Inter", sans-serif';
         ctx.fillText('上下單層同方向平行線性鹵素燈 (18/19，實機與 WO2009109896A1 Fig. 1 確認) · 方形石英腔 (Fig. 2/3)', c.cx, botY1);
         ctx.fillStyle = '#4b5563';
-        ctx.font = '500 7.5px "Helvetica Neue", "Inter", sans-serif';
+        ctx.font = '500 7.4px "Helvetica Neue", "Inter", sans-serif';
         ctx.fillText(
-          '方形石英反應腔 · 6×60° 薄型 SiC Guide Ring (US6752625B1) · 多孔分氣板 (36) + Collar (38) + TGF (40) · Tray (22/32)',
+          '方形石英腔 · 780µm 晶圓 · 6×60° SiC Guide Ring ＋ 12× 石英支撐釘 / Ring Basement / 3× Fulcrum · 分氣板(36)+TGF(40)',
           c.cx,
-          botY2
+          botY2,
+          Math.max(180, cw - 12)
         );
         ctx.restore();
         return;

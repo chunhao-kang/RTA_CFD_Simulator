@@ -57,6 +57,7 @@
   const CELL_HELIOS_CENTER_SHAFT = 35;// Mattson Helios® XP (WO2009109896A1 Fig. 1): Central Rotating Wafer Tray Shaft (32, Ø~10 mm)
   const CELL_RADIANCE_NOFLOW = 36;    // AMAT Centura® Radiance® ONLY (v95): No-flow solid structure inside Rotor Cover / outside Support Cylinder below Edge Ring to chamber floor
   const CELL_DSA_SHADOW_RING = 37;    // AMAT Vantage® Astra™ DSA ONLY (v99): Stepped SiC Shadow Ring / Energy Blocker (226/300, US7923280B2) overhanging wafer edge 3 mm with <2 mm clearance
+  const CELL_HELIOS_RING_BASEMENT = 38; // Mattson Helios® XP ONLY (v100): Stationary Transparent Quartz Ring Basement (PN 58600071 / US6752625B1 part 30) supporting Segment Rest Nails (58500023) & SiC Guide Ring
 
   // Face boundary flags
   const FACE_INTERIOR = 0;
@@ -827,7 +828,7 @@
 
       // Vertical indices (j=0 chamber floor / bottom reflector, j=ny-1 top ceiling / upper quartz window)
       const jWaferBot = Math.max(8, Math.round((gMm.waferBotMm * 1e-3) / this.dy));
-      const waferCellsY = isLaserDsa
+      const waferCellsY = (isLaserDsa || isMattsonHelios)
         ? Math.max(1, Math.round((ch.waferThickMm * 1e-3) / this.dy))
         : Math.max(2, Math.round((ch.waferThickMm * 1e-3) / this.dy));
       const jWaferTop = Math.min(ny - 12, jWaferBot + waferCellsY - 1);
@@ -1362,15 +1363,19 @@
         const jWaferBotH = Math.max(jChannelBot + 10, jChanMid - 1);
         const jWaferTopH = Math.min(jChannelTop - 10, jWaferBotH + waferCellsY - 1);
 
-        // 6-Segment Thin SiC Guide Ring / HotShield™ (US6752625B1 Fig. 1 & Fig. 4, 示意／離散化設定):
-        //   - Thin SiC plate (2 vertical cells = ~1.64 mm, wafer-scale thickness) suspended at a 1-cell non-contact
-        //     micro-gap above the 300 mm wafer outer edge (inner lip overhangs ~7 mm over wafer outer edge)
-        //   - Space beneath the thin SiC plate is completely OPEN FLUID (underside support structure is undisclosed
-        //     and omitted in v90 — floating schematic without speculative support geometry)
-        const hsWidthCells = Math.max(16, Math.round(((gMm.hotShieldWidthMm || 24.0) * 1e-3) / this.dx));
+        // 6-Segment Thin SiC Guide Ring / HotShield™ (US6752625B1 Fig. 1 & Fig. 4 + Mattson Helios OEM Quartz BOM):
+        //   - Wafer-scale thin SiC plate (1 vertical cell ≈ 0.79 mm, aligned with 780 µm wafer!) hovering at a 1-cell
+        //     (< 1 mm) non-contact micro-gap above the 300 mm wafer outer edge (inner lip overhangs ~7 mm over wafer edge).
+        //   - Outer half (r = 166..176 mm) is physically supported by discrete slender vertical Quartz Segment Rest Nails
+        //     (PN 58500023 / 32) rising from the stationary horizontal Quartz Ring Basement (PN 58600071 / 30, r = 166..179 mm),
+        //     which in turn rests on Lower Quartz Wall (7) via discrete Quartz Fulcrum Base feet (PN 58500059 / 31).
+        //   - In 2D x-y CFD, horizontal Ring Basement (CELL_HELIOS_RING_BASEMENT) is modeled as a thin solid quartz ring
+        //     spaced 4 mm radially outside rotating Wafer Tray (22) with open fluid channels both ABOVE and BELOW it, while
+        //     discrete circumferential pins/feet remain open to lower horizontal gas flow (Zone 68) as in 3D reality.
+        const hsWidthCells = Math.max(16, Math.round(((gMm.hotShieldWidthMm || 26.0) * 1e-3) / this.dx));
         const hsLipOverlapCells = Math.max(4, Math.min(10, Math.round(((gMm.hotShieldLipOverlapMm || 7.0) * 1e-3) / this.dx)));
         const hsGapCellsY = Math.max(1, Math.min(2, Math.round(((gMm.hotShieldGapMm || 0.8) * 1e-3) / this.dy)));
-        const hsLipThickCellsY = 2;
+        const hsLipThickCellsY = 1;
         const iHsBodyInL = iWaferL - 1;
         const iHsOutL = Math.max(iChamL + 10, iHsBodyInL - hsWidthCells + 1);
         const iHsLipInL = Math.min(iMidL - 4, iWaferL + hsLipOverlapCells - 1);
@@ -1508,10 +1513,11 @@
           }
         }
 
-        // 6. Lower Central Bearing Rotating Assembly (WO2009109896A1 Fig. 1):
+        // 6. Lower Central Bearing Rotating Assembly (WO2009109896A1 Fig. 1) + Outer Stationary Quartz Ring Basement (PN 58600071 / US6752625B1 part 30):
         //    - Transparent rotating quartz Wafer Tray (22) carried by Ø~10 mm Central Shaft (32)
+        //    - Stationary Quartz Ring Basement (30, r = 166..179 mm) spaced 4 mm radially outside Wafer Tray (22)
+        //      at the same lower elevation, with open fluid channels both above (j > jRingBaseTop) & below (j < jRingBaseBot)
         //    - Central Cage / Ball Bearing inside Lower Quartz Wall (7) central opening (r = 0; NO outer-ring balls!)
-        //    - Open left/right clearance beyond Wafer Tray (r = 162..215 mm) prevents any sealed dead pocket
         const trayRadCells = Math.min(halfChamCells - 24, Math.max(halfWaferCells + 6, Math.round(((gMm.heliosTrayRadiusMm || 162.0) * 1e-3) / this.dx)));
         const iTrayL = Math.max(iChamL + 20, iMidL - trayRadCells + 1);
         const iTrayR = Math.min(nx - 21, iMidR + trayRadCells - 1);
@@ -1521,6 +1527,26 @@
         for (let j = jTrayBot; j <= jTrayTop; j++) {
           for (let i = iTrayL; i <= iTrayR; i++) {
             this.cellType[this.idx(i, j)] = CELL_HELIOS_WAFER_TRAY;
+          }
+        }
+
+        // 6b. Stationary Horizontal Quartz Ring Basement (PN 58600071 / US6752625B1 part 30, 0 RPM):
+        //     Spaced strictly outside rotating Wafer Tray (4 mm clearance) so rotating tray never contacts stationary ring basement;
+        //     discrete Quartz Segment Rest Nails (58500023 / 32) & Fulcrum Base feet (58500059 / 31) leave horizontal fluid paths open.
+        const ringBaseInCells = Math.max(trayRadCells + 4, Math.round(((gMm.ringBasementInRadMm || 166.0) * 1e-3) / this.dx));
+        const ringBaseOutCells = Math.min(halfChamCells - 16, Math.max(ringBaseInCells + 8, Math.round(((gMm.ringBasementOutRadMm || 179.0) * 1e-3) / this.dx)));
+        const iRingBaseInL = iMidL - ringBaseInCells;
+        const iRingBaseOutL = Math.max(iChamL + 12, iMidL - ringBaseOutCells + 1);
+        const iRingBaseInR = iMidR + ringBaseInCells;
+        const iRingBaseOutR = Math.min(nx - 13, iMidR + ringBaseOutCells - 1);
+        const jRingBaseBot = jTrayBot;
+        const jRingBaseTop = jTrayTop;
+        for (let j = jRingBaseBot; j <= jRingBaseTop; j++) {
+          for (let i = iRingBaseOutL; i <= iRingBaseInL; i++) {
+            this.cellType[this.idx(i, j)] = CELL_HELIOS_RING_BASEMENT;
+          }
+          for (let i = iRingBaseInR; i <= iRingBaseOutR; i++) {
+            this.cellType[this.idx(i, j)] = CELL_HELIOS_RING_BASEMENT;
           }
         }
 
@@ -1602,6 +1628,7 @@
           iHsOutL, iHsInL, iHsBodyInL, iHsLipInL, iHsLipInR, iHsBodyInR, iHsInR, iHsOutR,
           jHsBodyBot, jHsBodyTop, jHsLipBot, jHsLipTop, jHsThinBot, jHsThinTop,
           iTrayL, iTrayR, jTrayBot, jTrayTop,
+          iRingBaseOutL, iRingBaseInL, iRingBaseInR, iRingBaseOutR, jRingBaseBot, jRingBaseTop,
           iShaftL, iShaftR,
           iBearL, iBearR, jBearBot, jBearTop,
           // Shared geometry coordinates
@@ -3609,7 +3636,7 @@
           } else if (ct === CELL_HELIOS_HOTSHIELD) {
             const hSt = this.heliosThermalModel ? (this.heliosState || this.heliosThermalModel.getState()) : null;
             this.T[id] = hSt ? (hSt.hotShieldTempC + 273.15) : (Twin + 0.92 * Math.max(0, Tw - Twin));
-          } else if (ct === CELL_HELIOS_TGF_TUBE || ct === CELL_HELIOS_LINER_PLATE || ct === CELL_HELIOS_COLLAR_RING) {
+          } else if (ct === CELL_HELIOS_TGF_TUBE || ct === CELL_HELIOS_LINER_PLATE || ct === CELL_HELIOS_COLLAR_RING || ct === CELL_HELIOS_RING_BASEMENT) {
             const hSt = this.heliosThermalModel ? (this.heliosState || this.heliosThermalModel.getState()) : null;
             this.T[id] = hSt
               ? Math.max(300.0, (0.65 * hSt.upperQuartzTempC + 0.35 * 25.0) + 273.15)
@@ -4190,7 +4217,7 @@
           } else if (ct === CELL_HELIOS_HOTSHIELD) {
             const hSt = this.heliosThermalModel ? (this.heliosState || this.heliosThermalModel.getState()) : null;
             this.T[id] = hSt ? (hSt.hotShieldTempC + 273.15) : (Twin + 0.92 * Math.max(0, Tw - Twin));
-          } else if (ct === CELL_HELIOS_TGF_TUBE || ct === CELL_HELIOS_LINER_PLATE || ct === CELL_HELIOS_COLLAR_RING) {
+          } else if (ct === CELL_HELIOS_TGF_TUBE || ct === CELL_HELIOS_LINER_PLATE || ct === CELL_HELIOS_COLLAR_RING || ct === CELL_HELIOS_RING_BASEMENT) {
             const hSt = this.heliosThermalModel ? (this.heliosState || this.heliosThermalModel.getState()) : null;
             this.T[id] = hSt
               ? Math.max(300.0, (0.65 * hSt.upperQuartzTempC + 0.35 * 25.0) + 273.15)
@@ -6008,7 +6035,8 @@
         '開口環形石英領環 (Collar Ring · 38)',
         '中心旋轉軸心 (Wafer Tray Central Shaft · 32, Ø~10 mm)',
         '腔體內部無流動結構區 (Rotor Cover 內側 / Edge Ring 下方至腔底)',
-        'SiC 邊緣遮蔽環 (SiC Shadow Ring / Energy Blocker 226 · 覆蓋晶圓外緣 3 mm · US7923280B2)'
+        'SiC 邊緣遮蔽環 (SiC Shadow Ring / Energy Blocker 226 · 覆蓋晶圓外緣 3 mm · US7923280B2)',
+        '靜止透明石英環底座 (Quartz Ring Basement 30 · PN 58600071 · 托載石英支撐釘 58500023 與 SiC Guide Ring)'
       ];
       const uc = 0.5 * (this.u[this.uIdx(i, j)] + this.u[this.uIdx(i + 1, j)]);
       const vc = 0.5 * (this.v[this.vIdx(i, j)] + this.v[this.vIdx(i, j + 1)]);
@@ -6120,7 +6148,7 @@
     CELL_SHOWERHEAD, CELL_PYRA_PEDESTAL, CELL_PYRA_STEM, CELL_PYRA_LINER,
     CELL_HELIOS_LAMP_BANK, CELL_HELIOS_QUARTZ_WALL, CELL_HELIOS_HOTSHIELD,
     CELL_HELIOS_TGF_TUBE, CELL_HELIOS_WAFER_TRAY, CELL_HELIOS_CAGE_BALL,
-    CELL_HELIOS_LINER_PLATE, CELL_HELIOS_COLLAR_RING, CELL_HELIOS_CENTER_SHAFT,
+    CELL_HELIOS_LINER_PLATE, CELL_HELIOS_COLLAR_RING, CELL_HELIOS_CENTER_SHAFT, CELL_HELIOS_RING_BASEMENT,
     CELL_FLA_LAMP_CHAMBER, CELL_FLA_QUARTZ_WINDOW, CELL_FLA_SUSCEPTOR, CELL_FLA_ASSIST_LAMP,
     CELL_LSA_OPTICS_HEAD, CELL_LSA_CHUCK, CELL_LSA_XY_STAGE,
     CELL_RADIANCE_NOFLOW, CELL_DSA_SHADOW_RING,

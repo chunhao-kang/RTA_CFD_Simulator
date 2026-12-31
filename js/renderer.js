@@ -688,7 +688,7 @@
             const isPyraPedTopSeam = !!(hideWaferSeat && s.geom && s.geom.isPyraAnneal && ct === F.CELL_PYRA_PEDESTAL && j === s.geom.jPedTop);
             const isDsaShadowSeat = !!(hideWaferSeat && s.geom && s.geom.isLaserDsa && ct === F.CELL_DSA_SHADOW_RING);
             const isLsaMovingMask = !!(s.geom && s.geom.isVeecoLsa && (ct === F.CELL_WAFER || ct === F.CELL_LSA_CHUCK));
-            const isHeliosTranslucent = !!(s.geom && s.geom.isMattsonHelios && (ct === F.CELL_HELIOS_TGF_TUBE || ct === F.CELL_HELIOS_WAFER_TRAY || ct === F.CELL_HELIOS_CAGE_BALL || ct === F.CELL_HELIOS_LINER_PLATE || ct === F.CELL_HELIOS_COLLAR_RING || ct === F.CELL_HELIOS_CENTER_SHAFT));
+            const isHeliosTranslucent = !!(s.geom && s.geom.isMattsonHelios && (ct === F.CELL_HELIOS_TGF_TUBE || ct === F.CELL_HELIOS_WAFER_TRAY || ct === F.CELL_HELIOS_CAGE_BALL || ct === F.CELL_HELIOS_LINER_PLATE || ct === F.CELL_HELIOS_COLLAR_RING || ct === F.CELL_HELIOS_CENTER_SHAFT || ct === F.CELL_HELIOS_RING_BASEMENT));
             if ((hideWaferSeat && ct === F.CELL_WAFER) || isDsaShadowSeat || isPyraPedTopSeam || isLsaMovingMask || isHeliosTranslucent) {
               let jUp = j + 1;
               while (jUp < ny && (s.cellType[s.idx(i, jUp)] === F.CELL_WAFER || (isDsaShadowSeat && s.cellType[s.idx(i, jUp)] === F.CELL_DSA_SHADOW_RING) || (isPyraPedTopSeam && s.cellType[s.idx(i, jUp)] === F.CELL_PYRA_PEDESTAL) || (isLsaMovingMask && s.cellType[s.idx(i, jUp)] === F.CELL_LSA_CHUCK) || (isHeliosTranslucent && s.cellType[s.idx(i, jUp)] === ct))) jUp++;
@@ -4246,11 +4246,13 @@
 
         // 3. Lower Central Bearing Rotating Support Assembly (Parts 7 / 32 / 22 / 29 / 30):
         //    Lower Quartz Wall (7) upper-surface blind pocket -> Central Cage / Ball Bearing -> Ø~10 mm short shaft (32)
-        //    -> Transparent Rotating Quartz Wafer Tray (22) -> Short Support Pins (29/30) -> Wafer (2)
+        //    -> Transparent Rotating Quartz Wafer Tray (22) -> 3× Sharp 10° Quartz Wafer Pins (PN 58500053 / 29/30) -> 780 µm Wafer (2)
         //    The underside of Lower Quartz Wall (7) remains continuous, flat and airtight.
-        const wTopY = r.y + (s.ny - 1 - g.jWaferTop) * cellH;
         const wBotY = r.y + (s.ny - g.jWaferBot) * cellH;
-        const wH = Math.max(3.5, wBotY - wTopY);
+        // Exact physical 780 µm (0.78 mm) 300 mm silicon wafer thickness proportion on Mattson Helios® XP (v100)
+        const physWaferHH = (((s.getChamber().waferThickMm || 0.78) * 1e-3) / Math.max(1e-6, s.H)) * r.h;
+        const wH = Math.max(2.3, physWaferHH);
+        const wTopY = wBotY - wH;
         const wL = r.x + g.iWaferL * cellW;
         const wR = r.x + (g.iWaferR + 1) * cellW;
 
@@ -4523,21 +4525,138 @@
           }
         }
 
-        // 5. 6-Segment Thin SiC Guide Ring / HotShield™ (US6752625B1 Fig. 1 & Fig. 4 — Parts 15/16):
-        //    - Wafer-scale thin SiC plate cleanly suspended above the wafer outer edge across a non-contact micro-gap
-        //    - Entire space underneath is left open (v90: underside support structure is undisclosed, floating schematic)
+        // 5a. Stationary Transparent Quartz Support Stack beneath Thin SiC Guide Ring / HotShield™
+        //     (v100 — US6752625B1 Fig. 1 & Fig. 4 Parts 30/31/32 + Mattson Helios OEM Quartz BOM):
+        //       * Quartz Fulcrum Base / Support Feet (PN 58500059 / 31) seated squarely on Lower Quartz Wall (7) upper surface
+        //       * Stationary Horizontal Quartz Ring Basement (PN 58600071 / 30, r = 166..179 mm), spaced 4 mm clear of rotating Wafer Tray (22)
+        //       * Slender Vertical Quartz Segment Rest Nails / Pins (PN 58500023 / 32, r = 172.5 mm) cradling thin SiC segments at minimal contact
         const hsL0 = r.x + g.iHsOutL * cellW;
         const hsLipInL = r.x + ((Number.isFinite(g.iHsLipInL) ? g.iHsLipInL : (g.iWaferL + 6)) + 1) * cellW;
         const hsLipInR = r.x + (Number.isFinite(g.iHsLipInR) ? g.iHsLipInR : (g.iWaferR - 6)) * cellW;
         const hsR1 = r.x + (g.iHsOutR + 1) * cellW;
         const hsThinBotY = Number.isFinite(g.jHsThinBot)
           ? (r.y + (s.ny - g.jHsThinBot) * cellH)
-          : (Number.isFinite(g.jHsLipBot) ? (r.y + (s.ny - g.jHsLipBot) * cellH) : (wTopY - cellH));
-        const hsThinTopY = Number.isFinite(g.jHsThinTop)
+          : (wTopY - Math.max(2.5, cellH));
+        const rawHsTopY = Number.isFinite(g.jHsThinTop)
           ? (r.y + (s.ny - 1 - g.jHsThinTop) * cellH)
-          : (Number.isFinite(g.jHsLipTop) ? (r.y + (s.ny - 1 - g.jHsLipTop) * cellH) : (hsThinBotY - 2 * cellH));
-        const hsThinH = Math.max(2.6, hsThinBotY - hsThinTopY);
+          : (hsThinBotY - Math.max(2.6, cellH));
+        const hsThinH = Math.max(2.5, Math.min(3.6, hsThinBotY - rawHsTopY));
+        const hsThinTopY = hsThinBotY - hsThinH;
 
+        const rbOutL = Number.isFinite(g.iRingBaseOutL) ? (r.x + g.iRingBaseOutL * cellW) : this.physToCanvas(g.xCenter - 0.179, 0).cx;
+        const rbInL = Number.isFinite(g.iRingBaseInL) ? (r.x + (g.iRingBaseInL + 1) * cellW) : this.physToCanvas(g.xCenter - 0.166, 0).cx;
+        const rbInR = Number.isFinite(g.iRingBaseInR) ? (r.x + g.iRingBaseInR * cellW) : this.physToCanvas(g.xCenter + 0.166, 0).cx;
+        const rbOutR = Number.isFinite(g.iRingBaseOutR) ? (r.x + (g.iRingBaseOutR + 1) * cellW) : this.physToCanvas(g.xCenter + 0.179, 0).cx;
+        const rbTopY = Number.isFinite(g.jRingBaseTop) ? (r.y + (s.ny - 1 - g.jRingBaseTop) * cellH) : trayTopY;
+        const rbBotY = Number.isFinite(g.jRingBaseBot) ? (r.y + (s.ny - g.jRingBaseBot) * cellH) : (trayTopY + trayH);
+        const rbH = Math.max(4.2, rbBotY - rbTopY);
+        const segNailPcrM = ((g.geomMm && g.geomMm.segmentRestNailPcrMm) || 172.5) * 1e-3;
+        const nailLx = this.physToCanvas(g.xCenter - segNailPcrM, 0).cx;
+        const nailRx = this.physToCanvas(g.xCenter + segNailPcrM, 0).cx;
+
+        ctx.save();
+        const drawHeliosQuartzSupportSide = (bL, bR, nailCx) => {
+          const bW = Math.max(6.0, bR - bL);
+          const fulcW = Math.min(bW * 0.62, 6.2);
+          const fulcTopW = fulcW * 0.52;
+          const fulcH = Math.max(3.0, qTop - (rbTopY + rbH));
+
+          // (31 / PN 58500059) Quartz Fulcrum Base / Support Foot seated squarely on Lower Quartz Wall (7) upper surface
+          ctx.beginPath();
+          ctx.moveTo(nailCx - fulcW * 0.58, qTop);
+          ctx.lineTo(nailCx - fulcW * 0.58, qTop - 1.8);
+          ctx.lineTo(nailCx - fulcTopW * 0.5, rbTopY + rbH);
+          ctx.lineTo(nailCx + fulcTopW * 0.5, rbTopY + rbH);
+          ctx.lineTo(nailCx + fulcW * 0.58, qTop - 1.8);
+          ctx.lineTo(nailCx + fulcW * 0.58, qTop);
+          ctx.closePath();
+          const fGrad = ctx.createLinearGradient(nailCx - fulcW * 0.6, 0, nailCx + fulcW * 0.6, 0);
+          fGrad.addColorStop(0.0, 'rgba(147, 197, 253, 0.80)');
+          fGrad.addColorStop(0.48, 'rgba(240, 249, 255, 0.94)');
+          fGrad.addColorStop(1.0, 'rgba(125, 211, 252, 0.78)');
+          ctx.fillStyle = fGrad;
+          ctx.fill();
+          ctx.strokeStyle = '#0369a1';
+          ctx.lineWidth = 0.85;
+          ctx.stroke();
+
+          // Subtle fulcrum pivot bead (PN 58500029) at Ring Basement underside contact
+          if (fulcH >= 4.0) {
+            ctx.fillStyle = '#e0f2fe';
+            ctx.strokeStyle = '#0c4a6e';
+            ctx.lineWidth = 0.7;
+            ctx.beginPath();
+            ctx.arc(nailCx, rbTopY + rbH + 1.2, 1.35, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+          }
+
+          // (30 / PN 58600071) Stationary Horizontal Quartz Ring Basement (spaced 4 mm radially outside rotating Wafer Tray 22)
+          const rbGrad = ctx.createLinearGradient(0, rbTopY, 0, rbTopY + rbH);
+          rbGrad.addColorStop(0.0, 'rgba(186, 230, 253, 0.76)');
+          rbGrad.addColorStop(0.48, 'rgba(240, 249, 255, 0.88)');
+          rbGrad.addColorStop(1.0, 'rgba(125, 211, 252, 0.74)');
+          ctx.fillStyle = rbGrad;
+          this.roundRect(ctx, bL, rbTopY, bW, rbH, 1.3);
+          ctx.fill();
+          ctx.strokeStyle = '#0369a1';
+          ctx.lineWidth = 1.0;
+          ctx.stroke();
+
+          // Crisp glass specular highlight on top face of Quartz Ring Basement (30)
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.84)';
+          ctx.lineWidth = 0.75;
+          ctx.beginPath();
+          ctx.moveTo(bL + 1.4, rbTopY + 0.9);
+          ctx.lineTo(bR - 1.4, rbTopY + 0.9);
+          ctx.stroke();
+
+          // (32 / PN 58500023) Slender Vertical Quartz Segment Rest Nail rising from Ring Basement (30) to thin SiC Guide Ring underside
+          // Mounting collar on Ring Basement top
+          ctx.fillStyle = 'rgba(186, 230, 253, 0.94)';
+          ctx.strokeStyle = '#0369a1';
+          ctx.lineWidth = 0.8;
+          ctx.fillRect(nailCx - 2.6, rbTopY - 1.6, 5.2, 1.8);
+          ctx.strokeRect(nailCx - 2.6, rbTopY - 1.6, 5.2, 1.8);
+
+          // Slender tapered transparent quartz nail shaft contacting SiC Guide Ring underside at minimal-contact point
+          const nailBaseHalf = 1.65;
+          const nailTipHalf = 0.75;
+          ctx.beginPath();
+          ctx.moveTo(nailCx - nailTipHalf, hsThinBotY + 0.1);
+          ctx.lineTo(nailCx + nailTipHalf, hsThinBotY + 0.1);
+          ctx.lineTo(nailCx + nailBaseHalf, rbTopY - 1.4);
+          ctx.lineTo(nailCx - nailBaseHalf, rbTopY - 1.4);
+          ctx.closePath();
+          const nGrad = ctx.createLinearGradient(nailCx - nailBaseHalf, 0, nailCx + nailBaseHalf, 0);
+          nGrad.addColorStop(0.0, 'rgba(147, 197, 253, 0.85)');
+          nGrad.addColorStop(0.45, 'rgba(248, 250, 252, 0.96)');
+          nGrad.addColorStop(1.0, 'rgba(56, 189, 248, 0.82)');
+          ctx.fillStyle = nGrad;
+          ctx.fill();
+          ctx.strokeStyle = '#0369a1';
+          ctx.lineWidth = 0.85;
+          ctx.stroke();
+
+          // Tiny crisp quartz contact highlight directly under thin SiC Guide Ring
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.arc(nailCx, hsThinBotY + 0.7, 1.0, 0, Math.PI * 2);
+          ctx.fill();
+        };
+        drawHeliosQuartzSupportSide(rbOutL, rbInL, nailLx);
+        drawHeliosQuartzSupportSide(rbInR, rbOutR, nailRx);
+        ctx.restore();
+
+        this.heliosRbInR = rbInR;
+        this.heliosRbOutR = rbOutR;
+        this.heliosRbTopY = rbTopY;
+        this.heliosRbBotY = rbTopY + rbH;
+        this.heliosNailRx = nailRx;
+
+        // 5b. 6-Segment Thin SiC Guide Ring / HotShield™ (US6752625B1 Fig. 1 & Fig. 4 — Parts 15/16):
+        //     - Wafer-scale thin SiC plate (~0.8 mm) cradled cleanly by Quartz Segment Rest Nails (58500023 / 32)
+        //     - Inner edge overhangs the 780 µm wafer outer perimeter across a crisp <1 mm non-contact micro-gap
         ctx.save();
         const hsGrad = ctx.createLinearGradient(0, hsThinTopY, 0, hsThinTopY + hsThinH);
         hsGrad.addColorStop(0.0, '#fdba74');
@@ -8601,6 +8720,22 @@
           ctx.font = '700 6.7px "Helvetica Neue", "Inter", sans-serif';
           const hsPillTxt = (hsMaxRightX - xChamPx) >= (ctx.measureText(hsFullTxt).width + 44) ? hsFullTxt : hsShortTxt;
           drawHeliosCalloutPill(hsPillTxt, hsMaxRightX, hsTagY, hsTargetX, hsTopRefY, '#c2410c', '#9a3412', '700 6.7px "Helvetica Neue", "Inter", sans-serif');
+
+          // Lower-right open space: Stationary Quartz Support Stack (Segment Rest Nail 58500023 / Ring Basement 58600071 / Fulcrum 58500059)
+          if (typeof this.heliosRbInR === 'number' && typeof this.heliosRbTopY === 'number' && typeof this.heliosNailRx === 'number') {
+            const supFullTxt = '石英釘(32) / Ring Basement(30) / Fulcrum(31)';
+            const supShortTxt = '石英釘 / Ring Basement (30/31/32)';
+            const supTinyTxt = '石英釘/環座(30/31/32)';
+            ctx.font = '700 6.4px "Helvetica Neue", "Inter", sans-serif';
+            const pyroClearX = (typeof this.heliosPyroX === 'number' ? this.heliosPyroX : (chamMidX + 26)) + 8;
+            const supRightX = Math.max(pyroClearX + 68, this.heliosRbInR - 6);
+            const availSupW = supRightX - pyroClearX;
+            const supTxt = availSupW >= ctx.measureText(supFullTxt).width + 6
+              ? supFullTxt
+              : (availSupW >= ctx.measureText(supShortTxt).width + 6 ? supShortTxt : supTinyTxt);
+            const supY = Math.max((this.heliosWaferBotY || (r.y + 40)) + 8.5, this.heliosRbTopY - 9.0);
+            drawHeliosCalloutPill(supTxt, supRightX, supY, this.heliosNailRx - 1.0, 0.5 * (this.heliosHsBodyBotY + this.heliosRbTopY), '#0369a1', '#075985', '700 6.4px "Helvetica Neue", "Inter", sans-serif');
+          }
           ctx.restore();
         }
 
@@ -8640,10 +8775,16 @@
         ctx.fillStyle = '#047857';
         ctx.fillText('O₂ < 1 ppm', inLabelX, inBotY + 10);
 
-        // Compact hardware legend tucked cleanly at lower-right below right Multi-Zone Inlet (zero overlap!)
+        // Bottom caption y-positions computed first so the lower-right legend box stays strictly ABOVE botY1 (zero overlap!)
+        const minBotY = (this.bottomHardwareY || (r.y + r.h + 30)) + 10;
+        const botY1 = Math.min((chH || 450) - 18, minBotY);
+        const botY2 = Math.min((chH || 450) - 6, botY1 + 11.5);
+
+        // Compact hardware legend tucked cleanly at lower-right below right Multi-Zone Inlet & strictly above botY1 (zero overlap!)
         const helLegItems = [
-          { lines: ['300mm 旋轉晶圓 (2)'], fill: '#f59e0b', stroke: '#1e293b' },
+          { lines: ['300mm 晶圓 (780µm)'], fill: '#f59e0b', stroke: '#1e293b' },
           { lines: ['6×60° 薄型 SiC', 'Guide Ring / HotShield™'], fill: '#ea580c', stroke: '#431407' },
+          { lines: ['石英釘/環座 (30/31/32)'], fill: '#bae6fd', stroke: '#0369a1' },
           { lines: ['分氣板 / Collar (36/38)'], fill: '#c4b5fd', stroke: '#5b21b6' },
           { lines: ['折彎 TGF Tube (40)'], fill: '#7dd3fc', stroke: '#0284c7' },
           { lines: ['側進氣板 (26/60/61)'], fill: '#dbeafe', stroke: '#1d4ed8' },
@@ -8651,13 +8792,13 @@
           { lines: ['雙面單層平行鹵素燈'], fill: '#fde047', stroke: '#78350f' }
         ];
         const totalLegLines = helLegItems.reduce((acc, it) => acc + it.lines.length, 0);
-        const rowH = 8.5;
-        const padV = 2.8;
+        const rowH = 7.3;
+        const padV = 2.0;
         const legH = totalLegLines * rowH + padV * 2;
         const availRightW = Math.max(78, (cw || 500) - (r.x + r.w) - 6);
         const legW = Math.min(118, availRightW);
         const legX = Math.min((cw || 500) - legW - 4, r.x + r.w + 3);
-        const legY = Math.min((chH || 450) - legH - 4, Math.max(inBotY + 16, r.y + r.h - legH + 14));
+        const legY = Math.max(inBotY + 14, Math.min(botY1 - legH - 6.5, r.y + r.h - legH + 4));
         const legTextX = legX + 10.6;
         const legTextMaxW = Math.max(40, (legX + legW - 2.4) - legTextX);
 
@@ -8704,10 +8845,7 @@
           lineCursor += nLines;
         }
 
-        // Bottom caption strictly BELOW lower reflector shell & Ripple™ housing (zero overlap!)
-        const minBotY = (this.bottomHardwareY || (r.y + r.h + 30)) + 10;
-        const botY1 = Math.min((chH || 450) - 18, minBotY);
-        const botY2 = Math.min((chH || 450) - 6, botY1 + 11.5);
+        // Bottom caption strictly BELOW lower reflector shell, Ripple™ housing & lower-right legend box (zero overlap!)
         const maxCapW = Math.max(180, Math.min(chamMidX - 8, (cw || 500) - chamMidX - 8) * 2);
         ctx.textAlign = 'center';
         ctx.fillStyle = '#9a3412';
@@ -8719,9 +8857,9 @@
           maxCapW
         );
         ctx.fillStyle = '#1e40af';
-        ctx.font = '600 7.3px "SF Mono", "JetBrains Mono", monospace';
+        ctx.font = '600 7.2px "SF Mono", "JetBrains Mono", monospace';
         ctx.fillText(
-          `Ripple™ Pyrometer (Wafer+Lamp，位置未揭露) · Active ε (${rippleT}°C) · MBC · 下方支撐結構未揭露，採懸空示意不臆測繪製`,
+          `Ripple™ (${rippleT}°C · MBC) · 780µm 晶圓 · SiC 環坐落於靜止石英支撐釘 (58500023) ＋ Ring Basement (58600071) ＋ Fulcrum (58500059)`,
           chamMidX,
           botY2,
           maxCapW

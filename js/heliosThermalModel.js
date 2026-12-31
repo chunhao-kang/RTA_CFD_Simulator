@@ -37,7 +37,7 @@
 
   const DEFAULT_CONFIG = {
     waferDiaMm: 300.0,
-    waferThickM: 0.775e-3,            // Standard 300 mm silicon wafer thickness [m]
+    waferThickM: 0.780e-3,            // Standard 300 mm silicon wafer thickness 780 µm [m] (aligned with v100 geometry)
     rhoSi: 2329.0,                    // Crystalline silicon density [kg/m^3]
     nRadialCells: 15,                 // 15 equal-width concentric rings (Δr = 10 mm)
 

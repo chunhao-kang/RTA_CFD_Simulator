@@ -248,7 +248,7 @@
 
       // Advance wafer visual rotation synchronized with unified physical time (stopped when Lift Pins are raised)
       const chRot = typeof s.getChamber === 'function' ? s.getChamber() : null;
-      const pinsRaised = !!(s.liftPinsRaised || (chRot && chRot.hasLiftPins && chRot.chamberArch !== 'laser_dsa' && s.params && s.params.liftPinsRaised));
+      const pinsRaised = !!(s.liftPinsRaised || (chRot && chRot.hasLiftPins && s.params && s.params.liftPinsRaised));
       if (!pinsRaised) {
         const rotDt = physDt !== undefined ? physDt : visualDt;
         this.rotPhase = (this.rotPhase + (s.params.rpm / 60) * rotDt * 2 * Math.PI) % (2 * Math.PI);
@@ -256,14 +256,14 @@
     }
 
     /**
-     * Returns true ONLY when Lift Pins are raised on a supported RTP chamber (Radiance / Vulcan).
-     * Always false for Astra DSA or when Lift Pins are retracted (Process state).
+     * Returns true ONLY when Lift Pins are raised on a supported chamber (Radiance / Vulcan / Pyra / Astra DSA).
+     * Always false when Lift Pins are retracted (Process state) or unsupported.
      */
     isLiftPinsRaisedSide() {
       const s = this.solver;
       if (!s || !s.geom) return false;
       const ch = typeof s.getChamber === 'function' ? s.getChamber() : null;
-      if (!ch || !ch.hasLiftPins || ch.chamberArch === 'laser_dsa' || s.geom.isLaserDsa) return false;
+      if (!ch || !ch.hasLiftPins) return false;
       return !!(s.params && s.params.liftPinsRaised);
     }
 
@@ -681,21 +681,22 @@
           const ct = s.cellType[id];
 
           if (ct !== F.CELL_FLUID) {
-            // When Lift Pins are raised (Radiance / Vulcan / Pyra), blend original CELL_WAFER seat
-            // seamlessly with adjacent upper/lower fluid cells so no gray ghost wafer remains.
+            // When Lift Pins are raised (Radiance / Vulcan / Pyra / Astra DSA), blend original CELL_WAFER seat
+            // (and Astra DSA CELL_DSA_SHADOW_RING) seamlessly with adjacent fluid cells so no gray ghost remains.
             // On Producer Pyra, also blend the top pedestal seam row (fully covered by opaque pedestal CAD)
             // so bilinear upscaling never bleeds a pale-gray ghost halo across the Process Seat edge.
             const isPyraPedTopSeam = !!(hideWaferSeat && s.geom && s.geom.isPyraAnneal && ct === F.CELL_PYRA_PEDESTAL && j === s.geom.jPedTop);
+            const isDsaShadowSeat = !!(hideWaferSeat && s.geom && s.geom.isLaserDsa && ct === F.CELL_DSA_SHADOW_RING);
             const isLsaMovingMask = !!(s.geom && s.geom.isVeecoLsa && (ct === F.CELL_WAFER || ct === F.CELL_LSA_CHUCK));
             const isHeliosTranslucent = !!(s.geom && s.geom.isMattsonHelios && (ct === F.CELL_HELIOS_TGF_TUBE || ct === F.CELL_HELIOS_WAFER_TRAY || ct === F.CELL_HELIOS_CAGE_BALL || ct === F.CELL_HELIOS_LINER_PLATE || ct === F.CELL_HELIOS_COLLAR_RING || ct === F.CELL_HELIOS_CENTER_SHAFT));
-            if ((hideWaferSeat && ct === F.CELL_WAFER) || isPyraPedTopSeam || isLsaMovingMask || isHeliosTranslucent) {
+            if ((hideWaferSeat && ct === F.CELL_WAFER) || isDsaShadowSeat || isPyraPedTopSeam || isLsaMovingMask || isHeliosTranslucent) {
               let jUp = j + 1;
-              while (jUp < ny && (s.cellType[s.idx(i, jUp)] === F.CELL_WAFER || (isPyraPedTopSeam && s.cellType[s.idx(i, jUp)] === F.CELL_PYRA_PEDESTAL) || (isLsaMovingMask && s.cellType[s.idx(i, jUp)] === F.CELL_LSA_CHUCK) || (isHeliosTranslucent && s.cellType[s.idx(i, jUp)] === ct))) jUp++;
+              while (jUp < ny && (s.cellType[s.idx(i, jUp)] === F.CELL_WAFER || (isDsaShadowSeat && s.cellType[s.idx(i, jUp)] === F.CELL_DSA_SHADOW_RING) || (isPyraPedTopSeam && s.cellType[s.idx(i, jUp)] === F.CELL_PYRA_PEDESTAL) || (isLsaMovingMask && s.cellType[s.idx(i, jUp)] === F.CELL_LSA_CHUCK) || (isHeliosTranslucent && s.cellType[s.idx(i, jUp)] === ct))) jUp++;
               const hasUp = jUp < ny && s.cellType[s.idx(i, jUp)] === F.CELL_FLUID;
 
               let jDn = j - 1;
-              while (jDn >= 0 && (s.cellType[s.idx(i, jDn)] === F.CELL_WAFER || (isHeliosTranslucent && s.cellType[s.idx(i, jDn)] === ct))) jDn--;
-              const hasDn = !isPyraPedTopSeam && !isLsaMovingMask && jDn >= 0 && s.cellType[s.idx(i, jDn)] === F.CELL_FLUID;
+              while (jDn >= 0 && (s.cellType[s.idx(i, jDn)] === F.CELL_WAFER || (isDsaShadowSeat && s.cellType[s.idx(i, jDn)] === F.CELL_DSA_SHADOW_RING) || (isHeliosTranslucent && s.cellType[s.idx(i, jDn)] === ct))) jDn--;
+              const hasDn = !isPyraPedTopSeam && !isLsaMovingMask && !isDsaShadowSeat && jDn >= 0 && s.cellType[s.idx(i, jDn)] === F.CELL_FLUID;
 
               let valInterp = minVal;
               if (hasUp && hasDn) {
@@ -5069,24 +5070,27 @@
         //   1. Complete Continuous Airtight Top Quartz Window (316 mm, covering entire 300 mm wafer scan width; NO Window Purge)
         //   2. External Moving Gantry Carriage + Diode Laser Optics Head at fixed height tracking scanXMm
         //   3. 90° Strictly Vertical Laser Beam penetrating continuous Quartz Window straight down to wafer surface
-        //   4. Right-side Main Process Gas Inlet (3 o'clock, opposite Door) -> Left-side Door-side Exhaust + Exhaust Insert
+        //   4. Right-side Main Process Gas Inlet (3 o'clock, opposite Door) -> Left-side Open-Top Quartz Riverbed -> Door-side Exhaust
         //   5. Heated Vacuum Chuck (100–500°C heater coils + top vacuum grooves + suction channels + Chuck Vac status)
         //   6. Precision X-Y Scanning Stage base with linear guide rails
+        //   7. v99: SiC Shadow Ring (226) + 3× Shadow Pins (232) + 3× Wafer Lift Pins (230) with Process / Two-Stage Transfer states
         // =========================================================================
+        const chCfgDsa = s.getChamber();
         const dsa = (s.metrics && s.metrics.dsa) || (s.dsaThermalModel ? s.dsaThermalModel.getState() : null);
+        const dsaPinsRaised = this.isLiftPinsRaisedSide();
         const preheatC = dsa ? dsa.preheatTempC : (s.params.waferTempC || 350);
         const peakC = dsa ? dsa.peakTempC : 1100;
         const scanXMm = dsa ? dsa.scanXMm : 0;
         const scanDir = dsa ? dsa.scanDirection : 1;
-        const vacClamped = dsa ? (dsa.vacuumChuckClamped !== false) : true;
+        const vacClamped = dsaPinsRaised ? false : (dsa ? (dsa.vacuumChuckClamped !== false) : true);
 
         const wL = r.x + g.iWaferL * cellW;
         const wR = r.x + (g.iWaferR + 1) * cellW;
-        const wBotY = r.y + (s.ny - g.jWaferBot) * cellH;
+        const wBotY0 = r.y + (s.ny - g.jWaferBot) * cellH;
         // Exact physical 780 µm (0.78 mm) silicon wafer thickness proportion on Astra DSA (v98)
-        const physWaferH = (((s.getChamber().waferThickMm || 0.78) * 1e-3) / Math.max(1e-6, s.H)) * r.h;
+        const physWaferH = (((chCfgDsa.waferThickMm || 0.78) * 1e-3) / Math.max(1e-6, s.H)) * r.h;
         const wH = Math.max(2.3, physWaferH);
-        const wTopY = wBotY - wH;
+        const wTopY0 = wBotY0 - wH;
 
         const winL = r.x + g.iLaserWinL * cellW;
         const winR = r.x + (g.iLaserWinR + 1) * cellW;
@@ -5099,10 +5103,41 @@
         const inBotPx = r.y + (s.ny - g.jInletBot) * cellH;
         const exhTopPx = r.y + (s.ny - 1 - g.jExhSideTop) * cellH;
         const exhBotPx = r.y + (s.ny - g.jExhSideBot) * cellH;
+        const exhMidPx = 0.5 * (exhTopPx + exhBotPx);
         ctx.fillStyle = '#2563eb';
         ctx.fillRect(r.x + r.w - 2.2, inTopPx, 2.8, Math.max(8, inBotPx - inTopPx));
         ctx.fillStyle = '#7c3aed';
         ctx.fillRect(xChamPx - 0.6, exhTopPx, 2.8, Math.max(8, exhBotPx - exhTopPx));
+
+        // Compute SiC Shadow Ring (226) and 780 µm Wafer elevations for Process vs Two-Stage Transfer (US7923280B2):
+        //   - Process (!dsaPinsRaised): Wafer seated on Chuck (wBotY0); SiC Shadow Ring seated on outer Chuck perimeter
+        //     with cutaway overhang lip hovering < 2 mm above wafer top.
+        //   - Transfer (dsaPinsRaised): Stage 1 longer Shadow Pins (232) lift SiC Shadow Ring HIGH (near upper exhaust slit);
+        //     Stage 2 shorter Wafer Lift Pins (230) lift 780 µm Wafer to MIDDLE Slit Valve plane, creating a wide robot-blade corridor!
+        const hasShadowRingDraw = !!(g.hasShadowRing && Number.isFinite(g.iShadowOutL) && g.iShadowOutL >= 0);
+        const shBotY0 = wBotY0;
+        const shTopY0 = hasShadowRingDraw ? (r.y + (s.ny - 1 - g.jShadowTop) * cellH) : (wBotY0 - 11);
+        const shLipBotY0 = hasShadowRingDraw ? (r.y + (s.ny - g.jShadowLipBot) * cellH) : (wTopY0 - 3.5);
+        const shBodyH = Math.max(6.5, shBotY0 - shTopY0);
+        const shLipH = Math.max(2.6, Math.min(shBodyH - 3.0, shLipBotY0 - shTopY0));
+
+        let shTopY = shTopY0;
+        let shBotY = shBotY0;
+        let shLipBotY = shLipBotY0;
+        let wBotY = wBotY0;
+        let wTopY = wTopY0;
+        if (dsaPinsRaised) {
+          // Stage 1: SiC Shadow Ring lifted high by longer outer Shadow Pins (232), cleanly below Transfer banner & Quartz Window
+          shTopY = Math.max(winBotY + 21.0, Math.min(exhTopPx + 1.5, wBotY0 - shBodyH - 28));
+          shBotY = shTopY + shBodyH;
+          shLipBotY = shTopY + shLipH;
+          // Stage 2: 780 µm Wafer lifted to middle Slit Valve transfer plane by 3× Wafer Lift Pins (230)
+          const minWaferTop = shBotY + 10.5; // Clear robot-blade corridor between Shadow Ring & Wafer
+          const maxWaferBot = wBotY0 - 10.0; // Clear lower lift gap above Heated Vacuum Chuck
+          const targetBot = Math.max(minWaferTop + wH, Math.min(maxWaferBot, exhMidPx + 5.5));
+          wBotY = targetBot;
+          wTopY = wBotY - wH;
+        }
 
         // 1b. Astra DSA Open-Top Quartz Riverbed Flow-Guide Insert (v98, 開放式塊狀石英河道導流槽):
         //     - Exhaust mouth itself stays 100% OPEN (NO vertical perforated plate covering the opening!).
@@ -5113,7 +5148,7 @@
           const qL = r.x + g.iQuartzL * cellW;
           const qR = r.x + (g.iQuartzR + 1) * cellW;
           const qW = Math.max(14, qR - qL);
-          const qBotY = wBotY;
+          const qBotY = wBotY0;
           const qBedTopY = r.y + (s.ny - 1 - g.jQuartzBedTop) * cellH;
           const qBankTopY = Math.max(exhTopPx + 3.0, r.y + (s.ny - 1 - g.jQuartzBankTop) * cellH);
           const rampPx = Math.min(qW * 0.24, Math.max(6.0, 6.0 * cellW));
@@ -5202,7 +5237,7 @@
         }
 
         // 2. 90° Strictly Vertical Laser Beam from External Moving Gantry Optics Head -> Wafer Surface
-        //    (x-coordinate strictly equals moving head center = focalPx; NEVER oblique!)
+        //    (x-coordinate strictly equals moving head center = focalPx; NEVER oblique! Paused in standby during Transfer!)
         const gantry = this.dsaGantryGeom || {
           headBotY: r.y - 10,
           headH: 20,
@@ -5212,57 +5247,69 @@
           railL: xChamPx - 4,
           railR: r.x + r.w + 4
         };
-        const focalPhysX = g.xCenter + scanXMm * 1e-3;
+        const focalPhysX = g.xCenter + (dsaPinsRaised ? 0 : scanXMm) * 1e-3;
         const focalPx = Math.max(wL + 2, Math.min(wR - 2, this.physToCanvas(focalPhysX, 0).cx));
         const headCx = focalPx;
 
         ctx.save();
-        const beamOuterHalfW = 4.6;
-        const beamGrad = ctx.createLinearGradient(headCx - beamOuterHalfW, 0, headCx + beamOuterHalfW, 0);
-        beamGrad.addColorStop(0.0, 'rgba(244, 63, 94, 0)');
-        beamGrad.addColorStop(0.24, 'rgba(249, 115, 22, 0.36)');
-        beamGrad.addColorStop(0.50, 'rgba(254, 240, 138, 0.88)');
-        beamGrad.addColorStop(0.76, 'rgba(249, 115, 22, 0.36)');
-        beamGrad.addColorStop(1.0, 'rgba(244, 63, 94, 0)');
-        ctx.fillStyle = beamGrad;
-        ctx.fillRect(headCx - beamOuterHalfW, gantry.headBotY, beamOuterHalfW * 2, Math.max(4, wTopY - gantry.headBotY));
+        if (!dsaPinsRaised) {
+          const beamOuterHalfW = 4.6;
+          const beamGrad = ctx.createLinearGradient(headCx - beamOuterHalfW, 0, headCx + beamOuterHalfW, 0);
+          beamGrad.addColorStop(0.0, 'rgba(244, 63, 94, 0)');
+          beamGrad.addColorStop(0.24, 'rgba(249, 115, 22, 0.36)');
+          beamGrad.addColorStop(0.50, 'rgba(254, 240, 138, 0.88)');
+          beamGrad.addColorStop(0.76, 'rgba(249, 115, 22, 0.36)');
+          beamGrad.addColorStop(1.0, 'rgba(244, 63, 94, 0)');
+          ctx.fillStyle = beamGrad;
+          ctx.fillRect(headCx - beamOuterHalfW, gantry.headBotY, beamOuterHalfW * 2, Math.max(4, wTopY - gantry.headBotY));
 
-        // Vertical 90° laser centerline (exact x = headCx = focalPx)
-        ctx.strokeStyle = '#fef08a';
-        ctx.lineWidth = 2.0;
-        ctx.beginPath();
-        ctx.moveTo(headCx, gantry.headBotY);
-        ctx.lineTo(headCx, wTopY);
-        ctx.stroke();
+          // Vertical 90° laser centerline (exact x = headCx = focalPx)
+          ctx.strokeStyle = '#fef08a';
+          ctx.lineWidth = 2.0;
+          ctx.beginPath();
+          ctx.moveTo(headCx, gantry.headBotY);
+          ctx.lineTo(headCx, wTopY);
+          ctx.stroke();
 
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
-        ctx.lineWidth = 0.95;
-        ctx.beginPath();
-        ctx.moveTo(headCx, gantry.headBotY);
-        ctx.lineTo(headCx, wTopY);
-        ctx.stroke();
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
+          ctx.lineWidth = 0.95;
+          ctx.beginPath();
+          ctx.moveTo(headCx, gantry.headBotY);
+          ctx.lineTo(headCx, wTopY);
+          ctx.stroke();
 
-        // Subtle 90° right-angle incidence indicator at wafer surface
-        const sqSz = 5.5;
-        const sqDir = headCx < winMidX ? 1 : -1;
-        ctx.strokeStyle = 'rgba(254, 240, 138, 0.78)';
-        ctx.lineWidth = 0.9;
-        ctx.beginPath();
-        ctx.moveTo(headCx + sqDir * sqSz, wTopY - 0.5);
-        ctx.lineTo(headCx + sqDir * sqSz, wTopY - sqSz);
-        ctx.lineTo(headCx, wTopY - sqSz);
-        ctx.stroke();
+          // Subtle 90° right-angle incidence indicator at wafer surface
+          const sqSz = 5.5;
+          const sqDir = headCx < winMidX ? 1 : -1;
+          ctx.strokeStyle = 'rgba(254, 240, 138, 0.78)';
+          ctx.lineWidth = 0.9;
+          ctx.beginPath();
+          ctx.moveTo(headCx + sqDir * sqSz, wTopY - 0.5);
+          ctx.lineTo(headCx + sqDir * sqSz, wTopY - sqSz);
+          ctx.lineTo(headCx, wTopY - sqSz);
+          ctx.stroke();
 
-        const hotRad = Math.max(10, Math.min(22, (wR - wL) * 0.06));
-        const hotGrad = ctx.createRadialGradient(focalPx, wTopY, 1.5, focalPx, wTopY, hotRad);
-        hotGrad.addColorStop(0, 'rgba(255, 255, 255, 0.95)');
-        hotGrad.addColorStop(0.32, 'rgba(254, 215, 170, 0.80)');
-        hotGrad.addColorStop(0.65, 'rgba(239, 68, 68, 0.42)');
-        hotGrad.addColorStop(1, 'rgba(239, 68, 68, 0)');
-        ctx.fillStyle = hotGrad;
-        ctx.beginPath();
-        ctx.arc(focalPx, wTopY, hotRad, 0, Math.PI * 2);
-        ctx.fill();
+          const hotRad = Math.max(10, Math.min(22, (wR - wL) * 0.06));
+          const hotGrad = ctx.createRadialGradient(focalPx, wTopY, 1.5, focalPx, wTopY, hotRad);
+          hotGrad.addColorStop(0, 'rgba(255, 255, 255, 0.95)');
+          hotGrad.addColorStop(0.32, 'rgba(254, 215, 170, 0.80)');
+          hotGrad.addColorStop(0.65, 'rgba(239, 68, 68, 0.42)');
+          hotGrad.addColorStop(1, 'rgba(239, 68, 68, 0)');
+          ctx.fillStyle = hotGrad;
+          ctx.beginPath();
+          ctx.arc(focalPx, wTopY, hotRad, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          // Safe laser standby optical axis during Two-Stage Transfer
+          ctx.strokeStyle = 'rgba(148, 163, 184, 0.55)';
+          ctx.lineWidth = 1.0;
+          ctx.setLineDash([4, 3]);
+          ctx.beginPath();
+          ctx.moveTo(headCx, gantry.headBotY);
+          ctx.lineTo(headCx, wTopY);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
         ctx.restore();
 
         // 3. Complete Continuous Airtight Top Quartz Window (CELL_LASER_WINDOW, 316 mm wide — unbroken & sealed!)
@@ -5286,13 +5333,15 @@
           ctx.lineTo(gx + 5, winOuterTopY + 1);
           ctx.stroke();
         }
-        // Subtle transmitted beam core inside continuous quartz glass thickness
-        ctx.strokeStyle = 'rgba(254, 240, 138, 0.72)';
-        ctx.lineWidth = 1.6;
-        ctx.beginPath();
-        ctx.moveTo(headCx, winOuterTopY + 0.5);
-        ctx.lineTo(headCx, winBotY - 0.5);
-        ctx.stroke();
+        if (!dsaPinsRaised) {
+          // Subtle transmitted beam core inside continuous quartz glass thickness
+          ctx.strokeStyle = 'rgba(254, 240, 138, 0.72)';
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.moveTo(headCx, winOuterTopY + 0.5);
+          ctx.lineTo(headCx, winBotY - 0.5);
+          ctx.stroke();
+        }
         // Airtight crimson O-ring seals clamping left & right edges of continuous Quartz Window to chamber lid
         ctx.fillStyle = '#dc2626';
         ctx.beginPath();
@@ -5318,11 +5367,13 @@
         ctx.fill();
         ctx.stroke();
 
-        // Horizontal motion cue arrow beside carriage showing live scan direction
-        const dirArrX0 = scanDir > 0 ? (carrX + carrW + 3) : (carrX - 3);
-        const dirArrX1 = scanDir > 0 ? Math.min(gantry.railR - 9, carrX + carrW + 15) : Math.max(gantry.railL + 9, carrX - 15);
-        if (Math.abs(dirArrX1 - dirArrX0) >= 6) {
-          this.drawFlowArrow(ctx, dirArrX0, gantry.railTopY + gantry.railH * 0.5, dirArrX1, gantry.railTopY + gantry.railH * 0.5, '#0284c7', 1.35);
+        // Horizontal motion cue arrow beside carriage showing live scan direction (active only in Process)
+        if (!dsaPinsRaised) {
+          const dirArrX0 = scanDir > 0 ? (carrX + carrW + 3) : (carrX - 3);
+          const dirArrX1 = scanDir > 0 ? Math.min(gantry.railR - 9, carrX + carrW + 15) : Math.max(gantry.railL + 9, carrX - 15);
+          if (Math.abs(dirArrX1 - dirArrX0) >= 6) {
+            this.drawFlowArrow(ctx, dirArrX0, gantry.railTopY + gantry.railH * 0.5, dirArrX1, gantry.railTopY + gantry.railH * 0.5, '#0284c7', 1.35);
+          }
         }
 
         // Diode Laser Optics Head housing suspended below carriage at fixed height (strictly OUTSIDE chamber!)
@@ -5338,7 +5389,7 @@
         ctx.stroke();
 
         // Internal diode laser bar + cylindrical focusing lens icon + bottom exit nozzle centered at headCx
-        ctx.fillStyle = '#f43f5e';
+        ctx.fillStyle = dsaPinsRaised ? '#64748b' : '#f43f5e';
         ctx.fillRect(headCx - headW * 0.30, gantry.headTopY + 3.0, headW * 0.60, 3.2);
         ctx.fillStyle = 'rgba(186, 230, 253, 0.88)';
         ctx.strokeStyle = '#38bdf8';
@@ -5347,8 +5398,8 @@
         ctx.ellipse(headCx, gantry.headBotY - 5.2, headW * 0.24, 2.5, 0, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
-        ctx.fillStyle = '#fef08a';
-        ctx.strokeStyle = '#b45309';
+        ctx.fillStyle = dsaPinsRaised ? '#94a3b8' : '#fef08a';
+        ctx.strokeStyle = dsaPinsRaised ? '#334155' : '#b45309';
         ctx.lineWidth = 0.8;
         ctx.fillRect(headCx - 4.5, gantry.headBotY - 1.6, 9.0, 2.4);
         ctx.strokeRect(headCx - 4.5, gantry.headBotY - 1.6, 9.0, 2.4);
@@ -5357,20 +5408,20 @@
         ctx.font = '700 6.6px "SF Mono", "JetBrains Mono", monospace';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText('LASER HEAD', headCx, gantry.headTopY + 10.6);
+        ctx.fillText(dsaPinsRaised ? 'LASER OFF' : 'LASER HEAD', headCx, gantry.headTopY + 10.6);
         ctx.restore();
 
         this.dsaWinL = winL;
         this.dsaWinR = winR;
         this.dsaWinOuterTopY = winOuterTopY;
 
-        // 3b. Flush Chamber Floor / Stage Deck (solid metal base flush with Vacuum Chuck top / wBotY; NO side recesses!)
+        // 3b. Flush Chamber Floor / Stage Deck (solid metal base flush with Vacuum Chuck top / wBotY0; NO side recesses!)
         const stL = r.x + g.iStageL * cellW;
         const stR = r.x + (g.iStageR + 1) * cellW;
         const stTopY = r.y + (s.ny - g.jChuckBot) * cellH;
         const stBotY = r.y + r.h;
         const stHDraw = Math.max(8, stBotY - stTopY);
-        const deckTopY = wBotY;
+        const deckTopY = wBotY0;
         const deckW = (r.x + r.w) - xChamPx;
         const deckH = Math.max(12, stBotY - deckTopY);
 
@@ -5431,7 +5482,7 @@
         ctx.font = '700 7.8px "SF Mono", "JetBrains Mono", monospace';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(scanDir > 0 ? '↔ X-Y SCAN STAGE  (→)' : '↔ X-Y SCAN STAGE  (←)', stMidX, stTopY + stHDraw * 0.45);
+        ctx.fillText(dsaPinsRaised ? 'X-Y STAGE · TRANSFER HOME' : (scanDir > 0 ? '↔ X-Y SCAN STAGE  (→)' : '↔ X-Y SCAN STAGE  (←)'), stMidX, stTopY + stHDraw * 0.45);
 
         // 5. Heated Vacuum Chuck (CELL_HEATED_CHUCK):
         //    - Embedded resistive heater coils / elements
@@ -5439,7 +5490,7 @@
         //    - Internal vacuum exhaust manifold channels + vacuum suction stub
         const chL = r.x + g.iChuckL * cellW;
         const chR = r.x + (g.iChuckR + 1) * cellW;
-        const chTopY = wBotY;
+        const chTopY = wBotY0;
         const chBotY = stTopY;
         const chHDraw = Math.max(12, chBotY - chTopY);
         const preNorm = Math.max(0, Math.min(1, (preheatC - 100) / 400));
@@ -5516,6 +5567,136 @@
           ctx.stroke();
         }
 
+        // 5b. v99: 3× Wafer Lift Pins (230, r = 95 mm -> projected x = -82.3, 0, +82.3 mm)
+        //     & 2× Revolved Outer Shadow Pins (232, r = 158 mm -> x = ±158 mm) with Guide Tubes (236),
+        //     Mechanical Upper Stops (242), & Return Guide Springs (244) per US7923280B2 Fig. 2 & Fig. 6
+        if (hasShadowRingDraw) {
+          ctx.save();
+          const liftPcrMm = chCfgDsa.liftPinPcrMm || 95.0;
+          const liftAngles = Array.isArray(chCfgDsa.liftPinAnglesDeg) ? chCfgDsa.liftPinAnglesDeg : [90, 210, 330];
+          const liftPinXs = liftAngles.map((deg) => {
+            const xm = liftPcrMm * Math.cos((deg * Math.PI) / 180) * 1e-3;
+            return this.physToCanvas(g.xCenter + xm, 0).cx;
+          });
+          const shadowPcrMm = chCfgDsa.shadowPinPcrMm || 158.0;
+          const spLx = this.physToCanvas(g.xCenter - shadowPcrMm * 1e-3, 0).cx;
+          const spRx = this.physToCanvas(g.xCenter + shadowPcrMm * 1e-3, 0).cx;
+          const pinStrokeY = dsaPinsRaised ? (chBotY + 3.0) : (stBotY - 4.5);
+
+          // Shared lower lift actuator bar beneath Chuck inside X-Y Stage cavity
+          const barL = Math.min(spLx, ...liftPinXs) - 4;
+          const barR = Math.max(spRx, ...liftPinXs) + 4;
+          ctx.fillStyle = dsaPinsRaised ? '#d97706' : '#475569';
+          ctx.strokeStyle = '#0f172a';
+          ctx.lineWidth = 0.85;
+          ctx.fillRect(barL, pinStrokeY, barR - barL, 3.0);
+          ctx.strokeRect(barL, pinStrokeY, barR - barL, 3.0);
+
+          // (a) 3× Wafer Lift Pins (230) passing vertically through Heated Vacuum Chuck bores
+          const lpW = Math.max(2.2, Math.min(3.2, 3.0 * cellW));
+          const lpBoreW = lpW + 2.2;
+          for (const px of liftPinXs) {
+            // Vertical Chuck guide bore sleeve
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.52)';
+            ctx.fillRect(px - lpBoreW * 0.5, chTopY, lpBoreW, chHDraw);
+            ctx.strokeStyle = 'rgba(148, 163, 184, 0.55)';
+            ctx.lineWidth = 0.6;
+            ctx.strokeRect(px - lpBoreW * 0.5, chTopY, lpBoreW, chHDraw);
+
+            // Lift pin rod (retracted flush inside bore when Process; extended up to wBotY when Transfer)
+            const lpTopY = dsaPinsRaised ? wBotY : (chTopY + 1.5);
+            const lpGrad = ctx.createLinearGradient(px - lpW * 0.5, 0, px + lpW * 0.5, 0);
+            if (dsaPinsRaised) {
+              lpGrad.addColorStop(0.0, '#b45309');
+              lpGrad.addColorStop(0.45, '#fde68a');
+              lpGrad.addColorStop(1.0, '#92400e');
+            } else {
+              lpGrad.addColorStop(0.0, '#64748b');
+              lpGrad.addColorStop(0.45, '#e2e8f0');
+              lpGrad.addColorStop(1.0, '#334155');
+            }
+            ctx.fillStyle = lpGrad;
+            ctx.fillRect(px - lpW * 0.5, lpTopY, lpW, Math.max(2, pinStrokeY - lpTopY));
+            ctx.strokeStyle = '#0f172a';
+            ctx.lineWidth = 0.7;
+            ctx.strokeRect(px - lpW * 0.5, lpTopY, lpW, Math.max(2, pinStrokeY - lpTopY));
+
+            // Small chamfered contact tip pad touching wafer underside when raised
+            if (dsaPinsRaised) {
+              ctx.fillStyle = '#fef3c7';
+              ctx.strokeStyle = '#92400e';
+              ctx.lineWidth = 0.75;
+              ctx.fillRect(px - lpW * 0.75, lpTopY, lpW * 1.5, 1.8);
+              ctx.strokeRect(px - lpW * 0.75, lpTopY, lpW * 1.5, 1.8);
+            }
+          }
+
+          // (b) Left & Right Longer Shadow Pins (232) at outer Chuck perimeter (x = ±158 mm)
+          //     with Guide Tubes (236), Mechanical Upper Stops (242), & Coil Guide Springs (244)
+          const spW = Math.max(2.4, Math.min(3.4, 3.0 * cellW));
+          const spTubeW = spW + 2.6;
+          for (const spx of [spLx, spRx]) {
+            // Guide Tube (236) passing through outer Chuck edge down into deck
+            ctx.fillStyle = 'rgba(30, 41, 59, 0.72)';
+            ctx.fillRect(spx - spTubeW * 0.5, chTopY, spTubeW, chHDraw + 3);
+            ctx.strokeStyle = '#94a3b8';
+            ctx.lineWidth = 0.65;
+            ctx.strokeRect(spx - spTubeW * 0.5, chTopY, spTubeW, chHDraw + 3);
+
+            // Mechanical Upper Stop Collar (242) near bottom of Chuck guide tube
+            const stopY = chBotY - 1.5;
+            ctx.fillStyle = dsaPinsRaised ? '#f59e0b' : '#94a3b8';
+            ctx.strokeStyle = '#0f172a';
+            ctx.lineWidth = 0.7;
+            ctx.fillRect(spx - spTubeW * 0.85, stopY, spTubeW * 1.7, 2.4);
+            ctx.strokeRect(spx - spTubeW * 0.85, stopY, spTubeW * 1.7, 2.4);
+
+            // Return Guide Spring (244) coiled between stop collar and lower actuator bar
+            const sprTop = stopY + 2.6;
+            const sprBot = Math.max(sprTop + 3.0, pinStrokeY - 0.5);
+            const nZig = 4;
+            ctx.strokeStyle = '#cbd5e1';
+            ctx.lineWidth = 0.85;
+            ctx.beginPath();
+            for (let zk = 0; zk <= nZig; zk++) {
+              const zy = sprTop + (zk / nZig) * (sprBot - sprTop);
+              const zx = spx + (zk % 2 === 0 ? -spTubeW * 0.6 : spTubeW * 0.6);
+              if (zk === 0) ctx.moveTo(spx, sprTop);
+              else ctx.lineTo(zx, zy);
+            }
+            ctx.lineTo(spx, sprBot);
+            ctx.stroke();
+
+            // Longer Shadow Pin rod (retracted inside guide tube when Process; extended HIGH to shBotY when Transfer)
+            const spTopY = dsaPinsRaised ? shBotY : (chTopY + 1.0);
+            const spGrad = ctx.createLinearGradient(spx - spW * 0.5, 0, spx + spW * 0.5, 0);
+            if (dsaPinsRaised) {
+              spGrad.addColorStop(0.0, '#c2410c');
+              spGrad.addColorStop(0.45, '#fed7aa');
+              spGrad.addColorStop(1.0, '#7c2d12');
+            } else {
+              spGrad.addColorStop(0.0, '#475569');
+              spGrad.addColorStop(0.45, '#f1f5f9');
+              spGrad.addColorStop(1.0, '#1e293b');
+            }
+            ctx.fillStyle = spGrad;
+            ctx.fillRect(spx - spW * 0.5, spTopY, spW, Math.max(2, pinStrokeY - spTopY));
+            ctx.strokeStyle = '#0f172a';
+            ctx.lineWidth = 0.75;
+            ctx.strokeRect(spx - spW * 0.5, spTopY, spW, Math.max(2, pinStrokeY - spTopY));
+
+            // Chamfered tip engaging Shadow Ring underside recess (310) when raised
+            if (dsaPinsRaised) {
+              ctx.fillStyle = '#ffedd5';
+              ctx.strokeStyle = '#9a3412';
+              ctx.lineWidth = 0.75;
+              ctx.fillRect(spx - spW * 0.75, spTopY, spW * 1.5, 2.0);
+              ctx.strokeRect(spx - spW * 0.75, spTopY, spW * 1.5, 2.0);
+            }
+          }
+          ctx.restore();
+        }
+
         // Crisp VACUUM CHUCK label centered cleanly inside chuck body
         ctx.fillStyle = '#fefce8';
         ctx.font = '700 7.6px "SF Mono", "JetBrains Mono", monospace';
@@ -5523,17 +5704,17 @@
         ctx.textBaseline = 'middle';
         ctx.fillText('VACUUM CHUCK', 0.5 * (chL + chR), chTopY + chHDraw * 0.58);
 
-        // 6. 300 mm Silicon Wafer with live moving Gaussian hot-spot + trailing thermal wake
+        // 6. 300 mm Silicon Wafer (780 µm) with live moving Gaussian hot-spot (Process) or uniform preheat tone (Transfer)
         const wGrad = ctx.createLinearGradient(wL, wTopY, wR, wTopY);
         const nStops = 32;
-        const waferHalfMm = s.getChamber().waferDiaMm * 0.5;
+        const waferHalfMm = chCfgDsa.waferDiaMm * 0.5;
         for (let k = 0; k <= nStops; k++) {
           const frac = k / nStops;
           const xMm = (frac * 2 - 1) * waferHalfMm;
-          const tLoc = (s.dsaThermalModel && typeof s.dsaThermalModel.sampleCrossSectionSurfaceTempC === 'function')
+          const tLoc = (!dsaPinsRaised && s.dsaThermalModel && typeof s.dsaThermalModel.sampleCrossSectionSurfaceTempC === 'function')
             ? s.dsaThermalModel.sampleCrossSectionSurfaceTempC(xMm, 7.5)
             : preheatC;
-          const hotFrac = Math.max(0, Math.min(1, (tLoc - preheatC) / Math.max(150, peakC - preheatC)));
+          const hotFrac = dsaPinsRaised ? 0 : Math.max(0, Math.min(1, (tLoc - preheatC) / Math.max(150, peakC - preheatC)));
           if (hotFrac < 0.08) {
             const baseR = Math.round(92 + 55 * preNorm);
             const baseG = Math.round(96 + 22 * preNorm);
@@ -5548,10 +5729,86 @@
         }
         ctx.fillStyle = wGrad;
         ctx.fillRect(wL, wTopY, wR - wL, wH);
-        ctx.strokeStyle = '#0f172a';
+        ctx.strokeStyle = dsaPinsRaised ? '#92400e' : '#0f172a';
         ctx.lineWidth = wH < 4.5 ? 0.85 : 1.15;
         ctx.strokeRect(wL, wTopY, wR - wL, wH);
 
+        // 7. v99: Stepped Cutaway SiC Shadow Ring / Energy Blocker (226/300, US7923280B2):
+        //    - Left & right cross-sections in authentic dark metallic SiC charcoal-graphite (#334155 / #475569 / #1e293b)
+        //    - Outer body (r = 152..164 mm) seats on Heated Vacuum Chuck (or lifted HIGH by Shadow Pins 232 in Transfer)
+        //    - Cutaway inner overhang lip (r = 147..152 mm, 3 mm overlap) hovers < 2 mm above wafer top without contact!
+        if (hasShadowRingDraw) {
+          const shOutL = r.x + g.iShadowOutL * cellW;
+          const shBaseInL = r.x + (g.iShadowBaseInL + 1) * cellW;
+          const shLipInL = r.x + (g.iShadowLipInL + 1) * cellW;
+          const shLipInR = r.x + g.iShadowLipInR * cellW;
+          const shBaseInR = r.x + g.iShadowBaseInR * cellW;
+          const shOutR = r.x + (g.iShadowOutR + 1) * cellW;
+
+          const drawSicSection = (isLeft) => {
+            ctx.save();
+            const sicGrad = ctx.createLinearGradient(0, shTopY, 0, shBotY);
+            sicGrad.addColorStop(0.0, '#64748b'); // Polished SiC top metallic specular sheen
+            sicGrad.addColorStop(0.28, '#334155'); // Sintered SiC dark charcoal body
+            sicGrad.addColorStop(0.78, '#1e293b');
+            sicGrad.addColorStop(1.0, '#0f172a');
+
+            ctx.beginPath();
+            if (isLeft) {
+              ctx.moveTo(shOutL, shBotY);
+              ctx.lineTo(shOutL, shTopY);
+              ctx.lineTo(shLipInL, shTopY);
+              ctx.lineTo(shLipInL, shLipBotY);
+              ctx.lineTo(shBaseInL, shLipBotY);
+              ctx.lineTo(shBaseInL, shBotY);
+            } else {
+              ctx.moveTo(shOutR, shBotY);
+              ctx.lineTo(shOutR, shTopY);
+              ctx.lineTo(shLipInR, shTopY);
+              ctx.lineTo(shLipInR, shLipBotY);
+              ctx.lineTo(shBaseInR, shLipBotY);
+              ctx.lineTo(shBaseInR, shBotY);
+            }
+            ctx.closePath();
+            ctx.fillStyle = sicGrad;
+            ctx.fill();
+            ctx.strokeStyle = dsaPinsRaised ? '#f59e0b' : '#0f172a';
+            ctx.lineWidth = dsaPinsRaised ? 1.15 : 1.05;
+            ctx.stroke();
+
+            // Crisp SiC top-surface metallic bevel highlight
+            ctx.strokeStyle = 'rgba(203, 213, 225, 0.72)';
+            ctx.lineWidth = 0.85;
+            ctx.beginPath();
+            if (isLeft) {
+              ctx.moveTo(shOutL + 0.8, shTopY + 0.7);
+              ctx.lineTo(shLipInL - 0.8, shTopY + 0.7);
+            } else {
+              ctx.moveTo(shLipInR + 0.8, shTopY + 0.7);
+              ctx.lineTo(shOutR - 0.8, shTopY + 0.7);
+            }
+            ctx.stroke();
+
+            // Small pin-mating recess notch (310) on underside centered over Shadow Pin (232)
+            const notchCx = isLeft ? (0.5 * (shOutL + shBaseInL)) : (0.5 * (shBaseInR + shOutR));
+            ctx.fillStyle = '#020617';
+            ctx.fillRect(notchCx - 2.0, shBotY - 1.6, 4.0, 1.6);
+            ctx.restore();
+          };
+
+          drawSicSection(true);
+          drawSicSection(false);
+
+          this.dsaShadowOutL = shOutL;
+          this.dsaShadowOutR = shOutR;
+          this.dsaShadowBaseInR = shBaseInR;
+          this.dsaShadowTopY = shTopY;
+          this.dsaShadowBotY = shBotY;
+        } else {
+          this.dsaShadowOutR = null;
+        }
+
+        this.dsaPinsRaised = dsaPinsRaised;
         this.dsaFocalPx = focalPx;
         this.dsaWaferTopY = wTopY;
         this.dsaChuckL = chL;
@@ -8779,7 +9036,8 @@
         const peakC = dsa ? Math.round(dsa.peakTempC) : 1100;
         const dwellStr = dsa ? dsa.dwellTimeMs.toFixed(2) : '0.50';
         const scanX = dsa ? dsa.scanXMm : 0;
-        const vacClamped = dsa ? (dsa.vacuumChuckClamped !== false) : true;
+        const dsaPinsUpAnn = !!this.dsaPinsRaised;
+        const vacClamped = dsaPinsUpAnn ? false : (dsa ? (dsa.vacuumChuckClamped !== false) : true);
         const vacTxt = vacClamped ? 'Chuck Vac: ON (Clamped)' : 'Chuck Vac: OFF (Unclamped)';
 
         // Top External Gantry callout cleanly above the horizontal Gantry guide rail (zero overlap with Fig. 1(a) header)
@@ -8810,26 +9068,28 @@
           ctx.restore();
         }
 
-        // 90° Vertical Laser Beam live focal callout inside upper chamber (auto-flips side near edges)
-        const wTopY = this.dsaWaferTopY || (r.y + r.h * 0.5);
-        const calloutRight = focalPx < chamMidX;
-        const lblX = calloutRight ? Math.min(r.x + r.w - 8, focalPx + 14) : Math.max(xChamPx + 8, focalPx - 14);
-        const lblY = Math.max((this.dsaWinBotY || (r.y + 8)) + 11, wTopY - 18);
-        ctx.save();
-        ctx.textAlign = calloutRight ? 'left' : 'right';
-        ctx.font = '700 8.0px "SF Mono", "JetBrains Mono", monospace';
-        const beamTxt = `90° 垂直雷射 · ${peakC}°C (${dwellStr}ms)`;
-        const tw = ctx.measureText(beamTxt).width + 8;
-        const bx = calloutRight ? lblX - 4 : lblX - tw + 4;
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.90)';
-        ctx.strokeStyle = '#f97316';
-        ctx.lineWidth = 0.9;
-        this.roundRect(ctx, bx, lblY - 7, tw, 14, 2);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = '#c2410c';
-        ctx.fillText(beamTxt, lblX, lblY + 0.5);
-        ctx.restore();
+        // 90° Vertical Laser Beam live focal callout inside upper chamber (hidden in Transfer mode when laser is OFF)
+        if (!dsaPinsUpAnn) {
+          const wTopY = this.dsaWaferTopY || (r.y + r.h * 0.5);
+          const calloutRight = focalPx < chamMidX;
+          const lblX = calloutRight ? Math.min(r.x + r.w - 8, focalPx + 14) : Math.max(xChamPx + 8, focalPx - 14);
+          const lblY = Math.max((this.dsaWinBotY || (r.y + 8)) + 11, wTopY - 18);
+          ctx.save();
+          ctx.textAlign = calloutRight ? 'left' : 'right';
+          ctx.font = '700 8.0px "SF Mono", "JetBrains Mono", monospace';
+          const beamTxt = `90° 垂直雷射 · ${peakC}°C (${dwellStr}ms)`;
+          const tw = ctx.measureText(beamTxt).width + 8;
+          const bx = calloutRight ? lblX - 4 : lblX - tw + 4;
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.90)';
+          ctx.strokeStyle = '#f97316';
+          ctx.lineWidth = 0.9;
+          this.roundRect(ctx, bx, lblY - 7, tw, 14, 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#c2410c';
+          ctx.fillText(beamTxt, lblX, lblY + 0.5);
+          ctx.restore();
+        }
 
         // LEFT (9 o'clock, Door side): Door-side Exhaust + Differential Pressure Control Valve Callout
         const pcvPct = (s.metrics.pcvOpenPct || 0).toFixed(0);
@@ -8901,14 +9161,40 @@
         ctx.fillText(`${s.params.carrierFlowSlm.toFixed(1)} SLM ${s.params.gasId}`, inLabelX, inBotY + 11);
 
         // Open-Top Quartz Riverbed Flow-Guide callout cleanly inside upper-left chamber (strictly below continuous Quartz Window!)
+        const minCalloutY = (Number.isFinite(this.dsaWinBotY) ? (this.dsaWinBotY + 3) : (r.y + 10));
+
+        if (dsaPinsUpAnn) {
+          // Two-Stage Transfer Banner cleanly centered inside upper chamber (compact in Split View so font is never squashed)
+          ctx.save();
+          const trTxt = (cw || 500) < 760
+            ? '▲ 兩段頂起 Transfer · Shadow Ring(高位) ＋ Wafer(傳片位) · Vac OFF'
+            : '▲ 兩段式頂起 Transfer · Shadow Pins(232) 頂起 SiC Shadow Ring(高位) ＋ Lift Pins(230) 頂起 Wafer(中位) · Vac OFF';
+          ctx.font = '700 7.4px "Helvetica Neue", "Inter", "PingFang TC", sans-serif';
+          const maxTrW = Math.max(150, (r.x + r.w - xChamPx) - 12);
+          const trw = Math.min(maxTrW, ctx.measureText(trTxt).width + 10);
+          const trx = chamMidX - trw * 0.5;
+          const tryY = minCalloutY + 1;
+          ctx.fillStyle = 'rgba(255, 251, 235, 0.96)';
+          ctx.strokeStyle = '#d97706';
+          ctx.lineWidth = 1.05;
+          this.roundRect(ctx, trx, tryY, trw, 13.5, 2.2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#b45309';
+          ctx.textAlign = 'center';
+          ctx.fillText(trTxt, chamMidX, tryY + 7.0, trw - 6);
+          ctx.restore();
+        }
+
         if (g.hasQuartzFlowGuide && Number.isFinite(this.dsaQuartzL) && Number.isFinite(this.dsaQuartzTopY)) {
           ctx.save();
           const qTxt = 'Quartz 導流槽 (河道·示意)';
           ctx.font = '700 7.4px "Helvetica Neue", "Inter", "PingFang TC", sans-serif';
           const qtw = ctx.measureText(qTxt).width + 8;
           const qbx = Math.max(xChamPx + 4, Math.min(r.x + r.w - qtw - 8, this.dsaQuartzL + 4));
-          const minQry = (Number.isFinite(this.dsaWinBotY) ? (this.dsaWinBotY + 3) : (r.y + 10));
-          const qby = Math.max(minQry, Math.min(this.dsaQuartzTopY - 16, minQry + 4));
+          const qby = dsaPinsUpAnn
+            ? Math.max(minCalloutY + 17.5, Math.min(this.dsaQuartzTopY - 14.5, minCalloutY + 18.5))
+            : Math.max(minCalloutY, Math.min(this.dsaQuartzTopY - 16, minCalloutY + 4));
           const qAncX = 0.5 * (this.dsaQuartzL + this.dsaQuartzR);
           const qAncY = 0.5 * (this.dsaQuartzTopY + (this.dsaQuartzBedTopY || this.dsaQuartzTopY));
 
@@ -8931,22 +9217,56 @@
           ctx.restore();
         }
 
+        // Upper-right SiC Shadow Ring (226) callout cleanly balanced opposite Quartz callout in Process state
+        // (hidden in Transfer mode because the amber Transfer banner sits cleanly directly above the elevated SiC Shadow Ring)
+        if (!dsaPinsUpAnn && g.hasShadowRing && Number.isFinite(this.dsaShadowOutR) && Number.isFinite(this.dsaShadowTopY)) {
+          ctx.save();
+          const sTxt = 'SiC Shadow Ring (3mm遮緣)';
+          ctx.font = '700 7.4px "Helvetica Neue", "Inter", "PingFang TC", sans-serif';
+          const stw = ctx.measureText(sTxt).width + 8;
+          const sbx = Math.min(r.x + r.w - stw - 4, Math.max(chamMidX + 8, this.dsaShadowOutR - stw + 4));
+          const sby = Math.max(minCalloutY, Math.min(this.dsaShadowTopY - 16, minCalloutY + 4));
+          const sAncX = 0.5 * ((this.dsaShadowBaseInR || (this.dsaShadowOutR - 10)) + this.dsaShadowOutR);
+          const sAncY = this.dsaShadowTopY + 1.5;
+
+          ctx.strokeStyle = '#334155';
+          ctx.lineWidth = 0.95;
+          ctx.beginPath();
+          ctx.moveTo(sbx + stw * 0.72, sby + 13);
+          ctx.lineTo(sAncX, sAncY);
+          ctx.stroke();
+
+          ctx.fillStyle = 'rgba(241, 245, 249, 0.96)';
+          ctx.strokeStyle = '#334155';
+          ctx.lineWidth = 0.95;
+          this.roundRect(ctx, sbx, sby, stw, 13, 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#0f172a';
+          ctx.textAlign = 'center';
+          ctx.fillText(sTxt, sbx + stw * 0.5, sby + 6.8);
+          ctx.restore();
+        }
+
         // Compact hardware legend tucked cleanly at lower-right (below right Gas Inlet manifold, zero overlap!)
         const dsaLegItems = [
           { label: '300mm 晶圓 (780µm)', fill: '#ef4444', stroke: '#7f1d1d' },
           { label: 'Heated Vac Chuck', fill: '#b45309', stroke: '#451a03' },
           { label: 'X-Y Stage / 腔底', fill: '#94a3b8', stroke: '#1e293b' }
         ];
+        if (g.hasShadowRing) {
+          dsaLegItems.push({ label: 'SiC Shadow Ring', fill: '#334155', stroke: '#0f172a' });
+        }
         if (g.hasQuartzFlowGuide) {
           dsaLegItems.push({ label: 'Quartz 導流槽', fill: '#bae6fd', stroke: '#0284c7' });
         }
-        const rowH = 10.6;
-        const padV = 4;
+        const rowH = dsaLegItems.length >= 5 ? 9.6 : 10.6;
+        const padV = dsaLegItems.length >= 5 ? 3.5 : 4;
         const legH = dsaLegItems.length * rowH + padV * 2;
         const availRightW = Math.max(76, (cw || 500) - (r.x + r.w) - 8);
-        const legW = Math.min(98, availRightW);
+        const legW = Math.min(100, availRightW);
         const legX = Math.min((cw || 500) - legW - 4, r.x + r.w + 4);
-        const legY = Math.max(inBotY + 20, r.y + r.h - legH + 4);
+        const legY = Math.max(inBotY + 18, r.y + r.h - legH + 4);
 
         ctx.fillStyle = 'rgba(255, 255, 255, 0.94)';
         ctx.strokeStyle = '#cbd5e1';
@@ -8956,17 +9276,17 @@
         ctx.stroke();
 
         ctx.textAlign = 'left';
-        ctx.font = '600 7.4px "Helvetica Neue", "Inter", sans-serif';
+        ctx.font = '600 7.2px "Helvetica Neue", "Inter", sans-serif';
         for (let k = 0; k < dsaLegItems.length; k++) {
           const item = dsaLegItems[k];
           const iy = legY + padV + (k + 0.5) * rowH;
           ctx.fillStyle = item.fill;
           ctx.strokeStyle = item.stroke;
           ctx.lineWidth = 0.9;
-          ctx.fillRect(legX + 4.0, iy - 2.8, 5.6, 5.6);
-          ctx.strokeRect(legX + 4.0, iy - 2.8, 5.6, 5.6);
+          ctx.fillRect(legX + 4.0, iy - 2.6, 5.2, 5.2);
+          ctx.strokeRect(legX + 4.0, iy - 2.6, 5.2, 5.2);
           ctx.fillStyle = '#1e293b';
-          ctx.fillText(item.label, legX + 12.0, iy + 0.3);
+          ctx.fillText(item.label, legX + 11.5, iy + 0.3);
         }
 
         // Chuck Vacuum Status Badge right beside Heated Vacuum Chuck over flush metallic deck
@@ -8996,7 +9316,7 @@
         ctx.fillStyle = '#0f172a';
         ctx.font = '600 8.1px "Helvetica Neue", "Inter", "PingFang TC", sans-serif';
         ctx.fillText(
-          'Astra™ DSA · 腔外移動式 Gantry 垂直雷射掃描 · 連續 Quartz Window (316mm)',
+          'Astra™ DSA · 腔外移動式 Gantry 垂直雷射 · SiC Shadow Ring(226) ＋ 3× Shadow/Lift Pins (US7923280B2)',
           chamMidX,
           botY1,
           maxCapW
@@ -9004,7 +9324,7 @@
         ctx.fillStyle = '#4b5563';
         ctx.font = '500 7.9px "Helvetica Neue", "Inter", "PingFang TC", sans-serif';
         ctx.fillText(
-          `右側進氣 → 左側開放式 Quartz 河道導流槽 → Door-side Exhaust · 780µm 晶圓 · Chuck (${preC}°C · x=${scanX >= 0 ? '+' : ''}${Math.round(scanX)}mm)`,
+          `右側進氣 → 左側 Quartz 河道導流槽 → Door-side Exhaust · 780µm 晶圓 · Chuck (${preC}°C · ${dsaPinsUpAnn ? '兩段頂起 Transfer' : `x=${scanX >= 0 ? '+' : ''}${Math.round(scanX)}mm`})`,
           chamMidX,
           botY2,
           maxCapW

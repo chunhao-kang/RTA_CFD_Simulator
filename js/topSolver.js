@@ -119,7 +119,7 @@
       }
       if (this.params.chamberId === 'vulcan_300') this.params.lowerPurgeSlm = 0;
       this.params.slitValveType = C.normalizeSlitValveType(this.params.slitValveType, initCh.slitValveType);
-      this.params.liftPinsRaised = !!(initCh.hasLiftPins && initCh.chamberArch !== 'laser_dsa' && this.params.liftPinsRaised);
+      this.params.liftPinsRaised = !!(initCh.hasLiftPins && this.params.liftPinsRaised);
       if (this.params.dsaThermalModel) delete this.params.dsaThermalModel;
       if (this.params.pyraThermalModel) delete this.params.pyraThermalModel;
       if (this.params.heliosThermalModel) delete this.params.heliosThermalModel;
@@ -166,12 +166,12 @@
 
     get liftPinsRaised() {
       const ch = this.getChamber();
-      return !!(ch && ch.hasLiftPins && ch.chamberArch !== 'laser_dsa' && this.params.liftPinsRaised);
+      return !!(ch && ch.hasLiftPins && this.params.liftPinsRaised);
     }
 
     getLiftPinState() {
       const ch = this.getChamber();
-      const supported = !!(ch && ch.hasLiftPins && ch.chamberArch !== 'laser_dsa');
+      const supported = !!(ch && ch.hasLiftPins);
       const raised = supported && !!this.params.liftPinsRaised;
       const count = supported ? (ch.liftPinCount || 3) : 0;
       const pcrMm = supported ? (ch.liftPinPcrMm !== undefined ? ch.liftPinPcrMm : 95.0) : 0;
@@ -713,7 +713,11 @@
       //     directly into the 100% open Door-side Exhaust opening (±20°), with NO flat perforated cover plate!
       //   - Flanking upper & lower curved quartz embankments (up to ±58°) are solid TOP_WALL boundaries in CFD.
       if (this.isLaserDsa) {
-        const rGuideIn = Math.min(rFluidMax - 0.020, this.Rchuck + 0.006);
+        const shOverlapM = ((ch.shadowRingOverlapMm || 3.0) * 1e-3);
+        this.hasShadowRing = !!ch.hasShadowRing;
+        this.RshadowIn = Math.max(0.10, this.Rwafer - shOverlapM);
+        this.RshadowOut = ((ch.shadowRingOutRadMm || 164.0) * 1e-3);
+        const rGuideIn = Math.min(rFluidMax - 0.020, Math.max(this.Rchuck + 0.006, this.RshadowOut + 0.004));
         const rGuideOut = rFluidMax;
         const bankOuterRad = 58 * (Math.PI / 180);
         const mouthHalfRad = 42 * (Math.PI / 180);
@@ -1650,7 +1654,7 @@
         const rawDtec = Number(this.params.dtecTopRatio);
         this.params.dtecTopRatio = Number.isFinite(rawDtec) ? Math.max(0.30, Math.min(0.70, rawDtec)) : 0.50;
       }
-      if (!ch.hasLiftPins || ch.chamberArch === 'laser_dsa') {
+      if (!ch.hasLiftPins) {
         this.params.liftPinsRaised = false;
       } else if (prevChamber !== this.params.chamberId && newParams.liftPinsRaised === undefined) {
         this.params.liftPinsRaised = false;
@@ -2627,7 +2631,11 @@
         } else if (reg === REG_PYRA_LINER_CHANNEL) {
           regionName = `${pyraSitePrefix}腔體外環流道 (流向 Heater 內側下方排氣口)`;
         } else if (reg === REG_HEATED_CHUCK) {
-          regionName = '加熱真空吸盤外緣上方 (Over Heated Vacuum Chuck)';
+          if (isLaserDsa && this.hasShadowRing && rMm >= (this.RshadowIn * 1000) && rMm <= (this.RshadowOut * 1000)) {
+            regionName = 'SiC 邊緣遮蔽環 (SiC Shadow Ring 226 · 外圈 3× Shadow Pins 232 · US7923280B2)';
+          } else {
+            regionName = '加熱真空吸盤外緣上方 (Over Heated Vacuum Chuck)';
+          }
         } else if (reg === REG_EDGE_RING) {
           regionName = isNested
             ? 'Uni Ring 上方（下為 Support Ring 內側承載區）'

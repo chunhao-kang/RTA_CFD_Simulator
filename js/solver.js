@@ -56,6 +56,7 @@
   const CELL_HELIOS_COLLAR_RING = 34; // Mattson Helios® XP (WO2009109896A1 Fig. 1-3): Open-Ring Collar Ring (38) enclosing upper plenum
   const CELL_HELIOS_CENTER_SHAFT = 35;// Mattson Helios® XP (WO2009109896A1 Fig. 1): Central Rotating Wafer Tray Shaft (32, Ø~10 mm)
   const CELL_RADIANCE_NOFLOW = 36;    // AMAT Centura® Radiance® ONLY (v95): No-flow solid structure inside Rotor Cover / outside Support Cylinder below Edge Ring to chamber floor
+  const CELL_DSA_SHADOW_RING = 37;    // AMAT Vantage® Astra™ DSA ONLY (v99): Stepped SiC Shadow Ring / Energy Blocker (226/300, US7923280B2) overhanging wafer edge 3 mm with <2 mm clearance
 
   // Face boundary flags
   const FACE_INTERIOR = 0;
@@ -187,7 +188,7 @@
       }
       if (this.params.chamberId === 'vulcan_300') this.params.lowerPurgeSlm = 0;
       this.params.slitValveType = C.normalizeSlitValveType(this.params.slitValveType, initCh.slitValveType);
-      this.params.liftPinsRaised = !!(initCh.hasLiftPins && initCh.chamberArch !== 'laser_dsa' && this.params.liftPinsRaised);
+      this.params.liftPinsRaised = !!(initCh.hasLiftPins && this.params.liftPinsRaised);
       if (this.params.thermalModel) delete this.params.thermalModel;
       if (this.params.dsaThermalModel) delete this.params.dsaThermalModel;
       if (this.params.pyraThermalModel) delete this.params.pyraThermalModel;
@@ -695,11 +696,11 @@
     }
 
     /**
-     * External getter indicating whether Lift Pins are currently raised (always false on chambers without lift pins, e.g. Astra DSA).
+     * External getter indicating whether Lift Pins are currently raised on supported chambers (Radiance / Vulcan / Pyra / Astra DSA).
      */
     get liftPinsRaised() {
       const ch = this.getChamber();
-      return !!(ch && ch.hasLiftPins && ch.chamberArch !== 'laser_dsa' && this.params.liftPinsRaised);
+      return !!(ch && ch.hasLiftPins && this.params.liftPinsRaised);
     }
 
     /**
@@ -707,7 +708,7 @@
      */
     getLiftPinState() {
       const ch = this.getChamber();
-      const supported = !!(ch && ch.hasLiftPins && ch.chamberArch !== 'laser_dsa');
+      const supported = !!(ch && ch.hasLiftPins);
       const raised = supported && !!this.params.liftPinsRaised;
       const count = supported ? (ch.liftPinCount || 3) : 0;
       const pcrMm = supported ? (ch.liftPinPcrMm !== undefined ? ch.liftPinPcrMm : 95.0) : 0;
@@ -716,6 +717,7 @@
       const anglesDeg = supported && Array.isArray(ch.liftPinAnglesDeg)
         ? ch.liftPinAnglesDeg.slice()
         : (supported ? [90, 210, 330] : []);
+      const hasShadowRing = !!(ch && ch.hasShadowRing);
       return {
         supported,
         hasLiftPins: supported,
@@ -730,6 +732,11 @@
         diaMm,
         tubeDiaMm,
         anglesDeg,
+        hasShadowRing,
+        shadowRingMaterial: hasShadowRing ? (ch.shadowRingMaterial || 'SiC') : null,
+        shadowPinCount: hasShadowRing ? (ch.shadowPinCount || 3) : 0,
+        shadowPinPcrMm: hasShadowRing ? (ch.shadowPinPcrMm || 158.0) : 0,
+        shadowPinAnglesDeg: hasShadowRing && Array.isArray(ch.shadowPinAnglesDeg) ? ch.shadowPinAnglesDeg.slice() : [],
         rotationStopped: raised
       };
     }
@@ -2139,6 +2146,54 @@
         const jExhInsBot = -1;
         const jExhInsTop = -1;
 
+        // 6. Astra DSA Stepped SiC Shadow Ring / Energy Blocker (v99, US7923280B2 / US7754518B2 / WO2009102600A1):
+        //    - Material: SiC (user-confirmed)
+        //    - Outer body sits on outer perimeter of Heated Vacuum Chuck (r = 152..164 mm, height ~3.4 mm <= 5 mm),
+        //      leaving >= 3 mm clearance from left Open-Top Quartz Flow-Guide Trough (iQuartzR = 109 < iShadowOutL = 113).
+        //    - Underside cutaway forms a thin overhang lip (<= 3 mm thick, ~1.4 mm) extending ~3 mm inward over the
+        //      780 µm 300 mm wafer perimeter (r = 147..150 mm) at a contactless < 2 mm (~1.37 mm, 2 fluid cells) gap.
+        const hasShadowRing = !!ch.hasShadowRing;
+        let iShadowOutL = -1, iShadowBaseInL = -1, iShadowLipInL = -1;
+        let iShadowLipInR = -1, iShadowBaseInR = -1, iShadowOutR = -1;
+        let jShadowBot = -1, jShadowTop = -1, jShadowLipBot = -1, jShadowLipTop = -1;
+        if (hasShadowRing) {
+          const halfShadowOutCells = Math.min(halfChamCells - 8, Math.round(((gMm.shadowRingOutRadMm || 164.0) * 1e-3) / this.dx));
+          const overlapCells = Math.max(2, Math.min(5, Math.round(((gMm.shadowRingOverlapMm || 3.0) * 1e-3) / this.dx)));
+          const lipClearCellsY = Math.max(1, Math.min(3, Math.round(((gMm.shadowRingClearanceMm || 1.4) * 1e-3) / this.dy)));
+          const lipThickCellsY = Math.max(2, Math.min(3, Math.round(((gMm.shadowRingLipThickMm || 1.4) * 1e-3) / this.dy)));
+
+          iShadowOutL = Math.max(iQuartzR + 3, iMidL - halfShadowOutCells + 1);
+          iShadowBaseInL = Math.max(iShadowOutL + 4, iWaferL - 2);
+          iShadowLipInL = Math.min(iMidL - 20, iWaferL + overlapCells - 1);
+          iShadowOutR = Math.min(nx - 8, iMidR + halfShadowOutCells - 1);
+          iShadowBaseInR = Math.min(iShadowOutR - 4, iWaferR + 2);
+          iShadowLipInR = Math.max(iMidR + 20, iWaferR - overlapCells + 1);
+
+          jShadowBot = jWaferBot;
+          jShadowLipBot = jWaferTop + 1 + lipClearCellsY;
+          jShadowLipTop = Math.min(jExhTopDsa - 6, jShadowLipBot + lipThickCellsY - 1);
+          jShadowTop = jShadowLipTop;
+
+          // Outer SiC ring body seated on outer Heated Vacuum Chuck perimeter
+          for (let j = jShadowBot; j <= jShadowTop; j++) {
+            for (let i = iShadowOutL; i <= iShadowBaseInL; i++) {
+              this.cellType[this.idx(i, j)] = CELL_DSA_SHADOW_RING;
+            }
+            for (let i = iShadowBaseInR; i <= iShadowOutR; i++) {
+              this.cellType[this.idx(i, j)] = CELL_DSA_SHADOW_RING;
+            }
+          }
+          // Thin cutaway inner overhang lip hovering < 2 mm above wafer outer perimeter
+          for (let j = jShadowLipBot; j <= jShadowLipTop; j++) {
+            for (let i = iShadowBaseInL + 1; i <= iShadowLipInL; i++) {
+              this.cellType[this.idx(i, j)] = CELL_DSA_SHADOW_RING;
+            }
+            for (let i = iShadowLipInR; i < iShadowBaseInR; i++) {
+              this.cellType[this.idx(i, j)] = CELL_DSA_SHADOW_RING;
+            }
+          }
+        }
+
         this.geom = {
           W: this.W,
           Wchamber: Wcham,
@@ -2154,6 +2209,11 @@
           iExhInsL, iExhInsR, jExhInsBot, jExhInsTop,
           hasQuartzFlowGuide: true,
           iQuartzL, iQuartzR, jQuartzBot, jQuartzBedTop, jQuartzBankTop,
+          hasShadowRing,
+          shadowRingMaterial: hasShadowRing ? (ch.shadowRingMaterial || 'SiC') : null,
+          iShadowOutL, iShadowBaseInL, iShadowLipInL,
+          iShadowLipInR, iShadowBaseInR, iShadowOutR,
+          jShadowBot, jShadowTop, jShadowLipBot, jShadowLipTop,
           isNestedBackside: false,
           isFourLayer: false,
           hasRotorCover: false,
@@ -3498,6 +3558,10 @@
           } else if (ct === CELL_HEATED_CHUCK) {
             const tPreK = (this.dsaThermalModel ? this.dsaThermalModel.preheatTempC : p.waferTempC) + 273.15;
             this.T[id] = tPreK;
+          } else if (ct === CELL_DSA_SHADOW_RING) {
+            // SiC Shadow Ring absorbs edge laser overscan & conducts heat from Chuck outer perimeter
+            const tPreK = (this.dsaThermalModel ? this.dsaThermalModel.preheatTempC : p.waferTempC) + 273.15;
+            this.T[id] = tPreK + 45.0;
           } else if (ct === CELL_XY_STAGE) {
             this.T[id] = Twin + 20;
           } else if (ct === CELL_LASER_WINDOW) {
@@ -3847,8 +3911,8 @@
         this.params.dtecTopRatio = Number.isFinite(rawDtec) ? Math.max(0.30, Math.min(0.70, rawDtec)) : 0.50;
       }
 
-      // Lift Pins state normalization (visual & state-only; always false on Astra DSA or when switching chambers without explicit override)
-      if (!ch.hasLiftPins || ch.chamberArch === 'laser_dsa') {
+      // Lift Pins state normalization (visual & state-only; reset to Process state on chamber switch without explicit override)
+      if (!ch.hasLiftPins) {
         this.params.liftPinsRaised = false;
       } else if (prevChamber !== this.params.chamberId && newParams.liftPinsRaised === undefined) {
         this.params.liftPinsRaised = false;
@@ -4075,6 +4139,10 @@
           } else if (ct === CELL_HEATED_CHUCK) {
             const tPreK = (this.dsaThermalModel ? this.dsaThermalModel.preheatTempC : p.waferTempC) + 273.15;
             this.T[id] = tPreK;
+          } else if (ct === CELL_DSA_SHADOW_RING) {
+            // SiC Shadow Ring absorbs edge laser overscan & conducts heat from Chuck outer perimeter
+            const tPreK = (this.dsaThermalModel ? this.dsaThermalModel.preheatTempC : p.waferTempC) + 273.15;
+            this.T[id] = tPreK + 45.0;
           } else if (ct === CELL_XY_STAGE) {
             this.T[id] = Twin + 20.0;
           } else if (ct === CELL_LASER_WINDOW) {
@@ -5939,7 +6007,8 @@
         '多孔石英分氣板 / Liner Plate (36 · 中心多孔 42/44 + 實心緣 46)',
         '開口環形石英領環 (Collar Ring · 38)',
         '中心旋轉軸心 (Wafer Tray Central Shaft · 32, Ø~10 mm)',
-        '腔體內部無流動結構區 (Rotor Cover 內側 / Edge Ring 下方至腔底)'
+        '腔體內部無流動結構區 (Rotor Cover 內側 / Edge Ring 下方至腔底)',
+        'SiC 邊緣遮蔽環 (SiC Shadow Ring / Energy Blocker 226 · 覆蓋晶圓外緣 3 mm · US7923280B2)'
       ];
       const uc = 0.5 * (this.u[this.uIdx(i, j)] + this.u[this.uIdx(i + 1, j)]);
       const vc = 0.5 * (this.v[this.vIdx(i, j)] + this.v[this.vIdx(i, j + 1)]);
@@ -6054,7 +6123,7 @@
     CELL_HELIOS_LINER_PLATE, CELL_HELIOS_COLLAR_RING, CELL_HELIOS_CENTER_SHAFT,
     CELL_FLA_LAMP_CHAMBER, CELL_FLA_QUARTZ_WINDOW, CELL_FLA_SUSCEPTOR, CELL_FLA_ASSIST_LAMP,
     CELL_LSA_OPTICS_HEAD, CELL_LSA_CHUCK, CELL_LSA_XY_STAGE,
-    CELL_RADIANCE_NOFLOW,
+    CELL_RADIANCE_NOFLOW, CELL_DSA_SHADOW_RING,
     FACE_INTERIOR, FACE_SOLID, FACE_INLET_TOP, FACE_OUTLET_TOP, FACE_INLET_PURGE, FACE_OUTLET_PURGE, FACE_INLET_HE_QUENCH, FACE_INLET_WINDOW_PURGE
   };
 })(typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : this));

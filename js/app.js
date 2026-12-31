@@ -1210,7 +1210,7 @@
     if (el.lsaControlSection) el.lsaControlSection.classList.toggle('hidden', !isLsa);
     if (el.waferTempGroup) el.waferTempGroup.classList.toggle('hidden', isDsa || isFla || isLsa);
     if (el.rpmGroup) el.rpmGroup.classList.toggle('hidden', isDsa || isPyra || isFla || isLsa);
-    const hasLiftPins = !!(ch && ch.hasLiftPins && !isDsa && !isHelios && !isFla && !isLsa);
+    const hasLiftPins = !!(ch && ch.hasLiftPins && !isHelios && !isFla && !isLsa);
     if (el.liftPinsGroup) el.liftPinsGroup.classList.toggle('hidden', !hasLiftPins);
     if (hasLiftPins) {
       const lpState = typeof solver.getLiftPinState === 'function'
@@ -1234,7 +1234,11 @@
         const cntDisp = lpState.count || 3;
         el.liftPinsInfoLine.classList.toggle('warn', isRaised);
         el.liftPinsInfoLine.classList.remove('off');
-        if (isPyra) {
+        if (isDsa) {
+          el.liftPinsInfoLine.textContent = isRaised
+            ? 'Chuck Vac: OFF · Shadow Pins(232) 先頂起 SiC Shadow Ring(高位) ＋ Lift Pins(230) 頂起晶圓'
+            : `Chuck Vac: ON · 3× Wafer Lift Pins(r=${pcrDisp}mm) + 3× Shadow Pins(r=158mm) 縮回 · SiC Shadow Ring 就位`;
+        } else if (isPyra) {
           el.liftPinsInfoLine.textContent = isRaised
             ? 'Chuck Vac: OFF (Released) · 雙站同步頂起 · 對齊 Slit Valve'
             : `Chuck Vac: ON (Clamped) · 雙站 ${cntDisp}×120° 頂針縮回於加熱盤導孔 (r=${pcrDisp}mm)`;
@@ -1252,10 +1256,14 @@
       const pinLabel = el.liftPinsGroup.querySelector('label');
       if (pinLabel) {
         if (pinLabel.dataset.defaultTitle === undefined) pinLabel.dataset.defaultTitle = pinLabel.title;
-        pinLabel.textContent = fixedVulcanPins ? '固定式石英頂針' : '頂針狀態 Lift Pins';
+        pinLabel.textContent = fixedVulcanPins
+          ? '固定式石英頂針'
+          : (isDsa ? '頂針 / Shadow Ring 升降' : '頂針狀態 Lift Pins');
         pinLabel.title = fixedVulcanPins
           ? '固定式石英頂針立於下石英窗上方，晶圓交接靠旋轉支撐總成／磁浮轉子升降完成'
-          : pinLabel.dataset.defaultTitle;
+          : (isDsa
+            ? 'US7923280B2 兩段式傳片：較長 Shadow Pins (232) 先頂起 SiC Shadow Ring 至高位，Wafer Lift Pins (230) 再頂起晶圓供 Robot 取放'
+            : pinLabel.dataset.defaultTitle);
       }
       if (el.liftPinsToggle) el.liftPinsToggle.classList.toggle('hidden', fixedVulcanPins);
       if (fixedVulcanPins) {
@@ -2907,12 +2915,15 @@
     setCustomParam({ rpm: v });
   });
 
-  // Event Listeners — Lift Pins State Toggle (Process Retracted / Load-Unload Raised; Radiance, Vulcan & Producer Pyra)
+  // Event Listeners — Lift Pins State Toggle (Process Retracted / Load-Unload Raised; Radiance, Producer Pyra & Astra DSA two-stage Shadow+Wafer lift)
   function setLiftPinsRaised(raised) {
     const ch = solver.getChamber();
-    const nextRaised = !!(ch && ch.id !== 'vulcan_300' && ch.hasLiftPins && !isDsaChamber(ch) && raised);
+    const nextRaised = !!(ch && ch.id !== 'vulcan_300' && ch.hasLiftPins && raised);
     if (isPyraChamber(ch) && pyraThermalModel) {
       pyraThermalModel.setChuckVacClamped(!nextRaised);
+    }
+    if (isDsaChamber(ch) && dsaThermalModel) {
+      dsaThermalModel.setParams({ vacuumChuckClamped: !nextRaised });
     }
     solver.setParams({ liftPinsRaised: nextRaised });
     topSolver.setParams({ liftPinsRaised: nextRaised });

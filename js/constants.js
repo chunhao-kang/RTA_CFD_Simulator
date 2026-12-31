@@ -325,7 +325,7 @@
       pressureTag: '常壓',
       image: 'assets/tools/astra_dsa.jpg',
       shortSpecs: ['300 mm', '雷射掃描', '常壓 +2T', '<1 ms Dwell'],
-      summary: '腔外移動式 Gantry 垂直雷射掃描（光學頭於頂部完整連續 Quartz Window 正上方固定高度水平移動，光束始終 90° 垂直穿透石英窗照射 780 µm 晶圓），Heated Vacuum Chuck 預熱真空吸附搭配右側（門對面）主進氣、左側 Slit Valve／Door 側開放排氣與河道狀透明石英導流槽塊（無排氣口多孔擋片、無 Shield Exhaust）及相對大氣壓 +2.0 Torr 差壓控制。',
+      summary: '腔外移動式 Gantry 垂直雷射掃描（光束 90° 垂直穿透連續 Quartz Window 照射 780 µm 晶圓），搭配 SiC Shadow Ring（邊緣遮蔽環，US7923280B2）、3× Shadow Pins（232）＋3× Wafer Lift Pins（230）兩段式升降、Heated Vacuum Chuck、右側主進氣與左側開放式河道狀透明石英導流槽（無多孔擋片）及 +2.0 Torr 差壓控制。',
       chamberArch: 'laser_dsa',
       isAtmospheric: true,
       isDifferentialPressure: true,  // 相對環境大氣壓正壓差壓控制（pressureTorr = ambientAtmTorr + gaugePressureTorr）
@@ -363,7 +363,24 @@
       pumpSpeedLps: 2.8,
       valveCmaxLps: 4.2,
       mwbcCoverThickMm: 0,
-      hasLiftPins: false,            // Astra DSA 採 Heated Vacuum Chuck 真空吸附，不配置 RTP Lift Pins
+      hasLiftPins: true,             // AMAT US7923280B2 / US12020977B2: 3× Wafer Lift Pins (230) 穿過 Heated Vacuum Chuck + 3× 較長 Shadow Pins (232) 兩段式頂起 SiC Shadow Ring
+      liftPinCount: 3,               // 3×120° 晶圓頂針 (Substrate Lift Pins 230)
+      liftPinPcrMm: 95.0,            // 晶圓頂針分佈半徑 r = 95 mm（位於 300 mm 晶圓與 Heated Vacuum Chuck 內側）
+      liftPinDiaMm: 3.0,             // 晶圓頂針桿徑 (mm)
+      liftPinTubeDiaMm: 5.8,         // 晶圓頂針導套外徑 (mm)
+      liftPinAnglesDeg: [90, 210, 330], // 120° 均佈方位角
+      // SiC Shadow Ring (Energy Blocker 226/300) & 3× Shadow Pins (232) — US7923280B2 / US7754518B2 / US12486576B2
+      hasShadowRing: true,
+      shadowRingMaterial: 'SiC',     // 實機碳化矽 (SiC) 邊緣遮蔽環
+      shadowRingOverlapMm: 3.0,      // US7923280B2: 內伸遮蔽唇覆蓋晶圓最外緣 <= 3 mm (r = 147–150 mm)
+      shadowRingOutRadMm: 164.0,     // 外緣落座於 Heated Vacuum Chuck 周緣 (r = 152–164 mm)
+      shadowRingThickMm: 4.1,        // US7923280B2: 本體最厚處 <= 5 mm
+      shadowRingLipThickMm: 1.4,     // US7923280B2: 內緣切薄遮蔽唇 < 3 mm
+      shadowRingClearanceMm: 1.4,    // US7923280B2: 製程態與晶圓表面非接觸間隙 < 2 mm
+      shadowPinCount: 3,             // 3×120° 遮蔽環頂針 (Shadow Pins 232，較長並附限位止擋 242 與彈簧 244)
+      shadowPinPcrMm: 158.0,         // 外圈頂針分佈半徑 r = 158 mm（位於晶圓外緣 150 mm 以外、Shadow Ring 耳片下方）
+      shadowPinAnglesDeg: [30, 150, 270], // 120° 均佈方位角（與晶圓頂針錯開 60° 且避開進排氣口）
+      shadowPinDiaMm: 3.0,
       // 預設 DSA 雷射、預熱與真空吸附參數
       defaultPreheatTempC: 350,
       defaultLaserPowerDensityKwCm2: 180,
@@ -371,7 +388,7 @@
       defaultBeamWidthUm: 75,
       defaultLaserAbsorptance: 0.55,
       defaultVacuumChuckClamped: true,
-      description: '300mm AMAT Vantage® Astra™ DSA 毫秒級動態表面退火腔體（相對大氣壓 +2.0 Torr 正壓差壓控制，預設 762.0 Torr Abs，參考 US7494272B2 / US20110204045A1 / AMAT 0200-35018 石英排氣導流件）：採腔外移動式 Gantry 垂直雷射掃描架構——雷射光學頭位於頂部完整連續 Quartz Window（覆蓋整個 300 mm 晶圓掃描寬度）正上方之腔體外部，由可移動 Gantry 在固定高度水平移動，光束始終 90° 垂直穿透石英窗照射 780 µm（0.78 mm）矽晶圓；晶圓由 100–500°C Heated Vacuum Chuck 均勻真空吸附並配置 X-Y 平台（0 RPM）；主製程進氣設於右側（門的對面，3 點鐘方向），流經晶圓上方往左側傳片門／排氣側（9 點鐘方向）開放式河道狀塊狀石英導流槽（Quartz Flow-Guide Insert，依實機特徵繪製之示意尺寸，排氣口正面完全開放無多孔擋片）平滑匯流至 Door-side Exhaust 排出（無 Shield Exhaust、無雙層遮罩圓周進氣）。'
+      description: '300mm AMAT Vantage® Astra™ DSA 毫秒級動態表面退火腔體（相對大氣壓 +2.0 Torr 正壓差壓控制，預設 762.0 Torr Abs，參考 US7494272B2 / US7923280B2 / US20110204045A1 / AMAT 0200-35018）：採腔外移動式 Gantry 垂直雷射掃描架構——雷射光學頭位於頂部完整連續 Quartz Window（覆蓋整個 300 mm 晶圓掃描寬度）正上方固定高度水平移動，光束 90° 垂直穿透石英窗照射 780 µm（0.78 mm）矽晶圓；晶圓由 100–500°C Heated Vacuum Chuck 均勻真空吸附並配置 X-Y 平台（0 RPM）；外圍配備 SiC Shadow Ring（碳化矽邊緣遮蔽環 226，內伸唇覆蓋晶圓最外緣 ≤ 3 mm、非接觸淨空 < 2 mm 以防雷射邊緣過燒，US7923280B2）與兩段式頂針機構（外圈 3× 較長 Shadow Pins 232 附限位止擋 242 與彈簧 244 先頂起 Shadow Ring 至高位，內側 3× Wafer Lift Pins 230 穿過 Chuck 頂起晶圓至傳片位）；右側主製程進氣（3 點鐘）掃過晶圓後經左側開放式河道狀塊狀石英導流槽（Quartz Flow-Guide Insert，排氣口正面完全無多孔擋片）平滑匯流至 Door-side Exhaust（9 點鐘）排出。'
     },
     producer_pyra_300: {
       id: 'producer_pyra_300',

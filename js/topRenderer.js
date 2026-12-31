@@ -4842,8 +4842,8 @@
             ? `晶圓 · Edge Ring/支撐筒 · Rotor Cover · 3×頂針孔(r=${pinRLabel}mm) · MWBC · P1–P7`
             : (chCfg.id === 'radiance_300'
               ? (cw < 480
-                ? `晶圓·Edge Ring·Rotor Cover(內側下方無流動/3mm底封)·3×頂針·P1–P7`
-                : `晶圓與定位缺口 · Edge Ring · Rotor Cover(內側至腔底無流動/3mm間隙底封) · 3×頂針孔(r=${pinRLabel}mm·120°) · P1–P7`)
+                ? `晶圓·Edge Ring·Rotor Cover·腔體凹槽磁浮轉子·3×頂針·P1–P7`
+                : `晶圓與定位缺口 · Edge Ring · Rotor Cover · 腔體環形凹槽內置磁浮轉子 · 3×頂針孔(r=${pinRLabel}mm·120°) · P1–P7`)
               : `晶圓與定位缺口 · Edge Ring · Rotor Cover · 3×頂針孔(r=${pinRLabel}mm·120°) · P1–P7`)));
       const botY = Math.min(ch - 8, c.cy + c.rad + 18);
       if (isNestedAnn || chCfg.id === 'radiance_300') {

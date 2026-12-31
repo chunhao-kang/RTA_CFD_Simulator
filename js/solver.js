@@ -2415,6 +2415,12 @@
       let jMwbcGapBot = -1, jMwbcGapTop = -1;
       let mwbcHoles = [];
       let jReflPedTop = -1;
+      let iPedL = -1, iPedR = -1;
+      let hasRadianceRotorGroove = false;
+      let jGrooveTop = -1, jGrooveLedgeBot = -1;
+      let iStatorBayL0 = -1, iStatorBayL1 = -1, iStatorBayR0 = -1, iStatorBayR1 = -1;
+      let iGrooveWallL0 = -1, iGrooveWallL1 = -1, iGrooveWallR0 = -1, iGrooveWallR1 = -1;
+      let iGrooveL0 = -1, iGrooveL1 = -1, iGrooveR0 = -1, iGrooveR1 = -1;
       let iNoFlowL0 = -1, iNoFlowL1 = -1, iNoFlowR0 = -1, iNoFlowR1 = -1;
       let jNoFlowBot = -1, jNoFlowTop = -1;
       const isRadianceTop = !isNested && (ch.chamberArch || 'radiance_top') === 'radiance_top';
@@ -2522,20 +2528,70 @@
           }
         }
       } else {
-        // RADIANCE TOP-HEATED ARCHITECTURE (US6897131B2 / US6280183B1 / US10128144B2):
-        // Rotatable quartz support cylinder (sleeved inside Edge Ring outer shoulder) + Concentric Rotor Cover + Magnetic Rotor
-        jSuppBot = 0;
-        jSuppTop = jLedgeBot - 1;
-        for (let j = jSuppBot; j <= jSuppTop; j++) {
-          for (let i = iCylOutL; i <= iCylInL; i++) {
-            this.cellType[this.idx(i, j)] = CELL_SUPPORT;
-          }
-          for (let i = iCylInR; i <= iCylOutR; i++) {
-            this.cellType[this.idx(i, j)] = CELL_SUPPORT;
-          }
-        }
+        // RADIANCE TOP-HEATED ARCHITECTURE (US6157106A / EP1744356A1 / US20230107536A1 / US10845249B2 FIG. 1 / US6897131B2):
+        // Machined lower chamber body forms a U-shaped Annular Rotor Groove (凹槽 / Annular Well 444) surrounding the
+        // raised central water-cooled Reflector Pedestal (330/335). Inside the groove sits the magnetically levitated
+        // Magnetic Rotor (438) directly supporting the bottom of the Rotating Quartz Support Cylinder (432/30), while
+        // the External Magnetic Stator (130/448) sits outside the thin cylindrical stainless vacuum wall (108) in the
+        // stepped atmospheric stator pocket (133) directly beneath the Rotor Cover mounting ledge (134).
+        if (isRadianceTop && ch.id === 'radiance_300' && hasRotorCover && jRcBot > 0) {
+          hasRadianceRotorGroove = true;
+          jGrooveTop = Math.min(jRcBot, jShoulderBot) - 1; // j = 20 (14.33 mm, right beneath Rotor Cover & Edge Ring shoulder)
+          jGrooveLedgeBot = Math.max(jGrooveTop - 4, Math.round(jGrooveTop * 0.78)); // j = 16 (3.4 mm stainless mounting ledge 134)
 
-        if (iRotorL1 >= iRotorL0) {
+          // Stepped Chamber Upper Ledge (134) + External Atmospheric Stator Pocket (133) + Thin Cylindrical Vacuum Wall (108)
+          const statorBayW = Math.max(12, Math.round(19e-3 / this.dx));   // 19 mm exterior stator bay
+          const vacuumWallW = Math.max(3, Math.round(4e-3 / this.dx));    // 4 mm thin non-magnetic stainless vacuum sleeve (108)
+          const outerGapW = Math.max(3, Math.round(4e-3 / this.dx));      // 4 mm contactless outer radial levitation gap
+          const innerGapW = Math.max(2, Math.round(2e-3 / this.dx));      // 2 mm contactless inner radial levitation gap
+
+          iStatorBayL0 = iChamL;
+          iStatorBayL1 = Math.min(iRcInL - 10, iChamL + statorBayW - 1);
+          iGrooveWallL0 = iStatorBayL1 + 1;
+          iGrooveWallL1 = Math.min(iCylOutL - outerGapW - 8, iGrooveWallL0 + vacuumWallW - 1);
+          iGrooveL0 = iGrooveWallL1 + 1;
+          iGrooveL1 = iCylInL + innerGapW;
+
+          iPedL = iGrooveL1 + 1;
+          iPedR = iChamL + (cNx - 1 - (iPedL - iChamL));
+          iGrooveR0 = iChamL + (cNx - 1 - (iGrooveL1 - iChamL));
+          iGrooveR1 = iChamL + (cNx - 1 - (iGrooveL0 - iChamL));
+          iGrooveWallR0 = iChamL + (cNx - 1 - (iGrooveWallL1 - iChamL));
+          iGrooveWallR1 = iChamL + (cNx - 1 - (iGrooveWallL0 - iChamL));
+          iStatorBayR0 = iChamL + (cNx - 1 - (iStatorBayL1 - iChamL));
+          iStatorBayR1 = iChamL + (cNx - 1 - (iStatorBayL0 - iChamL));
+
+          // Mark Chamber Upper Ledge (134), Thin Cylindrical Vacuum Wall (108), and External Stator Bay (133) as non-fluid CELL_WALL
+          for (let j = 0; j <= jGrooveTop; j++) {
+            for (let i = iStatorBayL0; i <= iGrooveWallL1; i++) {
+              this.cellType[this.idx(i, j)] = CELL_WALL;
+            }
+            for (let i = iGrooveWallR0; i <= iStatorBayR1; i++) {
+              this.cellType[this.idx(i, j)] = CELL_WALL;
+            }
+          }
+
+          // Magnetic Rotor (CELL_ROTOR, 438) seated INSIDE the Chamber Annular Groove (凹槽),
+          // levitating with contactless bottom (j = 0..2) & radial (outer 4 mm, inner 2 mm) vacuum clearances,
+          // and extending directly underneath the Rotating Quartz Support Cylinder (iCylOutL..iCylInL) to support it!
+          jRotorBot = Math.max(3, Math.round(2.0e-3 / this.dy));
+          jRotorTop = Math.max(jRotorBot + 6, Math.min(jGrooveTop - 6, Math.round(8.8e-3 / this.dy)));
+          iRotorL0 = iGrooveL0 + outerGapW;
+          iRotorL1 = iCylInL;
+          iRotorR0 = iChamL + (cNx - 1 - (iRotorL1 - iChamL));
+          iRotorR1 = iChamL + (cNx - 1 - (iRotorL0 - iChamL));
+
+          // Rotating Quartz Support Cylinder (CELL_SUPPORT, 432/30) seated directly ON TOP OF Magnetic Rotor (jSuppBot = jRotorTop + 1)
+          jSuppBot = jRotorTop + 1;
+          jSuppTop = jLedgeBot - 1;
+          for (let j = jSuppBot; j <= jSuppTop; j++) {
+            for (let i = iCylOutL; i <= iCylInL; i++) {
+              this.cellType[this.idx(i, j)] = CELL_SUPPORT;
+            }
+            for (let i = iCylInR; i <= iCylOutR; i++) {
+              this.cellType[this.idx(i, j)] = CELL_SUPPORT;
+            }
+          }
           for (let j = jRotorBot; j <= jRotorTop; j++) {
             for (let i = iRotorL0; i <= iRotorL1; i++) {
               this.cellType[this.idx(i, j)] = CELL_ROTOR;
@@ -2544,46 +2600,47 @@
               this.cellType[this.idx(i, j)] = CELL_ROTOR;
             }
           }
-        }
 
-        // AMAT Centura® Radiance® (US10845249B2 FIG. 1 items 330/335):
-        // Raised central Water-Cooled Reflector Pedestal inside Support Cylinder ID (iCylInL+1..iCylInR-1),
-        // leaving a compact ~5 mm wafer-to-reflector gap beneath the wafer backside while keeping the outer
-        // annular groove open down to y = 0 for the quartz Support Cylinder & Maglev Rotor.
-        if (isRadianceTop && Number.isFinite(gMm.reflectorPedestalTopMm)) {
-          jReflPedTop = Math.max(1, Math.min(jWaferBot - 3, Math.round((gMm.reflectorPedestalTopMm * 1e-3) / this.dy)));
-          for (let j = 0; j <= jReflPedTop; j++) {
-            for (let i = iCylInL + 1; i <= iCylInR - 1; i++) {
-              this.cellType[this.idx(i, j)] = CELL_COOL_PLATE;
+          // Raised Central Water-Cooled Reflector Pedestal (330/335) bounded cleanly inside the inner groove walls (iPedL..iPedR)
+          if (Number.isFinite(gMm.reflectorPedestalTopMm)) {
+            jReflPedTop = Math.max(1, Math.min(jWaferBot - 3, Math.round((gMm.reflectorPedestalTopMm * 1e-3) / this.dy)));
+            for (let j = 0; j <= jReflPedTop; j++) {
+              for (let i = iPedL; i <= iPedR; i++) {
+                this.cellType[this.idx(i, j)] = CELL_COOL_PLATE;
+              }
             }
           }
-        }
+        } else {
+          // Fallback non-radiance_300 top-heated layout
+          jSuppBot = 0;
+          jSuppTop = jLedgeBot - 1;
+          for (let j = jSuppBot; j <= jSuppTop; j++) {
+            for (let i = iCylOutL; i <= iCylInL; i++) {
+              this.cellType[this.idx(i, j)] = CELL_SUPPORT;
+            }
+            for (let i = iCylInR; i <= iCylOutR; i++) {
+              this.cellType[this.idx(i, j)] = CELL_SUPPORT;
+            }
+          }
 
-        // AMAT Centura® Radiance® ONLY (v95):
-        // Seal the region between Rotor Cover inner edge (iRcInL / iRcInR) and Rotating Support Cylinder
-        // outer edge (iCylOutL / iCylOutR), below Edge Ring / Rotor Cover down to chamber floor (j = 0..jNoFlowTop),
-        // as a no-flow solid structure so the 3 mm Edge Ring–Rotor Cover gap is closed at its bottom and is no longer
-        // a downward flow passage. Preserves the 3 mm geometric gap above, magnetic rotor wells outside, and 5 mm reflective cavity inside.
-        if (isRadianceTop && ch.id === 'radiance_300' && hasRotorCover && jRcBot > 0) {
-          jNoFlowBot = 0;
-          jNoFlowTop = Math.min(jRcBot, jShoulderBot) - 1;
-          iNoFlowL0 = iRcInL + 1;
-          iNoFlowL1 = iCylOutL - 1;
-          iNoFlowR0 = iCylOutR + 1;
-          iNoFlowR1 = iRcInR - 1;
-          if (jNoFlowTop >= jNoFlowBot) {
-            for (let j = jNoFlowBot; j <= jNoFlowTop; j++) {
-              for (let i = iNoFlowL0; i <= iNoFlowL1; i++) {
-                const id = this.idx(i, j);
-                if (this.cellType[id] === CELL_FLUID) {
-                  this.cellType[id] = CELL_RADIANCE_NOFLOW;
-                }
+          if (iRotorL1 >= iRotorL0) {
+            for (let j = jRotorBot; j <= jRotorTop; j++) {
+              for (let i = iRotorL0; i <= iRotorL1; i++) {
+                this.cellType[this.idx(i, j)] = CELL_ROTOR;
               }
-              for (let i = iNoFlowR0; i <= iNoFlowR1; i++) {
-                const id = this.idx(i, j);
-                if (this.cellType[id] === CELL_FLUID) {
-                  this.cellType[id] = CELL_RADIANCE_NOFLOW;
-                }
+              for (let i = iRotorR0; i <= iRotorR1; i++) {
+                this.cellType[this.idx(i, j)] = CELL_ROTOR;
+              }
+            }
+          }
+
+          if (isRadianceTop && Number.isFinite(gMm.reflectorPedestalTopMm)) {
+            iPedL = iCylInL + 1;
+            iPedR = iCylInR - 1;
+            jReflPedTop = Math.max(1, Math.min(jWaferBot - 3, Math.round((gMm.reflectorPedestalTopMm * 1e-3) / this.dy)));
+            for (let j = 0; j <= jReflPedTop; j++) {
+              for (let i = iPedL; i <= iPedR; i++) {
+                this.cellType[this.idx(i, j)] = CELL_COOL_PLATE;
               }
             }
           }
@@ -2593,8 +2650,8 @@
         // On Radiance with raised reflector pedestal, seat MWBC right atop the raised pedestal while
         // guaranteeing >= 2 fluid cells beneath jWaferBot so CFD stays strictly stable (0 NaN).
         if (hasMwbc) {
-          iMwbcL = Math.max(iReflL, iCylInL + 1);
-          iMwbcR = Math.min(iReflR, iCylInR - 1);
+          iMwbcL = Math.max(iReflL, (iPedL >= 0 ? iPedL : (iCylInL + 1)));
+          iMwbcR = Math.min(iReflR, (iPedR >= 0 ? iPedR : (iCylInR - 1)));
           if (isRadianceTop && jReflPedTop >= 1) {
             jMwbcBot = jReflPedTop + 1;
             jMwbcTop = Math.min(jWaferBot - 3, jReflPedTop + Math.max(1, Math.min(2, mwbcCellsY)));
@@ -2676,7 +2733,13 @@
         iLampL, iLampR, jWindowBot, jWindowTop,
         iCoolL, iCoolR, jCoolBot,
         jReflPedTop,
+        iPedL, iPedR,
         hasRaisedReflectorPedestal: isRadianceTop && jReflPedTop >= 1,
+        hasRadianceRotorGroove,
+        jGrooveTop, jGrooveLedgeBot,
+        iStatorBayL0, iStatorBayL1, iStatorBayR0, iStatorBayR1,
+        iGrooveWallL0, iGrooveWallL1, iGrooveWallR0, iGrooveWallR1,
+        iGrooveL0, iGrooveL1, iGrooveR0, iGrooveR1,
         iNoFlowL0, iNoFlowL1, iNoFlowR0, iNoFlowR1,
         jNoFlowBot, jNoFlowTop,
         iChamL,
@@ -2748,6 +2811,30 @@
           const topSolid = this.cellType[this.idx(i, j)] !== CELL_FLUID;
           if (botSolid || topSolid) {
             this.vFlag[this.vIdx(i, j)] = FACE_SOLID;
+          }
+        }
+      }
+
+      // AMAT Centura® Radiance® (v97): Labyrinth zero-flux flow isolation across the narrow
+      // Rotor Cover–Edge Ring mouth (j = jGrooveTop + 1 = jRcBot) and inner cylinder–pedestal gap
+      // (j = jReflPedTop + 1). Keeps the Chamber Annular Groove (凹槽) visibly open around the
+      // levitating Magnetic Rotor & Support Cylinder while blocking spurious 2D convective short-circuiting
+      // down the 3 mm gap into the dead-ended sealed lower groove (lowerPurgeSlm = 0).
+      if (hasRadianceRotorGroove && jGrooveTop >= 0) {
+        const jMouth = jGrooveTop + 1;
+        for (let i = iRcInL + 1; i <= iCylOutL - 1; i++) {
+          this.vFlag[this.vIdx(i, jMouth)] = FACE_SOLID;
+        }
+        for (let i = iCylOutR + 1; i <= iRcInR - 1; i++) {
+          this.vFlag[this.vIdx(i, jMouth)] = FACE_SOLID;
+        }
+        if (jReflPedTop >= 0 && iPedL > iCylInL + 1) {
+          const jInnerMouth = jReflPedTop + 1;
+          for (let i = iCylInL + 1; i <= iPedL - 1; i++) {
+            this.vFlag[this.vIdx(i, jInnerMouth)] = FACE_SOLID;
+          }
+          for (let i = iPedR + 1; i <= iCylInR - 1; i++) {
+            this.vFlag[this.vIdx(i, jInnerMouth)] = FACE_SOLID;
           }
         }
       }
@@ -4801,12 +4888,13 @@
         }
       }
 
-      // Pin mean pressure inside the sealed lower reflective cavity on Radiance (removes Neumann nullspace drift)
+      // Pin mean pressure inside the sealed lower reflective cavity & annular rotor grooves on Radiance (removes Neumann nullspace drift)
       // (On Vulcan Architecture B, Astra DSA, Producer Pyra, Mattson Helios® XP, and SCREEN FLA, the lower volume connects freely or has no sealed cylinder!)
       if (!g.isNestedBackside && !g.isLaserDsa && !g.isPyraAnneal && !g.isMattsonHelios && !g.isScreenFla) {
+        const cavJStart = (g.hasRadianceRotorGroove && g.jReflPedTop >= 0) ? (g.jReflPedTop + 1) : 0;
         let cavPSum = 0;
         let cavPCnt = 0;
-        for (let j = 0; j < g.jWaferBot; j++) {
+        for (let j = cavJStart; j < g.jWaferBot; j++) {
           for (let i = g.iCylInL + 1; i < g.iCylInR; i++) {
             const id = this.idx(i, j);
             if (this.cellType[id] === CELL_FLUID) {
@@ -4817,16 +4905,43 @@
         }
         if (cavPCnt > 0) {
           const cavMean = cavPSum / cavPCnt;
-          for (let j = 0; j < g.jWaferBot; j++) {
+          for (let j = cavJStart; j < g.jWaferBot; j++) {
             for (let i = g.iCylInL + 1; i < g.iCylInR; i++) {
               const id = this.idx(i, j);
               if (this.cellType[id] === CELL_FLUID) this.p[id] -= cavMean;
             }
           }
         }
-        // On AMAT Centura® Radiance® (v95), sealing the Rotor Cover inner no-flow region (iNoFlowL0..L1, iNoFlowR0..R1)
-        // isolates the left and right lower rotor wells into enclosed Neumann pockets — pin their mean pressure to zero.
-        if (g.jNoFlowTop >= 0 && g.iNoFlowL0 > g.iChamL && g.iNoFlowR1 >= 0 && g.iNoFlowR1 < nx - 1) {
+        // On AMAT Centura® Radiance® (v97), pin mean pressure inside the left and right sealed
+        // Chamber Annular Rotor Grooves (凹槽, j = 0..jGrooveTop) decoupled via labyrinth faces.
+        if (g.hasRadianceRotorGroove && g.jGrooveTop >= 0 && g.iGrooveL0 >= g.iChamL && g.iGrooveR1 < nx) {
+          const grooves = [
+            [g.iGrooveL0, g.iGrooveL1],
+            [g.iGrooveR0, g.iGrooveR1]
+          ];
+          for (const [w0, w1] of grooves) {
+            let wSum = 0;
+            let wCnt = 0;
+            for (let j = 0; j <= g.jGrooveTop; j++) {
+              for (let i = w0; i <= w1; i++) {
+                const id = this.idx(i, j);
+                if (this.cellType[id] === CELL_FLUID) {
+                  wSum += this.p[id];
+                  wCnt++;
+                }
+              }
+            }
+            if (wCnt > 0) {
+              const wMean = wSum / wCnt;
+              for (let j = 0; j <= g.jGrooveTop; j++) {
+                for (let i = w0; i <= w1; i++) {
+                  const id = this.idx(i, j);
+                  if (this.cellType[id] === CELL_FLUID) this.p[id] -= wMean;
+                }
+              }
+            }
+          }
+        } else if (g.jNoFlowTop >= 0 && g.iNoFlowL0 > g.iChamL && g.iNoFlowR1 >= 0 && g.iNoFlowR1 < nx - 1) {
           const wells = [
             [g.iChamL, g.iNoFlowL0 - 1],
             [g.iNoFlowR1 + 1, nx - 1]
@@ -5762,9 +5877,13 @@
         '腔體壁面 (Wall)',
         '矽晶圓 (Wafer)',
         '邊緣環 (Edge Ring · 承載台階與遮光肩部)',
-        '旋轉石英支撐筒 (Support Cylinder)',
+        '旋轉石英支撐筒 (Support Cylinder · 坐落於磁浮轉子上方台階)',
         '轉子蓋環 (Rotor Cover)',
-        this.geom.isNestedBackside ? '磁浮轉子 (Rotor · 寬環磁浮轉子)' : '磁浮轉子 (Magnetic Rotor)',
+        this.geom.isNestedBackside
+          ? '磁浮轉子 (Rotor · 寬環磁浮轉子)'
+          : (this.geom.hasRadianceRotorGroove
+            ? '磁浮轉子 (Magnetic Rotor 438 · 置於腔體環形凹槽內，承載石英支撐筒)'
+            : '磁浮轉子 (Magnetic Rotor)'),
         '內嵌下燈頭 / 下石英窗 (106/114)',
         this.geom.hasRaisedReflectorPedestal ? '中央水冷反射台座與鍍鎳反射板 (330/335 · 5 mm 反射腔)' : '上水冷反射急冷板 (180)',
         this.geom.isNestedBackside
@@ -5814,13 +5933,32 @@
         i >= this.geom.iMwbcL && i <= this.geom.iMwbcR &&
         j >= this.geom.jMwbcBot && j <= this.geom.jMwbcTop);
 
+      const inRadGrooveFluid = !!(this.geom && this.geom.hasRadianceRotorGroove &&
+        ct === CELL_FLUID && j <= this.geom.jGrooveTop &&
+        ((i >= this.geom.iGrooveL0 && i <= this.geom.iGrooveL1) ||
+         (i >= this.geom.iGrooveR0 && i <= this.geom.iGrooveR1)));
+      const inRadStatorBay = !!(this.geom && this.geom.hasRadianceRotorGroove &&
+        ct === CELL_WALL && j < this.geom.jGrooveLedgeBot &&
+        ((i >= this.geom.iStatorBayL0 && i <= this.geom.iStatorBayL1) ||
+         (i >= this.geom.iStatorBayR0 && i <= this.geom.iStatorBayR1)));
+      const inRadGrooveWall = !!(this.geom && this.geom.hasRadianceRotorGroove &&
+        ct === CELL_WALL && j <= this.geom.jGrooveTop && !inRadStatorBay &&
+        ((i >= this.geom.iStatorBayL0 && i <= this.geom.iGrooveWallL1) ||
+         (i >= this.geom.iGrooveWallR0 && i <= this.geom.iStatorBayR1)));
+
       let regionNameOut = inDsaExhInsert
         ? '排氣整流 Insert 區 (Door-side Exhaust Insert)'
         : (inVulcanMwbcGap
           ? '反射板—MWBC 支撐間隙 Standoff Gap (44 · He 橫向擴散 · 推定)'
           : (inVulcanMwbcHole
             ? 'MWBC 蓋板穿孔流道 (28 · 孔數孔徑未揭露，示意 · He 經孔擴散推定)'
-            : (inSvPocket ? svLabel : (inSvPlug ? '傳片閥凸台隔熱門 (Door Plug)' : (labels[ct] || 'Chamber')))));
+            : (inRadGrooveFluid
+              ? '腔體環形轉子凹槽 (Chamber Annular Rotor Groove 444 · 非接觸磁浮真空空間)'
+              : (inRadStatorBay
+                ? '外部磁浮定子室與線圈 (External Magnetic Stator 130/448 · 大氣側)'
+                : (inRadGrooveWall
+                  ? '腔體轉子凹槽不鏽鋼薄壁／安裝台階 (Chamber Groove Wall 108 / Ledge 134)'
+                  : (inSvPocket ? svLabel : (inSvPlug ? '傳片閥凸台隔熱門 (Door Plug)' : (labels[ct] || 'Chamber'))))))));
       let xMmOut = xMm;
 
       if (this.geom && this.geom.isPyraAnneal && this.geom.twinSites) {

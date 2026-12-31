@@ -234,6 +234,11 @@
           const ci = Math.min(s.nx - 1, Math.max(0, Math.floor(pt.x / s.dx)));
           const cj = Math.min(s.ny - 1, Math.max(0, Math.floor(pt.y / s.dy)));
           inSolid = s.cellType[s.idx(ci, cj)] !== F.CELL_FLUID;
+          const gPt = s.geom;
+          if (!inSolid && gPt && gPt.hasRadianceRotorGroove && cj <= gPt.jGrooveTop &&
+            ((ci >= gPt.iGrooveL0 && ci <= gPt.iGrooveL1) || (ci >= gPt.iGrooveR0 && ci <= gPt.iGrooveR1))) {
+            inSolid = true;
+          }
         }
 
         if (outOfBounds || inSolid || pt.age > pt.maxAge) {
@@ -1743,9 +1748,45 @@
         ctx.restore();
 
         // --- C. Outer Main Chamber Stainless Steel / Water-Cooled Body ---
-        ctx.strokeStyle = '#1e293b';
-        ctx.lineWidth = 2.4;
-        ctx.strokeRect(xChamPx - 1.2, r.y - 1.2, chamW + 2.4, r.h + 2.4);
+        if (g.hasRadianceRotorGroove && Number.isFinite(g.iGrooveWallL0) && g.iGrooveWallL0 > g.iChamL) {
+          const cellWCham = r.w / s.nx;
+          const cellHCham = r.h / s.ny;
+          const ledgeBotY = r.y + (s.ny - g.jGrooveLedgeBot) * cellHCham;
+          const wallLOutX = r.x + g.iGrooveWallL0 * cellWCham;
+          const wallROutX = r.x + (g.iGrooveWallR1 + 1) * cellWCham;
+          const botFloorY = r.y + r.h;
+
+          // Subtle atmospheric stator-housing outer enclosure frame (133) matching US9449858B2 / AMAT Radiance cross-section
+          ctx.save();
+          ctx.strokeStyle = '#94a3b8';
+          ctx.lineWidth = 1.25;
+          ctx.beginPath();
+          ctx.moveTo(xChamPx, ledgeBotY);
+          ctx.lineTo(xChamPx, botFloorY);
+          ctx.moveTo(r.x + r.w, ledgeBotY);
+          ctx.lineTo(r.x + r.w, botFloorY);
+          ctx.stroke();
+          ctx.restore();
+
+          // Stepped primary vacuum chamber wall contour (upper wall -> ledge 134 -> thin vacuum sleeve 108 -> groove floor)
+          ctx.strokeStyle = '#1e293b';
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.moveTo(xChamPx, r.y - 1.0);
+          ctx.lineTo(r.x + r.w, r.y - 1.0);
+          ctx.lineTo(r.x + r.w, ledgeBotY);
+          ctx.lineTo(wallROutX, ledgeBotY);
+          ctx.lineTo(wallROutX, botFloorY + 1.0);
+          ctx.moveTo(xChamPx, r.y - 1.0);
+          ctx.lineTo(xChamPx, ledgeBotY);
+          ctx.lineTo(wallLOutX, ledgeBotY);
+          ctx.lineTo(wallLOutX, botFloorY + 1.0);
+          ctx.stroke();
+        } else {
+          ctx.strokeStyle = '#1e293b';
+          ctx.lineWidth = 2.4;
+          ctx.strokeRect(xChamPx - 1.2, r.y - 1.2, chamW + 2.4, r.h + 2.4);
+        }
 
         // --- D. Water-Cooled Bottom Baseplate + 7 Optical Pyrometer Fiber Exits (P1–P7, 334) ---
         // Note: On Radiance (US10845249B2 FIG. 1), the polished nickel-plated Reflector Plate (335) sits
@@ -1827,8 +1868,8 @@
       const stTopY = (g.isLaserDsa || g.isPyraAnneal || g.isMattsonHelios || g.isScreenFla || g.isVeecoLsa) ? r.y : this.physToCanvas(0, (g.jRotorTop + 1) * s.dy).cy;
       const stBotY = (g.isLaserDsa || g.isPyraAnneal || g.isMattsonHelios || g.isScreenFla || g.isVeecoLsa) ? (r.y + r.h) : this.physToCanvas(0, g.jRotorBot * s.dy).cy;
       const stH = Math.max(14, stBotY - stTopY);
-      if (g.isLaserDsa || g.isPyraAnneal || g.isMattsonHelios || g.isScreenFla || g.isVeecoLsa) {
-        // No AMAT Maglev Stator Coils on Astra DSA, Producer Pyra, Mattson Helios® XP, SCREEN FLA, or Veeco LSA101®
+      if (g.isLaserDsa || g.isPyraAnneal || g.isMattsonHelios || g.isScreenFla || g.isVeecoLsa || g.hasRadianceRotorGroove) {
+        // No exterior protruding Stator Coils here: Radiance (v97) renders its recessed External Stator inside Stator Pocket (133)
       } else if (g.isNestedBackside) {
         // Twin stacked Drive (168) + Suspension (170) Stator Coils on right outer wall (US8939760B2 Fig. 1A)
         const halfH = Math.max(6, (stH - 2) * 0.5);
@@ -1949,8 +1990,10 @@
         for (let i = 0; i < s.nx; i++) {
           const ct = s.cellType[s.idx(i, j)];
           if (ct === F.CELL_WALL) {
-            // Left Slit Valve exterior cells (i < iChamL) blend cleanly with pure-white publication backdrop
-            ctx.fillStyle = i < g.iChamL ? '#ffffff' : '#cbd5e1';
+            // Left Slit Valve exterior cells (i < iChamL) and Radiance recessed atmospheric Stator Pockets (133) blend cleanly with white backdrop
+            const isRadStatorExt = !!(g.hasRadianceRotorGroove && j < g.jGrooveLedgeBot &&
+              ((i >= g.iStatorBayL0 && i <= g.iStatorBayL1) || (i >= g.iStatorBayR0 && i <= g.iStatorBayR1)));
+            ctx.fillStyle = (i < g.iChamL || isRadStatorExt) ? '#ffffff' : '#cbd5e1';
             ctx.fillRect(r.x + i * cellW, r.y + (s.ny - 1 - j) * cellH, cellW + 0.6, cellH + 0.6);
           } else if (ct === F.CELL_ROTOR_COVER) {
             // Opaque / black-quartz Rotor Cover shielding rotor well & preheating process gas
@@ -5887,12 +5930,113 @@
         }
         ctx.restore();
       } else {
-        // RADIANCE TOP-HEATED INTERNAL CAD: Left Stator + Concentric Rotor Cover + Magnetic Rotor + Support Cylinder
-        const stTopY = this.physToCanvas(0, (g.jRotorTop + 1) * s.dy).cy;
-        const stBotY = this.physToCanvas(0, g.jRotorBot * s.dy).cy;
-        const stH = Math.max(12, stBotY - stTopY);
-        this.drawHatchedRect(ctx, xChamPx - 16, stTopY, 13, stH, '#fef3c7', '#d97706', '#b45309', 4);
+        // RADIANCE TOP-HEATED INTERNAL CAD (v97):
+        //   - Machined Stainless-Steel Chamber Housing forming U-shaped Annular Rotor Groove (凹槽 / 444)
+        //     with Chamber Upper Ledge (134) + Thin Cylindrical Vacuum Wall (108) + Water-Cooled Baseplate (53) + Raised Reflector Pedestal (330/335)
+        //   - External Magnetic Stator Assembly (130/448) tucked inside recessed atmospheric Stator Pockets (133)
+        //   - Concentric Stationary Rotor Cover (132) + Magnetic Rotor (438) seated INSIDE Chamber Groove directly supporting Rotating Quartz Support Cylinder (432/30)
+        const hasGroove = !!(g.hasRadianceRotorGroove && Number.isFinite(g.iGrooveWallL0) && g.iGrooveWallL0 > g.iChamL);
 
+        if (hasGroove) {
+          const grooveTopY = r.y + (s.ny - 1 - g.jGrooveTop) * cellH;
+          const ledgeBotY = r.y + (s.ny - g.jGrooveLedgeBot) * cellH;
+          const grooveBotY = r.y + r.h;
+          const ledgeH = Math.max(4, ledgeBotY - grooveTopY);
+          const wallH = Math.max(8, grooveBotY - grooveTopY);
+
+          const bayL0 = r.x + g.iStatorBayL0 * cellW;
+          const bayL1 = r.x + (g.iStatorBayL1 + 1) * cellW;
+          const wallL0 = r.x + g.iGrooveWallL0 * cellW;
+          const wallL1 = r.x + (g.iGrooveWallL1 + 1) * cellW;
+          const wallR0 = r.x + g.iGrooveWallR0 * cellW;
+          const wallR1 = r.x + (g.iGrooveWallR1 + 1) * cellW;
+          const bayR0 = r.x + g.iStatorBayR0 * cellW;
+          const bayR1 = r.x + (g.iStatorBayR1 + 1) * cellW;
+
+          // 1. Clean atmospheric white backdrop inside Left & Right External Stator Pockets (133)
+          ctx.fillStyle = '#f8fafc';
+          ctx.fillRect(bayL0, ledgeBotY, Math.max(2, wallL0 - bayL0), Math.max(4, grooveBotY - ledgeBotY));
+          ctx.fillRect(wallR1, ledgeBotY, Math.max(2, bayR1 - wallR1), Math.max(4, grooveBotY - ledgeBotY));
+
+          // 2. Machined Stainless-Steel Chamber Upper Ledges (134) + Thin Cylindrical Vacuum Walls (108) forming outer U-groove walls
+          this.drawHatchedRect(ctx, bayL0, grooveTopY, Math.max(4, wallL1 - bayL0), ledgeH, '#e5e9f0', '#94a3b8', '#334155', 7);
+          this.drawHatchedRect(ctx, wallL0, grooveTopY, Math.max(3, wallL1 - wallL0), wallH, '#e5e9f0', '#94a3b8', '#334155', 7);
+          this.drawHatchedRect(ctx, wallR0, grooveTopY, Math.max(4, bayR1 - wallR0), ledgeH, '#e5e9f0', '#94a3b8', '#334155', 7);
+          this.drawHatchedRect(ctx, wallR0, grooveTopY, Math.max(3, wallR1 - wallR0), wallH, '#e5e9f0', '#94a3b8', '#334155', 7);
+
+          // Blend internal stainless seams so Ledge (134), Thin Wall (108), and Chamber Baseplate (53) read as ONE monolithic machined housing
+          ctx.fillStyle = '#e5e9f0';
+          ctx.fillRect(wallL0 + 0.8, ledgeBotY - 1.2, Math.max(1.4, wallL1 - wallL0 - 1.6), 2.4);
+          ctx.fillRect(wallL0 + 0.8, grooveBotY - 1.4, Math.max(1.4, wallL1 - wallL0 - 1.6), 2.8);
+          ctx.fillRect(wallR0 + 0.8, ledgeBotY - 1.2, Math.max(1.4, wallR1 - wallR0 - 1.6), 2.4);
+          ctx.fillRect(wallR0 + 0.8, grooveBotY - 1.4, Math.max(1.4, wallR1 - wallR0 - 1.6), 2.8);
+
+          // Crisp dark outline around Left & Right machined Ledge (134) + Thin Vacuum Wall (108)
+          ctx.save();
+          ctx.strokeStyle = '#1e293b';
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          // Left L-shaped outer groove wall
+          ctx.moveTo(bayL0, grooveTopY);
+          ctx.lineTo(wallL1, grooveTopY);
+          ctx.lineTo(wallL1, grooveBotY);
+          ctx.moveTo(wallL0, grooveBotY);
+          ctx.lineTo(wallL0, ledgeBotY);
+          ctx.lineTo(bayL0, ledgeBotY);
+          // Right mirrored L-shaped outer groove wall
+          ctx.moveTo(bayR1, grooveTopY);
+          ctx.lineTo(wallR0, grooveTopY);
+          ctx.lineTo(wallR0, grooveBotY);
+          ctx.moveTo(wallR1, grooveBotY);
+          ctx.lineTo(wallR1, ledgeBotY);
+          ctx.lineTo(bayR1, ledgeBotY);
+          ctx.stroke();
+          ctx.restore();
+
+          // 3. External Magnetic Stator Assemblies (130 / 448) tucked cleanly inside Left & Right Atmospheric Stator Pockets (133)
+          const stTopY = Math.max(ledgeBotY + 2.5, this.physToCanvas(0, (g.jRotorTop + 1) * s.dy).cy);
+          const stBotY = Math.min(grooveBotY - 2.0, this.physToCanvas(0, g.jRotorBot * s.dy).cy);
+          const stH = Math.max(12, stBotY - stTopY);
+          const coilH = Math.max(5, (stH - 2) * 0.5);
+          const stWLeft = Math.max(8, (wallL0 - bayL0) - 4.5);
+          const stXLeft = wallL0 - 1.5 - stWLeft;
+          const stWRight = Math.max(8, (bayR1 - wallR1) - 4.5);
+          const stXRight = wallR1 + 1.5;
+
+          // Back-iron stator yoke bars + twin stacked copper Drive / Levitation windings
+          ctx.fillStyle = '#475569';
+          ctx.fillRect(stXLeft - 2.2, stTopY, 2.2, stH);
+          ctx.fillRect(stXRight + stWRight, stTopY, 2.2, stH);
+          this.drawHatchedRect(ctx, stXLeft, stTopY, stWLeft, coilH, '#fef3c7', '#d97706', '#b45309', 4);
+          this.drawHatchedRect(ctx, stXLeft, stTopY + coilH + 2, stWLeft, coilH, '#fde68a', '#b45309', '#92400e', 4);
+          this.drawHatchedRect(ctx, stXRight, stTopY, stWRight, coilH, '#fef3c7', '#d97706', '#b45309', 4);
+          this.drawHatchedRect(ctx, stXRight, stTopY + coilH + 2, stWRight, coilH, '#fde68a', '#b45309', '#92400e', 4);
+
+          // Subtle magnetic coupling flux dashes across the thin non-magnetic vacuum sleeve (108) between Stator & Rotor
+          const rotL0Flux = r.x + g.iRotorL0 * cellW;
+          const rotR1Flux = r.x + (g.iRotorR1 + 1) * cellW;
+          ctx.save();
+          ctx.strokeStyle = 'rgba(217, 119, 6, 0.78)';
+          ctx.lineWidth = 1.0;
+          ctx.setLineDash([2.2, 2.0]);
+          for (const f of [0.28, 0.72]) {
+            const fy = stTopY + stH * f;
+            ctx.beginPath();
+            ctx.moveTo(stXLeft + stWLeft + 0.5, fy);
+            ctx.lineTo(rotL0Flux - 0.5, fy);
+            ctx.moveTo(stXRight - 0.5, fy);
+            ctx.lineTo(rotR1Flux + 0.5, fy);
+            ctx.stroke();
+          }
+          ctx.restore();
+        } else {
+          const stTopY = this.physToCanvas(0, (g.jRotorTop + 1) * s.dy).cy;
+          const stBotY = this.physToCanvas(0, g.jRotorBot * s.dy).cy;
+          const stH = Math.max(12, stBotY - stTopY);
+          this.drawHatchedRect(ctx, xChamPx - 16, stTopY, 13, stH, '#fef3c7', '#d97706', '#b45309', 4);
+        }
+
+        // 4. Concentric Stationary Rotor Cover (132) resting on Chamber Upper Ledge (134) & covering Annular Groove (凹槽)
         const rcTopY = r.y + (s.ny - 1 - g.jRcTop) * cellH;
         const rcBotY = r.y + (s.ny - g.jRcBot) * cellH;
         const rcH = Math.max(4, rcBotY - rcTopY);
@@ -5925,22 +6069,65 @@
           ctx.stroke();
         }
 
+        // 5. Magnetic Rotor (438) seated INSIDE the machined U-shaped Chamber Annular Groove (凹槽),
+        //    mechanically coupled directly underneath the Rotating Quartz Support Cylinder (432/30)!
         const rotTopY = r.y + (s.ny - 1 - g.jRotorTop) * cellH;
         const rotBotY = r.y + (s.ny - g.jRotorBot) * cellH;
-        const rotH = Math.max(6, rotBotY - rotTopY);
+        const rotH = Math.max(7, rotBotY - rotTopY);
         const rotL0 = r.x + g.iRotorL0 * cellW;
         const rotL1 = r.x + (g.iRotorL1 + 1) * cellW;
         const rotR0 = r.x + g.iRotorR0 * cellW;
         const rotR1 = r.x + (g.iRotorR1 + 1) * cellW;
-        ctx.strokeStyle = '#78350f';
-        ctx.lineWidth = 1.1;
-        if (rotL1 > rotL0) ctx.strokeRect(rotL0, rotTopY, rotL1 - rotL0, rotH);
-        if (rotR1 > rotR0) ctx.strokeRect(rotR0, rotTopY, rotR1 - rotR0, rotH);
+        if (rotL1 > rotL0) {
+          const rotGradL = ctx.createLinearGradient(rotL0, rotTopY, rotL1, rotTopY);
+          rotGradL.addColorStop(0, '#92400e');
+          rotGradL.addColorStop(0.45, '#d97706');
+          rotGradL.addColorStop(1, '#b45309');
+          ctx.fillStyle = rotGradL;
+          ctx.fillRect(rotL0, rotTopY, rotL1 - rotL0, rotH);
+          ctx.strokeStyle = '#78350f';
+          ctx.lineWidth = 1.25;
+          ctx.strokeRect(rotL0, rotTopY, rotL1 - rotL0, rotH);
+        }
+        if (rotR1 > rotR0) {
+          const rotGradR = ctx.createLinearGradient(rotR0, rotTopY, rotR1, rotTopY);
+          rotGradR.addColorStop(0, '#b45309');
+          rotGradR.addColorStop(0.55, '#d97706');
+          rotGradR.addColorStop(1, '#92400e');
+          ctx.fillStyle = rotGradR;
+          ctx.fillRect(rotR0, rotTopY, rotR1 - rotR0, rotH);
+          ctx.strokeStyle = '#78350f';
+          ctx.lineWidth = 1.25;
+          ctx.strokeRect(rotR0, rotTopY, rotR1 - rotR0, rotH);
+        }
+        // Horizontal permanent-magnet lamination lines + inline "Rotor" engraving for instant clarity
+        if (rotL1 > rotL0 && rotR1 > rotR0) {
+          ctx.save();
+          ctx.strokeStyle = 'rgba(254, 243, 199, 0.36)';
+          ctx.lineWidth = 0.8;
+          for (const f of [0.32, 0.68]) {
+            const ly = rotTopY + rotH * f;
+            ctx.beginPath();
+            ctx.moveTo(rotL0 + 1.5, ly); ctx.lineTo(rotL1 - 1.5, ly);
+            ctx.moveTo(rotR0 + 1.5, ly); ctx.lineTo(rotR1 - 1.5, ly);
+            ctx.stroke();
+          }
+          if (hasGroove && (rotL1 - rotL0) >= 18 && rotH >= 10) {
+            ctx.fillStyle = '#fffbeb';
+            ctx.font = (rotL1 - rotL0) >= 28
+              ? '700 7.6px "SF Mono", "JetBrains Mono", sans-serif'
+              : '700 6.8px "SF Mono", "JetBrains Mono", sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('Rotor', 0.5 * (rotL0 + rotL1), rotTopY + rotH * 0.52, (rotL1 - rotL0) - 3);
+            ctx.fillText('Rotor', 0.5 * (rotR0 + rotR1), rotTopY + rotH * 0.52, (rotR1 - rotR0) - 3);
+          }
+          ctx.restore();
+        }
 
-        // AMAT Centura® Radiance® ONLY (v95):
-        // Symmetric chamber-internal no-flow solid structure between Rotor Cover inner edge and Support Cylinder
-        // outer edge, from below Edge Ring / Rotor Cover down to chamber floor (j = 0..jNoFlowTop).
+        // Legacy fallback no-flow solid structure (only when non-groove layout sets jNoFlowTop >= 0)
         if (
+          !hasGroove &&
           s.params.chamberId === 'radiance_300' &&
           Number.isFinite(g.jNoFlowTop) && g.jNoFlowTop >= 0 &&
           Number.isFinite(g.iNoFlowL0) && g.iNoFlowL1 >= g.iNoFlowL0 &&
@@ -5957,7 +6144,8 @@
           this.drawHatchedRect(ctx, nfR0, nfTopY, Math.max(2, nfR1 - nfR0), nfH, '#e5e9f0', '#94a3b8', '#334155', 5);
         }
 
-        // Rotating Quartz Support Cylinder (sleeved strictly inside Edge Ring downward outer shoulder)
+        // 6. Rotating Quartz Support Cylinder (432/30) seated directly ON TOP OF Magnetic Rotor (438)
+        //    and sleeved strictly inside Edge Ring downward outer shoulder!
         const suppTopY = r.y + (s.ny - 1 - g.jSuppTop) * cellH;
         const suppBotY = r.y + (s.ny - g.jSuppBot) * cellH;
         const suppH = Math.max(6, suppBotY - suppTopY);
@@ -5967,31 +6155,46 @@
         const cylR1 = r.x + (g.iCylOutR + 1) * cellW;
 
         const qCylGradL = ctx.createLinearGradient(cylL0, suppTopY, cylL1, suppTopY);
-        qCylGradL.addColorStop(0, '#cbd5e1');
+        qCylGradL.addColorStop(0, '#bae6fd');
         qCylGradL.addColorStop(0.5, '#f0f9ff');
-        qCylGradL.addColorStop(1, '#bae6fd');
+        qCylGradL.addColorStop(1, '#7dd3fc');
         ctx.fillStyle = qCylGradL;
         ctx.fillRect(cylL0, suppTopY, cylL1 - cylL0, suppH);
         const qCylGradR = ctx.createLinearGradient(cylR0, suppTopY, cylR1, suppTopY);
-        qCylGradR.addColorStop(0, '#bae6fd');
+        qCylGradR.addColorStop(0, '#7dd3fc');
         qCylGradR.addColorStop(0.5, '#f0f9ff');
-        qCylGradR.addColorStop(1, '#cbd5e1');
+        qCylGradR.addColorStop(1, '#bae6fd');
         ctx.fillStyle = qCylGradR;
         ctx.fillRect(cylR0, suppTopY, cylR1 - cylR0, suppH);
-        ctx.strokeStyle = '#334155';
+        ctx.strokeStyle = '#0369a1';
         ctx.lineWidth = 1.05;
         ctx.strokeRect(cylL0, suppTopY, cylL1 - cylL0, suppH);
         ctx.strokeRect(cylR0, suppTopY, cylR1 - cylR0, suppH);
 
+        // Mechanical rotor-to-support-cylinder mounting seat / locator collar (US20230107536A1 / EP1744356A1)
+        if (hasGroove) {
+          const seatH = Math.min(3.2, Math.max(2.0, cellH * 0.65));
+          const seatPad = Math.max(1.2, cellW * 0.85);
+          ctx.fillStyle = '#92400e';
+          ctx.strokeStyle = '#451a03';
+          ctx.lineWidth = 0.85;
+          ctx.fillRect(cylL0 - seatPad, rotTopY - seatH * 0.55, (cylL1 - cylL0) + seatPad, seatH);
+          ctx.strokeRect(cylL0 - seatPad, rotTopY - seatH * 0.55, (cylL1 - cylL0) + seatPad, seatH);
+          ctx.fillRect(cylR0, rotTopY - seatH * 0.55, (cylR1 - cylR0) + seatPad, seatH);
+          ctx.strokeRect(cylR0, rotTopY - seatH * 0.55, (cylR1 - cylR0) + seatPad, seatH);
+        }
+
         // AMAT CENTURA® RADIANCE® (US10845249B2 FIG. 1 ITEMS 330/334/335):
-        // Raised Central Water-Cooled Reflector Pedestal (iCylInL+1..iCylInR-1, y=0..jReflPedTop),
+        // Raised Central Water-Cooled Reflector Pedestal (iPedL..iPedR, y=0..jReflPedTop),
         // placing the polished nickel-plated Reflector Plate (335) ~5 mm beneath the wafer backside while
-        // keeping the outer annular groove open down to y=0 for Support Cylinder, Maglev Rotor & Lower Purge!
+        // forming the inner vertical wall of the machined U-shaped Chamber Annular Groove (凹槽)!
         const hasRaisedPed = !!(g.hasRaisedReflectorPedestal && Number.isFinite(g.jReflPedTop) && g.jReflPedTop >= 0);
         let pedTopY = r.y + r.h;
         if (hasRaisedPed) {
-          const pedL = r.x + (g.iCylInL + 1) * cellW;
-          const pedR = r.x + g.iCylInR * cellW;
+          const pedColL = (Number.isFinite(g.iPedL) && g.iPedL > 0) ? g.iPedL : (g.iCylInL + 1);
+          const pedColR = (Number.isFinite(g.iPedR) && g.iPedR >= pedColL) ? g.iPedR : (g.iCylInR - 1);
+          const pedL = r.x + pedColL * cellW;
+          const pedR = r.x + (pedColR + 1) * cellW;
           const pedW = Math.max(8, pedR - pedL);
           pedTopY = r.y + (s.ny - 1 - g.jReflPedTop) * cellH;
           const pedBotY = r.y + r.h;
@@ -6003,6 +6206,26 @@
 
           // 1. Hatched water-cooled stainless/aluminum central pedestal body (330)
           this.drawHatchedRect(ctx, pedL, bodyTopY, pedW, bodyH, '#e5e9f0', '#94a3b8', '#334155', 7);
+          // Fuse pedestal base seamlessly into Chamber Baseplate (53) so U-shaped chamber groove reads as one machined body
+          if (hasGroove) {
+            ctx.fillStyle = '#e5e9f0';
+            ctx.fillRect(pedL + 1.0, pedBotY - 1.4, Math.max(4, pedW - 2.0), 2.8);
+            // Emphasize inner groove wall & groove floor contour
+            ctx.save();
+            ctx.strokeStyle = '#1e293b';
+            ctx.lineWidth = 1.4;
+            const wallL1G = r.x + (g.iGrooveWallL1 + 1) * cellW;
+            const wallR0G = r.x + g.iGrooveWallR0 * cellW;
+            ctx.beginPath();
+            ctx.moveTo(wallL1G, pedBotY);
+            ctx.lineTo(pedL, pedBotY);
+            ctx.lineTo(pedL, bodyTopY);
+            ctx.moveTo(pedR, bodyTopY);
+            ctx.lineTo(pedR, pedBotY);
+            ctx.lineTo(wallR0G, pedBotY);
+            ctx.stroke();
+            ctx.restore();
+          }
 
           // 2. Neat circular cooling water channels inside the raised pedestal body
           if (bodyH >= 10 && pedW >= 80) {
@@ -8921,6 +9144,46 @@
         ctx.fillStyle = '#1d4ed8';
         ctx.font = '600 7.8px "Helvetica Neue", "Inter", sans-serif';
         ctx.fillText('螺桿升降', Math.max(24, screwCx - 4), Math.min((chH || 450) - 8, motorBot + 7));
+      } else if (g.hasRadianceRotorGroove) {
+        // Centura® Radiance® (v97): Clean clamped color-coded legend box matching Vulcan's publication layout (zero left clipping!)
+        const legItemsRad = [
+          { label: 'Rotor Cover', fill: '#64748b', stroke: '#1e293b' },
+          { label: 'Support Cyl', fill: '#bae6fd', stroke: '#0369a1' },
+          { label: 'Rotor (凹槽內)', fill: '#b45309', stroke: '#78350f' },
+          { label: 'Stator (外部)', fill: '#fef3c7', stroke: '#b45309' }
+        ];
+        const rowH = 10.6;
+        const padV = 4;
+        const legH = legItemsRad.length * rowH + padV * 2;
+        const availLeft = Math.max(70, xChamPx - 12);
+        const legW = Math.min(86, Math.max(72, availLeft - 4));
+        const legX = Math.max(4, xChamPx - 10 - legW);
+        const minLegY = svBotY + 18;
+        const idealLegY = r.y + r.h - legH + 2;
+        const maxLegY = Math.max(minLegY, r.y + r.h + 14 - legH);
+        const legY = Math.max(minLegY, Math.min(maxLegY, idealLegY));
+
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
+        ctx.strokeStyle = '#cbd5e1';
+        ctx.lineWidth = 0.9;
+        this.roundRect(ctx, legX, legY, legW, legH, 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.font = '600 7.9px "Helvetica Neue", "Inter", "PingFang TC", sans-serif';
+        for (let k = 0; k < legItemsRad.length; k++) {
+          const item = legItemsRad[k];
+          const iy = legY + padV + (k + 0.5) * rowH;
+          ctx.fillStyle = item.fill;
+          ctx.strokeStyle = item.stroke;
+          ctx.lineWidth = 0.9;
+          ctx.fillRect(legX + 4.5, iy - 3.2, 6.4, 6.4);
+          ctx.strokeRect(legX + 4.5, iy - 3.2, 6.4, 6.4);
+          ctx.fillStyle = '#1e293b';
+          ctx.fillText(item.label, legX + 13.5, iy + 0.3, legW - 16);
+        }
       } else {
         const rcMidY = this.physToCanvas(0, 0.5 * (g.jRcBot + g.jRcTop + 1) * s.dy).cy;
         const stTopY = this.physToCanvas(0, (g.jRotorTop + 1) * s.dy).cy;
@@ -9093,8 +9356,8 @@
             ? `水冷蜂巢燈頭(310) · 階梯 Edge Ring/支撐筒 · 5mm 反射腔+MWBC · 3×頂針 · P1–P7`
             : (ch.id === 'radiance_300'
               ? ((cw || 600) < 560
-                ? `蜂巢燈頭(310) · Rotor Cover內側至腔底無流動(3mm間隙底封) · 5mm反射腔 · 3×頂針 · P1–P7`
-                : `水冷蜂巢燈頭(310) · Edge Ring/支撐筒 · Rotor Cover內側至腔底無流動結構(3mm間隙底封) · 5mm反射腔 · 3×頂針 · P1–P7`)
+                ? `蜂巢燈頭(310) · 腔體環形凹槽內磁浮轉子承載石英支撐筒 · 外部定子 · 5mm反射腔 · 3×頂針 · P1–P7`
+                : `水冷蜂巢燈頭(310) · 腔體環形凹槽(444)內置磁浮轉子(438)承載石英支撐筒(432) · 薄壁(108)外側定子(448) · 5mm反射腔 · 3×頂針 · P1–P7`)
               : `水冷蜂巢燈頭(310) · 階梯 Edge Ring/支撐筒 · 5mm 水冷反射台座(330/335) · 3×頂針 · P1–P7`));
         const minBotY = g.isNestedBackside
           ? Math.max((this.bottomHardwareY || (r.y + r.h + 24)) + 16, (this.exhaustDropEndY || (r.y + r.h + 22)) + 23)

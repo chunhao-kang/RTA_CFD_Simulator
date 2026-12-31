@@ -269,7 +269,7 @@
       pressureTag: '真空',
       image: 'assets/tools/radiance.jpg',
       shortSpecs: ['300 mm', '正照', '真空'],
-      summary: '上置蜂巢燈頭搭配 1–760 Torr 真空／全壓反應腔與下置 7 點光管測溫，主力覆蓋低壓 USJ、ISSG 與 RTN 製程；Rotor Cover 內側至腔底為無流動結構區（3 mm 間隙不再是往下流道）；無下腔吹掃（Low Purge）。',
+      summary: '上置蜂巢燈頭搭配 1–760 Torr 真空／全壓反應腔與下置 7 點光管測溫，磁浮轉子置於腔體環形凹槽內並直接承載旋轉石英支撐筒，外部定子隔薄壁磁偶合驅動；無下腔吹掃（Low Purge）。',
       chamberArch: 'radiance_top',
       isAtmospheric: false,  // Full vacuum-to-atmospheric RTP chamber (1–760 Torr, primary 4–100 Torr USJ / ISSG / RTN)
       minPressureTorr: 1,
@@ -311,7 +311,7 @@
       liftPinDiaMm: 3.2,               // 工程可調參數，非實測機台尺寸（石英／陶瓷頂針桿徑）
       liftPinTubeDiaMm: 6.0,           // 工程可調參數，非實測機台尺寸（底部反射板與下腔升降套筒導管外徑）
       liftPinAnglesDeg: [90, 210, 330],// 工程可調參數，非實測機台尺寸（120° 均佈方位角，避開 P1–P7 光管孔位）
-      description: '300mm AMAT Centura® Radiance® 真空／全壓正照式 RTP 腔體（1–760 Torr，主力 4–100 Torr 低壓 USJ / ISSG / RTN，US10845249B2 FIG. 1 / US6897131B2 / US6280183B1 / US10128144B2）：上方配置高聳水冷蜂巢燈頭陣列（310/311/313/314）與水冷上石英窗（312），左側保留 Centura 45° 斜向傳片閥座與 30 孔下噴式 Gas Insert；下方中央水冷反射基座（330/335）抬升至晶圓背面僅 ~5 mm 緊湊反射腔間隙（專利範圍 3–9 mm）並貫穿 7 點光管高溫計（P1–P7, 334）與 3×120° 頂針套筒；外側配置單片階梯式 Edge Ring、旋轉石英支撐筒、同心 Rotor Cover 與磁浮轉子，其中 Rotor Cover 內側、旋轉支撐筒外側、Edge Ring 下方至腔底為無流動結構區，使 Edge Ring 與 Rotor Cover 之間的 3 mm 間隙不再是往下的流道；反射板直接對向晶圓背面，形成 5 mm 反射腔。實機無下腔吹掃（Low Purge）。'
+      description: '300mm AMAT Centura® Radiance® 真空／全壓正照式 RTP 腔體（1–760 Torr，主力 4–100 Torr 低壓 USJ / ISSG / RTN，US6157106A / EP1744356A1 / US20230107536A1 / US10845249B2 FIG. 1 / US6897131B2）：上方配置高聳水冷蜂巢燈頭陣列（310/311/313/314）與水冷上石英窗（312），左側保留 Centura 45° 斜向傳片閥座與 30 孔下噴式 Gas Insert；下方中央水冷反射基座（330/335）抬升至晶圓背面僅 ~5 mm 緊湊反射腔間隙（專利範圍 3–9 mm）並貫穿 7 點光管高溫計（P1–P7, 334）與 3×120° 頂針套筒；腔體底座於中央反射台座外圍加工形成 U 形環形轉子凹槽（Annular Rotor Groove 444），磁浮轉子（Magnetic Rotor 438）以非接觸磁浮間隙置於腔體凹槽內並直接承載旋轉石英支撐筒（432）與階梯式 Edge Ring（114），外部磁浮定子（Stator 130/448）容置於不鏽鋼薄壁（108）外側大氣側定子室（133）中跨壁磁偶合驅動；上方由坐落於腔體台階（134）的同心 Rotor Cover（132）遮蔽凹槽（3 mm 迷宮間隙底端零通量隔離）。實機無下腔吹掃（Low Purge）。'
     },
     astra_dsa_300: {
       id: 'astra_dsa_300',

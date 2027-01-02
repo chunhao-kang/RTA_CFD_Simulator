@@ -180,6 +180,10 @@
     btnCloseToolGallery: document.getElementById('btnCloseToolGallery'),
     toolGalleryFilters: document.getElementById('toolGalleryFilters'),
     toolGalleryGrid: document.getElementById('toolGalleryGrid'),
+    toolGalleryRefs: document.getElementById('toolGalleryRefs'),
+    toolGalleryTabs: document.getElementById('toolGalleryTabs'),
+    btnTgTabGrid: document.getElementById('btnTgTabGrid'),
+    btnTgTabRefs: document.getElementById('btnTgTabRefs'),
     toolGalleryEmpty: document.getElementById('toolGalleryEmpty'),
     btnResetToolFilters: document.getElementById('btnResetToolFilters'),
     mwbcRow: document.getElementById('mwbcRow'),
@@ -488,6 +492,7 @@
   // Data-Driven Active Tool Card & Tool Gallery Modal (from C.CHAMBERS)
   // =========================================================================
   let toolGalleryOpen = false;
+  let toolGalleryTab = 'grid';
   let toolGalleryFilter = { type: 'all', value: 'all' };
   let toolGalleryLastFocus = null;
 
@@ -862,13 +867,115 @@
     }
   }
 
+  function renderToolGalleryRefs() {
+    if (!el.toolGalleryRefs) return;
+    const allChambers = getGalleryChambersList();
+    const activeChamberId = C.normalizeChamberId(solver.params.chamberId);
+    const refsMap = C.CHAMBER_REFERENCES || {};
+    el.toolGalleryRefs.textContent = '';
+
+    for (const ch of allChambers) {
+      const refs = refsMap[ch.id] || [];
+      const isCurrent = ch.id === activeChamberId;
+      const card = document.createElement('section');
+      card.className = `tg-ref-card${isCurrent ? ' is-active' : ''}`;
+
+      const head = document.createElement('div');
+      head.className = 'tg-ref-head';
+
+      const titleGroup = document.createElement('div');
+      titleGroup.className = 'tg-ref-title-group';
+      const vBadge = document.createElement('span');
+      vBadge.className = 'tg-ref-vendor';
+      vBadge.textContent = ch.vendor || 'OEM';
+      const nameEl = document.createElement('span');
+      nameEl.className = 'tg-ref-name';
+      nameEl.textContent = ch.galleryTitle || getChamberDisplayTitle(ch);
+      titleGroup.appendChild(vBadge);
+      titleGroup.appendChild(nameEl);
+
+      const selBtn = document.createElement('button');
+      selBtn.type = 'button';
+      selBtn.className = `tg-ref-select-btn${isCurrent ? ' is-current' : ''}`;
+      selBtn.textContent = isCurrent ? '目前使用中' : '切換至此機台';
+      selBtn.addEventListener('click', () => {
+        if (ch.id !== C.normalizeChamberId(solver.params.chamberId)) {
+          selectChamber(ch.id);
+        }
+        closeToolGallery();
+      });
+
+      head.appendChild(titleGroup);
+      head.appendChild(selBtn);
+      card.appendChild(head);
+
+      const table = document.createElement('table');
+      table.className = 'tg-ref-table';
+      const tbody = document.createElement('tbody');
+      for (const ref of refs) {
+        const tr = document.createElement('tr');
+        const tdId = document.createElement('td');
+        tdId.className = 'tg-ref-col-id';
+        const a = document.createElement('a');
+        a.className = 'tg-ref-link';
+        a.href = ref.url;
+        a.target = '_blank';
+        a.rel = 'noopener noreferrer';
+        a.textContent = `${ref.id} ↗`;
+        const kind = document.createElement('span');
+        const kindCls = ref.kind === '原廠頁' ? ' oem' : (ref.kind === '構造專利' ? ' struct' : '');
+        kind.className = `tg-ref-kind${kindCls}`;
+        kind.textContent = ref.kind || '專利';
+        tdId.appendChild(a);
+        tdId.appendChild(kind);
+
+        const tdDesc = document.createElement('td');
+        const tDiv = document.createElement('div');
+        tDiv.className = 'tg-ref-title';
+        tDiv.textContent = ref.title;
+        const nDiv = document.createElement('div');
+        nDiv.className = 'tg-ref-note';
+        nDiv.textContent = ref.note;
+        tdDesc.appendChild(tDiv);
+        tdDesc.appendChild(nDiv);
+
+        tr.appendChild(tdId);
+        tr.appendChild(tdDesc);
+        tbody.appendChild(tr);
+      }
+      table.appendChild(tbody);
+      card.appendChild(table);
+      el.toolGalleryRefs.appendChild(card);
+    }
+  }
+
+  function setToolGalleryTab(tab) {
+    toolGalleryTab = tab === 'refs' ? 'refs' : 'grid';
+    const isRefs = toolGalleryTab === 'refs';
+    if (el.btnTgTabGrid) {
+      el.btnTgTabGrid.classList.toggle('active', !isRefs);
+      el.btnTgTabGrid.setAttribute('aria-selected', String(!isRefs));
+    }
+    if (el.btnTgTabRefs) {
+      el.btnTgTabRefs.classList.toggle('active', isRefs);
+      el.btnTgTabRefs.setAttribute('aria-selected', String(isRefs));
+    }
+    if (el.toolGalleryGrid) el.toolGalleryGrid.classList.toggle('hidden', isRefs);
+    if (el.toolGalleryRefs) el.toolGalleryRefs.classList.toggle('hidden', !isRefs);
+    if (isRefs) {
+      renderToolGalleryRefs();
+    } else {
+      renderToolGalleryCards();
+    }
+  }
+
   function openToolGallery() {
     if (!el.toolGalleryModal) return;
     toolGalleryLastFocus = document.activeElement;
     toolGalleryOpen = true;
     toolGalleryFilter = { type: 'all', value: 'all' };
     renderToolGalleryFilters();
-    renderToolGalleryCards();
+    setToolGalleryTab('grid');
     el.toolGalleryModal.classList.remove('hidden');
     if (el.btnCloseToolGallery) {
       el.btnCloseToolGallery.focus({ preventScroll: true });
@@ -1007,7 +1114,7 @@
     const isPyra = isPyraChamber(ch);
     const isHelios = isHeliosChamber(ch);
     const isFla = isScreenFlaChamber(ch);
-    const mode = isDiff ? 'dsa_diff' : (isFla ? 'fla_atm' : (isHelios ? 'helios_atm' : (isPyra ? 'pyra_subatm' : (ch.isAtmospheric ? 'atm' : 'vac'))));
+    const mode = isDiff ? (isFla ? 'fla_diff' : 'dsa_diff') : (isFla ? 'fla_atm' : (isHelios ? 'helios_atm' : (isPyra ? 'pyra_subatm' : (ch.isAtmospheric ? 'atm' : 'vac'))));
     if (renderedPressureMode === mode) return;
     renderedPressureMode = mode;
 
@@ -1016,10 +1123,28 @@
 
     if (isDiff) {
       if (el.pressureSectionTitle) {
-        el.pressureSectionTitle.textContent = '3. 腔體差壓 · Gauge (+2T vs Atm)';
+        el.pressureSectionTitle.textContent = isFla
+          ? '3. 腔體正壓 · Gauge (+0.2 kPa / +1.5T)'
+          : '3. 腔體差壓 · Gauge (+2T vs Atm)';
       }
       if (el.pcvLabelText) {
-        el.pcvLabelText.textContent = 'Door-side 排氣控壓閥 (Diff. Exhaust)';
+        el.pcvLabelText.textContent = isFla
+          ? 'Gate Valve 側排氣節流閥 (正壓控壓)'
+          : 'Door-side 排氣控壓閥 (Diff. Exhaust)';
+      }
+      if (el.dsaGaugeChips) {
+        const diffChips = isFla
+          ? [[0, '0'], [0.75, '+0.1kPa'], [1.5, '+0.2kPa (+1.5T)'], [3.75, '+0.5kPa'], [7.5, '+1.0kPa']]
+          : [[0, '0'], [1, '+1'], [2, '+2.0'], [5, '+5'], [10, '+10']];
+        el.dsaGaugeChips.textContent = '';
+        for (const [val, txt] of diffChips) {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'chip';
+          b.dataset.val = String(val);
+          b.textContent = txt;
+          el.dsaGaugeChips.appendChild(b);
+        }
       }
       return;
     }
@@ -1140,7 +1265,7 @@
         } else if (isFla) {
           el.bottomRightTitle.textContent = dsaShowSpecTable
             ? 'Table 1  FLA 製程功能與規格說明'
-            : 'Fig. 3  FLA 尖峰深度溫度剖面 T(z) (0–775 µm)';
+            : 'Fig. 3  FLA 尖峰深度溫度剖面 T(z) (0–780 µm)';
         } else {
           el.bottomRightTitle.textContent = dsaShowSpecTable
             ? 'Table 1  DSA 製程功能與規格說明'
@@ -1178,7 +1303,9 @@
     if (isLsa) {
       el.platformBadge.textContent = 'Veeco LSA 開放常壓';
     } else if (isFla) {
-      el.platformBadge.textContent = 'SCREEN FLA 常壓';
+      const gFla = Number.isFinite(p.gaugePressureTorr) ? p.gaugePressureTorr : (ch.defaultGaugePressureTorr || 1.5);
+      const kPaFla = (gFla * 101.325 / 760.0).toFixed(2);
+      el.platformBadge.textContent = `LA-3000-U +${kPaFla}kPa`;
     } else if (isHelios) {
       el.platformBadge.textContent = 'Helios® XP 常壓';
     } else if (isPyra) {
@@ -1212,27 +1339,32 @@
     if (el.rpmGroup) el.rpmGroup.classList.toggle('hidden', isDsa || isPyra || isFla || isLsa);
     const hasLiftPins = !!(ch && ch.hasLiftPins && !isHelios && !isFla && !isLsa);
     const hasRingTilt = !!(ch && isHelios && ch.hasRingTilt);
-    const showTransferCtrl = hasLiftPins || hasRingTilt;
+    const hasLiftArm = !!(ch && isFla && ch.hasLiftArm);
+    const showTransferCtrl = hasLiftPins || hasRingTilt || hasLiftArm;
     if (el.liftPinsGroup) el.liftPinsGroup.classList.toggle('hidden', !showTransferCtrl);
     if (showTransferCtrl) {
       const lpState = typeof solver.getLiftPinState === 'function'
         ? solver.getLiftPinState()
-        : { supported: hasLiftPins, hasRingTilt, raised: !!p.liftPinsRaised, ringTiltRaised: hasRingTilt && !!p.liftPinsRaised, count: ch.liftPinCount || 3, pcrMm: ch.liftPinPcrMm || 95 };
-      const isRaised = hasRingTilt ? !!lpState.ringTiltRaised : !!lpState.raised;
+        : { supported: hasLiftPins, hasRingTilt, hasLiftArm, raised: !!p.liftPinsRaised, ringTiltRaised: hasRingTilt && !!p.liftPinsRaised, liftArmRaised: hasLiftArm && !!p.liftPinsRaised, count: ch.liftPinCount || 3, pcrMm: ch.liftPinPcrMm || 95 };
+      const isRaised = hasRingTilt ? !!lpState.ringTiltRaised : (hasLiftArm ? !!lpState.liftArmRaised : !!lpState.raised);
       if (el.btnLiftPinsRetract) {
         el.btnLiftPinsRetract.textContent = hasRingTilt ? '水平 (Process)' : '縮回 (Process)';
         el.btnLiftPinsRetract.classList.toggle('active', !isRaised);
         el.btnLiftPinsRetract.setAttribute('aria-pressed', String(!isRaised));
       }
       if (el.btnLiftPinsRaise) {
-        el.btnLiftPinsRaise.textContent = hasRingTilt ? '單邊抬起 (Transfer)' : '頂起 (Load/Unload)';
+        el.btnLiftPinsRaise.textContent = hasRingTilt
+          ? '單邊抬起 (Transfer)'
+          : (hasLiftArm ? '頂起晶圓 (Transfer)' : '頂起 (Load/Unload)');
         el.btnLiftPinsRaise.classList.toggle('active', isRaised);
         el.btnLiftPinsRaise.setAttribute('aria-pressed', String(isRaised));
       }
       if (el.liftPinsStatusBadge) {
         el.liftPinsStatusBadge.textContent = hasRingTilt
           ? (isRaised ? '單邊抬起 Tilt ↑' : '水平製程 0°')
-          : (isRaised ? '頂起 Transfer' : '縮回 Process');
+          : (hasLiftArm
+            ? (isRaised ? 'Lift Arm 頂起晶圓 ↑' : '縮回 (放於凸點板)')
+            : (isRaised ? '頂起 Transfer' : '縮回 Process'));
         el.liftPinsStatusBadge.className = isRaised ? 'tag tag-warn' : 'tag tag-blue';
       }
       if (el.liftPinsInfoLine) {
@@ -1242,8 +1374,12 @@
         el.liftPinsInfoLine.classList.remove('off');
         if (hasRingTilt) {
           el.liftPinsInfoLine.textContent = isRaised
-            ? '單邊抬起 (Ring-Tilt ↑) · 左側門端上移帶動 Guide Ring 傾斜讓位 · 旋轉停止 · Wafer 進出不撞環'
-            : '水平製程 (0°) · 右側 Fulcrum 支點 (58500059/29) ＋ 左側門端單邊升降機構 (22/27) 歸位';
+            ? 'Tilt Cylinder 下壓 → Seesaw (Fulcrum 58500059) 頂起左側石英支撐件 · 旋轉停止 · Robot 從支撐件下方進片放 Pin'
+            : '水平製程 (0°) · 左側門端上方 Tilt Cylinder ＋ Seesaw (Fulcrum 58500059) 歸位';
+        } else if (hasLiftArm) {
+          el.liftPinsInfoLine.textContent = isRaised
+            ? 'Bump Plate 固定不動 · 12點單側 Lift Arm 頂起 780µm 晶圓對齊 9點 Gate Valve · 閃光聯鎖待機'
+            : 'Bump Plate 固定不動 · 12點單側 Lift Arm 縮回於下方 · 晶圓背面坐落於微凸點上 (0 RPM 靜止)';
         } else if (isDsa) {
           el.liftPinsInfoLine.textContent = isRaised
             ? 'Chuck Vac: OFF · Shadow Pins(232) 先頂起 SiC Shadow Ring(高位) ＋ Lift Pins(230) 頂起晶圓'
@@ -1270,14 +1406,18 @@
           ? '固定式石英頂針'
           : (hasRingTilt
             ? 'Guide Ring 傾斜 (Ring-Tilt)'
-            : (isDsa ? '頂針 / Shadow Ring 升降' : '頂針狀態 Lift Pins'));
+            : (hasLiftArm
+              ? '單側 Lift Arm 升降 (LA-3000-U)'
+              : (isDsa ? '頂針 / Shadow Ring 升降' : '頂針狀態 Lift Pins')));
         pinLabel.title = fixedVulcanPins
           ? '固定式石英頂針立於下石英窗上方，晶圓交接靠旋轉支撐總成／磁浮轉子升降完成'
           : (hasRingTilt
-            ? 'Mattson Helios® XP 單邊上下傾斜機構：右側為 Quartz Fulcrum 支點 (58500059/29)，左側門端單邊上下移動帶動 6×60° Guide Ring 傾斜讓位，使 Wafer 傳進傳出不撞環'
-            : (isDsa
-              ? 'US7923280B2 兩段式傳片：較長 Shadow Pins (232) 先頂起 SiC Shadow Ring 至高位，Wafer Lift Pins (230) 再頂起晶圓供 Robot 取放'
-              : pinLabel.dataset.defaultTitle));
+            ? 'Mattson Helios® XP：左側門端上方 Tilt Cylinder 下壓 Seesaw 繞中間支點 Fulcrum (58500059) 頂起左側石英支撐件與 Guide Ring，讓 Robot 從支撐件下方進片放於 Pin 上'
+            : (hasLiftArm
+              ? 'SCREEN LA-3000-U：Quartz Bump Plate 固定不動，製程時 12 點鐘單側 Lift Arm 縮回於下方、晶圓坐落微凸點；傳片時 12 點鐘 Lift Arm 向上頂起晶圓對齊 9 點鐘 Gate Valve'
+              : (isDsa
+                ? 'US7923280B2 兩段式傳片：較長 Shadow Pins (232) 先頂起 SiC Shadow Ring 至高位，Wafer Lift Pins (230) 再頂起晶圓供 Robot 取放'
+                : pinLabel.dataset.defaultTitle)));
       }
       if (el.liftPinsToggle) el.liftPinsToggle.classList.toggle('hidden', fixedVulcanPins);
       if (fixedVulcanPins) {
@@ -1457,7 +1597,10 @@
       if (el.dsaGaugeSlider) el.dsaGaugeSlider.value = gauge.toFixed(1);
       if (el.dsaGaugeChips) updateChipActive(el.dsaGaugeChips, gauge);
       if (el.dsaPressureSummary) {
-        el.dsaPressureSummary.textContent = `${gauge >= 0 ? '+' : ''}${gauge.toFixed(1)} Torr (Gauge) · ${absP.toFixed(1)} Torr Abs`;
+        const kPaStr = (gauge * 101.325 / 760.0).toFixed(2);
+        el.dsaPressureSummary.textContent = isFla
+          ? `${gauge >= 0 ? '+' : ''}${kPaStr} kPa (${gauge >= 0 ? '+' : ''}${gauge.toFixed(1)}T) · ${absP.toFixed(1)}T Abs`
+          : `${gauge >= 0 ? '+' : ''}${gauge.toFixed(1)} Torr (Gauge) · ${absP.toFixed(1)} Torr Abs`;
       }
     } else {
       el.pressureInput.value = p.pressureTorr;
@@ -2127,6 +2270,13 @@
       closeToolGallery();
     }
   });
+  if (el.toolGalleryTabs) {
+    el.toolGalleryTabs.addEventListener('click', (e) => {
+      const btn = e.target.closest('.tg-tab');
+      if (!btn) return;
+      setToolGalleryTab(btn.dataset.tab);
+    });
+  }
   if (el.toolGalleryFilters) {
     el.toolGalleryFilters.addEventListener('click', (e) => {
       const chip = e.target.closest('.tg-filter-chip');
@@ -2932,7 +3082,7 @@
   // Event Listeners — Lift Pins / Ring-Tilt State Toggle (Radiance, Pyra, Astra DSA two-stage lift & Mattson Helios single-side Ring-Tilt)
   function setLiftPinsRaised(raised) {
     const ch = solver.getChamber();
-    const nextRaised = !!(ch && ch.id !== 'vulcan_300' && (ch.hasLiftPins || ch.hasRingTilt) && raised);
+    const nextRaised = !!(ch && ch.id !== 'vulcan_300' && (ch.hasLiftPins || ch.hasRingTilt || ch.hasLiftArm) && raised);
     if (isPyraChamber(ch) && pyraThermalModel) {
       pyraThermalModel.setChuckVacClamped(!nextRaised);
     }
@@ -3691,9 +3841,10 @@
       }
     }
 
-    // SCREEN LA-3000-F Xenon FLA KPI Strip Telemetry
+    // SCREEN LA-3000-U Xenon FLA KPI Strip Telemetry
     if (isFlaNow && flaThermalModel) {
       const fla = m.fla || flaThermalModel.getState();
+      const armUpKpi = !!solver.liftArmRaised;
       if (el.flaKpiPeak) el.flaKpiPeak.textContent = `${Math.round(fla.T_peak_surface)} °C`;
       if (el.flaKpiPreheatSub) el.flaKpiPreheatSub.textContent = `預熱 ${Math.round(fla.T_preheat)}°C · 溫升 +${Math.round(fla.jumpSurfaceC)}°C`;
       if (el.flaKpiDeltaT) el.flaKpiDeltaT.textContent = `${Math.round(fla.deltaT_front_back)} °C`;
@@ -3708,12 +3859,16 @@
       if (el.flaKpiDepth) el.flaKpiDepth.textContent = `${fla.thermalDiffusionLengthUm.toFixed(0)} µm`;
       if (el.flaKpiDepthSub) el.flaKpiDepthSub.textContent = `10%深 ${fla.thermalDepth10Um.toFixed(0)}µm / 厚 ${Math.round(fla.waferThickUm)}µm`;
       if (el.flaKpiPhase) {
-        el.flaKpiPhase.textContent = fla.phaseId === 'flash'
-          ? '⚡ Flash Fire'
-          : (fla.phaseId === 'quench' ? 'Self-Quench' : 'Preheat Hold');
-        el.flaKpiPhase.className = `kpi-value mono ${fla.phaseId === 'flash' ? 'alert' : 'good'}`;
+        el.flaKpiPhase.textContent = armUpKpi
+          ? '▲ Lift Arm 傳片'
+          : (fla.phaseId === 'flash'
+            ? '⚡ Flash Fire'
+            : (fla.phaseId === 'quench' ? 'Self-Quench' : 'Preheat Hold'));
+        el.flaKpiPhase.className = `kpi-value mono ${armUpKpi ? 'warn' : (fla.phaseId === 'flash' ? 'alert' : 'good')}`;
       }
-      if (el.flaKpiAtmSub) el.flaKpiAtmSub.textContent = `${Math.round(pAct)}T ATM ${p.gasId} · 0 RPM 靜止`;
+      const gFlaKpi = Number.isFinite(p.gaugePressureTorr) ? p.gaugePressureTorr : 1.5;
+      const kPaKpi = (gFlaKpi * 101.325 / 760.0).toFixed(2);
+      if (el.flaKpiAtmSub) el.flaKpiAtmSub.textContent = armUpKpi ? '閃光聯鎖待機 · 12點 Lift Arm ↑' : `+${kPaKpi}kPa (${pAct.toFixed(1)}T) ${p.gasId} · 10點/4點直吹`;
       if (el.flaInfoLine) {
         el.flaInfoLine.textContent = `Preheat ${Math.round(fla.T_preheat)}°C → Peak ${Math.round(fla.T_peak_surface)}°C · 背面 ${Math.round(fla.T_backside_at_peak)}°C · z₅₀ ${fla.thermalDiffusionLengthUm.toFixed(0)}µm`;
       }
@@ -3807,6 +3962,8 @@
   syncControlsFromSolver();
   stepBoth(30);
   renderAll();
+  // Show Chamber Gallery directly on load/refresh so user can pick a tool immediately
+  openToolGallery();
 
   // Main Unified Real-Time Physical Simulation Loop
   // 所有子系統（CFD、切向流、熱模型、O₂ 吹掃、Recipe 曲線）皆同步於同一個物理時間軸 physDt，

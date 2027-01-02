@@ -119,7 +119,7 @@
       }
       if (this.params.chamberId === 'vulcan_300') this.params.lowerPurgeSlm = 0;
       this.params.slitValveType = C.normalizeSlitValveType(this.params.slitValveType, initCh.slitValveType);
-      this.params.liftPinsRaised = !!((initCh.hasLiftPins || initCh.hasRingTilt) && this.params.liftPinsRaised);
+      this.params.liftPinsRaised = !!((initCh.hasLiftPins || initCh.hasRingTilt || initCh.hasLiftArm) && this.params.liftPinsRaised);
       if (this.params.dsaThermalModel) delete this.params.dsaThermalModel;
       if (this.params.pyraThermalModel) delete this.params.pyraThermalModel;
       if (this.params.heliosThermalModel) delete this.params.heliosThermalModel;
@@ -174,12 +174,19 @@
       return !!(ch && ch.hasRingTilt && this.params.liftPinsRaised);
     }
 
+    get liftArmRaised() {
+      const ch = this.getChamber();
+      return !!(ch && ch.hasLiftArm && this.params.liftPinsRaised);
+    }
+
     getLiftPinState() {
       const ch = this.getChamber();
       const supported = !!(ch && ch.hasLiftPins);
       const hasRingTilt = !!(ch && ch.hasRingTilt);
+      const hasLiftArm = !!(ch && ch.hasLiftArm);
       const raised = supported && !!this.params.liftPinsRaised;
       const ringTiltRaised = hasRingTilt && !!this.params.liftPinsRaised;
+      const liftArmRaised = hasLiftArm && !!this.params.liftPinsRaised;
       const count = supported ? (ch.liftPinCount || 3) : 0;
       const pcrMm = supported ? (ch.liftPinPcrMm !== undefined ? ch.liftPinPcrMm : 95.0) : 0;
       const diaMm = supported ? (ch.liftPinDiaMm !== undefined ? ch.liftPinDiaMm : 3.2) : 0;
@@ -192,9 +199,11 @@
         hasLiftPins: supported,
         hasRingTilt,
         ringTiltRaised,
+        hasLiftArm,
+        liftArmRaised,
         raised,
         liftPinsRaised: raised,
-        mode: (raised || ringTiltRaised) ? 'raised' : 'retracted',
+        mode: (raised || ringTiltRaised || liftArmRaised) ? 'raised' : 'retracted',
         count,
         liftPinCount: count,
         pcrMm,
@@ -203,7 +212,7 @@
         diaMm,
         tubeDiaMm,
         anglesDeg,
-        rotationStopped: raised || ringTiltRaised
+        rotationStopped: raised || ringTiltRaised || liftArmRaised
       };
     }
 
@@ -794,21 +803,15 @@
           } else if (this.isPyraAnneal) {
             // Producer Pyra drains symmetrically through 360° perimeter baseRingSink; outer circular wall is solid
           } else if (this.isScreenFla && !leftFluid && rightFluid) {
-            // SCREEN LA-3000-F (US8229290B2): Left 9 o'clock Inlet Buffer + Multi-Hole N2 Supply (flowing rightward +x)
+            // SCREEN LA-3000-U (v102): Left 9 o'clock Gate-Valve-Side ATM Exhaust Port (outward normal = -x)
             const x = i * this.dx - cx;
             const angFromNegX = Math.abs(Math.atan2(z, -x));
-            if (x < 0 && angFromNegX <= flaInletHalfAngle) {
-              this.uFlag[uid] = TFACE_INLET;
-              this.inletFaces.push({ i, j, uid, z, ang: Math.atan2(z, -x) });
+            if (x < 0 && angFromNegX <= exhaustHalfAngle) {
+              this.uFlag[uid] = TFACE_OUTLET;
+              this.outletFaces.push({ i, j, uid, dir: -1 });
             }
           } else if (this.isScreenFla && leftFluid && !rightFluid) {
-            // SCREEN LA-3000-F (US8229290B2): Right 3 o'clock Opposite ATM Exhaust Port (outward normal = +x)
-            const x = i * this.dx - cx;
-            const angFromPosX = Math.abs(Math.atan2(z, x));
-            if (x > 0 && angFromPosX <= exhaustHalfAngle) {
-              this.uFlag[uid] = TFACE_OUTLET;
-              this.outletFaces.push({ i, j, uid, dir: 1 });
-            }
+            // SCREEN LA-3000-U (v102): Right 3 o'clock wall is solid (360° upper Gas Ring supplies via inletSource; Exhaust is at Left Gate Valve!)
           } else if (this.isLaserDsa && !leftFluid && rightFluid) {
             // Astra DSA: Left 9 o'clock Door-side Exhaust (outward normal = -x)
             const x = i * this.dx - cx;
@@ -918,7 +921,8 @@
 
       this.uBC.fill(0);
 
-      // SCREEN LA-3000-F (US8229290B2): Left 9 o'clock Inlet Buffer + Multi-Hole N2 Supply -> Right 3 o'clock Opposite Exhaust
+      // SCREEN LA-3000-U (v102): 360° Upper Annular Gas Ring fed by TWO symmetric 180° Gas Entry Points
+      // (Left 9 o'clock 50% + Right 3 o'clock 50% -> uniform perimeter ring nozzles -> Left 9 o'clock Gate-Valve-Side Exhaust)
       if (this.isScreenFla) {
         const n = this.n;
         this.insertManifold = null;
@@ -928,19 +932,35 @@
         this.purgeSource.fill(0);
         this.inletSourceCells = [];
 
-        const inHalfRad = (this.flaInletArcDeg || 28) * (Math.PI / 180);
-        let wInSum = 0;
-        const inWeights = [];
-        for (const f of this.inletFaces) {
-          const sNorm = inHalfRad > 1e-4 ? (f.ang / inHalfRad) : 0;
-          const wt = Math.max(0.45, 1.0 - 0.42 * sNorm * sNorm);
-          wInSum += wt * this.dx;
-          inWeights.push(wt);
+        const rOuterRing = this.rFluidMax || (this.R - 1.1 * this.dx);
+        const rInnerRing = Math.max(this.Rsusceptor + 0.008, rOuterRing - 2.4 * this.dx);
+        let ringSum = 0;
+        for (let j = 1; j < n - 1; j++) {
+          const z = (j + 0.5) * this.dx - this.cz;
+          for (let i = 1; i < n - 1; i++) {
+            const id = this.idx(i, j);
+            if (this.cellType[id] !== TOP_FLUID) continue;
+            const x = (i + 0.5) * this.dx - this.cx;
+            const r = Math.hypot(x, z);
+            if (r < rInnerRing || r > rOuterRing) continue;
+            const ang = Math.atan2(z, x);
+            // 180° symmetric modulation peaking at 10 o'clock (+150° = 5π/6) & diagonal 4 o'clock (-30° = -π/6) dual Gas Ring entries!
+            const ang10 = (5.0 * Math.PI) / 6.0;
+            const wRing = 1.0 + 0.22 * Math.cos(2.0 * (ang - ang10));
+            this.inletSource[id] = wRing;
+            ringSum += wRing * this.dx * this.dx;
+          }
         }
-        if (wInSum > 1e-9) {
-          const uPeakIn = flux2D / wInSum;
-          for (let k = 0; k < this.inletFaces.length; k++) {
-            this.uBC[this.inletFaces[k].uid] = uPeakIn * inWeights[k]; // Left -> Right (+x)
+        if (ringSum > 1e-9) {
+          const ringScale = flux2D / ringSum;
+          for (let j = 1; j < n - 1; j++) {
+            for (let i = 1; i < n - 1; i++) {
+              const id = this.idx(i, j);
+              if (this.inletSource[id] > 0) {
+                this.inletSource[id] *= ringScale;
+                this.inletSourceCells.push({ i, j, id, src: this.inletSource[id] });
+              }
+            }
           }
         }
 
@@ -1666,7 +1686,7 @@
         const rawDtec = Number(this.params.dtecTopRatio);
         this.params.dtecTopRatio = Number.isFinite(rawDtec) ? Math.max(0.30, Math.min(0.70, rawDtec)) : 0.50;
       }
-      if (!ch.hasLiftPins && !ch.hasRingTilt) {
+      if (!ch.hasLiftPins && !ch.hasRingTilt && !ch.hasLiftArm) {
         this.params.liftPinsRaised = false;
       } else if (prevChamber !== this.params.chamberId && newParams.liftPinsRaised === undefined) {
         this.params.liftPinsRaised = false;
@@ -2356,7 +2376,7 @@
                   : Tw;
                 Teq = 0.56 * twLocalK + 0.44 * Twin;
               } else if (reg === REG_FLA_SUSCEPTOR) {
-          regionName = '石英 Susceptor 承載環上方流場 (0 RPM 靜止)';
+          regionName = '石英凸點板外緣上方流場 (Quartz Bump Plate · 0 RPM 靜止)';
         } else if (reg === REG_HELIOS_HOTSHIELD) {
                 Teq = TeqHeliosHs;
               } else if (this.isPyraAnneal && reg === REG_WAFER) {
@@ -2376,7 +2396,7 @@
                   : Tw;
                 Teq = 0.58 * twLocalK + 0.42 * Twin;
               } else if (reg === REG_FLA_SUSCEPTOR) {
-          regionName = '石英 Susceptor 承載環上方流場 (0 RPM 靜止)';
+          regionName = '石英凸點板外緣上方流場 (Quartz Bump Plate · 0 RPM 靜止)';
         } else if (reg === REG_HELIOS_HOTSHIELD) {
           regionName = '6×60° 薄型 SiC Guide Ring / HotShield™ (可單邊傾斜 Ring-Tilt 托盤 58600071 ＋ 右側 Fulcrum 58500059/29 ＋ 左側門端單邊升降)';
         } else if (reg === REG_PYRA_PEDESTAL) {
@@ -2620,7 +2640,7 @@
           regionName = `${pyraSitePrefix}Heater 內側下方排氣口 (下方匯流 → 共用單一 PCV → Pump)`;
         } else if (reg === REG_WAFER) {
           if (isScreenFla) {
-            regionName = '300 mm 靜止晶圓上方流場 (SCREEN LA-3000-F · 氙氣閃光燈脈衝)';
+            regionName = '300 mm 靜止晶圓上方流場 (SCREEN LA-3000-U · 氙氣閃光燈脈衝)';
           } else if (isMattsonHelios) {
             regionName = '300 mm 旋轉晶圓上方流場 (Mattson Helios® XP · 雙面線性燈)';
           } else if (isPyraAnneal) {
@@ -2636,7 +2656,7 @@
             regionName = '晶圓上方流場 (Over Wafer)';
           }
         } else if (reg === REG_FLA_SUSCEPTOR) {
-          regionName = '石英 Susceptor 承載環上方流場 (0 RPM 靜止)';
+          regionName = '石英凸點板外緣上方流場 (Quartz Bump Plate · 0 RPM 靜止)';
         } else if (reg === REG_HELIOS_HOTSHIELD) {
           regionName = '6×60° 薄型 SiC Guide Ring / HotShield™ (可單邊傾斜 Ring-Tilt 托盤 58600071 ＋ 右側 Fulcrum 58500059/29 ＋ 左側門端單邊升降)';
         } else if (reg === REG_PYRA_PEDESTAL) {
@@ -2671,7 +2691,7 @@
             : 'Vulcan L-Motion 獨立閥箱死區 (SVB)';
         } else {
           regionName = isScreenFla
-            ? '常壓低氧 N₂ 水平掃氣流道 (左側 Buffer 多孔供氣 → 右側排氣 · US8229290B2)'
+            ? '環形 Gas Ring（180° 雙進氣點）→ 左側 Gate Valve 側常壓排氣流道 (LA-3000-U)'
             : (isMattsonHelios
               ? '薄型石英反應腔水平流道 (ATM · 右進左排 · STEAG/AST 路線)'
               : (isLaserDsa

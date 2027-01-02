@@ -530,23 +530,30 @@
     },
     screen_la3000_300: {
       id: 'screen_la3000_300',
-      name: 'SCREEN LA-3000-F',
-      galleryTitle: 'SCREEN LA-3000-F',
-      shortName: 'SCREEN LA-3000-F',
-      platform: 'LA-3000-F',
+      name: 'SCREEN LA-3000-U',
+      galleryTitle: 'SCREEN LA-3000-U',
+      shortName: 'SCREEN LA-3000-U',
+      platform: 'LA-3000-U',
       vendor: 'SCREEN',
       category: 'FLA',
       heatingTag: '氙氣閃光燈',
-      pressureTag: '常壓',
+      pressureTag: '正壓 +0.2kPa',
       image: 'assets/tools/screen_la3000.jpg',
-      shortSpecs: ['300 mm', '氙氣閃光燈', '常壓', '0.5–10 ms'],
-      summary: '300mm 氙氣閃光燈毫秒退火（下方 200–600°C 預熱＋上方 >1000°C 脈衝閃光，常壓低氧 N₂）。註：圖庫採用 SCREEN LA 系列（LA-3100）官方產品主圖；LA-3000-F 原廠圖 URL 未公開。',
+      shortSpecs: ['300 mm', '氙氣閃光燈', '正壓 +0.2kPa', '0.5–10 ms'],
+      summary: '300mm SCREEN LA-3000-U 氙氣閃光燈毫秒退火：正壓差壓控壓（+0.2 kPa / +1.5 Torr vs Atm → 761.5 Torr Abs）＋固定不動之石英凸點承載板（Quartz Bump Plate，表面微凸點托住晶圓背面）＋Bump Plate 外側 360° 閉合金屬多孔導流 Gas Ring（與晶圓齊平、座落於 Lower Quartz 上；腔壁 10 點與 4 點對角無外管進氣孔直吹金屬氣環外側後穿孔均勻吹拂晶圓）＋12 點鐘位置單側 Lift Arm（頂起晶圓越過 Gas Ring）＋9 點 Gate Valve 側排氣，下方 200–600°C 預熱＋上方 >1000°C 脈衝閃光。註：圖庫採用 SCREEN LA 系列（LA-3100）官方產品主圖；LA-3000-U 原廠圖 URL 未公開。',
       chamberArch: 'screen_fla',
       isAtmospheric: true,
-      pressureRangeTorr: [740, 780],
+      isDifferentialPressure: true,   // 實機正壓差壓控壓（預設 +0.2 kPa = +1.50 Torr vs Atm → 761.5 Torr Abs）
+      minAmbientAtmTorr: 740.0,
+      maxAmbientAtmTorr: 780.0,
+      defaultAmbientAtmTorr: 760.0,
+      minGaugePressureTorr: 0.0,
+      maxGaugePressureTorr: 10.0,
+      defaultGaugePressureTorr: 1.5,  // +0.2 kPa 正壓控壓 (0.2 kPa × 760 / 101.325 = +1.50 Torr)
+      pressureRangeTorr: [740, 790],
       minPressureTorr: 740,
-      maxPressureTorr: 780,
-      defaultPressureTorr: 760,
+      maxPressureTorr: 790,
+      defaultPressureTorr: 761.5,
       defaultPresetId: 'fla_usj_single',
       heatingSide: 'xenon_flash_top', // Upper Xenon Flash Lamp Array (Pulse) + Lower Assist Heating (200–600°C)
       rotationSupported: false,       // 靜止 300 mm 晶圓，不旋轉 (0 RPM)
@@ -558,29 +565,30 @@
       reflectorDiaMm: 370,            // 上方鏡面反射板與氙氣閃光燈陣列跨度
       upperFlashBoxMm: 13.5,          // 上方氙氣閃光燈室＋鏡面反射板區高度（非流體區）
       upperQuartzWinMm: 3.5,          // 上方透光石英腔窗厚度
-      upperGapMm: 22.0,               // 晶圓表層至上方透光石英腔窗之 N₂ 水平掃氣通道高度
-      waferThickMm: 2.5,              // 2D CFD 網格視覺厚度（1D FLA 熱模型採用精確 775 µm）
-      lowerGapMm: 10.0,               // 晶圓下方石英 Susceptor 與支撐針空間高度
+      upperGapMm: 22.0,               // 晶圓表層至上方透光石英腔窗之 N₂ 掃氣通道高度
+      waferThickMm: 0.78,             // 實機 300 mm 矽晶圓厚度 780 µm (0.78 mm，與 1D FLA 熱模型同步)
+      lowerGapMm: 11.5,               // 晶圓下方石英凸點板（Bump Plate）與單側 Lift Arm 空間高度
       lowerQuartzSepMm: 2.5,          // 下方輔助加熱隔離石英窗厚度
       lowerAssistBoxMm: 12.0,         // 下方鹵素燈輔助預熱室高度（200–600°C，非流體區）
-      susceptorDiaMm: 326.0,          // 石英 Susceptor 支撐外徑
+      susceptorDiaMm: 318.0,          // 石英凸點板（Quartz Bump Plate）外徑
       inletSlitHeightMm: 16,
       inletArcDeg: 28,
-      exhaustMode: 'side',            // 左側壁進氣緩衝區（Buffer）＋多孔供氣孔 → 水平跨晶圓 → 右側對側排氣口（US8229290B2）
+      exhaustMode: 'gate_valve_side', // 上方環形 Gas Ring 兩側對稱 180° 雙進氣點導入 N₂ → 左側 Gate Valve 側常壓排氣
       exhaustArcDeg: 26,
       slitValveType: 'vulcan_lmotion',
-      pyrometerCount: 0,              // LA-3000-F 實機測溫配置未揭露
+      pyrometerCount: 0,              // LA-3000-U 實機測溫配置未揭露
       pumpSpeedLps: 2.8,
       valveCmaxLps: 4.2,
       mwbcCoverThickMm: 0,
-      hasLiftPins: false,             // 隱藏 AMAT 三頂針切換
+      hasLiftPins: false,             // 不使用 AMAT 三頂針（改採實機單側 Lift Arm）
+      hasLiftArm: true,               // SCREEN LA-3000-U 實機單側 Lift Arm 升降交接機構（與左側 Gate Valve 配合）
       // FLA 預設熱模型參數
       defaultPreheatTempC: 450,
       defaultPulseMode: 'single',
       defaultPulseWidthMs: 0.8,
       defaultSoakDurationMs: 4.0,
       defaultEnergyDensityJcm2: 25.15,
-      description: '300mm SCREEN LA-3000-F 氙氣閃光燈毫秒退火機（Flash Lamp Annealer, FLA；參考 US7381928B2 / US8229290B2 / US9437456B2 / US20180337076A1）：採分離式兩段加熱——下方輔助預熱（200–600°C，預設繪製下方鹵素燈＋石英 Susceptor 與支撐針；註：早期 2003 報導與專利 US7381928B2 為加熱盤，實機配置待確認）與上方多支平行管狀氙氣閃光燈陣列＋鏡面反射板＋透光石英腔窗（0.5–10 ms Single / Long / Soak 脈衝將表層瞬間加熱至 >1000–1200°C 後靠矽本體快速自淬冷）。晶圓靜止（0 RPM，無旋轉、無 AMAT 三頂針）。氣流依 US8229290B2 由左側進氣緩衝區（Buffer）與多孔供氣孔導入常壓低氧 N₂ 水平掃過晶圓與石英窗之間並自右側對側排氣口排出（量產機腔壓與氣體流量未揭露，以常壓低氧 N₂ 氣氛建模）。LA-3000-F 實機測溫配置未揭露（專利參考 US20050063448A1 導光棒熱量計 / US20180337076A1 背面輻射溫度計）。圖庫採用 SCREEN LA 系列（LA-3100）官方產品主圖；LA-3000-F 原廠圖 URL 未公開。'
+      description: '300mm SCREEN LA-3000-U 氙氣閃光燈毫秒退火機（Flash Lamp Annealer, FLA；參考 US7381928B2 / US9437456B2 / US12751237 / JP6438330 / US12219670 / US20180337076A1 與實機配置）：採分離式兩段加熱——上方平行管狀氙氣閃光燈陣列＋鏡面反射板＋透光石英腔窗（附金屬 Window Frame 壓框固定，0.5–10 ms Single / Long / Soak 脈衝將 780 µm 晶圓表層瞬時加熱至 >1000–1200°C 後靠矽本體極速自淬冷）；下方 Lower Quartz Window 之下配置不透明石英 Louver 百葉光路整流、雙層正交輔助預熱鹵素燈陣列（2-Tier Lamp Array, 200–600°C）、底部反射板，並於腔體下側配置對角兩支皆由下斜向上量測晶圓背面之放射溫度計——Pyro 1（220，~11 點鐘對應 Bump Plate 槽 78，斜上測背面）與 Pyro 2（230，~5 點鐘對應 Bump Plate 槽 73，斜上測背面）（US9390947B2 FIG. 4 / US12751237）；晶圓（0 RPM 靜止）背面由固定不動、表面帶微凸點的透明石英凸點板（Quartz Bump Plate）托住，並於 12 點鐘位置配置 US20230047855A1 FIG. 5 雙側對稱弧形擺臂式 Lift Arm（驅動座 13 ＋ 雙弧形臂 11 ＋ 4× 支撐針 12；Bump Plate 固定不動，製程時雙臂向外擺開退避、傳片時向內旋入並頂起晶圓越過 Gas Ring 對齊 9 點鐘左側 Gate Valve）；Bump Plate 外側座落於 Lower Quartz 上方之 360° 閉合、與晶圓表面齊平之金屬多孔導流環（Metallic Porous Gas Ring），由腔壁 10 點鐘與對角 4 點鐘兩個無突出外管的進氣孔（各 50% 常壓低氧 N₂）直接吹向金屬 Gas Ring 外側均壓繞流、穿透環上均壓孔水平掃過晶圓，再統一自 9 點鐘 Gate Valve 側正壓控壓排氣口（+0.2 kPa / +1.5 Torr vs Atm → 761.5 Torr Abs）排出。圖庫採用 SCREEN LA 系列（LA-3100）官方產品主圖。'
     },
     veeco_lsa101_300: {
       id: 'veeco_lsa101_300',
@@ -812,16 +820,17 @@
     }
 
     if (isScreenFla) {
-      // SCREEN LA-3000-F (300 mm Xenon Flash Lamp Annealer, FLA):
+      // SCREEN LA-3000-U (300 mm Xenon Flash Lamp Annealer, FLA — v102):
       //   - Upper Xenon Flash Lamp Chamber + Mirror Reflector (non-fluid)
-      //   - Upper Transparent Quartz Window
-      //   - Atmospheric low-O2 N2 horizontal cross-flow channel (Left Inlet Buffer + Multi-hole Supply -> Right Exhaust, US8229290B2)
-      //   - Stationary 300 mm Silicon Wafer (0 RPM) supported on Quartz Susceptor with support pins
-      //   - Lower Assist Heating Chamber (200–600°C Lower Halogen Assist Lamps; early 2003 / US7381928B2 hotplate noted)
+      //   - Upper Transparent Quartz Window + Upper Annular Gas Ring with TWO 180° diagonal Gas Entry Points (10 o'clock & 4 o'clock)
+      //   - Left Gate-Valve-Side ATM Exhaust (9 o'clock) + Sealed Gate Valve
+      //   - Stationary 780 µm 300 mm Silicon Wafer (0 RPM) resting on FIXED transparent Quartz Bump Plate (small surface bumps supporting backside)
+      //   - 12 o'clock Single-Side Lift Arm underneath fixed Bump Plate lifting wafer up to 9 o'clock Gate Valve transfer plane
+      //   - Lower Assist Heating Chamber (200–600°C Lower Halogen Assist Lamps)
       const lowerAssistBoxMm = ch.lowerAssistBoxMm !== undefined ? ch.lowerAssistBoxMm : 12.0;
       const lowerQuartzSepMm = ch.lowerQuartzSepMm !== undefined ? ch.lowerQuartzSepMm : 2.5;
-      const lowerGapMm = ch.lowerGapMm !== undefined ? ch.lowerGapMm : 10.0;
-      const waferThickMm = ch.waferThickMm !== undefined ? ch.waferThickMm : 2.5;
+      const lowerGapMm = ch.lowerGapMm !== undefined ? ch.lowerGapMm : 11.5;
+      const waferThickMm = ch.waferThickMm !== undefined ? ch.waferThickMm : 0.78;
       const upperGapMm = ch.upperGapMm !== undefined ? ch.upperGapMm : 22.0;
       const upperQuartzWinMm = ch.upperQuartzWinMm !== undefined ? ch.upperQuartzWinMm : 3.5;
       const upperFlashBoxMm = ch.upperFlashBoxMm !== undefined ? ch.upperFlashBoxMm : 13.5;
@@ -833,7 +842,7 @@
       const upperQzBotMm = waferTopMm + upperGapMm;
       const upperQzTopMm = upperQzBotMm + upperQuartzWinMm;
       const totalHeightMm = upperQzTopMm + upperFlashBoxMm;
-      const susceptorRadMm = (ch.susceptorDiaMm || 326.0) * 0.5;
+      const susceptorRadMm = (ch.susceptorDiaMm || 318.0) * 0.5;
 
       return {
         isScreenFla: true,
@@ -2036,7 +2045,7 @@
       note: 'Mattson Helios® XP 超高溫晶圓基材退火（1250°C、760 Torr ATM、N₂、O₂ < 1 ppm、120 rpm、DTEC 50%/50%）：以上下單層同方向平行線性鹵素燈均勻供熱搭配 6×60° 薄型 SiC Guide Ring / HotShield™（具單邊上下傾斜 Ring-Tilt 讓位機構 58600071 / 58500059）邊緣輻射補償及 120 rpm 旋轉。注意：高溫使用 N₂ 時有表面氮化（Nitridation）與高溫熱應力滑移（Slip）風險；實務基材高溫退火常用 Ar／H₂。'
     },
 
-    // --- SCREEN LA-3000-F 300mm XENON FLASH LAMP ANNEALER (FLA) PRESETS (ATM Low-O2 N2) ---
+    // --- SCREEN LA-3000-U 300mm XENON FLASH LAMP ANNEALER (FLA) PRESETS (ATM Low-O2 N2) ---
     fla_usj_single: {
       id: 'fla_usj_single',
       patentId: 'US7381928B2',
@@ -2047,7 +2056,9 @@
       name: 'USJ 單脈衝閃光退火 (450→1150°C · 0.8ms)',
       chamberId: 'screen_la3000_300',
       gasId: 'N2',
-      pressureTorr: 760,
+      ambientAtmTorr: 760.0,
+      gaugePressureTorr: 1.5,
+      pressureTorr: 761.5,
       carrierFlowSlm: 15,
       lowerPurgeSlm: 0,
       o2SetPpm: 5,
@@ -2059,7 +2070,7 @@
       pulseWidthMs: 0.8,
       soakDurationMs: 4.0,
       energyDensityJcm2: 25.15,
-      note: 'USJ 超淺接面單脈衝閃光退火（參考 US7381928B2）：下方輔助預熱先將整片 300 mm 晶圓穩定於 450°C 平台，再由上方氙氣閃光燈陣列發射 0.8 ms Single Pulse（25.15 J/cm²），瞬間將表層加熱至 ~1150°C 活化摻質並以矽本體極速自淬冷抑制擴散；量產機腔壓與氣體流量未揭露，依 US8229290B2 以常壓低氧 N₂ 氣氛建模。'
+      note: 'USJ 超淺接面單脈衝閃光退火（SCREEN LA-3000-U / US7381928B2）：下方輔助預熱先將整片 300 mm 晶圓穩定於 450°C 平台，再由上方氙氣閃光燈陣列發射 0.8 ms Single Pulse（25.15 J/cm²），瞬間將表層加熱至 ~1150°C 活化摻質並以矽本體極速自淬冷抑制擴散；腔壓採正壓控壓 +0.2 kPa（+1.5 Torr vs Atm → 761.5 Torr Abs）低氧 N₂ 氣氛。'
     },
     fla_deep_longpulse: {
       id: 'fla_deep_longpulse',
@@ -2071,7 +2082,9 @@
       name: '深接面長脈衝退火 (500→1100°C · 5.0ms)',
       chamberId: 'screen_la3000_300',
       gasId: 'N2',
-      pressureTorr: 760,
+      ambientAtmTorr: 760.0,
+      gaugePressureTorr: 1.5,
+      pressureTorr: 761.5,
       carrierFlowSlm: 15,
       lowerPurgeSlm: 0,
       o2SetPpm: 5,
@@ -2083,7 +2096,7 @@
       pulseWidthMs: 5.0,
       soakDurationMs: 4.0,
       energyDensityJcm2: 48.0,
-      note: '深接面長脈衝退火（參考 US9437456B2 Long Pulsed Technology）：下方預熱維持 500°C 平台，上方氙氣閃光燈以 5.0 ms Long Pulse（48.0 J/cm²）將表層加熱至 ~1100°C，適度加深熱擴散深度以修復較深佈植損傷並降低漏電；量產機腔壓與氣體流量未揭露，以常壓低氧 N₂ 氣氛建模。'
+      note: '深接面長脈衝退火（SCREEN LA-3000-U / US9437456B2 Long Pulsed Technology）：下方預熱維持 500°C 平台，上方氙氣閃光燈以 5.0 ms Long Pulse（48.0 J/cm²）將表層加熱至 ~1100°C，適度加深熱擴散深度以修復較深佈植損傷並降低漏電；腔壓維持正壓 +0.2 kPa（+1.5 Torr → 761.5 Torr Abs）低氧 N₂ 氣氛。'
     },
     fla_nisi_lowpre: {
       id: 'fla_nisi_lowpre',
@@ -2095,7 +2108,9 @@
       name: '低預熱矽化物／接觸層 (300→1020°C · 1.2ms)',
       chamberId: 'screen_la3000_300',
       gasId: 'N2',
-      pressureTorr: 760,
+      ambientAtmTorr: 760.0,
+      gaugePressureTorr: 1.5,
+      pressureTorr: 761.5,
       carrierFlowSlm: 14,
       lowerPurgeSlm: 0,
       o2SetPpm: 2,
@@ -2107,7 +2122,7 @@
       pulseWidthMs: 1.2,
       soakDurationMs: 4.0,
       energyDensityJcm2: 35.0,
-      note: '低預熱矽化物／接觸層閃光退火（SCREEN · FLA）：以 300°C 低預熱保護熱敏感下層元件，上方氙氣閃光燈發射 1.2 ms Single Pulse（35.0 J/cm²）使表層達 ~1020°C 降低接觸電阻並抑制金屬團聚，背面維持近 300°C 形成極速自淬冷；量產機腔壓與氣體流量未揭露，以常壓低氧 N₂ 氣氛建模。'
+      note: '低預熱矽化物／接觸層閃光退火（SCREEN LA-3000-U）：以 300°C 低預熱保護熱敏感下層元件，上方氙氣閃光燈發射 1.2 ms Single Pulse（35.0 J/cm²）使表層達 ~1020°C 降低接觸電阻並抑制金屬團聚，背面維持近 300°C 形成極速自淬冷；腔壓維持正壓 +0.2 kPa（+1.5 Torr → 761.5 Torr Abs）低氧 N₂ 氣氛防氧倒灌。'
     },
     fla_ge_soakpulse: {
       id: 'fla_ge_soakpulse',
@@ -2119,7 +2134,9 @@
       name: 'Ge / 先進通道 Soak Pulse (350→850°C)',
       chamberId: 'screen_la3000_300',
       gasId: 'N2',
-      pressureTorr: 760,
+      ambientAtmTorr: 760.0,
+      gaugePressureTorr: 1.5,
+      pressureTorr: 761.5,
       carrierFlowSlm: 15,
       lowerPurgeSlm: 0,
       o2SetPpm: 2,
@@ -2131,7 +2148,7 @@
       pulseWidthMs: 1.4,
       soakDurationMs: 4.0,
       energyDensityJcm2: 46.0,
-      note: 'Ge / 先進通道 Soak Pulse 退火（SCREEN 2015 JTG）：下方輔助預熱維持 350°C 平台，上方閃光採 1.4 ms 主脈衝搭配 4.0 ms 維持段（Soak Pulse，46.0 J/cm²）將表層溫控於 ~850°C（低於 Ge 熔點 938°C）達成高電性活化與低缺陷密度；量產機腔壓與氣體流量未揭露，以常壓低氧 N₂ 氣氛建模。'
+      note: 'Ge / 先進通道 Soak Pulse 退火（SCREEN LA-3000-U / 2015 JTG）：下方輔助預熱維持 350°C 平台，上方閃光採 1.4 ms 主脈衝搭配 4.0 ms 維持段（Soak Pulse，46.0 J/cm²）將表層溫控於 ~850°C（低於 Ge 熔點 938°C）達成高電性活化與低缺陷密度；腔壓維持正壓 +0.2 kPa（+1.5 Torr → 761.5 Torr Abs）低氧 N₂ 氣氛。'
     },
 
     // --- VEECO LSA101® 300mm PURE SINGLE-BEAM ROFIN CO2 10.6 µm OPEN ATMOSPHERIC LSA PRESETS ---
@@ -3150,12 +3167,12 @@
       flowRationale: '22 SLM 常壓氣流經右側多層分區多孔進氣板 (26/60/61) 與上方多孔石英分氣板 (36) 進入薄型石英腔並流向左側門端 (14) 常壓背壓控制排出，配合 120 rpm 較高轉速強化周向勻場，有效平抑 1250°C 超高溫常壓浮力效應。'
     },
     fla_usj_single: {
-      title: 'USJ 超淺接面單脈衝閃光退火 (SCREEN LA-3000-F)',
+      title: 'USJ 超淺接面單脈衝閃光退火 (SCREEN LA-3000-U)',
       category: 'Millisecond Xenon Flash Lamp USJ Activation (US7381928B2)',
       peakSpec: '450°C 預熱 → ~1150°C · 0.8 ms Single Pulse',
       rampSpec: '25.15 J/cm² · 矽本體極速自淬冷',
-      ambientSpec: '~760 Torr ATM 低氧 N₂ (實機未揭露，常壓建模)',
-      targetMetric: '0 RPM 靜止 · 表層淺熱擴散 · 正背面高溫差',
+      ambientSpec: '正壓 +0.2 kPa (+1.5T · 761.5T Abs) 低氧 N₂ (10點/4點直吹金屬氣環 → 9點 Gate Valve 排氣)',
+      targetMetric: '0 RPM 靜止 · 石英凸點板 (Bump Plate) · 單側 Lift Arm',
       points: [
         [0, 450, 'Preheat Hold'],
         [2.0, 450, 'Preheat Hold'],
@@ -3165,16 +3182,16 @@
       ],
       soakWindow: [2.0, 2.8],
       coolStart: 2.8,
-      objective: '參考 US7381928B2：下方輔助預熱先將 300 mm 晶圓預熱至 450°C 平台以降低熱衝擊，上方平行管狀氙氣閃光燈陣列再以 0.8 ms 單脈衝瞬間加熱表層至 ~1150°C，極大化超淺接面摻雜活化並抑制硼/磷瞬態增強擴散（TED）。',
-      flowRationale: '依 SCREEN US8229290B2 專利建模：常壓低氧 N₂ 由左側壁進氣緩衝區（Buffer）與多孔供氣孔導入，水平層流掃過靜止晶圓表面與上方透光石英窗之間，自右側對側排氣口排出（量產機腔壓與流量未揭露，以常壓低氧 N₂ 建模；測溫配置未揭露，參考 US20050063448A1 / US20180337076A1）。'
+      objective: '參考 US7381928B2 / SCREEN LA-3000-U：下方輔助預熱先將 780 µm 300 mm 晶圓（托於石英凸點板 Bump Plate）預熱至 450°C 平台以降低熱衝擊，上方平行管狀氙氣閃光燈陣列再以 0.8 ms 單脈衝瞬間加熱表層至 ~1150°C，極大化超淺接面摻雜活化並抑制硼/磷瞬態增強擴散（TED）。',
+      flowRationale: '依 SCREEN LA-3000-U 實機架構與 US12751237：常壓低氧 N₂ 由同一個上方環形 Gas Ring 的 10 點鐘與對角 4 點鐘（180° 對角雙進氣點，各 50%）均壓導入，經環形多孔口吹拂靜止 780 µm 晶圓表面與固定不動之石英凸點板（Bump Plate）周邊後，匯流自 9 點鐘左側 Gate Valve 側常壓排氣口（附節流閥）排出；傳片時 Bump Plate 固定不動，由 12 點鐘位置單側 Lift Arm 頂起晶圓對齊 9 點鐘 Gate Valve。'
     },
     fla_deep_longpulse: {
-      title: '深接面長脈衝閃光退火 (Long Pulsed Technology)',
+      title: '深接面長脈衝閃光退火 (LA-3000-U Long Pulsed)',
       category: 'Long-Pulse Millisecond FLA Deep Junction Anneal (US9437456B2)',
       peakSpec: '500°C 預熱 → ~1100°C · 5.0 ms Long Pulse',
       rampSpec: '48.0 J/cm² · 長脈衝平滑熱剖面',
-      ambientSpec: '~760 Torr ATM 低氧 N₂ (實機未揭露，常壓建模)',
-      targetMetric: '0 RPM 靜止 · 深接面損傷修復 · 低漏電',
+      ambientSpec: '正壓 +0.2 kPa (+1.5T · 761.5T Abs) 低氧 N₂ (10點/4點直吹金屬氣環 → 9點 Gate Valve 排氣)',
+      targetMetric: '0 RPM 靜止 · 石英凸點板 (Bump Plate) · 深接面修復',
       points: [
         [0, 500, 'Preheat Hold'],
         [3.2, 500, 'Preheat Hold'],
@@ -3185,14 +3202,14 @@
       soakWindow: [3.2, 8.2],
       coolStart: 8.2,
       objective: '參考 US9437456B2（Long Pulsed Technology）：於 500°C 下方預熱平台上施加 5.0 ms 長脈衝閃光至 ~1100°C，延長表層熱擴散深度並溫和降低瞬時熱應力梯度，適用於深接面與高劑量佈植之晶格缺陷修復。',
-      flowRationale: '常壓低氧 N₂ 經左側進氣緩衝區與多孔供氣孔均勻橫掃晶圓與上方石英窗之間並自右側排出（US8229290B2），排除高能閃光脫氣副產物並維持低氧氛圍；下方預熱預設繪製鹵素燈＋石英 Susceptor（早期 2003 報導與 US7381928B2 為加熱盤，實機配置待確認）。'
+      flowRationale: '常壓低氧 N₂ 經上方環形 Gas Ring（10 點與 4 點對角 180° 雙進氣點）均勻掃過固定不動之石英凸點板（Bump Plate）與晶圓表面後，統一自 9 點鐘 Gate Valve 側排氣口排出，排除高能閃光脫氣副產物並維持低氧氛圍。'
     },
     fla_nisi_lowpre: {
-      title: '低預熱矽化物／接觸層閃光退火 (SCREEN · FLA)',
+      title: '低預熱矽化物／接觸層閃光退火 (SCREEN LA-3000-U)',
       category: 'Low-Preheat Contact / Silicide Millisecond FLA',
       peakSpec: '300°C 預熱 → ~1020°C · 1.2 ms Single Pulse',
       rampSpec: '35.0 J/cm² · 低預熱極速自淬冷',
-      ambientSpec: '~760 Torr ATM 低氧 N₂ (實機未揭露，常壓建模)',
+      ambientSpec: '正壓 +0.2 kPa (+1.5T · 761.5T Abs) 低氧 N₂ (10點/4點直吹金屬氣環 → 9點 Gate Valve 排氣)',
       targetMetric: '0 RPM 靜止 · 抑金屬團聚 · 超低熱預算',
       points: [
         [0, 300, 'Low Preheat'],
@@ -3204,14 +3221,14 @@
       soakWindow: [2.0, 3.2],
       coolStart: 3.2,
       objective: '針對金屬矽化物與先進接觸層，將下方輔助預熱壓低至 300°C 以保護下層元件熱預算，再利用 1.2 ms 上方氙氣閃光脈衝將表層瞬時升至 ~1020°C 形成低阻接觸介面，並仰賴低溫矽本體極速自淬冷防止金屬團聚。',
-      flowRationale: '常壓低氧 N₂ 由左側多孔供氣緩衝區水平掃過晶圓表面至右側排氣口（US8229290B2），避免表層矽化物在毫秒高溫瞬間氧化；量產機腔壓與流量未揭露，採常壓低氧 N₂ 建模。'
+      flowRationale: '常壓低氧 N₂ 由上方環形 Gas Ring（10 點與 4 點對角 180° 雙進氣點）均壓吹拂晶圓表面並自 9 點鐘 Gate Valve 側排氣口排出，避免表層矽化物在毫秒高溫瞬間氧化。'
     },
     fla_ge_soakpulse: {
-      title: 'Ge / 先進通道 Soak Pulse 閃光退火 (SCREEN 2015 JTG)',
+      title: 'Ge / 先進通道 Soak Pulse 閃光退火 (SCREEN LA-3000-U)',
       category: 'Ge / Advanced Channel Soak-Pulse Millisecond FLA',
       peakSpec: '350°C 預熱 → ~850°C · 1.4 ms + 4.0 ms Soak',
       rampSpec: '46.0 J/cm² · 主脈衝＋維持段溫控平台',
-      ambientSpec: '~760 Torr ATM 低氧 N₂ (實機未揭露，常壓建模)',
+      ambientSpec: '正壓 +0.2 kPa (+1.5T · 761.5T Abs) 低氧 N₂ (10點/4點直吹金屬氣環 → 9點 Gate Valve 排氣)',
       targetMetric: '0 RPM 靜止 · 嚴控低於 Ge 熔點 (938°C)',
       points: [
         [0, 350, 'Preheat Hold'],
@@ -3224,7 +3241,7 @@
       soakWindow: [4.9, 8.9],
       coolStart: 8.9,
       objective: '參考 SCREEN 2015 JTG：針對低熔點 Ge（938°C）或先進高遷移率通道，採 350°C 下方預熱搭配 1.4 ms 主脈衝＋4.0 ms 維持段（Soak Pulse），在 ~850°C 安全溫度窗內維持毫秒級平坦熱平台以提升摻質活化並防止熔融。',
-      flowRationale: '常壓低氧 N₂ 由左側進氣緩衝區（Buffer）＋多孔供氣孔水平流過靜止晶圓與上方透光石英窗之間並自右側排氣口排出（US8229290B2）；測溫配置未揭露（專利參考 US20050063448A1 導光棒熱量計 / US20180337076A1 背面輻射溫度計）。'
+      flowRationale: '常壓低氧 N₂ 由上方環形 Gas Ring（10 點與 4 點對角 180° 雙進氣點）導入並流向 9 點鐘 Gate Valve 側排氣口排出；晶圓背面由固定不動之石英凸點板（Bump Plate）低熱容點支撐，12 點鐘單側 Lift Arm 負責傳片頂起晶圓，測溫配置未揭露（專利參考 US20050063448A1 / US20180337076A1）。'
     },
 
     // --- VEECO LSA101® 300mm PURE SINGLE-BEAM ROFIN CO2 10.6 µm OPEN ATMOSPHERIC LSA RECIPE SPECS ---
@@ -3723,6 +3740,68 @@
     return { tempC: pts[pts.length - 1][1], phase: '完成 (Done)', done: true, heQuenchActive: false, heQuenchSccm: 0, heQuenchSlm: 0 };
   }
 
+  // Verified Patent, Chamber-Structure & OEM Documentation Index for all 7 300mm Thermal Processing Chambers
+  const CHAMBER_REFERENCES = {
+    vulcan_300: [
+      { id: 'US7414224B2', kind: '構造專利', title: 'AMAT Vantage® Vulcan® 背照內嵌式腔體構造', note: '下置蜂巢燈頭、上置多孔反射板、四層旋轉支撐與無圖案負載效應 (PLE) 控溫', url: 'https://patents.google.com/patent/US7414224B2/en' },
+      { id: 'US9449858B2', kind: '構造專利', title: 'MWBC 多孔透明石英反射板蓋板套件', note: '反射板 2 孔微量 He 急冷經間隙穿透 MWBC 多孔均勻吹拂晶圓', url: 'https://patents.google.com/patent/US9449858B2/en' },
+      { id: 'US8939760B2', kind: '構造專利', title: '常壓腔體 L-Motion 閥箱與氣體均流構造', note: '760 Torr 常壓 N₂ 跨晶圓氣流、Gas Insert 進氣與 L-Motion 獨立閥箱', url: 'https://patents.google.com/patent/US8939760B2/en' },
+      { id: 'US6828234B2', kind: '構造專利', title: '正壓高流防漏與腔體氣密結構', note: '775 Torr 正壓 80 SLM 高流氣密與防外氣滲入設計', url: 'https://patents.google.com/patent/US6828234B2/en' },
+      { id: 'US8222574B2', kind: '製程專利', title: '高溫背照式快速升溫退火製程', note: '常壓 1050–1150°C 超淺接面摻雜活化配方', url: 'https://patents.google.com/patent/US8222574B2/en' },
+      { id: 'US6215106B1', kind: '製程專利', title: 'He 氣體急冷降低 Spike Sharpness', note: '峰溫後於反射板導入 He 提升熱傳導係數加快降溫斜率', url: 'https://patents.google.com/patent/US6215106B1/en' },
+      { id: 'AMAT Vantage®', kind: '原廠頁', title: 'Applied Materials Vantage® RTP 官方產品頁', note: 'Vantage® 平台規格與熱處理技術概覽', url: 'https://www.appliedmaterials.com/us/en/semiconductor/products/vantage-rtp.html' }
+    ],
+    radiance_300: [
+      { id: 'US6157106A', kind: '構造專利', title: 'Centura® Radiance® 正照式腔體與 5 mm 反射腔', note: 'FIG. 1 上置蜂巢燈頭、下置鍍鎳反射板 (330/335)、7 點光管高溫計 (P1–P7) 與磁浮轉子', url: 'https://patents.google.com/patent/US6157106A/en' },
+      { id: 'EP1744356A1', kind: '構造專利', title: 'Radiance® 腔體反射台座與旋轉支撐筒結構', note: '3–9 mm 緊湊晶圓—反射板間距、3×120° 頂針套筒與階梯式 Edge Ring (114)', url: 'https://patents.google.com/patent/EP1744356A1/en' },
+      { id: 'US10845249B2', kind: '構造專利', title: 'U 形環形轉子凹槽 (444) 與薄壁跨壁磁偶合', note: '磁浮轉子 (438) 置於腔體環形凹槽內、外部定子室 (133) 與 Rotor Cover (132)', url: 'https://patents.google.com/patent/US10845249B2/en' },
+      { id: 'US20230107536A1', kind: '構造專利', title: '磁浮轉子凹槽迷宮密封與 Centura 45° 斜向閥座', note: 'Rotor Cover 3 mm 迷宮間隙隔離與左側 45° 斜向 Slit Valve 構造', url: 'https://patents.google.com/patent/US20230107536A1/en' },
+      { id: 'US6897131B2', kind: '製程專利', title: '低壓 10 Torr USJ Spike Anneal 製程', note: '4–100 Torr 真空／全壓 Spike 退火與超淺接面活化', url: 'https://patents.google.com/patent/US6897131B2/en' },
+      { id: 'US6927169B2', kind: '製程專利', title: '300 mm ISSG 原位水氣生成氧化', note: '14 Torr 減壓 H₂/O₂ 40 SLM 高品質閘極氧化層', url: 'https://patents.google.com/patent/US6927169B2/en' },
+      { id: 'AMAT Centura®', kind: '原廠頁', title: 'Applied Materials Centura® Radiance® 平台頁', note: 'Centura® 300 mm 真空／常壓 RTP 系統資訊', url: 'https://www.appliedmaterials.com/us/en/semiconductor/products/centura-radianceplus-rtp.html' }
+    ],
+    astra_dsa_300: [
+      { id: 'US7923280B2', kind: '構造專利', title: 'SiC Shadow Ring (226) 與兩段式頂針機構', note: 'SiC 邊緣遮蔽環 (AMAT 0200-35018)＋3× Shadow Pins (232)＋3× Wafer Lift Pins (230) 兩段式升降', url: 'https://patents.google.com/patent/US7923280B2/en' },
+      { id: 'US7754518B2', kind: '構造專利', title: '腔外移動式 Gantry 與大寬度連續上石英窗構造', note: '90° 垂直雷射掃描光學頭、316 mm 連續石英視窗、Heated Vacuum Chuck 與 X-Y Stage', url: 'https://patents.google.com/patent/US7754518B2/en' },
+      { id: 'WO2009102600A1', kind: '構造專利', title: 'DSA 腔體進排氣與 +2.0 Torr 正壓差壓構造', note: '右側 3 點鐘主進氣、左側 9 點鐘門端排氣與常壓微正壓防氧倒灌', url: 'https://patents.google.com/patent/WO2009102600A1/en' },
+      { id: 'US20110204045A1', kind: '構造專利', title: '雷射掃描邊緣熱防護與 Chuck 承載結構', note: '晶圓外緣非接觸遮蔽間隙與高溫吸附承載盤構造', url: 'https://patents.google.com/patent/US20110204045A1/en' },
+      { id: 'US7494272B2', kind: '製程專利', title: '毫秒雷射 USJ 摻雜活化與掃描軌跡', note: '<1 ms Dwell 超淺接面活化與熱擴散深度控制', url: 'https://patents.google.com/patent/US7494272B2/en' },
+      { id: 'US20230411183A1', kind: '製程專利', title: '含氧毫秒雷射退火與先進邏輯製程', note: '低氧／控氧氣氛下毫秒雷射退火配方參數', url: 'https://patents.google.com/patent/US20230411183A1/en' },
+      { id: 'AMAT Astra™', kind: '原廠頁', title: 'Applied Materials Vantage® Astra™ DSA 官方頁', note: 'Vantage® Astra™ 毫秒雷射退火機台規格介紹', url: 'https://www.appliedmaterials.com/us/en/semiconductor/products/vantage-astra-dsa.html' }
+    ],
+    producer_pyra_300: [
+      { id: 'US20260028689A1', kind: '構造專利', title: 'Producer® Twin Chamber® 雙站電阻加熱退火構造', note: 'Site A / Site B 雙站中央隔牆＋局部連通均壓、頂部 Matte Showerhead、雙區陶瓷加熱盤與底部 Y 型共用 PCV', url: 'https://patents.google.com/patent/US20260028689A1/en' },
+      { id: 'AMAT Pyra®', kind: '原廠頁', title: 'Applied Materials Producer® Pyra® Anneal 官方頁', note: 'MOL / BEOL 低中溫長溫電阻退火（Cu Reflow、低介電質固化）系統介紹', url: 'https://www.appliedmaterials.com/us/en/semiconductor/products/producer-pyra-anneal.html' }
+    ],
+    mattson_helios_300: [
+      { id: 'WO2009109896A1', kind: '構造專利', title: 'Mattson Helios® XP 雙面線性鹵素燈薄型石英腔構造', note: 'FIG. 1–6 上下平行線性鹵素燈 (18/19)、多孔分氣板 (36)、Collar Ring (38)、TGF 管 (40) 與下石英盲孔軸承 (32)', url: 'https://patents.google.com/patent/WO2009109896A1/en' },
+      { id: 'US6752625B1', kind: '構造專利', title: '6×60° 分片薄型 SiC Guide Ring 與 Ring-Tilt 傾斜機構', note: '可單邊傾斜石英環托盤 (58600071)＋Seesaw (58600080)＋中間支點 Fulcrum (58500059)＋10° 石英針 (58500053)＋支撐釘 (58500023)', url: 'https://patents.google.com/patent/US6752625B1/en' },
+      { id: 'US5965047A', kind: '構造專利', title: 'STEAG / Mattson 側進氣與門端常壓背壓排氣構造', note: '右側多區側進氣板 (26/60/61) 水平掃過晶圓流向左側門端 (14) 常壓背壓排氣', url: 'https://patents.google.com/patent/US5965047A/en' },
+      { id: 'Mattson Helios®', kind: '原廠頁', title: 'Mattson Technology Helios® XP 官方產品頁', note: '雙面線性鹵素燈 DTEC 與 Ripple™ 主動放射率補償／MBC 控溫', url: 'https://www.mattson.com/products/rtp/helios-xp/' }
+    ],
+    screen_la3000_300: [
+      { id: 'US9390947B2', kind: '構造專利', title: '雙層石英凸點板 Bump Plate (74/71) 與測溫槽 (78/73)', note: 'FIG. 4 上層 Bump Plate (74)＋下層環狀 Base Ring (71)＋連接件 (72)＋8×45° 凸點 (77)＋定位針 (76)＋Pyro 1/2 測溫槽 (220/230)', url: 'https://patents.google.com/patent/US9390947B2/en' },
+      { id: 'US20230047855A1', kind: '構造專利', title: '雙弧形擺臂 Lift Arm (11/12/13) 與雙層正交鹵素燈構造', note: 'FIG. 5 12 點鐘雙樞軸弧形擺臂＋4× 支撐針 (12)、40 支雙層正交鹵素燈與斜向放射溫度計（核准號 US12751237）', url: 'https://patents.google.com/patent/US20230047855A1/en' },
+      { id: 'JP6438330B2', kind: '構造專利', title: '下方鹵素燈室不透明石英 Louver 光路整流構造', note: 'Lower Quartz Window 下方 Louver 遮光百葉與晶圓面內溫度均勻性校正（對映 US12219670）', url: 'https://patents.google.com/patent/JP6438330B2/ja' },
+      { id: 'US10475674B2', kind: '構造專利', title: '上下燈室、石英腔窗壓框與鏡面反射板構造', note: 'Upper Quartz Window 壓框 (Window Frame)、燈室反射板與隔離石英窗結構', url: 'https://patents.google.com/patent/US10475674B2/en' },
+      { id: 'US20120012983A1', kind: '構造專利', title: '閃光腔體、Gate Valve 傳片口與貫穿孔頂升構造', note: '側壁傳片閘閥 (Gate Valve)、石英承載盤與頂升傳片機構配置', url: 'https://patents.google.com/patent/US20120012983A1/en' },
+      { id: 'JP6990397B2', kind: '構造專利', title: '熱處理腔環形氣體整流與排氣構造（特開2019-216287）', note: '閃光燈＋鹵素燈預熱腔體之環形氣體整流、均壓供氣與排氣設計', url: 'https://patents.google.com/patent/JP6990397B2/ja' },
+      { id: 'US7381928B2', kind: '製程專利', title: '上方氙氣閃光燈陣列與毫秒 USJ 退火', note: '平行管狀氙氣閃光燈＋鏡面反射板＋0.8 ms 單脈衝活化', url: 'https://patents.google.com/patent/US7381928B2/en' },
+      { id: 'US9437456B2', kind: '製程專利', title: 'Long Pulsed 長脈衝閃光退火技術', note: '3–10 ms 長脈衝平滑熱剖面與深接面晶格修復', url: 'https://patents.google.com/patent/US9437456B2/en' },
+      { id: 'US20180337076A1', kind: '製程專利', title: 'Soak Pulse 波形與背面輻射測溫回饋', note: '主脈衝＋維持段溫控平台與背面預熱測溫控制', url: 'https://patents.google.com/patent/US20180337076A1/en' },
+      { id: 'SCREEN LA 系列', kind: '原廠頁', title: 'SCREEN Semiconductor Flash Lamp Annealer 官方頁', note: 'SCREEN LA-3000 / LA-3100 系列氙氣閃光退火設備介紹', url: 'https://www.screen.co.jp/spe/en/products/annealing' }
+    ],
+    veeco_lsa101_300: [
+      { id: 'US8014427B1', kind: '構造專利', title: 'Rofin CO₂ 10.6 µm 布魯斯特角單光束光學模組構造', note: 'FIG. 1A/1C 左側獨立折疊光學模組＋Turning Mirror (34) 74.5° p 偏振斜向入射', url: 'https://patents.google.com/patent/US8014427B1/en' },
+      { id: 'US7731798B2', kind: '構造專利', title: '4 層加熱吸盤、雙層水冷 Skirt (500) 與 Lift Pins (700)', note: 'FIG. 2 4 層加熱 Chuck＋FIG. 7C 對稱 Lift Pins (700) 與 XY Scanning Stage', url: 'https://patents.google.com/patent/US7731798B2/en' },
+      { id: 'US7744274B1', kind: '構造專利', title: '開放常壓熱輻射量測光路與 Spaceship 上座構造', note: 'FIG. 1 置中梯形開放式量測上座與對側 65°–75° 接收光路', url: 'https://patents.google.com/patent/US7744274B1/en' },
+      { id: 'US7767927B2', kind: '構造專利', title: 'Spaceship 量測頭中央垂直 CMOS 監控構造', note: '開放常壓上座中央 CMOS 俯瞰 Line Image 與對準監測', url: 'https://patents.google.com/patent/US7767927B2/en' },
+      { id: 'US8691598B1', kind: '構造專利', title: '雙迴路 L1 (HgCdTe) / L2 (10 kHz PMT) 抑噪控溫構造', note: 'Grating 36G 內迴路功率偵測＋對側 10 kHz 熱輻射外迴路 PID (~±10°C)', url: 'https://patents.google.com/patent/US8691598B1/en' },
+      { id: 'US8314360B2', kind: '製程專利', title: '7.6 mm × 60 µm 線光束與 79-Scan Line-Arc-Line 軌跡', note: 'Step = 3.8 mm (50% Overlap / 2X) 弧形掃描與切線進出防 Edge Burn', url: 'https://patents.google.com/patent/US8314360B2/en' },
+      { id: 'Veeco LSA101®', kind: '原廠頁', title: 'Veeco LSA Laser Spike Annealing 官方產品頁', note: 'LSA101® / LSA 開放常壓 CO₂ 雷射尖峰退火系統規格', url: 'https://www.veeco.com/products/lsa-laser-spike-annealing/' }
+    ]
+  };
+
   global.RTPConstants = {
     R_UNIVERSAL,
     TORR_TO_PA,
@@ -3732,6 +3811,7 @@
     KB,
     GASES,
     CHAMBERS,
+    CHAMBER_REFERENCES,
     PRESETS,
     RECIPE_SPECS,
     PYROMETER_PROBES,

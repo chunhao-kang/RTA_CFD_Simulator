@@ -1274,7 +1274,7 @@
   }
 
   /**
-   * 7. SCREEN LA-3000-F Two-Stage FLA Temperature Curve T(t) [ms]:
+   * 7. SCREEN LA-3000-U Two-Stage FLA Temperature Curve T(t) [ms]:
    *    Clearly separates Lower Assist Preheat Hold (200–600°C plateau) ->
    *    Upper Xenon Flash Fire (>1000–1200°C ms spike) -> Rapid Bulk Self-Quench,
    *    plotting BOTH T_surface(t) (solid) and T_backside(t) (dashed) + live phase cursor.
@@ -1488,7 +1488,7 @@
   }
 
   /**
-   * 8. SCREEN LA-3000-F Peak-Instant Wafer Depth Profile T_peak(z) [0–775 µm]
+   * 8. SCREEN LA-3000-U Peak-Instant Wafer Depth Profile T_peak(z) [0–780 µm]
    */
   class FLADepthChartRenderer {
     constructor(canvas, flaModel) {
@@ -1519,7 +1519,7 @@
 
       const zArr = fla.depthUm;
       const TArr = fla.peakDepthTempC;
-      const zMax = fla.waferThickUm || 775.0;
+      const zMax = fla.waferThickUm || 780.0;
       const yMin = Math.max(0, Math.floor((fla.T_preheat - 100) / 100) * 100);
       const peakT = Math.max(fla.T_peak_surface, fla.T_preheat + 200);
       const yStep = peakT > 1050 ? 300 : 200;
@@ -1644,7 +1644,7 @@
       ctx.font = '600 9.6px "Helvetica Neue", "Inter", sans-serif';
       ctx.fillStyle = '#0369a1';
       ctx.textAlign = 'left';
-      ctx.fillText(`T_peak(z) 0–775 µm`, padL, 12);
+      ctx.fillText(`T_peak(z) 0–${Math.round(zMax)} µm`, padL, 12);
       ctx.textAlign = 'right';
       ctx.fillStyle = '#334155';
       ctx.font = '600 9.0px "SF Mono", "JetBrains Mono", monospace';
@@ -1997,7 +1997,7 @@
       ctx.font = '600 9.6px "Helvetica Neue", "Inter", sans-serif';
       ctx.fillStyle = '#b91c1c';
       ctx.textAlign = 'left';
-      ctx.fillText(`T_peak(z) 0–775 µm`, padL, 12);
+      ctx.fillText(`T_peak(z) 0–${Math.round(zMax)} µm`, padL, 12);
       ctx.textAlign = 'right';
       ctx.fillStyle = '#334155';
       ctx.font = '600 9.0px "SF Mono", "JetBrains Mono", monospace';

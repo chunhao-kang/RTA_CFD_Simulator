@@ -80,16 +80,22 @@
           else { x = s.cx + (Math.random() * 2 - 1) * halfSpan; z = s.cz + halfSpan; }
         }
       } else if (s.isScreenFla) {
-        // SCREEN LA-3000-F (US8229290B2): Left 9 o'clock Inlet Buffer multi-hole N2 supply -> Right 3 o'clock ATM Exhaust
-        if (randomDomain || rnd < 0.18) {
+        // SCREEN LA-3000-U (v102): 360° Annular Gas Ring fed at 10 o'clock (+150° phys) & diagonal 4 o'clock (-30° phys)
+        if (randomDomain || rnd < 0.16) {
           const ang = Math.random() * Math.PI * 2;
           const rad = Math.sqrt(Math.random()) * rMax;
           x = s.cx + rad * Math.cos(ang);
           z = s.cz + rad * Math.sin(ang);
+        } else if (rnd < 0.56) {
+          // Mild concentration around 10 o'clock (+5π/6) & diagonal 4 o'clock (-π/6) Gas Ring entry zones
+          const baseAng = Math.random() < 0.5 ? ((5.0 * Math.PI) / 6.0) : (-Math.PI / 6.0);
+          const ang = baseAng + (Math.random() * 2 - 1) * 0.55;
+          const rad = rMax - (0.4 + Math.random() * 1.4) * s.dx;
+          x = s.cx + rad * Math.cos(ang);
+          z = s.cz + rad * Math.sin(ang);
         } else {
-          const inHalfRad = (s.flaInletArcDeg || 30) * (Math.PI / 180);
-          const ang = Math.PI + (Math.random() * 2 - 1) * inHalfRad;
-          const rad = rMax - 0.5 * s.dx;
+          const ang = Math.random() * Math.PI * 2;
+          const rad = rMax - (0.4 + Math.random() * 1.4) * s.dx;
           x = s.cx + rad * Math.cos(ang);
           z = s.cz + rad * Math.sin(ang);
         }
@@ -547,7 +553,7 @@
           : (isDsaPad ? Math.max(82, Math.min(108, cw * 0.20)) : Math.max(92, Math.min(126, cw * 0.215)));
         const padR = isHeliosPad ? Math.max(92, Math.min(116, cw * 0.215))
           : (isDsaPad ? Math.max(82, Math.min(108, cw * 0.20)) : Math.max(52, Math.min(72, cw * 0.13)));
-        const padT = isHeliosPad ? 36 : (this.solver && this.solver.isScreenFla ? 38 : 32);
+        const padT = isHeliosPad ? 36 : (this.solver && this.solver.isScreenFla ? 48 : 32);
         const padB = isHeliosPad ? 48 : (this.solver && this.solver.isScreenFla ? 46 : 34);
         const maxRadX = (cw - padL - padR) * 0.5;
         const maxRadY = (ch - padT - padB) * 0.5;
@@ -680,61 +686,74 @@
         return;
       }
 
-      // SCREEN LA-3000-F (US8229290B2): Left 9 o'clock Inlet Buffer + Multi-Hole Supply Plate + Gate Valve
-      // -> Horizontal cross-wafer atmospheric N2 flow (+x) -> Right 3 o'clock Opposite ATM Exhaust (NO vacuum pump!)
+      // SCREEN LA-3000-U (v102 — fab-verified clock positions):
+      //   - 9 o'clock (180°): Gate Valve + Gate-Valve-Side ATM Exhaust
+      //   - 10 o'clock (-150° canvas) & Diagonal 4 o'clock (+30° canvas, 180° opposite): TWO Gas Entry Pipes into Annular Gas Ring!
+      //   - 12 o'clock (-90° canvas, Top): Single-Side Lift Arm external actuator housing!
       if (s.isScreenFla) {
-        const inArcDeg = s.flaInletArcDeg || 30;
-        const exArcDeg = s.exhaustArcDeg || 24;
-        const inHalfH = Math.max(15, c.rad * Math.sin((inArcDeg * Math.PI) / 180));
-        const exhHalfH = Math.max(13, c.rad * Math.sin((exArcDeg * Math.PI) / 180));
-        const bufW = 28;
+        const exArcDeg = s.exhaustArcDeg || 26;
+        const exhHalfH = Math.max(14, c.rad * Math.sin((exArcDeg * Math.PI) / 180));
+        const ductW = 25;
         const gateW = 8;
-        const ductW = 28;
+        const isArmUpTop = !!(s.liftArmRaised || (s.params && s.params.liftPinsRaised));
 
-        // Left 9 o'clock Inlet Buffer Plenum + Multi-Hole Plate + Gate Valve bar
-        const bufX = c.cx - outerR - bufW + 4;
-        ctx.fillStyle = '#e0f2fe';
-        ctx.strokeStyle = '#0284c7';
-        ctx.lineWidth = 1.4;
-        ctx.fillRect(bufX, c.cy - inHalfH, bufW, inHalfH * 2);
-        ctx.strokeRect(bufX, c.cy - inHalfH, bufW, inHalfH * 2);
-        this.drawFlowArrow(ctx, bufX + 5, c.cy, c.cx - outerR - 1, c.cy, '#0284c7', 1.6);
-
-        // Multi-hole distribution baffle inside buffer mouth
-        ctx.save();
-        ctx.strokeStyle = '#0369a1';
-        ctx.lineWidth = 1.4;
-        ctx.setLineDash([2.5, 2.5]);
-        ctx.beginPath();
-        ctx.moveTo(c.cx - outerR - 2, c.cy - inHalfH + 2);
-        ctx.lineTo(c.cx - outerR - 2, c.cy + inHalfH - 2);
-        ctx.stroke();
-        ctx.restore();
-
-        // Sealed Gate Valve transfer flange backing the left port + crimson O-ring
-        const gateX = bufX - gateW;
-        this.drawHatchedRect(ctx, gateX, c.cy - inHalfH - 4, gateW, inHalfH * 2 + 8, '#cbd5e1', 'rgba(30, 41, 59, 0.28)', '#1e293b', 4.5);
-        ctx.strokeStyle = '#dc2626';
-        ctx.lineWidth = 1.6;
-        ctx.beginPath();
-        ctx.moveTo(bufX - 0.8, c.cy - inHalfH - 1);
-        ctx.lineTo(bufX - 0.8, c.cy + inHalfH + 1);
-        ctx.stroke();
-
-        // Right 3 o'clock Opposite ATM Exhaust Duct (NO vacuum pump!)
-        const exhX = c.cx + outerR - 4;
+        // 1. Left 9 o'clock Gate-Valve-Side ATM Exhaust Duct + Sealed Gate Valve Flange
+        const exhX = c.cx - outerR - ductW + 4;
         ctx.fillStyle = '#f5f3ff';
         ctx.strokeStyle = '#5b21b6';
         ctx.lineWidth = 1.4;
         ctx.fillRect(exhX, c.cy - exhHalfH, ductW, exhHalfH * 2);
         ctx.strokeRect(exhX, c.cy - exhHalfH, ductW, exhHalfH * 2);
-        this.drawFlowArrow(ctx, c.cx + outerR + 2, c.cy, exhX + ductW - 5, c.cy, '#5b21b6', 1.55);
+        this.drawFlowArrow(ctx, c.cx - outerR - 1, c.cy, exhX + 5, c.cy, '#5b21b6', 1.45);
 
-        this.insertBox = { x: gateX - 24, y: c.cy - inHalfH, w: 20, h: inHalfH * 2, svDoorPx: gateX, svHalfPx: inHalfH };
+        const gateX = exhX - gateW;
+        this.drawHatchedRect(ctx, gateX, c.cy - exhHalfH - 4, gateW, exhHalfH * 2 + 8, '#cbd5e1', 'rgba(30, 41, 59, 0.28)', '#1e293b', 4.5);
+        ctx.strokeStyle = '#dc2626';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(exhX - 0.8, c.cy - exhHalfH - 1);
+        ctx.lineTo(exhX - 0.8, c.cy + exhHalfH + 1);
+        ctx.stroke();
+
+        // 2. TWO Flush Chamber-Wall Gas Inlet Ports at 10 o'clock (-150° canvas) & diagonal 4 o'clock (+30° canvas)
+        //    NO protruding external pipes! Just flush wall port coordinates; the flush ports & direct-blow arrows
+        //    targeting the Gas Ring outside Bump Plate are drawn crisply above the chamber wall ring in drawChamberOverlay!
+        const ang10Canvas = (-150.0 * Math.PI) / 180.0; // 10 o'clock (upper-left)
+        const ang4Canvas = (30.0 * Math.PI) / 180.0;    // 4 o'clock (lower-right, diagonal 180°)
+        const tip10 = {
+          tipX: c.cx + Math.cos(ang10Canvas) * (outerR + 4),
+          tipY: c.cy + Math.sin(ang10Canvas) * (outerR + 4)
+        };
+        const tip4 = {
+          tipX: c.cx + Math.cos(ang4Canvas) * (outerR + 4),
+          tipY: c.cy + Math.sin(ang4Canvas) * (outerR + 4)
+        };
+
+        // 3. 12 o'clock (Top, -90° canvas) Lift Arm Drive Base (13, US20230047855A1 FIG. 5) with twin pivot hinges!
+        const actW = 24;
+        const actH = 13;
+        const actX = c.cx - actW * 0.5;
+        const actY = c.cy - outerR - actH + 2;
+        ctx.fillStyle = isArmUpTop ? '#fef3c7' : '#e2e8f0';
+        ctx.strokeStyle = isArmUpTop ? '#b45309' : '#334155';
+        ctx.lineWidth = 1.2;
+        this.roundRect(ctx, actX, actY, actW, actH, 1.8);
+        ctx.fill();
+        ctx.stroke();
+        // Twin pivot pins inside Drive Base (13) for the two symmetric curved Transfer Arms (11)
+        for (const pvX of [c.cx - 4.8, c.cx + 4.8]) {
+          ctx.fillStyle = isArmUpTop ? '#f59e0b' : '#475569';
+          ctx.beginPath();
+          ctx.arc(pvX, actY + actH * 0.52, 2.0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        this.insertBox = { x: gateX - 24, y: c.cy - exhHalfH, w: 20, h: exhHalfH * 2, svDoorPx: gateX, svHalfPx: exhHalfH };
         this.flaTopLeftEdgeX = gateX;
-        this.flaTopRightEdgeX = exhX + ductW;
-        this.flaTopInHalfH = inHalfH;
         this.flaTopExhHalfH = exhHalfH;
+        this.flaTopGas10Tip = tip10;
+        this.flaTopGas4Tip = tip4;
+        this.flaTopLift12Box = { x: actX, y: actY, w: actW, h: actH };
 
         // Outer Chamber Ring (ice-blue upper quartz window rim inside stainless body)
         ctx.beginPath();
@@ -1558,27 +1577,33 @@
 
       if (isScreenFlaTop) {
         // =========================================================================
-        // SCREEN LA-3000-F TOP-DOWN OVERLAY (100% GEOMETRICALLY CONSISTENT WITH SIDE VIEW!):
-        //   - Multiple parallel VERTICAL (along top-bottom Z axis) tubular Xenon Flash Lamps
-        //     (Side View cuts horizontally along X across these vertical tubes -> circular cross-sections!)
-        //   - Blue-white Flash Pulse Burst glow during Flash Fire; cool silver-blue standby during Preheat/Quench
-        //   - Quartz Susceptor outer ring + discrete quartz support pins
-        //   - Stationary 300 mm Wafer (0 RPM, static notch at 6 o'clock — NO rotation arrows, NO AMAT 3 lift pins!)
-        //   - Left 9 o'clock Multi-Hole Inlet Buffer arc -> Right 3 o'clock Opposite ATM Exhaust arc
+        // SCREEN LA-3000-U TOP-DOWN OVERLAY (v102 — 100% CONSISTENT WITH SIDE VIEW!):
+        //   - Parallel VERTICAL tubular Xenon Flash Lamp Array (interlocked cool standby when Lift Arm raised!)
+        //   - 360° Upper Annular Gas Ring (r = c.rad - 6..c.rad) with uniform perimeter nozzles fed 180° from 9 & 3 o'clock
+        //   - Left 9 o'clock Gate-Valve-Side ATM Exhaust arc (purple)
+        //   - Transparent Quartz Bump Plate (石英凸點板) with concentric Quartz Bump dots supporting 780 µm wafer (0 RPM)
+        //   - Right-side Single-Side Lift Arm (3 o'clock fork reaching under wafer; glowing amber when lifted + emerald Robot arrows!)
         // =========================================================================
+        const isArmUpTop = !!(s.liftArmRaised || (s.params && s.params.liftPinsRaised));
         const fla = s.flaThermalModel ? s.flaThermalModel.getState() : null;
-        const flashI = fla ? Math.max(0, Math.min(1, fla.flashIntensity || 0)) : 0;
-        const suscR = c.rad * ((s.Rsusceptor || 0.163) / s.R);
+        const flashI = isArmUpTop ? 0 : (fla ? Math.max(0, Math.min(1, fla.flashIntensity || 0)) : 0);
+        const suscR = c.rad * ((s.Rsusceptor || 0.159) / s.R);
+        // Gas Ring sits cleanly OUTSIDE the Quartz Bump Plate (suscR), leaving a clear outer annular gap
+        // between the chamber wall (c.rad) and the Gas Ring so the 10 & 4 o'clock flush wall inlet ports blow directly onto it!
+        const availOutGap = Math.max(12, c.rad - suscR);
+        const gasRingInR = suscR + Math.max(3.2, availOutGap * 0.14);
+        const gasRingOutR = Math.min(c.rad - Math.max(7.5, availOutGap * 0.36), gasRingInR + Math.max(6.2, availOutGap * 0.34));
+        const ringMidR = 0.5 * (gasRingInR + gasRingOutR);
+        this.flaTopGasRingMidR = ringMidR;
 
         ctx.save();
 
-        // 1. Parallel VERTICAL (along top-bottom Y/Z axis) Tubular Xenon Flash Lamp Array clipped inside chamber
+        // 1. Parallel VERTICAL Tubular Xenon Flash Lamp Array clipped inside chamber
         ctx.save();
         ctx.beginPath();
         ctx.arc(c.cx, c.cy, c.rad - 1.5, 0, Math.PI * 2);
         ctx.clip();
 
-        // Subtle blue-white flash illumination wash across entire circular window during Flash Fire
         if (flashI > 0.04) {
           const wGrad = ctx.createRadialGradient(c.cx, c.cy, waferR * 0.1, c.cx, c.cy, c.rad);
           wGrad.addColorStop(0, `rgba(224, 242, 254, ${(0.36 * flashI).toFixed(3)})`);
@@ -1593,7 +1618,6 @@
         for (let k = 0; k < nXeTubesTop; k++) {
           const frac = (k / (nXeTubesTop - 1)) * 2 - 1;
           const lx = c.cx + frac * spanX;
-          // Outer flash aura when firing
           if (flashI > 0.04) {
             ctx.strokeStyle = `rgba(56, 189, 248, ${(0.45 * flashI).toFixed(3)})`;
             ctx.lineWidth = Math.max(4.0, c.rad * 0.046);
@@ -1602,7 +1626,6 @@
             ctx.lineTo(lx, c.cy + c.rad);
             ctx.stroke();
           }
-          // Tubular Xenon Flash Lamp body (cool silver-blue standby -> brilliant blue-white flash pulse!)
           ctx.strokeStyle = flashI > 0.04
             ? `rgba(224, 242, 254, ${(0.48 + 0.48 * flashI).toFixed(3)})`
             : 'rgba(186, 230, 253, 0.24)';
@@ -1611,7 +1634,6 @@
           ctx.moveTo(lx, c.cy - c.rad);
           ctx.lineTo(lx, c.cy + c.rad);
           ctx.stroke();
-
           if (flashI > 0.06) {
             ctx.strokeStyle = `rgba(255, 255, 255, ${(0.75 * flashI).toFixed(3)})`;
             ctx.lineWidth = Math.max(1.0, c.rad * 0.010);
@@ -1623,26 +1645,312 @@
         }
         ctx.restore();
 
-        // 2. Quartz Susceptor Outer Ring (waferR -> suscR)
+        // 2. 360° CLOSED METALLIC POROUS GAS RING placed OUTSIDE the Quartz Bump Plate (gasRingInR .. gasRingOutR)
+        //    - Material: Brushed metallic stainless/steel silver-gray (NOT transparent quartz!)
+        //    - Structure (Type B): 360° closed ring with 24 uniform radial porous holes; flush with wafer top!
+        //    - TWO flush chamber-wall inlet ports (10 o'clock & 4 o'clock, NO protruding pipes) blow directly onto its outer face!
+        ctx.beginPath();
+        ctx.arc(c.cx, c.cy, gasRingOutR, 0, Math.PI * 2);
+        ctx.arc(c.cx, c.cy, gasRingInR, 0, Math.PI * 2, true);
+        ctx.fillStyle = 'rgba(203, 213, 225, 0.92)';
+        ctx.fill('evenodd');
+        ctx.strokeStyle = '#334155';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(c.cx, c.cy, gasRingOutR, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(c.cx, c.cy, gasRingInR, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // 24 uniform radial porous holes passing through the 360° metallic Gas Ring + inward rectified gas jets
+        const nRingNoz = 24;
+        for (let nk = 0; nk < nRingNoz; nk++) {
+          const ang = (nk / nRingNoz) * Math.PI * 2;
+          // Radial through-hole slot across the metallic ring wall
+          ctx.strokeStyle = '#0284c7';
+          ctx.lineWidth = 1.35;
+          ctx.beginPath();
+          ctx.moveTo(c.cx + Math.cos(ang) * (gasRingOutR - 0.6), c.cy + Math.sin(ang) * (gasRingOutR - 0.6));
+          ctx.lineTo(c.cx + Math.cos(ang) * (gasRingInR + 0.6), c.cy + Math.sin(ang) * (gasRingInR + 0.6));
+          ctx.stroke();
+          // Short inward rectified jet tick every 2nd hole
+          if (nk % 2 === 0) {
+            ctx.strokeStyle = 'rgba(14, 165, 233, 0.88)';
+            ctx.lineWidth = 1.0;
+            ctx.beginPath();
+            ctx.moveTo(c.cx + Math.cos(ang) * (gasRingInR - 0.5), c.cy + Math.sin(ang) * (gasRingInR - 0.5));
+            ctx.lineTo(c.cx + Math.cos(ang) * (gasRingInR - 4.4), c.cy + Math.sin(ang) * (gasRingInR - 4.4));
+            ctx.stroke();
+          }
+        }
+
+        // TWO flush chamber-wall inlet ports at 10 o'clock (-150° canvas) & 4 o'clock (+30° canvas) — NO protruding pipes!
+        // Gas jets blow straight inward from the flush wall ports directly onto the Gas Ring!
+        for (const eAng of [(-150.0 * Math.PI) / 180.0, (30.0 * Math.PI) / 180.0]) {
+          const wallPortX = c.cx + Math.cos(eAng) * (c.rad + 1.5);
+          const wallPortY = c.cy + Math.sin(eAng) * (c.rad + 1.5);
+          const ringHitX = c.cx + Math.cos(eAng) * (gasRingOutR + 1.2);
+          const ringHitY = c.cy + Math.sin(eAng) * (gasRingOutR + 1.2);
+          // Flush circular port opening embedded in the chamber wall rim
+          ctx.fillStyle = '#e0f2fe';
+          ctx.strokeStyle = '#0284c7';
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.arc(wallPortX, wallPortY, 4.2, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#0284c7';
+          ctx.beginPath();
+          ctx.arc(wallPortX, wallPortY, 1.8, 0, Math.PI * 2);
+          ctx.fill();
+          // High-contrast direct-blow arrow from flush wall inlet port straight onto the Gas Ring!
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.90)';
+          ctx.lineWidth = 3.2;
+          ctx.beginPath();
+          ctx.moveTo(c.cx + Math.cos(eAng) * (c.rad - 1.5), c.cy + Math.sin(eAng) * (c.rad - 1.5));
+          ctx.lineTo(ringHitX, ringHitY);
+          ctx.stroke();
+          this.drawFlowArrow(
+            ctx,
+            c.cx + Math.cos(eAng) * (c.rad - 1.5),
+            c.cy + Math.sin(eAng) * (c.rad - 1.5),
+            ringHitX,
+            ringHitY,
+            '#0284c7',
+            1.65
+          );
+        }
+
+        // 3. Transparent Quartz Bump Plate (74, US9390947B2 FIG. 4):
+        //    - Outer Base Ring (71) + 4× Radial Coupling Portions (72) supporting Bump Plate (74)
+        //    - 8× Support Bumps (77) at 45° intervals (center completely smooth!) + 6× Outer Guide Pins (76) + 4× Through-Holes (79)
+        //    - Radial viewing slot (78) at ~11 o'clock for Pyro 1 (220) & viewing slot (73) at ~5 o'clock for Pyro 2 (230)!
+        // Lower-tier wider annular Quartz Base Ring (71) visible concentrically outside Upper Bump Plate (74)!
+        const baseRingR = Math.min(gasRingInR - 1.0, suscR + 3.8);
+        ctx.beginPath();
+        ctx.arc(c.cx, c.cy, baseRingR, 0, Math.PI * 2);
+        ctx.arc(c.cx, c.cy, suscR, 0, Math.PI * 2, true);
+        ctx.fillStyle = 'rgba(186, 230, 253, 0.45)';
+        ctx.fill('evenodd');
+        ctx.strokeStyle = 'rgba(125, 211, 252, 0.92)';
+        ctx.lineWidth = 1.45;
+        ctx.beginPath();
+        ctx.arc(c.cx, c.cy, baseRingR, 0, Math.PI * 2);
+        ctx.stroke();
+        // 4× Radial Coupling Portions (72) at 12, 3, 6, 9 o'clock connecting Upper Bump Plate (74) to Lower Base Ring (71)
+        for (const cAng of [-Math.PI * 0.5, 0, Math.PI * 0.5, Math.PI]) {
+          ctx.strokeStyle = '#e0f2fe';
+          ctx.lineWidth = 3.0;
+          ctx.beginPath();
+          ctx.moveTo(c.cx + Math.cos(cAng) * (suscR - 0.5), c.cy + Math.sin(cAng) * (suscR - 0.5));
+          ctx.lineTo(c.cx + Math.cos(cAng) * (baseRingR + 0.4), c.cy + Math.sin(cAng) * (baseRingR + 0.4));
+          ctx.stroke();
+          ctx.strokeStyle = '#0369a1';
+          ctx.lineWidth = 0.85;
+          ctx.stroke();
+        }
         ctx.beginPath();
         ctx.arc(c.cx, c.cy, suscR, 0, Math.PI * 2);
         ctx.arc(c.cx, c.cy, waferR, 0, Math.PI * 2, true);
-        ctx.fillStyle = 'rgba(186, 230, 253, 0.20)';
+        ctx.fillStyle = 'rgba(186, 230, 253, 0.24)';
         ctx.fill('evenodd');
-        ctx.strokeStyle = 'rgba(125, 211, 252, 0.85)';
+        ctx.strokeStyle = 'rgba(125, 211, 252, 0.90)';
         ctx.lineWidth = 1.25;
         ctx.beginPath();
         ctx.arc(c.cx, c.cy, suscR, 0, Math.PI * 2);
         ctx.stroke();
 
-        // 3. Stationary 300 mm Silicon Wafer Perimeter (STATIC notch at 6 o'clock, strictly 0 RPM, NO rotation arrow!)
-        ctx.strokeStyle = flashI > 0.08 ? 'rgba(255, 255, 255, 0.96)' : 'rgba(254, 240, 138, 0.90)';
-        ctx.lineWidth = 1.8;
+        // 8× Quartz Support Bumps (77) at 45° intervals on Bump Plate (74) per US9390947B2 FIG. 4 (center smooth!)
+        const bR77 = waferR * 0.72;
+        for (let bk = 0; bk < 8; bk++) {
+          const ang = (bk / 8) * Math.PI * 2;
+          const bx = c.cx + Math.cos(ang) * bR77;
+          const by = c.cy + Math.sin(ang) * bR77;
+          ctx.fillStyle = 'rgba(224, 242, 254, 0.75)';
+          ctx.strokeStyle = 'rgba(3, 105, 161, 0.75)';
+          ctx.lineWidth = 0.75;
+          ctx.beginPath();
+          ctx.arc(bx, by, 1.65, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+        // 6× Outer Wafer-Edge Guide Pins (76) just outside waferR on Bump Plate (74) rim
+        const gpR76 = waferR + Math.max(1.8, (suscR - waferR) * 0.45);
+        for (let gk = 0; gk < 6; gk++) {
+          const ang = ((gk * 60 + 22) * Math.PI) / 180.0;
+          const gx = c.cx + Math.cos(ang) * gpR76;
+          const gy = c.cy + Math.sin(ang) * gpR76;
+          ctx.fillStyle = '#ffffff';
+          ctx.strokeStyle = '#0369a1';
+          ctx.lineWidth = 0.85;
+          ctx.beginPath();
+          ctx.arc(gx, gy, 1.45, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+
+        // Radial Pyrometer viewing slots on Bump Plate (74): Slot 78 (~11 o'clock) for Pyro 1 (220) & Slot 73 (~5 o'clock) for Pyro 2 (230)!
+        const angPyro1 = (-116.0 * Math.PI) / 180.0; // ~11 o'clock (clear of 10 o'clock inlet & 12 o'clock Lift Arm!)
+        const angPyro2 = (64.0 * Math.PI) / 180.0;   // ~5 o'clock (180° opposite Pyro 1, clear of 4 o'clock inlet!)
+        const drawBumpPlatePyroSlotAndProbe = (angRad, rSlotInFrac, rSlotOutFrac) => {
+          const rIn = waferR * rSlotInFrac;
+          const rOut = suscR * rSlotOutFrac;
+          const xIn = c.cx + Math.cos(angRad) * rIn;
+          const yIn = c.cy + Math.sin(angRad) * rIn;
+          const xOut = c.cx + Math.cos(angRad) * rOut;
+          const yOut = c.cy + Math.sin(angRad) * rOut;
+          const xProbe0 = c.cx + Math.cos(angRad) * (c.rad + 12.0);
+          const yProbe0 = c.cy + Math.sin(angRad) * (c.rad + 12.0);
+          const xProbe1 = c.cx + Math.cos(angRad) * (c.rad + 1.0);
+          const yProbe1 = c.cy + Math.sin(angRad) * (c.rad + 1.0);
+
+          ctx.save();
+          // Radial viewing slot (78 / 73) cut into Quartz Bump Plate (74)
+          ctx.strokeStyle = '#1e3a8a';
+          ctx.lineWidth = 4.2;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(xIn, yIn);
+          ctx.lineTo(xOut, yOut);
+          ctx.stroke();
+          ctx.strokeStyle = '#bae6fd';
+          ctx.lineWidth = 2.0;
+          ctx.beginPath();
+          ctx.moveTo(xIn, yIn);
+          ctx.lineTo(xOut, yOut);
+          ctx.stroke();
+
+          // Dashed blue optical sightline from probe (220 / 230) straight into viewing slot (78 / 73)
+          ctx.setLineDash([2.6, 2.0]);
+          ctx.strokeStyle = '#38bdf8';
+          ctx.lineWidth = 1.15;
+          ctx.beginPath();
+          ctx.moveTo(xProbe1, yProbe1);
+          ctx.lineTo(xIn, yIn);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          // External optical probe barrel (220 / 230) outside chamber wall
+          ctx.strokeStyle = '#1d4ed8';
+          ctx.lineWidth = 4.2;
+          ctx.lineCap = 'butt';
+          ctx.beginPath();
+          ctx.moveTo(xProbe0, yProbe0);
+          ctx.lineTo(xProbe1, yProbe1);
+          ctx.stroke();
+          ctx.strokeStyle = '#dbeafe';
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.moveTo(xProbe0, yProbe0);
+          ctx.lineTo(xProbe1, yProbe1);
+          ctx.stroke();
+          ctx.restore();
+          return {
+            tipX: c.cx + Math.cos(angRad) * (c.rad + 15.0),
+            tipY: c.cy + Math.sin(angRad) * (c.rad + 15.0)
+          };
+        };
+        this.flaTopPyro1Tip = drawBumpPlatePyroSlotAndProbe(angPyro1, 0.72, 0.96);
+        this.flaTopPyro2Tip = drawBumpPlatePyroSlotAndProbe(angPyro2, 0.72, 1.00);
+
+        // 4. 12 o'clock (Top) Twin Pivoting Curved Lift Arms (11) + 4× Support Pins (12) + Drive Base (13) per US20230047855A1 FIG. 5!
+        //    - Two symmetric swan-neck curved arms hinged at 12 o'clock Drive Base (13)
+        //    - Process (isArmUpTop === false): Arms pivot OUTWARD (退避) clear of wafer heating zone!
+        //    - Transfer (isArmUpTop === true): Arms pivot INWARD beneath wafer (solid amber) with 4× Support Pins (12)
+        //      lifting the 780 µm wafer off the stationary Bump Plate, with faint dashed ghost showing retracted park position!
+        const pivotY = c.cy - c.rad - 2.0;
+        const drawFig5CurvedArm = (sideSign, swingDeg, isGhost, isActive) => {
+          const pvX = c.cx + sideSign * 4.8;
+          const rotRad = (sideSign * -swingDeg * Math.PI) / 180.0; // Positive swingDeg opens OUTWARD!
+          // Local coordinates relative to (pvX, pivotY), extending downward (+y) across the wafer per FIG. 5
+          const L = c.rad * 1.56;
+          const wR = waferR;
+          const pts = [
+            [0, 0],
+            [sideSign * (wR * 0.14), L * 0.28],
+            [sideSign * (wR * 0.66), L * 0.44],
+            [sideSign * (wR * 0.72), L * 0.68],
+            [sideSign * (wR * 0.52), L * 0.88],
+            [sideSign * (wR * 0.34), L * 0.99]
+          ];
+          // Two Support Pins (12) on each curved arm: waist pin (~64% length) + tip pin (~97% length)
+          const pinLocals = [
+            [sideSign * (wR * 0.68), L * 0.65],
+            [sideSign * (wR * 0.36), L * 0.97]
+          ];
+          ctx.save();
+          ctx.translate(pvX, pivotY);
+          ctx.rotate(rotRad);
+          if (isGhost) {
+            ctx.setLineDash([3.0, 2.6]);
+            ctx.strokeStyle = 'rgba(203, 213, 225, 0.34)';
+            ctx.lineWidth = 1.6;
+          } else {
+            ctx.strokeStyle = isActive ? '#fbbf24' : 'rgba(203, 213, 225, 0.78)';
+            ctx.lineWidth = isActive ? 3.2 : 2.3;
+          }
+          ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
+          ctx.beginPath();
+          ctx.moveTo(pts[0][0], pts[0][1]);
+          ctx.bezierCurveTo(pts[1][0], pts[1][1], pts[2][0], pts[2][1], pts[3][0], pts[3][1]);
+          ctx.bezierCurveTo(pts[3][0], L * 0.80, pts[4][0], pts[4][1], pts[5][0], pts[5][1]);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          for (const [px, py] of pinLocals) {
+            if (isGhost) {
+              ctx.strokeStyle = 'rgba(203, 213, 225, 0.38)';
+              ctx.lineWidth = 0.8;
+              ctx.beginPath();
+              ctx.arc(px, py, 1.9, 0, Math.PI * 2);
+              ctx.stroke();
+            } else {
+              ctx.fillStyle = isActive ? '#fef08a' : '#e2e8f0';
+              ctx.strokeStyle = isActive ? '#b45309' : '#334155';
+              ctx.lineWidth = isActive ? 1.15 : 0.9;
+              ctx.beginPath();
+              ctx.arc(px, py, isActive ? 2.6 : 1.9, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.stroke();
+            }
+          }
+          ctx.restore();
+        };
+
+        ctx.save();
+        // Clip arms cleanly inside outer chamber circle
+        ctx.beginPath();
+        ctx.arc(c.cx, c.cy, c.rad + 1.0, 0, Math.PI * 2);
+        ctx.clip();
+        if (isArmUpTop) {
+          // Faint dashed retracted park position (swung outward 14°) + bright solid active inward position (0°)
+          drawFig5CurvedArm(-1, 14.0, true, false);
+          drawFig5CurvedArm(1, 14.0, true, false);
+          drawFig5CurvedArm(-1, 0.0, false, true);
+          drawFig5CurvedArm(1, 0.0, false, true);
+        } else {
+          // Process state: arms swung OUTWARD (14°) parked away from wafer center!
+          drawFig5CurvedArm(-1, 14.0, false, false);
+          drawFig5CurvedArm(1, 14.0, false, false);
+        }
+        ctx.restore();
+
+        // 5. Stationary 300 mm Silicon Wafer Perimeter (amber highlight when lifted by Single-Side Lift Arm; 0 RPM)
+        if (isArmUpTop) {
+          ctx.strokeStyle = 'rgba(251, 191, 36, 0.50)';
+          ctx.lineWidth = 4.2;
+          ctx.beginPath();
+          ctx.arc(c.cx, c.cy, waferR + 1.0, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        ctx.strokeStyle = isArmUpTop ? '#fde047' : (flashI > 0.08 ? 'rgba(255, 255, 255, 0.96)' : 'rgba(254, 240, 138, 0.90)');
+        ctx.lineWidth = isArmUpTop ? 2.1 : 1.8;
         ctx.beginPath();
         ctx.arc(c.cx, c.cy, waferR, 0, Math.PI * 2);
         ctx.stroke();
 
-        // Static orientation notch at 6 o'clock
+        // Static orientation notch at 6 o'clock (0 RPM)
         ctx.fillStyle = '#fef08a';
         ctx.beginPath();
         ctx.arc(c.cx, c.cy + waferR - 3.5, 2.8, 0, Math.PI * 2);
@@ -1651,55 +1959,41 @@
         ctx.lineWidth = 0.9;
         ctx.stroke();
 
-        // 4. Discrete Quartz Susceptor Support Pin markers (subtle translucent dots on outer susceptor collar)
-        const pinRingR = 0.5 * (waferR + suscR);
-        for (const deg of [45, 135, 225, 315]) {
-          const rad = (deg * Math.PI) / 180;
-          const px = c.cx + Math.cos(rad) * pinRingR;
-          const py = c.cy - Math.sin(rad) * pinRingR;
-          ctx.fillStyle = '#e0f2fe';
-          ctx.strokeStyle = '#0369a1';
-          ctx.lineWidth = 1.0;
-          ctx.beginPath();
-          ctx.arc(px, py, 2.5, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.stroke();
+        // When Single-Side Lift Arm is raised: emerald Robot Transfer arrows entering from Left 9 o'clock Gate Valve
+        if (isArmUpTop) {
+          const rX0 = c.cx - c.rad * 1.04;
+          const rX1 = c.cx - c.rad * 0.34;
+          for (const dyOff of [-10, 10]) {
+            const ay = c.cy + dyOff;
+            ctx.strokeStyle = 'rgba(15, 23, 42, 0.78)';
+            ctx.lineWidth = 3.2;
+            ctx.beginPath(); ctx.moveTo(rX0 + 4, ay); ctx.lineTo(rX1 - 4, ay); ctx.stroke();
+            ctx.strokeStyle = '#34d399';
+            ctx.lineWidth = 1.65;
+            ctx.beginPath(); ctx.moveTo(rX0 + 4, ay); ctx.lineTo(rX1 - 4, ay); ctx.stroke();
+            ctx.fillStyle = '#34d399';
+            ctx.beginPath(); ctx.moveTo(rX1, ay); ctx.lineTo(rX1 - 5.5, ay - 3.0); ctx.lineTo(rX1 - 5.5, ay + 3.0); ctx.closePath(); ctx.fill();
+            ctx.beginPath(); ctx.moveTo(rX0, ay); ctx.lineTo(rX0 + 5.5, ay - 3.0); ctx.lineTo(rX0 + 5.5, ay + 3.0); ctx.closePath(); ctx.fill();
+          }
         }
 
-        // 5. Stationary status badge inside wafer center (explicitly 0 RPM — NO rotation arrow!)
+        // 6. Stationary status badge inside wafer center (0 RPM)
         ctx.font = '700 8.0px "SF Mono", "JetBrains Mono", monospace';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.strokeStyle = 'rgba(15, 23, 42, 0.85)';
         ctx.lineWidth = 2.6;
-        const statTxt = '0 RPM · 靜止';
+        const statTxt = isArmUpTop ? '▲ Lift Arm 抬起' : '0 RPM · 靜止';
         ctx.strokeText(statTxt, c.cx, c.cy);
-        ctx.fillStyle = flashI > 0.08 ? '#e0f2fe' : '#fef08a';
+        ctx.fillStyle = isArmUpTop ? '#fde047' : (flashI > 0.08 ? '#e0f2fe' : '#fef08a');
         ctx.fillText(statTxt, c.cx, c.cy);
 
-        // 6. Left 9 o'clock Multi-Hole Inlet Buffer Arc & Right 3 o'clock Opposite ATM Exhaust Arc
-        const inArcRad = (s.flaInletArcDeg || 30) * (Math.PI / 180);
-        const exArcRad = (s.exhaustArcDeg || 24) * (Math.PI / 180);
-        ctx.strokeStyle = '#38bdf8';
-        ctx.lineWidth = 4.0;
-        ctx.beginPath();
-        ctx.arc(c.cx, c.cy, c.rad, Math.PI - inArcRad, Math.PI + inArcRad);
-        ctx.stroke();
-
-        // Multi-hole supply orifice dots along left 9 o'clock inlet arc (US8229290B2)
-        const nArcHoles = 7;
-        ctx.fillStyle = '#e0f2fe';
-        for (let hk = 0; hk < nArcHoles; hk++) {
-          const a = Math.PI - inArcRad + ((hk + 0.5) / nArcHoles) * (2 * inArcRad);
-          ctx.beginPath();
-          ctx.arc(c.cx + Math.cos(a) * c.rad, c.cy + Math.sin(a) * c.rad, 1.35, 0, Math.PI * 2);
-          ctx.fill();
-        }
-
+        // 7. Left 9 o'clock Gate-Valve-Side ATM Exhaust Arc (purple)
+        const exArcRad = (s.exhaustArcDeg || 26) * (Math.PI / 180);
         ctx.strokeStyle = '#a78bfa';
         ctx.lineWidth = 4.0;
         ctx.beginPath();
-        ctx.arc(c.cx, c.cy, c.rad, -exArcRad, exArcRad);
+        ctx.arc(c.cx, c.cy, c.rad, Math.PI - exArcRad, Math.PI + exArcRad);
         ctx.stroke();
 
         ctx.restore();
@@ -4421,77 +4715,140 @@
         return;
       }
 
-      // SCREEN LA-3000-F Top-Down Annotations
+      // SCREEN LA-3000-U (v102) Top-Down Annotations
       if (isScreenFlaAnn) {
+        const isArmUpAnnT = !!(s.liftArmRaised || (s.params && s.params.liftPinsRaised));
         const fla = s.flaThermalModel ? s.flaThermalModel.getState() : null;
-        const phaseId = fla ? fla.phaseId : 'preheat';
-        const flaPillTxt = phaseId === 'flash'
-          ? `⚡ Flash ${fla.pulseWidthMs.toFixed(1)}ms · ${Math.round(fla.T_peak_surface)}°C`
-          : `Preheat ${Math.round(fla ? fla.T_preheat : 450)}°C → Peak ${Math.round(fla ? fla.T_peak_surface : 1150)}°C`;
+        const phaseId = isArmUpAnnT ? 'transfer' : (fla ? fla.phaseId : 'preheat');
+        const flaPillTxt = isArmUpAnnT
+          ? (cw >= 560 ? '▲ 12點 Lift Arm 頂起晶圓 · Bump Plate 固定' : '▲ Lift Arm 頂起晶圓')
+          : (phaseId === 'flash'
+            ? `⚡ Flash ${fla.pulseWidthMs.toFixed(1)}ms · ${Math.round(fla.T_peak_surface)}°C`
+            : `Preheat ${Math.round(fla ? fla.T_preheat : 450)}°C → Peak ${Math.round(fla ? fla.T_peak_surface : 1150)}°C`);
         ctx.font = '700 8.0px "SF Mono", "JetBrains Mono", monospace';
         const fpw = ctx.measureText(flaPillTxt).width + 10;
-        ctx.fillStyle = phaseId === 'flash' ? '#e0f2fe' : '#fff7ed';
-        ctx.strokeStyle = phaseId === 'flash' ? '#0284c7' : '#d97706';
-        ctx.lineWidth = 1;
+        ctx.fillStyle = isArmUpAnnT ? '#fffbeb' : (phaseId === 'flash' ? '#e0f2fe' : '#fff7ed');
+        ctx.strokeStyle = isArmUpAnnT ? '#d97706' : (phaseId === 'flash' ? '#0284c7' : '#d97706');
+        ctx.lineWidth = isArmUpAnnT ? 1.2 : 1;
         this.roundRect(ctx, cw - fpw - 6, 5, fpw, 17, 2);
         ctx.fill();
         ctx.stroke();
-        ctx.fillStyle = phaseId === 'flash' ? '#0369a1' : '#b45309';
+        ctx.fillStyle = isArmUpAnnT ? '#b45309' : (phaseId === 'flash' ? '#0369a1' : '#b45309');
         ctx.textAlign = 'right';
         ctx.fillText(flaPillTxt, cw - 11, 14);
 
-        // LEFT (9 o'clock): Inlet Buffer + Multi-Hole Supply + Gate Valve
-        const leftInHalfH = this.flaTopInHalfH || (c.rad * 0.48);
-        const leftLblX = Math.max(46, Math.min(c.cx - c.rad - 24, (this.flaTopLeftEdgeX || (c.cx - c.rad - 36)) + 14));
-        ctx.textAlign = 'center';
+        const halfSlm = (s.params.carrierFlowSlm * 0.5).toFixed(1);
+
+        // 1. 10 o'clock (Upper-Left) Flush Chamber-Wall Gas Inlet Port #1 (NO protruding pipe, blows straight onto Gas Ring!)
+        const tip10 = this.flaTopGas10Tip || { tipX: c.cx - c.rad * 0.96, tipY: c.cy - c.rad * 0.54 };
+        ctx.textAlign = 'right';
         ctx.fillStyle = '#0369a1';
-        ctx.font = '700 8.4px "Helvetica Neue", "Inter", sans-serif';
-        ctx.fillText('Inlet Buffer', leftLblX, c.cy - leftInHalfH - 22);
-        ctx.font = '600 7.4px "Helvetica Neue", "Inter", sans-serif';
-        ctx.fillStyle = '#334155';
-        ctx.fillText('多孔供氣 N₂', leftLblX, c.cy - leftInHalfH - 11);
-        ctx.font = '600 7.9px "SF Mono", "JetBrains Mono", monospace';
+        ctx.font = '700 7.7px "Helvetica Neue", "Inter", sans-serif';
+        ctx.fillText('進氣孔 1 (10點 · 直吹)', Math.max(84, tip10.tipX - 5), Math.max(30, tip10.tipY - 6));
+        ctx.font = '600 7.2px "SF Mono", "JetBrains Mono", monospace';
         ctx.fillStyle = '#111827';
-        ctx.fillText(`${s.params.carrierFlowSlm.toFixed(1)} SLM`, leftLblX, c.cy + leftInHalfH + 12);
-        ctx.fillStyle = '#475569';
-        ctx.fillText('Gate Valve', leftLblX, c.cy + leftInHalfH + 23);
+        ctx.fillText(`50% · ${halfSlm} SLM`, Math.max(84, tip10.tipX - 5), Math.max(40, tip10.tipY + 4));
 
-        // RIGHT (3 o'clock): Opposite ATM Exhaust
-        const rightExhHalfH = this.flaTopExhHalfH || (c.rad * 0.40);
-        const rightLblX = Math.min(cw - 44, Math.max(c.cx + c.rad + 26, (this.flaTopRightEdgeX || (c.cx + c.rad + 32)) - 12));
-        ctx.textAlign = 'center';
+        // 2. Diagonal 4 o'clock (Lower-Right, 180° opposite) Flush Chamber-Wall Gas Inlet Port #2
+        const tip4 = this.flaTopGas4Tip || { tipX: c.cx + c.rad * 0.96, tipY: c.cy + c.rad * 0.54 };
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#0369a1';
+        ctx.font = '700 7.7px "Helvetica Neue", "Inter", sans-serif';
+        ctx.fillText('進氣孔 2 (4點對角 · 直吹)', Math.min(cw - 92, tip4.tipX + 5), tip4.tipY - 4);
+        ctx.font = '600 7.2px "SF Mono", "JetBrains Mono", monospace';
+        ctx.fillStyle = '#111827';
+        ctx.fillText(`180° · ${halfSlm} SLM`, Math.min(cw - 92, tip4.tipX + 5), tip4.tipY + 6);
+
+        // 3. 12 o'clock (Top) Single-Side Lift Arm label placed cleanly beside the 12 o'clock actuator housing!
+        const b12 = this.flaTopLift12Box || { x: c.cx - 8, y: c.cy - c.rad - 18, w: 16, h: 14 };
+        ctx.textAlign = 'left';
+        ctx.fillStyle = isArmUpAnnT ? '#b45309' : '#334155';
+        ctx.font = '700 7.8px "Helvetica Neue", "Inter", sans-serif';
+        ctx.fillText(
+          isArmUpAnnT ? '▲ Lift Arm 11/12 (12點 · 旋入頂起)' : 'Lift Arm 11/12 (12點 · 擺開退避)',
+          b12.x + b12.w + 5,
+          Math.max(29, b12.y + b12.h * 0.5)
+        );
+
+        // 3b. Pyro 1 (220 -> slot 78, ~11 o'clock) & Pyro 2 (230 -> slot 73, ~5 o'clock) per US9390947B2 FIG. 4!
+        if (this.flaTopPyro1Tip) {
+          ctx.textAlign = 'right';
+          ctx.fillStyle = '#1d4ed8';
+          ctx.font = '700 7.1px "SF Mono", "JetBrains Mono", monospace';
+          ctx.fillText('Pyro 1 (220→槽78)', Math.max(88, this.flaTopPyro1Tip.tipX - 2), Math.max(28, this.flaTopPyro1Tip.tipY - 2));
+        }
+        if (this.flaTopPyro2Tip) {
+          ctx.textAlign = 'left';
+          ctx.fillStyle = '#1d4ed8';
+          ctx.font = '700 7.1px "SF Mono", "JetBrains Mono", monospace';
+          ctx.fillText('Pyro 2 (230→槽73)', Math.min(cw - 88, this.flaTopPyro2Tip.tipX + 2), Math.min(ch - 26, this.flaTopPyro2Tip.tipY + 2));
+        }
+
+        // 4. 9 o'clock (Left): Gate Valve & Gate-Valve-Side ATM Exhaust
+        const leftExhHalfH = this.flaTopExhHalfH || (c.rad * 0.44);
+        const leftLblX = Math.max(72, (this.flaTopLeftEdgeX || (c.cx - c.rad - 36)) - 4);
+        ctx.textAlign = 'right';
         ctx.fillStyle = '#5b21b6';
-        ctx.font = '700 8.4px "Helvetica Neue", "Inter", sans-serif';
-        ctx.fillText('ATM Exhaust', rightLblX, c.cy - rightExhHalfH - 21);
-        ctx.font = '600 7.4px "Helvetica Neue", "Inter", sans-serif';
-        ctx.fillStyle = '#475569';
-        ctx.fillText('對側排氣 (3時)', rightLblX, c.cy - rightExhHalfH - 10);
-        ctx.font = '600 8.0px "SF Mono", "JetBrains Mono", monospace';
-        ctx.fillStyle = '#047857';
-        ctx.fillText(`${Math.round(s.getEffectivePressureTorr())}T ATM`, rightLblX, c.cy + rightExhHalfH + 12);
-        ctx.fillStyle = '#475569';
-        ctx.fillText('低氧 N₂', rightLblX, c.cy + rightExhHalfH + 23);
-
-        // On-circle Susceptor label along top arc
-        const suscMidR = c.rad * (0.5 * (s.Rwafer + (s.Rsusceptor || 0.163)) / s.R);
+        ctx.font = '700 7.9px "Helvetica Neue", "Inter", sans-serif';
+        ctx.fillText('Gate Valve 側排氣 (9點)', leftLblX, c.cy + leftExhHalfH + 6);
+        const gTop = Number.isFinite(s.params.gaugePressureTorr) ? s.params.gaugePressureTorr : 1.5;
+        const kPaTop = (gTop * 101.325 / 760.0).toFixed(2);
         ctx.font = '700 7.4px "SF Mono", "JetBrains Mono", monospace';
-        ctx.textAlign = 'center';
-        ctx.strokeStyle = 'rgba(15, 23, 42, 0.85)';
+        ctx.fillStyle = '#047857';
+        ctx.fillText(`+${kPaTop} kPa (+${gTop.toFixed(1)}T)`, leftLblX, c.cy + leftExhHalfH + 17);
+        ctx.font = '600 6.9px "SF Mono", "JetBrains Mono", monospace';
+        ctx.fillStyle = '#475569';
+        ctx.fillText(`${s.getEffectivePressureTorr().toFixed(1)}T Abs`, leftLblX, c.cy + leftExhHalfH + 27);
+
+        // Crisp external callout pill pointing directly to the 360° Annular Gas Ring OUTSIDE Bump Plate at ~2 o'clock!
+        const grAng = (-26.0 * Math.PI) / 180.0;
+        const grTargetR = this.flaTopGasRingMidR || (c.rad - 12);
+        const grRingX = c.cx + Math.cos(grAng) * grTargetR;
+        const grRingY = c.cy + Math.sin(grAng) * grTargetR;
+        const grPillX = Math.min(cw - 88, c.cx + Math.cos(grAng) * (c.rad + 14));
+        const grPillY = Math.max(44, c.cy + Math.sin(grAng) * (c.rad + 12));
+        const grTxt = '金屬多孔 Gas Ring';
+        ctx.font = '700 7.0px "Helvetica Neue", "Inter", sans-serif';
+        const grTw = ctx.measureText(grTxt).width + 6;
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.90)';
         ctx.lineWidth = 2.4;
-        ctx.strokeText('Susceptor', c.cx, c.cy - suscMidR);
+        ctx.beginPath(); ctx.moveTo(grRingX, grRingY); ctx.lineTo(grPillX, grPillY); ctx.stroke();
+        ctx.strokeStyle = '#334155';
+        ctx.lineWidth = 1.05;
+        ctx.beginPath(); ctx.moveTo(grRingX, grRingY); ctx.lineTo(grPillX, grPillY); ctx.stroke();
+        ctx.fillStyle = 'rgba(248, 250, 252, 0.96)';
+        ctx.strokeStyle = '#334155';
+        ctx.lineWidth = 0.9;
+        this.roundRect(ctx, grPillX - 1, grPillY - 6.0, grTw, 12.0, 2.0);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#1e293b';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(grTxt, grPillX + 2.0, grPillY + 0.3);
+
+        const bpMidR = c.rad * (0.5 * (s.Rwafer + (s.Rsusceptor || 0.159)) / s.R);
+        ctx.strokeText('Quartz Bump Plate (固定不動)', c.cx, c.cy + bpMidR + 6.5);
         ctx.fillStyle = '#e0f2fe';
-        ctx.fillText('Susceptor', c.cx, c.cy - suscMidR);
+        ctx.fillText('Quartz Bump Plate (固定不動)', c.cx, c.cy + bpMidR + 6.5);
 
         // Bottom caption strictly BELOW circle
         const botY1 = Math.min(ch - 18, c.cy + c.rad + 14);
         const botY2 = Math.min(ch - 6, botY1 + 12);
         ctx.textAlign = 'center';
         ctx.fillStyle = '#0369a1';
-        ctx.font = '700 8.0px "Helvetica Neue", "Inter", sans-serif';
-        ctx.fillText('上方縱向平行氙氣閃光燈陣列 (與剖面圓形燈管截面幾何一致) · 0 RPM 靜止', c.cx, botY1);
-        ctx.fillStyle = '#4b5563';
-        ctx.font = '500 7.8px "Helvetica Neue", "Inter", sans-serif';
-        ctx.fillText('左進氣緩衝多孔供氣 → 水平跨晶圓 → 右對側常壓排氣 (依 US8229290B2 常壓低氧 N₂ 建模)', c.cx, botY2);
+        ctx.font = '700 7.8px "Helvetica Neue", "Inter", sans-serif';
+        ctx.fillText('SCREEN LA-3000-U · Bump Plate 固定不動 · 12點位置單側 Lift Arm 頂起晶圓 · 0 RPM', c.cx, botY1, Math.max(180, cw - 12));
+        ctx.fillStyle = isArmUpAnnT ? '#b45309' : '#4b5563';
+        ctx.font = isArmUpAnnT ? '700 7.5px "Helvetica Neue", "Inter", sans-serif' : '500 7.5px "Helvetica Neue", "Inter", sans-serif';
+        ctx.fillText(
+          isArmUpAnnT
+            ? '▲ Bump Plate 固定不動 · 12點單側 Lift Arm 頂起晶圓 · Robot 由 9點 Gate Valve 取放'
+            : '同環 Gas Ring 10點與4點對角雙進氣 (50%/50%) 均壓供氣 → 9點 Gate Valve 側常壓排氣',
+          c.cx,
+          botY2,
+          Math.max(180, cw - 12)
+        );
         ctx.restore();
         return;
       }

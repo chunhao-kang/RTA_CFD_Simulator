@@ -1,6 +1,6 @@
 /**
  * 1D Depth-Resolved Millisecond Flash Lamp Anneal (FLA) Thermal Conduction Model
- * for SCREEN LA-3000-F 300 mm Xenon Flash Lamp Annealer.
+ * for SCREEN LA-3000-U 300 mm Xenon Flash Lamp Annealer.
  *
  * Physical Sub-Models:
  *   1. Two-Stage Separated Heating Architecture (per US7381928B2, US9437456B2, US20180337076A1, SCREEN 2015 JTG):
@@ -39,10 +39,10 @@
 
   const DEFAULT_CONFIG = {
     waferDiaMm: 300.0,
-    waferThickUm: 775.0,          // Standard 300 mm silicon wafer thickness [µm]
+    waferThickUm: 780.0,          // Standard 300 mm silicon wafer thickness [780 µm]
     surfaceFineEndUm: 150.0,      // High-resolution surface layer upper bound [µm]
     nSurfaceCells: 48,            // Fine cells in 0–150 µm
-    nBulkCells: 28,               // Stretched cells in 150–775 µm
+    nBulkCells: 28,               // Stretched cells in 150–780 µm
     rhoSi: 2329.0,                // Crystalline silicon density [kg/m^3]
 
     // Adjustable FLA process parameters

@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>300mm RTA / RTP / DSA / Pyra / Helios / FLA / Veeco LSA101® — 2D Coupled CFD Solver (v101)</title>
-  <link rel="stylesheet" href="styles.css?v=101" />
+  <title>300mm RTA / RTP / DSA / Pyra / Helios / FLA / Veeco LSA101® — 2D Coupled CFD Solver (v105)</title>
+  <link rel="stylesheet" href="styles.css?v=105" />
 </head>
 <body>
   <div class="app-shell">
@@ -516,7 +516,7 @@
           <p id="heliosAssumptionsNote" class="hint-text helios-assumptions-note">依實機確認之 WO2009109896A1（Fig. 1–6）與 US6752625B1（6×60° 分片薄型 SiC 環）結構繪製：上下單層同方向平行線性鹵素燈陣列 (18/19)、多孔石英分氣板 (36)、開口 Collar Ring (38)、折彎壓扁 TGF 管 (40)、右側多層分區多孔側進氣板 (26/60/61)、下方中心軸承旋轉 Wafer Tray (22/32)、6 片各 60° 薄型 SiC Guide Ring / HotShield™（與晶圓同級厚度、內緣以非接觸微間隙微幅覆蓋晶圓最外緣、薄片下方完全空開，重疊寬度與微間隙採示意／離散化設定；下方支撐結構未揭露，採懸空示意不臆測繪製）與左側門端常壓背壓排氣 (14)。Lower Quartz (7) 正中央上方不貫穿中心軸承盲孔／凹座，內置 Cage / Ball 軸承承載 Ø~10 mm Wafer Tray 中心軸心旋轉，下石英壁底面保持完整氣密。註：Ripple™ Pyrometer（Wafer Pyro + Lamp Pyro，安裝位置未揭露）波段／數量與頂針機構未公開，不套用 AMAT 三頂針升降。</p>
         </section>
 
-        <!-- 6 (SCREEN LA-3000-F Mode). Xenon Flash Lamp Annealer Two-Stage Controls -->
+        <!-- 6 (SCREEN LA-3000-U Mode). Xenon Flash Lamp Annealer Two-Stage Controls -->
         <section id="flaControlSection" class="panel-section fla-section hidden">
           <div class="section-title">
             <span>6. 氙氣閃光與預熱 · FLA Pulse</span>
@@ -591,7 +591,7 @@
           </div>
 
           <div id="flaInfoLine" class="mwbc-info-line mono">Preheat 450°C → Peak 1150°C · 背面 452°C · z₅₀ 112µm</div>
-          <p id="flaAssumptionsNote" class="hint-text fla-assumptions-note">查證與未揭露註記：① 量產機腔壓與氣體流量未揭露，依 US8229290B2 以常壓低氧 N₂ 氣氛建模；② 預設下方鹵素燈輔助預熱＋石英 Susceptor（2015 SCREEN 簡報 / US20180337076A1），早期 2003 報導與專利（US7381928B2）為加熱盤，實機配置待確認；③ LA-3000-F 實機測溫配置未揭露（專利參考 US20050063448A1 導光棒熱量計 / US20180337076A1 背面輻射溫度計）；④ 圖庫採用 SCREEN LA 系列（LA-3100）官方產品主圖；LA-3000-F 原廠圖 URL 未公開。</p>
+          <p id="flaAssumptionsNote" class="hint-text fla-assumptions-note">SCREEN LA-3000-U 實機架構與註記：① 780 µm 晶圓（0 RPM 靜止）背面由透明石英凸點板（Quartz Bump Plate）微凸點承載，並由 12 點鐘位置單側 Lift Arm 升降對齊 9 點鐘 Gate Valve 傳片；② 上方內周環形 Gas Ring 進氣端位於 10 點鐘與對角 4 點鐘（180° 雙點各 50% 常壓低氧 N₂），統一由 9 點鐘 Gate Valve 側常壓排氣；③ 實機測溫配置未揭露（參考 US20050063448A1 / US20180337076A1 / US12751237）；④ 圖庫採用 SCREEN LA 系列（LA-3100）官方產品主圖。</p>
         </section>
 
         <!-- 6 (Veeco LSA101® Mode). Pure Single-Beam Rofin CO2 10.6 µm Open ATM Laser Spike Anneal Controls -->
@@ -965,14 +965,14 @@
           </div>
         </section>
 
-        <!-- SCREEN LA-3000-F Xenon Flash Lamp Annealer Telemetry Strip (Shown ONLY for screen_la3000_300) -->
-        <section id="flaKpiStrip" class="fla-kpi-strip hidden" aria-label="SCREEN LA-3000-F Xenon Flash Lamp Annealer Telemetry">
+        <!-- SCREEN LA-3000-U Xenon Flash Lamp Annealer Telemetry Strip (Shown ONLY for screen_la3000_300) -->
+        <section id="flaKpiStrip" class="fla-kpi-strip hidden" aria-label="SCREEN LA-3000-U Xenon Flash Lamp Annealer Telemetry">
           <div class="fla-kpi-card" title="下方輔助預熱平台（200–600°C）與上方氙氣閃光表層峰溫">
             <div class="kpi-label">表層峰溫 · 下方預熱</div>
             <div id="flaKpiPeak" class="kpi-value mono">1150 °C</div>
             <div id="flaKpiPreheatSub" class="kpi-sub mono">預熱 450°C · 溫升 +700°C</div>
           </div>
-          <div class="fla-kpi-card" title="閃光峰值時刻之晶圓正面（0 µm）與背面（775 µm）溫差，展現毫秒表層加熱特性">
+          <div class="fla-kpi-card" title="閃光峰值時刻之晶圓正面（0 µm）與背面（780 µm）溫差，展現毫秒表層加熱特性">
             <div class="kpi-label">正背面溫差 ΔT_FB</div>
             <div id="flaKpiDeltaT" class="kpi-value mono">698 °C</div>
             <div id="flaKpiBacksideSub" class="kpi-sub mono">背面 452°C · 本體自淬冷</div>
@@ -982,10 +982,10 @@
             <div id="flaKpiPulse" class="kpi-value mono">Single · 0.8 ms</div>
             <div id="flaKpiEnergySub" class="kpi-sub mono">27.0 J/cm² · 33.8 kW/cm²</div>
           </div>
-          <div class="fla-kpi-card" title="表層 50% 溫升熱擴散深度 z₅₀（遠小於 775 µm 矽晶圓厚度）">
+          <div class="fla-kpi-card" title="表層 50% 溫升熱擴散深度 z₅₀（遠小於 780 µm 矽晶圓厚度）">
             <div class="kpi-label">熱擴散深度 z₅₀</div>
             <div id="flaKpiDepth" class="kpi-value mono">112 µm</div>
-            <div id="flaKpiDepthSub" class="kpi-sub mono">10%深 280µm / 厚 775µm</div>
+            <div id="flaKpiDepthSub" class="kpi-sub mono">10%深 280µm / 厚 780µm</div>
           </div>
           <div class="fla-kpi-card" title="即時視覺閃光週期狀態（Preheat Hold → Flash Fire → Self-Quench）與常壓低氧 N₂ 氣氛">
             <div class="kpi-label">閃光狀態 · 常壓 N₂</div>
@@ -1186,16 +1186,17 @@
         <div class="tg-title-wrap">
           <h2 id="toolGalleryTitle" class="tg-title">機台圖庫 · RTP / DSA / FLA / LSA Chamber Gallery</h2>
           <span id="toolGalleryCount" class="tg-count mono">7 / 7 台機台</span>
+          <div id="toolGalleryTabs" class="tg-tabs" role="tablist" aria-label="機台圖庫檢視切換">
+            <button type="button" id="btnTgTabGrid" class="tg-tab active" role="tab" aria-selected="true" data-tab="grid">機台總覽</button>
+            <button type="button" id="btnTgTabRefs" class="tg-tab" role="tab" aria-selected="false" data-tab="refs">參考專利與原廠文件</button>
+          </div>
         </div>
         <button type="button" id="btnCloseToolGallery" class="tg-close-btn" aria-label="關閉機台圖庫" title="關閉 (Esc)">✕</button>
       </div>
 
-      <div class="tg-controls">
-        <div id="toolGalleryFilters" class="tg-filters" role="group" aria-label="機台廠牌與架構篩選"></div>
-      </div>
-
       <div class="tg-body">
         <div id="toolGalleryGrid" class="tg-grid"></div>
+        <div id="toolGalleryRefs" class="tg-refs hidden"></div>
         <div id="toolGalleryEmpty" class="tg-empty hidden">
           <p class="tg-empty-text">查無符合篩選條件的機台。</p>
           <button type="button" id="btnResetToolFilters" class="btn">重設篩選條件</button>
@@ -1205,19 +1206,19 @@
   </div>
 
   <!-- Scripts loaded in clean dependency order (works over both HTTP and direct file://) -->
-  <script src="js/constants.js?v=101"></script>
-  <script src="js/colormaps.js?v=101"></script>
-  <script src="js/thermalModel.js?v=101"></script>
-  <script src="js/dsaThermalModel.js?v=101"></script>
-  <script src="js/pyraThermalModel.js?v=101"></script>
-  <script src="js/heliosThermalModel.js?v=101"></script>
-  <script src="js/flaThermalModel.js?v=101"></script>
-  <script src="js/lsaThermalModel.js?v=101"></script>
-  <script src="js/solver.js?v=101"></script>
-  <script src="js/topSolver.js?v=101"></script>
-  <script src="js/renderer.js?v=101"></script>
-  <script src="js/topRenderer.js?v=101"></script>
-  <script src="js/charts.js?v=101"></script>
-  <script src="js/app.js?v=101"></script>
+  <script src="js/constants.js?v=105"></script>
+  <script src="js/colormaps.js?v=105"></script>
+  <script src="js/thermalModel.js?v=105"></script>
+  <script src="js/dsaThermalModel.js?v=105"></script>
+  <script src="js/pyraThermalModel.js?v=105"></script>
+  <script src="js/heliosThermalModel.js?v=105"></script>
+  <script src="js/flaThermalModel.js?v=105"></script>
+  <script src="js/lsaThermalModel.js?v=105"></script>
+  <script src="js/solver.js?v=105"></script>
+  <script src="js/topSolver.js?v=105"></script>
+  <script src="js/renderer.js?v=105"></script>
+  <script src="js/topRenderer.js?v=105"></script>
+  <script src="js/charts.js?v=105"></script>
+  <script src="js/app.js?v=105"></script>
 </body>
 </html>

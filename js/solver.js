@@ -189,7 +189,7 @@
       }
       if (this.params.chamberId === 'vulcan_300') this.params.lowerPurgeSlm = 0;
       this.params.slitValveType = C.normalizeSlitValveType(this.params.slitValveType, initCh.slitValveType);
-      this.params.liftPinsRaised = !!((initCh.hasLiftPins || initCh.hasRingTilt) && this.params.liftPinsRaised);
+      this.params.liftPinsRaised = !!((initCh.hasLiftPins || initCh.hasRingTilt || initCh.hasLiftArm) && this.params.liftPinsRaised);
       if (this.params.thermalModel) delete this.params.thermalModel;
       if (this.params.dsaThermalModel) delete this.params.dsaThermalModel;
       if (this.params.pyraThermalModel) delete this.params.pyraThermalModel;
@@ -713,14 +713,24 @@
     }
 
     /**
-     * Query structured Lift Pins & Guide Ring Tilt configuration and live state for external inspection & verification.
+     * External getter indicating whether SCREEN LA-3000-U single-side Lift Arm is currently raised for wafer transfer.
+     */
+    get liftArmRaised() {
+      const ch = this.getChamber();
+      return !!(ch && ch.hasLiftArm && this.params.liftPinsRaised);
+    }
+
+    /**
+     * Query structured Lift Pins, Guide Ring Tilt & LA-3000-U Single-Side Lift Arm configuration and live state.
      */
     getLiftPinState() {
       const ch = this.getChamber();
       const supported = !!(ch && ch.hasLiftPins);
       const hasRingTilt = !!(ch && ch.hasRingTilt);
+      const hasLiftArm = !!(ch && ch.hasLiftArm);
       const raised = supported && !!this.params.liftPinsRaised;
       const ringTiltRaised = hasRingTilt && !!this.params.liftPinsRaised;
+      const liftArmRaised = hasLiftArm && !!this.params.liftPinsRaised;
       const count = supported ? (ch.liftPinCount || 3) : 0;
       const pcrMm = supported ? (ch.liftPinPcrMm !== undefined ? ch.liftPinPcrMm : 95.0) : 0;
       const diaMm = supported ? (ch.liftPinDiaMm !== undefined ? ch.liftPinDiaMm : 3.2) : 0;
@@ -734,9 +744,11 @@
         hasLiftPins: supported,
         hasRingTilt,
         ringTiltRaised,
+        hasLiftArm,
+        liftArmRaised,
         raised,
         liftPinsRaised: raised,
-        mode: (raised || ringTiltRaised) ? 'raised' : 'retracted',
+        mode: (raised || ringTiltRaised || liftArmRaised) ? 'raised' : 'retracted',
         count,
         liftPinCount: count,
         pcrMm,
@@ -750,7 +762,7 @@
         shadowPinCount: hasShadowRing ? (ch.shadowPinCount || 3) : 0,
         shadowPinPcrMm: hasShadowRing ? (ch.shadowPinPcrMm || 158.0) : 0,
         shadowPinAnglesDeg: hasShadowRing && Array.isArray(ch.shadowPinAnglesDeg) ? ch.shadowPinAnglesDeg.slice() : [],
-        rotationStopped: raised || ringTiltRaised
+        rotationStopped: raised || ringTiltRaised || liftArmRaised
       };
     }
 
@@ -1113,15 +1125,14 @@
 
       if (isScreenFla) {
         // =========================================================================
-        // SCREEN LA-3000-F 300mm XENON FLASH LAMP ANNEALER (FLA, chamberArch === 'screen_fla'):
-        //   - Upper Xenon Flash Lamp Chamber (US7381928B2 / US8229290B2): parallel tubular Xenon flash lamps
-        //     (vertical along Z in Top View -> row of circular tube cross-sections in Side View) + upper mirror Reflector
-        //   - Upper Transparent Quartz Window isolating upper flash chamber from atmospheric low-O2 N2 process space
-        //   - Stationary 300 mm Wafer (0 RPM, no rotation, no AMAT edge ring / lift pins) on Quartz Susceptor + Support Pins
-        //   - Lower Assist Heating (200–600°C): Lower Halogen Assist Lamps behind Lower Quartz Separator Window
-        //     (Note: 2003 press & US7381928B2 showed hotplate; 2015 SCREEN deck & US20180337076A1 use lower halogen + quartz susceptor)
-        //   - Atmospheric low-O2 N2 (~760 Torr, US8229290B2): Left Inlet Buffer + multi-hole supply ports -> horizontal (+x)
-        //     between wafer surface & Upper Quartz Window -> Right opposite ATM Exhaust; Gate Valve on left wall
+        // SCREEN LA-3000-U 300mm XENON FLASH LAMP ANNEALER (FLA, v102 — fab-verified architecture):
+        //   - Upper Xenon Flash Lamp Chamber + Mirror Reflector + Upper Transparent Quartz Window
+        //   - Upper Annular Gas Ring (US12751237) fed by TWO 180° diagonal Gas Entry Points (10 o'clock & 4 o'clock, 50%/50%)
+        //   - Left Gate-Valve-Side ATM Exhaust (9 o'clock) + Sealed Gate Valve
+        //   - Stationary 780 µm (0.78 mm, 1 cell) 300 mm Wafer (0 RPM) resting on FIXED transparent Quartz Bump Plate
+        //     (surface bumps cradle wafer backside across a 1-cell micro-gap above the stationary flat quartz plate)
+        //   - 12 o'clock Single-Side Lift Arm underneath fixed Bump Plate lifting wafer up to 9 o'clock Gate Valve
+        //   - Lower Assist Heating (200–600°C Halogen Assist Lamps behind Lower Quartz Separator Window)
         // =========================================================================
         const lowerAssistCellsY = Math.max(9, Math.round(((gMm.lowerAssistBoxMm || 12.0) * 1e-3) / this.dy));
         const lowerQzCellsY = Math.max(2, Math.round(((gMm.lowerQuartzSepMm || 2.5) * 1e-3) / this.dy));
@@ -1138,20 +1149,23 @@
         const jUpperQzBot = jUpperQzTop - upperQzCellsY + 1;
         const jChannelTop = jUpperQzBot - 1;
 
-        const jWaferBotF = Math.max(jLowerChanBot + 7, Math.min(jChannelTop - 16, Math.round((gMm.waferBotMm * 1e-3) / this.dy)));
-        const jWaferTopF = Math.min(jChannelTop - 12, jWaferBotF + waferCellsY - 1);
+        // Exact 780 µm (0.78 mm) 300 mm wafer -> 1 vertical cell (dy ≈ 0.85 mm)
+        const waferCellsYFla = 1;
+        const jWaferBotF = Math.max(jLowerChanBot + 8, Math.min(jChannelTop - 18, Math.round((gMm.waferBotMm * 1e-3) / this.dy)));
+        const jWaferTopF = jWaferBotF + waferCellsYFla - 1;
 
-        // Quartz Susceptor & Support Pins (stationary 0 RPM)
-        const halfSuscCells = Math.min(halfChamCells - 16, Math.round(((gMm.susceptorRadMm || 163.0) * 1e-3) / this.dx));
+        // Transparent Quartz Bump Plate (flat quartz plate 1 cell below wafer backside; discrete small bumps span the micro-gap!)
+        const halfSuscCells = Math.min(halfChamCells - 18, Math.round(((gMm.susceptorRadMm || 159.0) * 1e-3) / this.dx));
         const iSuscOutL = iMidL - halfSuscCells + 1;
         const iSuscOutR = iMidR + halfSuscCells - 1;
-        const jSuscBot = Math.max(jLowerChanBot + 2, jWaferBotF - 2);
+        const jBumpTop = jWaferBotF - 2; // 1-cell micro-gap (jWaferBotF - 1) bridged by discrete Quartz Bumps
+        const jSuscBot = Math.max(jLowerChanBot + 4, jBumpTop - 1);
         const iPinL0 = iSuscOutL + 4;
         const iPinL1 = iPinL0 + 2;
         const iPinR1 = iSuscOutR - 4;
         const iPinR0 = iPinR1 - 2;
 
-        // Left exterior domain (i < iChamL) is solid wall housing (Inlet Buffer + Gate Valve drawn outside left wall)
+        // Left exterior domain (i < iChamL) is solid wall housing (Left Gas Ring Entry #1 + Gate Valve & Exhaust drawn externally)
         for (let j = 0; j < ny; j++) {
           for (let i = 0; i < iChamL; i++) {
             this.cellType[this.idx(i, j)] = CELL_WALL;
@@ -1181,17 +1195,9 @@
             this.cellType[this.idx(i, j)] = CELL_FLA_LAMP_CHAMBER;
           }
         }
-        // 4. Quartz Susceptor plate/ring + vertical quartz support posts + Stationary 300 mm Wafer
-        for (let j = jSuscBot; j < jWaferBotF; j++) {
+        // 4. Transparent Quartz Bump Plate (flat plate below wafer; NO raised outer wall collar) + slender quartz Base Ring posts
+        for (let j = jSuscBot; j <= jBumpTop; j++) {
           for (let i = iSuscOutL; i <= iSuscOutR; i++) {
-            this.cellType[this.idx(i, j)] = CELL_FLA_SUSCEPTOR;
-          }
-        }
-        for (let j = jWaferBotF; j <= jWaferTopF; j++) {
-          for (let i = iSuscOutL; i < iWaferL; i++) {
-            this.cellType[this.idx(i, j)] = CELL_FLA_SUSCEPTOR;
-          }
-          for (let i = iWaferR + 1; i <= iSuscOutR; i++) {
             this.cellType[this.idx(i, j)] = CELL_FLA_SUSCEPTOR;
           }
         }
@@ -1199,19 +1205,26 @@
           for (let i = iPinL0; i <= iPinL1; i++) this.cellType[this.idx(i, j)] = CELL_FLA_SUSCEPTOR;
           for (let i = iPinR0; i <= iPinR1; i++) this.cellType[this.idx(i, j)] = CELL_FLA_SUSCEPTOR;
         }
+        // 5. Stationary 780 µm 300 mm Wafer resting on Quartz Bumps above Bump Plate
         for (let j = jWaferBotF; j <= jWaferTopF; j++) {
           for (let i = iWaferL; i <= iWaferR; i++) {
             this.cellType[this.idx(i, j)] = CELL_WAFER;
           }
         }
 
-        // Left multi-hole N2 supply buffer (US8229290B2) -> horizontal sweep between wafer top & Upper Quartz Window -> Right ATM Exhaust
-        const jInletBotF = jWaferTopF + 2;
-        const jInletTopF = jChannelTop - 2;
-        const jExhBotF = jWaferTopF + 2;
-        const jExhTopF = jChannelTop - 2;
-        const jGateBot = Math.max(jLowerChanBot + 1, jWaferBotF - 1);
-        const jGateTop = Math.min(jChannelTop - 1, jWaferTopF + 5);
+        // Annular Gas Ring placed OUTSIDE the fixed Quartz Bump Plate (at Bump Plate / wafer edge elevation),
+        // fed by TWO flush 180° diagonal chamber-wall inlet ports (10 o'clock & 4 o'clock, NO protruding pipes, blowing straight onto Gas Ring!)
+        const jGasRingBot = Math.max(jLowerChanBot + 1, jSuscBot);
+        const jGasRingTop = Math.min(jChannelTop - 11, jWaferTopF + 2);
+        const jInletBotF = jGasRingBot;
+        const jInletTopF = jGasRingTop;
+
+        // Left Gate-Valve-Side ATM Exhaust & Transfer Opening (9 o'clock, centered cleanly above metallic Gas Ring
+        // so Robot blade enters through Gate Valve directly beneath the lifted 780 µm wafer!)
+        const jExhBotF = Math.min(jChannelTop - 9, jGasRingTop + 1);
+        const jExhTopF = Math.min(jChannelTop - 2, jExhBotF + 11);
+        const jGateBot = jExhBotF;
+        const jGateTop = jExhTopF;
 
         this.geom = {
           W: this.W,
@@ -1238,11 +1251,12 @@
           jHeFace: ny,
           lowerPurgePorts: [],
           windowPurgePorts: [],
-          // FLA-specific coordinates
+          // FLA LA-3000-U specific coordinates
           jLowerAssistTop, jLowerQzBot, jLowerQzTop, jLowerChanBot,
           jChannelBot: jLowerChanBot, jChannelTop,
           jUpperQzBot, jUpperQzTop, jUpperFlashBot,
-          jSuscBot, iSuscOutL, iSuscOutR, iPinL0, iPinL1, iPinR0, iPinR1,
+          jGasRingBot, jGasRingTop,
+          jSuscBot, jBumpTop, iSuscOutL, iSuscOutR, iPinL0, iPinL1, iPinR0, iPinR1,
           jGateBot, jGateTop,
           // Shared geometry coordinates
           iLampL: iChamL, iLampR: nx - 1, jWindowBot: jUpperQzBot, jWindowTop: jUpperQzTop,
@@ -1273,9 +1287,9 @@
           iSuppL: -1, iSuppR: -1,
           jInletBot: jInletBotF, jInletTop: jInletTopF,
           jExhSideBot: jExhBotF, jExhSideTop: jExhTopF,
-          exhaustMode: 'opposite_side_atm',
+          exhaustMode: 'gate_valve_side',
           upperVolumeM3: Math.PI * Math.pow(Wcham * 0.5, 2) * ((gMm.upperGapMm || 22.0) * 1e-3),
-          lowerVolumeM3: Math.PI * Math.pow(Wcham * 0.5, 2) * ((gMm.lowerGapMm || 10.0) * 1e-3)
+          lowerVolumeM3: Math.PI * Math.pow(Wcham * 0.5, 2) * ((gMm.lowerGapMm || 11.5) * 1e-3)
         };
 
         // Assign face flags
@@ -1304,17 +1318,20 @@
           }
         }
 
-        // Left multi-hole N2 Supply Buffer Inlet (i = iChamL, flowing rightward +x between wafer and Upper Quartz Window)
-        for (let j = jInletBotF; j <= jInletTopF; j++) {
+        // Upper Annular Gas Ring: TWO symmetric 180° Gas Entry Points (Left 50% at i = iChamL, Right 50% at i = nx)
+        for (let j = jGasRingBot; j <= jGasRingTop; j++) {
           if (this.cellType[this.idx(iChamL, j)] === CELL_FLUID) {
             this.uFlag[this.uIdx(iChamL, j)] = FACE_INLET_TOP;
           }
+          if (this.cellType[this.idx(nx - 1, j)] === CELL_FLUID) {
+            this.uFlag[this.uIdx(nx, j)] = FACE_INLET_TOP;
+          }
         }
 
-        // Right Opposite ATM Exhaust Port (i = nx, outward normal +x)
+        // Left Gate-Valve-Side ATM Exhaust Port (i = iChamL, outward normal -x, strictly below Left Gas Ring!)
         for (let j = jExhBotF; j <= jExhTopF; j++) {
-          if (this.cellType[this.idx(nx - 1, j)] === CELL_FLUID) {
-            this.uFlag[this.uIdx(nx, j)] = FACE_OUTLET_TOP;
+          if (this.cellType[this.idx(iChamL, j)] === CELL_FLUID) {
+            this.uFlag[this.uIdx(iChamL, j)] = FACE_OUTLET_TOP;
           }
         }
 
@@ -3155,32 +3172,48 @@
         return;
       }
 
-      // SCREEN LA-3000-F (US8229290B2): Atmospheric low-O2 N2 Left Inlet Buffer + multi-hole supply ports
-      // flowing horizontally (+x) across the wafer surface beneath the Upper Quartz Window -> Right Opposite ATM Exhaust
+      // SCREEN LA-3000-U (v102): Upper Annular Gas Ring fed by TWO symmetric 180° Gas Entry Points
+      // (Left 50% at i = iChamL flowing +x, Right 50% at i = nx flowing -x) -> Left Gate-Valve-Side ATM Exhaust (-x)
       if (g.isScreenFla) {
-        const nInRows = Math.max(1, g.jInletTop - g.jInletBot + 1);
-        let wInSum = 0;
-        const inRows = [];
-        for (let j = g.jInletBot; j <= g.jInletTop; j++) {
-          this.uFlag[this.uIdx(g.iChamL, j)] = FACE_SOLID;
-          if (this.cellType[this.idx(g.iChamL, j)] !== CELL_FLUID) continue;
-          const s = nInRows > 1 ? (((j - g.jInletBot + 0.5) / nInRows) * 2 - 1) : 0;
-          // Multi-hole buffer plate creates a flat uniform horizontal laminar supply profile (+x)
-          const wt = Math.max(0.60, 1.0 - 0.34 * s * s);
-          wInSum += wt * this.dy;
-          inRows.push({ j, wt });
+        const jGrBot = Number.isFinite(g.jGasRingBot) ? g.jGasRingBot : g.jInletBot;
+        const jGrTop = Number.isFinite(g.jGasRingTop) ? g.jGasRingTop : g.jInletTop;
+        const nInRows = Math.max(1, jGrTop - jGrBot + 1);
+        let wInSumL = 0;
+        let wInSumR = 0;
+        const inRowsL = [];
+        const inRowsR = [];
+        for (let j = jGrBot; j <= jGrTop; j++) {
+          const s = nInRows > 1 ? (((j - jGrBot + 0.5) / nInRows) * 2 - 1) : 0;
+          const wt = Math.max(0.65, 1.0 - 0.30 * s * s);
+          if (this.cellType[this.idx(g.iChamL, j)] === CELL_FLUID) {
+            wInSumL += wt * this.dy;
+            inRowsL.push({ j, wt });
+          }
+          if (this.cellType[this.idx(this.nx - 1, j)] === CELL_FLUID) {
+            wInSumR += wt * this.dy;
+            inRowsR.push({ j, wt });
+          }
         }
-        if (wInSum > 1e-9) {
-          const uPeakIn = fluxTop2D / wInSum;
-          for (const row of inRows) {
+        const halfFlux2D = 0.5 * fluxTop2D;
+        if (wInSumL > 1e-9) {
+          const uPeakL = halfFlux2D / wInSumL;
+          for (const row of inRowsL) {
             const uid = this.uIdx(g.iChamL, row.j);
             this.uFlag[uid] = FACE_INLET_TOP;
-            this.uBC[uid] = uPeakIn * row.wt; // Left -> Right (+x)
+            this.uBC[uid] = uPeakL * row.wt; // Entry #1: Left Gas Ring -> Right (+x)
+          }
+        }
+        if (wInSumR > 1e-9) {
+          const uPeakR = halfFlux2D / wInSumR;
+          for (const row of inRowsR) {
+            const uid = this.uIdx(this.nx, row.j);
+            this.uFlag[uid] = FACE_INLET_TOP;
+            this.uBC[uid] = -uPeakR * row.wt; // Entry #2 (180° opposite): Right Gas Ring -> Left (-x)
           }
         }
 
         const upperHeightM = Math.max(0.012, (g.jChannelTop - g.jWaferTop) * this.dy);
-        const slitHeightM = Math.max(1, g.jInletTop - g.jInletBot + 1) * this.dy;
+        const slitHeightM = Math.max(1, nInRows) * this.dy * 2.0; // Two symmetric 180° Gas Ring entries
         this.insertMountTop = false;
         this.uInletAvg = fluxTop2D / Math.max(1e-4, slitHeightM);
         this.uJetPhysical = this.uInletAvg;
@@ -3739,7 +3772,7 @@
           for (let i = g.iChamL + 1; i < this.nx; i++) {
             const uid = this.uIdx(i, j);
             if (this.uFlag[uid] === FACE_INTERIOR) {
-              this.u[uid] = this.uBulkRef * prof;
+              this.u[uid] = -this.uBulkRef * prof;
             }
           }
         }
@@ -3952,8 +3985,8 @@
         this.params.dtecTopRatio = Number.isFinite(rawDtec) ? Math.max(0.30, Math.min(0.70, rawDtec)) : 0.50;
       }
 
-      // Lift Pins / Ring-Tilt state normalization (visual & state-only; reset to Process state on chamber switch without explicit override)
-      if (!ch.hasLiftPins && !ch.hasRingTilt) {
+      // Lift Pins / Ring-Tilt / Lift Arm state normalization (visual & state-only; reset to Process state on chamber switch)
+      if (!ch.hasLiftPins && !ch.hasRingTilt && !ch.hasLiftArm) {
         this.params.liftPinsRaised = false;
       } else if (prevChamber !== this.params.chamberId && newParams.liftPinsRaised === undefined) {
         this.params.liftPinsRaised = false;
@@ -5487,7 +5520,10 @@
         this.applyScalarBC();
       } else if (g.isScreenFla) {
         if (this.flaThermalModel) {
-          this.flaState = this.flaThermalModel.step(dt);
+          this.flaState = this.liftArmRaised ? this.flaThermalModel.getState() : this.flaThermalModel.step(dt);
+          if (this.liftArmRaised && this.flaState) {
+            this.flaState = Object.assign({}, this.flaState, { flashIntensity: 0, phaseId: 'preheat' });
+          }
         }
         this.applyScalarBC();
       } else if (g.isMattsonHelios) {
@@ -6039,7 +6075,7 @@
         '6-Segment 薄型 SiC Guide Ring / HotShield™ (6×60° · US6752625B1)',
         '上方氙氣閃光燈室與鏡面反射板 (Xenon Flash Lamp Array + Reflector)',
         '透明石英腔窗 (Upper / Lower Quartz Window)',
-        '石英 Susceptor 與支撐針 (Quartz Susceptor · 0 RPM 靜止)',
+        '固定式石英凸點承載板 (Fixed Quartz Bump Plate · 表面微凸點托住晶圓背面 · 0 RPM 靜止)',
         '下方輔助預熱鹵素燈室 (Lower Halogen Assist Heating · 200–600°C)',
         'Rofin CO₂ 10.6 µm 光學模組 (Optical Module)',
         '4 層加熱晶圓吸盤 (Top Plate / Heater / Insulator / Cooling Plate · US7731798B2)',

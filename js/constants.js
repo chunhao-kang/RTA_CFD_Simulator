@@ -221,7 +221,7 @@
       reflectorDiaMm: 294,   // Upper cooling/reflector plate (180) sensing/quench span
       nestedLampheadDiaMm: 288, // 可調參數，非實測機台尺寸（內嵌式下蜂巢燈頭外徑，與轉子／支撐筒內壁保留環狀間隙）
       upperGapMm: 22,        // Upper cross-flow & cooling plate cavity (Gr ∝ H³ reduced ~61% vs 30mm)
-      waferThickMm: 2.5,
+      waferThickMm: 0.78,    // Standard 300 mm silicon wafer thickness (780 µm = 0.78 mm, 1:1 physical ratio)
       lowerGapMm: 34,        // Vertical space for nested bottom honeycomb lamphead (106), lower quartz window (114) & lift-pin cavity
       // Vulcan 四層旋轉支撐結構（由下而上：Rotor -> Support Cylinder -> Support Ring -> Uni Ring；無固定式外側環狀遮板）
       uniRingWidthMm: 14.0,            // 可調參數，非實測機台尺寸（Uni Ring 晶圓外緣徑向寬度，r = 150–164 mm）

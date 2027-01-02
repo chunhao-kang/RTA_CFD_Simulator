@@ -307,7 +307,7 @@
       const cellH = r.h / s.ny;
       const wTopY0 = r.y + (s.ny - 1 - g.jWaferTop) * cellH;
       const wBotY0 = r.y + (s.ny - g.jWaferBot) * cellH;
-      const wH = Math.max(3, wBotY0 - wTopY0);
+      const wH = Math.max(g.isFourLayer ? 2.3 : 3, wBotY0 - wTopY0);
 
       const svTopY = Number.isFinite(g.jSvTop) ? this.physToCanvas(0, (g.jSvTop + 1) * s.dy).cy : (wTopY0 - 18);
       const svBotY = Number.isFinite(g.jSvBot) ? this.physToCanvas(0, g.jSvBot * s.dy).cy : (wTopY0 - 6);
@@ -318,10 +318,24 @@
       const minTopY = Math.max(r.y + 4, svTopY + 1.5);
       let waferTopY = wTopY0;
       let waferBotY = wBotY0;
+      const isVulcanFixed = ch.id === 'vulcan_300';
       if (raised) {
-        const targetBotY = svMidY + wH * 0.5;
-        waferBotY = Math.max(minTopY + wH, Math.min(maxBotY, targetBotY));
-        waferTopY = waferBotY - wH;
+        if (isVulcanFixed) {
+          // Vulcan (US8658947B2): 3 fixed quartz pins stand on Lower Quartz Window (114);
+          // during Transfer the 4-layer rotating support lowers DOWNWARD, leaving the 780 µm wafer
+          // resting stationary on the fixed pin tips (~0.7 mm below Process seat) inside the Slit Valve throat.
+          const winTopY = Number.isFinite(g.jWindowTop) && g.jWindowTop >= 0
+            ? (r.y + (s.ny - 1 - g.jWindowTop) * cellH)
+            : (r.y + r.h - 16);
+          const span = Math.max(4, winTopY - wBotY0);
+          const fixedTipY = wBotY0 + Math.min(3.5, span * 0.15);
+          waferBotY = fixedTipY;
+          waferTopY = fixedTipY - wH;
+        } else {
+          const targetBotY = svMidY + wH * 0.5;
+          waferBotY = Math.max(minTopY + wH, Math.min(maxBotY, targetBotY));
+          waferTopY = waferBotY - wH;
+        }
       }
 
       const pins = [];
@@ -6717,8 +6731,12 @@
 
         // 1. Left External Twin Stator Coils (118: Drive 168 + Suspension 170) & Precision Lead-Screw Lift (122)
         const svBotPx = this.physToCanvas(0, g.jSvBot * s.dy).cy;
-        const stTopY = Math.max(svBotPx + 24, this.physToCanvas(0, (g.jRotorTop + 1) * s.dy).cy);
-        const stBotY = this.physToCanvas(0, g.jRotorBot * s.dy).cy;
+        const wTopYVulc = r.y + (s.ny - 1 - g.jWaferTop) * cellH;
+        const isVulcanTransfer = !!(s.getChamber().id === 'vulcan_300' && s.params && s.params.liftPinsRaised);
+        const vulcanDropPx = isVulcanTransfer ? Math.max(10, (svBotPx - wTopYVulc) + 3.5) : 0;
+        const stShiftPx = isVulcanTransfer ? Math.min(vulcanDropPx * 0.45, Math.max(0, (r.y + r.h + 4) - this.physToCanvas(0, g.jRotorBot * s.dy).cy)) : 0;
+        const stTopY = Math.max(svBotPx + 24, this.physToCanvas(0, (g.jRotorTop + 1) * s.dy).cy) + stShiftPx;
+        const stBotY = this.physToCanvas(0, g.jRotorBot * s.dy).cy + stShiftPx;
         const stH = Math.max(16, stBotY - stTopY);
         const halfH = Math.max(7, (stH - 2) * 0.5);
         this.drawHatchedRect(ctx, xChamPx - 16, stTopY, 13, halfH, '#fef3c7', '#d97706', '#b45309', 4);
@@ -7050,8 +7068,12 @@
         // 4. Vulcan 4-Layer Rotating Support Stack (Layers 1 & 2 here; Layers 3 Support Ring & 4 Uni Ring drawn below):
         //    Layer 1 (Bottom): Magnetically Levitated Rotor (CELL_ROTOR, amber-bronze)
         //    Layer 2: Rotating Quartz Support Cylinder (CELL_SUPPORT, translucent ice-blue quartz atop Rotor, sleeved inside Support Ring shoulder)
-        const suppTopY = r.y + (s.ny - 1 - g.jSuppTop) * cellH;
-        const suppBotY = r.y + (s.ny - g.jSuppBot) * cellH;
+        const suppTopY = r.y + (s.ny - 1 - g.jSuppTop) * cellH + vulcanDropPx;
+        const rotTopYRaw = r.y + (s.ny - 1 - g.jRotorTop) * cellH + vulcanDropPx;
+        const rotBotYRaw = r.y + (s.ny - g.jRotorBot) * cellH + vulcanDropPx;
+        const rotBotY = Math.min(r.y + r.h - 1.5, rotBotYRaw);
+        const rotTopY = Math.min(rotBotY - 8, rotTopYRaw);
+        const suppBotY = Math.max(suppTopY + 6, rotTopY);
         const suppH = Math.max(6, suppBotY - suppTopY);
         const cylL0 = r.x + g.iCylOutL * cellW;
         const cylL1 = r.x + (g.iCylInL + 1) * cellW;
@@ -7076,8 +7098,6 @@
         ctx.strokeRect(cylR0, suppTopY, cylR1 - cylR0, suppH);
 
         // Layer 1: Enlarged Wide-Ring Magnetic Rotor (104) directly beneath Quartz Support Cylinder
-        const rotTopY = r.y + (s.ny - 1 - g.jRotorTop) * cellH;
-        const rotBotY = r.y + (s.ny - g.jRotorBot) * cellH;
         const rotH = Math.max(8, rotBotY - rotTopY);
         const rotL0 = r.x + g.iRotorL0 * cellW;
         const rotL1 = r.x + (g.iRotorL1 + 1) * cellW;
@@ -7492,9 +7512,15 @@
       };
 
       if (g.isFourLayer) {
-        const uniBotY = r.y + (s.ny - g.jUniRingBot) * cellH;
-        const suppRingBotY = r.y + (s.ny - g.jSupportRingBot) * cellH;
-        const srOuterTopY = r.y + (s.ny - 1 - g.jSupportRingOuterTop) * cellH;
+        const svBotPxRing = this.physToCanvas(0, g.jSvBot * s.dy).cy;
+        const isVulcanDrop = !!(s.getChamber().id === 'vulcan_300' && s.params && s.params.liftPinsRaised);
+        const ringDropY = isVulcanDrop ? Math.max(10, (svBotPxRing - wTopY) + 3.5) : 0;
+        const wTopYRing = wTopY + ringDropY;
+        const wBotYRing = wBotY + ringDropY;
+        const shldBotYRing = shldBotY + ringDropY;
+        const uniBotY = r.y + (s.ny - g.jUniRingBot) * cellH + ringDropY;
+        const suppRingBotY = r.y + (s.ny - g.jSupportRingBot) * cellH + ringDropY;
+        const srOuterTopY = r.y + (s.ny - 1 - g.jSupportRingOuterTop) * cellH + ringDropY;
         const srOutL = r.x + g.iSuppRingOutL * cellW;
         const srOutR = r.x + (g.iSuppRingOutR + 1) * cellW;
         const shldOutL = r.x + g.iShldOutL * cellW;
@@ -7503,8 +7529,8 @@
         // Layer 3: Extended Stepped Support Ring (teal ceramic-carrier tone):
         //   - Inner shelf beneath Uni Ring (eL0..wL, uniBotY..suppRingBotY)
         //   - Outer stepped-up cover deck extending out to chamberRad - 3 mm rotating wall gap (srOutL..eL0, srOuterTopY..suppRingBotY)
-        //   - Downward light-seal shoulder sleeving tightly outside Support Cylinder (shldOutL..shldInL, suppRingBotY..shldBotY)
-        const srGrad = ctx.createLinearGradient(0, srOuterTopY, 0, shldBotY);
+        //   - Downward light-seal shoulder sleeving tightly outside Support Cylinder (shldOutL..shldInL, suppRingBotY..shldBotYRing)
+        const srGrad = ctx.createLinearGradient(0, srOuterTopY, 0, shldBotYRing);
         srGrad.addColorStop(0, '#2dd4bf');
         srGrad.addColorStop(0.35, '#14b8a6');
         srGrad.addColorStop(0.75, '#0d9488');
@@ -7516,8 +7542,8 @@
           [wL, uniBotY],
           [wL, suppRingBotY],
           [shldInL, suppRingBotY],
-          [shldInL, shldBotY],
-          [shldOutL, shldBotY],
+          [shldInL, shldBotYRing],
+          [shldOutL, shldBotYRing],
           [shldOutL, suppRingBotY],
           [srOutL, suppRingBotY]
         ], srGrad, '#134e4a', 1.05);
@@ -7529,8 +7555,8 @@
           [srOutR, srOuterTopY],
           [srOutR, suppRingBotY],
           [shldOutR, suppRingBotY],
-          [shldOutR, shldBotY],
-          [shldInR, shldBotY],
+          [shldOutR, shldBotYRing],
+          [shldInR, shldBotYRing],
           [shldInR, suppRingBotY],
           [wR, suppRingBotY]
         ], srGrad, '#134e4a', 1.05);
@@ -7543,35 +7569,35 @@
         ctx.moveTo(eR1 + 0.8, srOuterTopY + 0.8); ctx.lineTo(srOutR - 0.8, srOuterTopY + 0.8);
         ctx.stroke();
 
-        // Layer 4: Uni Ring (Uniformity Ring — SiC graphite, top flush with wafer, inner bearing ledge under wafer edge)
-        const urGrad = ctx.createLinearGradient(0, wTopY, 0, uniBotY);
+        // Layer 4: Uni Ring (Uniformity Ring — SiC graphite, top flush with wafer in Process, lowers below Slit Valve in Transfer)
+        const urGrad = ctx.createLinearGradient(0, wTopYRing, 0, uniBotY);
         urGrad.addColorStop(0, '#64748b');
         urGrad.addColorStop(0.35, '#475569');
         urGrad.addColorStop(1, '#334155');
         drawRingPoly([
-          [eL0, wTopY],
-          [wL, wTopY],
-          [wL, wBotY],
-          [ledgeInL, wBotY],
+          [eL0, wTopYRing],
+          [wL, wTopYRing],
+          [wL, wBotYRing],
+          [ledgeInL, wBotYRing],
           [ledgeInL, uniBotY],
           [eL0, uniBotY]
         ], urGrad, '#0f172a', 1.1);
 
         drawRingPoly([
-          [wR, wTopY],
-          [eR1, wTopY],
+          [wR, wTopYRing],
+          [eR1, wTopYRing],
           [eR1, uniBotY],
           [ledgeInR, uniBotY],
-          [ledgeInR, wBotY],
-          [wR, wBotY]
+          [ledgeInR, wBotYRing],
+          [wR, wBotYRing]
         ], urGrad, '#0f172a', 1.1);
 
         // Subtle crisp top-surface highlight on Uni Ring emphasizing flush alignment with wafer top
         ctx.strokeStyle = 'rgba(226, 232, 240, 0.72)';
         ctx.lineWidth = 1.0;
         ctx.beginPath();
-        ctx.moveTo(eL0 + 0.8, wTopY + 0.8); ctx.lineTo(wL - 0.8, wTopY + 0.8);
-        ctx.moveTo(wR + 0.8, wTopY + 0.8); ctx.lineTo(eR1 - 0.8, wTopY + 0.8);
+        ctx.moveTo(eL0 + 0.8, wTopYRing + 0.8); ctx.lineTo(wL - 0.8, wTopYRing + 0.8);
+        ctx.moveTo(wR + 0.8, wTopYRing + 0.8); ctx.lineTo(eR1 - 0.8, wTopYRing + 0.8);
         ctx.stroke();
       } else {
         drawRingPoly([
@@ -7602,7 +7628,7 @@
       const lpSpec = this.getLiftPinSpec();
       const waferTopYDraw = lpSpec ? lpSpec.waferTopY : wTopY;
       const waferBotYDraw = lpSpec ? lpSpec.waferBotY : wBotY;
-      const waferHDraw = Math.max(3, waferBotYDraw - waferTopYDraw);
+      const waferHDraw = Math.max(g.isFourLayer ? 2.3 : 3, waferBotYDraw - waferTopYDraw);
       const liftPinsRaisedNow = !!(lpSpec && lpSpec.raised);
 
       // Ultra-faint dashed Process Seat outline (zero fill) when wafer is lifted onto Lift Pins
@@ -7668,6 +7694,40 @@
       ctx.strokeStyle = liftPinsRaisedNow ? '#b45309' : '#1e293b';
       ctx.lineWidth = liftPinsRaisedNow ? 1.5 : 1.2;
       ctx.strokeRect(wL, waferTopYDraw, wR - wL, waferHDraw);
+
+      // Vulcan Transfer Mode visual cue: Robot Blade entering through Left Slit Valve underneath the 780 µm wafer resting on 3× fixed quartz pins
+      if (g.isFourLayer && liftPinsRaisedNow && s.getChamber().id === 'vulcan_300') {
+        const svBotYCue = this.physToCanvas(0, g.jSvBot * s.dy).cy;
+        const bladeY = Math.min(svBotYCue - 2.5, waferBotYDraw + Math.max(3.5, (svBotYCue - waferBotYDraw) * 0.52));
+        const bladeX0 = r.x + 2;
+        const bladeX1 = wL + (wR - wL) * 0.62;
+        ctx.save();
+        ctx.strokeStyle = '#059669';
+        ctx.fillStyle = 'rgba(16, 185, 129, 0.22)';
+        ctx.lineWidth = 1.15;
+        ctx.setLineDash([4, 3]);
+        ctx.fillRect(bladeX0, bladeY - 2.2, bladeX1 - bladeX0, 4.4);
+        ctx.strokeRect(bladeX0, bladeY - 2.2, bladeX1 - bladeX0, 4.4);
+        ctx.setLineDash([]);
+        // Compact pill label directly above wafer center in Transfer mode
+        const cueText = '⇄ Robot Blade 從 Slit Valve 下方取放（四層支撐已降下）';
+        ctx.font = '600 9px "Noto Sans TC", "PingFang TC", sans-serif';
+        const tw = ctx.measureText(cueText).width;
+        const pw = tw + 12;
+        const ph = 15;
+        const px = Math.max(r.x + 8, Math.min(r.x + r.w - pw - 8, 0.5 * (wL + wR) - pw * 0.5));
+        const py = waferTopYDraw - ph - 6;
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.94)';
+        ctx.strokeStyle = '#059669';
+        ctx.lineWidth = 1.0;
+        ctx.fillRect(px, py, pw, ph);
+        ctx.strokeRect(px, py, pw, ph);
+        ctx.fillStyle = '#065f46';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(cueText, px + pw * 0.5, py + ph * 0.54);
+        ctx.restore();
+      }
 
       // Animated wafer rotation shimmer markers (projected cos(theta) motion — stopped when Lift Pins are raised!)
       if (s.params.rpm > 0.5 && !liftPinsRaisedNow) {
@@ -10861,7 +10921,9 @@
         // Prominent Transfer / Pins Up status badge when Lift Pins are raised (Radiance / Vulcan only)
         const lpAnn = this.getLiftPinSpec();
         if (lpAnn && lpAnn.raised) {
-          const badgeTxt = '▲ Lift Pins 頂起 · Transfer / Pins Up · 旋轉停止';
+          const badgeTxt = s.getChamber().id === 'vulcan_300'
+            ? '▼ 螺桿降下四層支撐 · Transfer · 晶圓坐落固定頂針 · 旋轉停止'
+            : '▲ Lift Pins 頂起 · Transfer / Pins Up · 旋轉停止';
           ctx.save();
           ctx.font = '700 8.8px "Helvetica Neue", "Inter", "PingFang TC", sans-serif';
           const bw = ctx.measureText(badgeTxt).width + 14;

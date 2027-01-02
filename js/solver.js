@@ -852,7 +852,7 @@
 
       // Vertical indices (j=0 chamber floor / bottom reflector, j=ny-1 top ceiling / upper quartz window)
       const jWaferBot = Math.max(8, Math.round((gMm.waferBotMm * 1e-3) / this.dy));
-      const waferCellsY = (isLaserDsa || isMattsonHelios)
+      const waferCellsY = (isLaserDsa || isMattsonHelios || isFourLayer)
         ? Math.max(1, Math.round((ch.waferThickMm * 1e-3) / this.dy))
         : Math.max(2, Math.round((ch.waferThickMm * 1e-3) / this.dy));
       const jWaferTop = Math.min(ny - 12, jWaferBot + waferCellsY - 1);
@@ -2385,14 +2385,13 @@
 
       // Slit Valve Transfer Tunnel Recess on Left Wall (i = 0 .. iChamL - 1):
       //   - Vulcan (isNested, US8658947B2 / US8939760B2): 3 fixed quartz lift pins (144) stand on Lower Quartz Window (114)
-      //     with tips at ~32.7 mm (just beneath Process wafer at 34.0 mm); during transfer the magnetic rotor lowers the
-      //     4-layer support stack below the fixed pins so the robot blade enters through the Slit Valve UNDER the wafer
-      //     to drop/pick it on the fixed pin tips. Thus Slit Valve floor aligns below the pin tips (jSupportRingBot ≈ 30.0 mm)
-      //     and straddles the pin-tip / wafer plane up to ~41.9 mm (leaving upper throat open above Support Ring for Gas Insert flow).
+      //     with tips at ~33.0 mm (just beneath Process wafer at 33.8 mm); during transfer the external lead-screw stator lift
+      //     lowers the 4-layer rotating support stack below the fixed pins so the robot blade enters through the Slit Valve UNDER
+      //     the wafer (~3.8 mm clearance below fixed pin tips) to drop/pick it on the fixed pin tips, with ~6.9 mm headroom above.
       //   - Radiance: movable lift pins push wafer UP above stationary Rotor Cover into upper Slit Valve (jWaferTop + 2).
       const upperCells = (isNested ? jCoolBot : ny) - 1 - jWaferTop;
       const slitCells = Math.max(6, Math.min(upperCells - mwbcCellsY - 4, Math.round((ch.inletSlitHeightMm * 1e-3) / this.dy) + 1));
-      const jSvBot = isNested ? jSupportRingBot : (jWaferTop + 2);
+      const jSvBot = isNested ? Math.max(4, jSupportRingBot - 1) : (jWaferTop + 2);
       const jSvTop = Math.min((isNested ? (jCoolBot - mwbcCellsY - 3) : ny - 4), jSvBot + slitCells - 1);
 
       // Gas Insert (Injection Cartridge 304 / Side Inlet 167) sits in Base Ring ceiling notch near chamber mouth

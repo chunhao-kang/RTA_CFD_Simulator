@@ -1347,24 +1347,31 @@
         ? solver.getLiftPinState()
         : { supported: hasLiftPins, hasRingTilt, hasLiftArm, raised: !!p.liftPinsRaised, ringTiltRaised: hasRingTilt && !!p.liftPinsRaised, liftArmRaised: hasLiftArm && !!p.liftPinsRaised, count: ch.liftPinCount || 3, pcrMm: ch.liftPinPcrMm || 95 };
       const isRaised = hasRingTilt ? !!lpState.ringTiltRaised : (hasLiftArm ? !!lpState.liftArmRaised : !!lpState.raised);
+      const isVulcan = !!(ch && ch.id === 'vulcan_300');
       if (el.btnLiftPinsRetract) {
-        el.btnLiftPinsRetract.textContent = hasRingTilt ? '水平 (Process)' : '縮回 (Process)';
+        el.btnLiftPinsRetract.textContent = isVulcan
+          ? '製程位 (高位)'
+          : (hasRingTilt ? '水平 (Process)' : '縮回 (Process)');
         el.btnLiftPinsRetract.classList.toggle('active', !isRaised);
         el.btnLiftPinsRetract.setAttribute('aria-pressed', String(!isRaised));
       }
       if (el.btnLiftPinsRaise) {
-        el.btnLiftPinsRaise.textContent = hasRingTilt
-          ? '單邊抬起 (Transfer)'
-          : (hasLiftArm ? '頂起晶圓 (Transfer)' : '頂起 (Load/Unload)');
+        el.btnLiftPinsRaise.textContent = isVulcan
+          ? '傳片位 (螺桿降下)'
+          : (hasRingTilt
+            ? '單邊抬起 (Transfer)'
+            : (hasLiftArm ? '頂起晶圓 (Transfer)' : '頂起 (Load/Unload)'));
         el.btnLiftPinsRaise.classList.toggle('active', isRaised);
         el.btnLiftPinsRaise.setAttribute('aria-pressed', String(isRaised));
       }
       if (el.liftPinsStatusBadge) {
-        el.liftPinsStatusBadge.textContent = hasRingTilt
-          ? (isRaised ? '單邊抬起 Tilt ↑' : '水平製程 0°')
-          : (hasLiftArm
-            ? (isRaised ? 'Lift Arm 頂起晶圓 ↑' : '縮回 (放於凸點板)')
-            : (isRaised ? '頂起 Transfer' : '縮回 Process'));
+        el.liftPinsStatusBadge.textContent = isVulcan
+          ? (isRaised ? '傳片位 · 支撐降下 ↓' : '製程位 · 支撐高位')
+          : (hasRingTilt
+            ? (isRaised ? '單邊抬起 Tilt ↑' : '水平製程 0°')
+            : (hasLiftArm
+              ? (isRaised ? 'Lift Arm 頂起晶圓 ↑' : '縮回 (放於凸點板)')
+              : (isRaised ? '頂起 Transfer' : '縮回 Process')));
         el.liftPinsStatusBadge.className = isRaised ? 'tag tag-warn' : 'tag tag-blue';
       }
       if (el.liftPinsInfoLine) {
@@ -1372,7 +1379,11 @@
         const cntDisp = lpState.count || 3;
         el.liftPinsInfoLine.classList.toggle('warn', isRaised);
         el.liftPinsInfoLine.classList.remove('off');
-        if (hasRingTilt) {
+        if (isVulcan) {
+          el.liftPinsInfoLine.textContent = isRaised
+            ? '螺桿降下四層旋轉支撐至 Slit Valve 下方 · 780µm 晶圓坐落 3× 固定頂針 · Robot Blade 從下方伸入取放 · 0 RPM'
+            : '3× 固定石英頂針 (144) 立於下石英窗 · 四層旋轉支撐位於製程高位';
+        } else if (hasRingTilt) {
           el.liftPinsInfoLine.textContent = isRaised
             ? 'Tilt Cylinder 下壓 → Seesaw (Fulcrum 58500059) 頂起左側石英支撐件 · 旋轉停止 · Robot 從支撐件下方進片放 Pin'
             : '水平製程 (0°) · 左側門端上方 Tilt Cylinder ＋ Seesaw (Fulcrum 58500059) 歸位';
@@ -1403,14 +1414,14 @@
       if (pinLabel) {
         if (pinLabel.dataset.defaultTitle === undefined) pinLabel.dataset.defaultTitle = pinLabel.title;
         pinLabel.textContent = fixedVulcanPins
-          ? '固定式石英頂針'
+          ? '四層支撐升降 (螺桿傳片)'
           : (hasRingTilt
             ? 'Guide Ring 傾斜 (Ring-Tilt)'
             : (hasLiftArm
               ? '單側 Lift Arm 升降 (LA-3000-U)'
               : (isDsa ? '頂針 / Shadow Ring 升降' : '頂針狀態 Lift Pins')));
         pinLabel.title = fixedVulcanPins
-          ? '固定式石英頂針立於下石英窗上方，晶圓交接靠旋轉支撐總成／磁浮轉子升降完成'
+          ? 'AMAT Vantage® Vulcan®：3 支固定式石英頂針 (144) 立於下石英窗；傳片時外部螺桿降下四層旋轉支撐，使 780µm 晶圓留於固定頂針上供 Robot Blade 由 Slit Valve 下方取放'
           : (hasRingTilt
             ? 'Mattson Helios® XP：左側門端上方 Tilt Cylinder 下壓 Seesaw 繞中間支點 Fulcrum (58500059) 頂起左側石英支撐件與 Guide Ring，讓 Robot 從支撐件下方進片放於 Pin 上'
             : (hasLiftArm
@@ -1419,17 +1430,7 @@
                 ? 'US7923280B2 兩段式傳片：較長 Shadow Pins (232) 先頂起 SiC Shadow Ring 至高位，Wafer Lift Pins (230) 再頂起晶圓供 Robot 取放'
                 : pinLabel.dataset.defaultTitle)));
       }
-      if (el.liftPinsToggle) el.liftPinsToggle.classList.toggle('hidden', fixedVulcanPins);
-      if (fixedVulcanPins) {
-        if (el.liftPinsStatusBadge) {
-          el.liftPinsStatusBadge.textContent = '固定式';
-          el.liftPinsStatusBadge.className = 'tag tag-blue';
-        }
-        if (el.liftPinsInfoLine) {
-          el.liftPinsInfoLine.classList.remove('warn');
-          el.liftPinsInfoLine.textContent = '固定式石英頂針立於下石英窗上方，晶圓交接靠旋轉支撐總成／磁浮轉子升降完成';
-        }
-      }
+      if (el.liftPinsToggle) el.liftPinsToggle.classList.remove('hidden');
     }
     if (el.rtpThermalSection) el.rtpThermalSection.classList.toggle('hidden', isDsa || isPyra || isHelios || isFla || isLsa);
     if (el.thermalStrip) el.thermalStrip.classList.toggle('hidden', isDsa || isPyra || isHelios || isFla || isLsa);
@@ -3082,7 +3083,7 @@
   // Event Listeners — Lift Pins / Ring-Tilt State Toggle (Radiance, Pyra, Astra DSA two-stage lift & Mattson Helios single-side Ring-Tilt)
   function setLiftPinsRaised(raised) {
     const ch = solver.getChamber();
-    const nextRaised = !!(ch && ch.id !== 'vulcan_300' && (ch.hasLiftPins || ch.hasRingTilt || ch.hasLiftArm) && raised);
+    const nextRaised = !!(ch && (ch.hasLiftPins || ch.hasRingTilt || ch.hasLiftArm) && raised);
     if (isPyraChamber(ch) && pyraThermalModel) {
       pyraThermalModel.setChuckVacClamped(!nextRaised);
     }

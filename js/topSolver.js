@@ -119,7 +119,7 @@
       }
       if (this.params.chamberId === 'vulcan_300') this.params.lowerPurgeSlm = 0;
       this.params.slitValveType = C.normalizeSlitValveType(this.params.slitValveType, initCh.slitValveType);
-      this.params.liftPinsRaised = !!(initCh.hasLiftPins && this.params.liftPinsRaised);
+      this.params.liftPinsRaised = !!((initCh.hasLiftPins || initCh.hasRingTilt) && this.params.liftPinsRaised);
       if (this.params.dsaThermalModel) delete this.params.dsaThermalModel;
       if (this.params.pyraThermalModel) delete this.params.pyraThermalModel;
       if (this.params.heliosThermalModel) delete this.params.heliosThermalModel;
@@ -169,10 +169,17 @@
       return !!(ch && ch.hasLiftPins && this.params.liftPinsRaised);
     }
 
+    get ringTiltRaised() {
+      const ch = this.getChamber();
+      return !!(ch && ch.hasRingTilt && this.params.liftPinsRaised);
+    }
+
     getLiftPinState() {
       const ch = this.getChamber();
       const supported = !!(ch && ch.hasLiftPins);
+      const hasRingTilt = !!(ch && ch.hasRingTilt);
       const raised = supported && !!this.params.liftPinsRaised;
+      const ringTiltRaised = hasRingTilt && !!this.params.liftPinsRaised;
       const count = supported ? (ch.liftPinCount || 3) : 0;
       const pcrMm = supported ? (ch.liftPinPcrMm !== undefined ? ch.liftPinPcrMm : 95.0) : 0;
       const diaMm = supported ? (ch.liftPinDiaMm !== undefined ? ch.liftPinDiaMm : 3.2) : 0;
@@ -183,9 +190,11 @@
       return {
         supported,
         hasLiftPins: supported,
+        hasRingTilt,
+        ringTiltRaised,
         raised,
         liftPinsRaised: raised,
-        mode: raised ? 'raised' : 'retracted',
+        mode: (raised || ringTiltRaised) ? 'raised' : 'retracted',
         count,
         liftPinCount: count,
         pcrMm,
@@ -194,7 +203,7 @@
         diaMm,
         tubeDiaMm,
         anglesDeg,
-        rotationStopped: raised
+        rotationStopped: raised || ringTiltRaised
       };
     }
 
@@ -1657,7 +1666,7 @@
         const rawDtec = Number(this.params.dtecTopRatio);
         this.params.dtecTopRatio = Number.isFinite(rawDtec) ? Math.max(0.30, Math.min(0.70, rawDtec)) : 0.50;
       }
-      if (!ch.hasLiftPins) {
+      if (!ch.hasLiftPins && !ch.hasRingTilt) {
         this.params.liftPinsRaised = false;
       } else if (prevChamber !== this.params.chamberId && newParams.liftPinsRaised === undefined) {
         this.params.liftPinsRaised = false;
@@ -1790,8 +1799,9 @@
       const cx = this.cx;
       const cz = this.cz;
 
-      // Adaptive CFL timestep
-      const omega = (2 * Math.PI * p.rpm) / 60;
+      // Adaptive CFL timestep (pause wafer/tray Couette swirl on Mattson Helios during single-side Ring-Tilt transfer)
+      const effRpm = this.ringTiltRaised ? 0 : Math.max(0, p.rpm || 0);
+      const omega = (2 * Math.PI * effRpm) / 60;
       const diskTipSpeed = omega * this.Rwafer;
       let maxVel = Math.max(0.05, this.uBulkRef, diskTipSpeed * 0.45);
       for (let k = 0; k < this.nU; k++) {
@@ -2368,7 +2378,7 @@
               } else if (reg === REG_FLA_SUSCEPTOR) {
           regionName = '石英 Susceptor 承載環上方流場 (0 RPM 靜止)';
         } else if (reg === REG_HELIOS_HOTSHIELD) {
-          regionName = '6×60° 薄型 SiC Guide Ring / HotShield™ (US6752625B1 · 下坐落於石英支撐釘 58500023 ＋ Ring Basement 58600071)';
+          regionName = '6×60° 薄型 SiC Guide Ring / HotShield™ (可單邊傾斜 Ring-Tilt 托盤 58600071 ＋ 右側 Fulcrum 58500059/29 ＋ 左側門端單邊升降)';
         } else if (reg === REG_PYRA_PEDESTAL) {
                 Teq = TeqPyraPed;
               } else if (reg === REG_PYRA_LINER_CHANNEL) {
@@ -2628,7 +2638,7 @@
         } else if (reg === REG_FLA_SUSCEPTOR) {
           regionName = '石英 Susceptor 承載環上方流場 (0 RPM 靜止)';
         } else if (reg === REG_HELIOS_HOTSHIELD) {
-          regionName = '6×60° 薄型 SiC Guide Ring / HotShield™ (US6752625B1 · 下坐落於石英支撐釘 58500023 ＋ Ring Basement 58600071)';
+          regionName = '6×60° 薄型 SiC Guide Ring / HotShield™ (可單邊傾斜 Ring-Tilt 托盤 58600071 ＋ 右側 Fulcrum 58500059/29 ＋ 左側門端單邊升降)';
         } else if (reg === REG_PYRA_PEDESTAL) {
           regionName = `${pyraSitePrefix}雙區電阻陶瓷加熱盤外緣 (Pedestal Outer Edge)`;
         } else if (reg === REG_PYRA_LINER_CHANNEL) {

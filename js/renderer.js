@@ -246,9 +246,9 @@
         }
       }
 
-      // Advance wafer visual rotation synchronized with unified physical time (stopped when Lift Pins are raised)
+      // Advance wafer visual rotation synchronized with unified physical time (stopped when Lift Pins or Helios Ring-Tilt are raised)
       const chRot = typeof s.getChamber === 'function' ? s.getChamber() : null;
-      const pinsRaised = !!(s.liftPinsRaised || (chRot && chRot.hasLiftPins && s.params && s.params.liftPinsRaised));
+      const pinsRaised = !!(s.liftPinsRaised || s.ringTiltRaised || (chRot && (chRot.hasLiftPins || chRot.hasRingTilt) && s.params && s.params.liftPinsRaised));
       if (!pinsRaised) {
         const rotDt = physDt !== undefined ? physDt : visualDt;
         this.rotPhase = (this.rotPhase + (s.params.rpm / 60) * rotDt * 2 * Math.PI) % (2 * Math.PI);
@@ -688,7 +688,8 @@
             const isPyraPedTopSeam = !!(hideWaferSeat && s.geom && s.geom.isPyraAnneal && ct === F.CELL_PYRA_PEDESTAL && j === s.geom.jPedTop);
             const isDsaShadowSeat = !!(hideWaferSeat && s.geom && s.geom.isLaserDsa && ct === F.CELL_DSA_SHADOW_RING);
             const isLsaMovingMask = !!(s.geom && s.geom.isVeecoLsa && (ct === F.CELL_WAFER || ct === F.CELL_LSA_CHUCK));
-            const isHeliosTranslucent = !!(s.geom && s.geom.isMattsonHelios && (ct === F.CELL_HELIOS_TGF_TUBE || ct === F.CELL_HELIOS_WAFER_TRAY || ct === F.CELL_HELIOS_CAGE_BALL || ct === F.CELL_HELIOS_LINER_PLATE || ct === F.CELL_HELIOS_COLLAR_RING || ct === F.CELL_HELIOS_CENTER_SHAFT || ct === F.CELL_HELIOS_RING_BASEMENT));
+            const isHeliosTilted = !!(s.geom && s.geom.isMattsonHelios && s.ringTiltRaised);
+            const isHeliosTranslucent = !!(s.geom && s.geom.isMattsonHelios && (ct === F.CELL_HELIOS_TGF_TUBE || ct === F.CELL_HELIOS_WAFER_TRAY || ct === F.CELL_HELIOS_CAGE_BALL || ct === F.CELL_HELIOS_LINER_PLATE || ct === F.CELL_HELIOS_COLLAR_RING || ct === F.CELL_HELIOS_CENTER_SHAFT || ct === F.CELL_HELIOS_RING_BASEMENT || (isHeliosTilted && ct === F.CELL_HELIOS_HOTSHIELD)));
             if ((hideWaferSeat && ct === F.CELL_WAFER) || isDsaShadowSeat || isPyraPedTopSeam || isLsaMovingMask || isHeliosTranslucent) {
               let jUp = j + 1;
               while (jUp < ny && (s.cellType[s.idx(i, jUp)] === F.CELL_WAFER || (isDsaShadowSeat && s.cellType[s.idx(i, jUp)] === F.CELL_DSA_SHADOW_RING) || (isPyraPedTopSeam && s.cellType[s.idx(i, jUp)] === F.CELL_PYRA_PEDESTAL) || (isLsaMovingMask && s.cellType[s.idx(i, jUp)] === F.CELL_LSA_CHUCK) || (isHeliosTranslucent && s.cellType[s.idx(i, jUp)] === ct))) jUp++;
@@ -4370,7 +4371,9 @@
         ctx.fill();
         ctx.stroke();
 
-        if (s.params.rpm > 0.5) {
+        const isHeliosRingTilted = !!(s.ringTiltRaised || (s.params && s.params.liftPinsRaised));
+
+        if (!isHeliosRingTilted && s.params.rpm > 0.5) {
           const sOff = Math.sin(this.rotPhase) * (shaftW * 0.30);
           ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
           ctx.lineWidth = 1.0;
@@ -4417,7 +4420,7 @@
         ctx.moveTo(trayL + 2, trayTopY + 1.1);
         ctx.lineTo(trayR - 2, trayTopY + 1.1);
         ctx.stroke();
-        if (s.params.rpm > 0.5) {
+        if (!isHeliosRingTilted && s.params.rpm > 0.5) {
           const trayW = trayR - trayL;
           const trayMidX = 0.5 * (trayL + trayR);
           ctx.fillStyle = 'rgba(2, 132, 199, 0.32)';
@@ -4511,8 +4514,8 @@
         ctx.lineWidth = 1.05;
         ctx.strokeRect(wL, wTopY, wR - wL, wH);
 
-        // Animated wafer rotation shimmer markers (Mattson Helios® XP wafer rotates at rpm!)
-        if (s.params.rpm > 0.5) {
+        // Animated wafer rotation shimmer markers (Mattson Helios® XP wafer rotates during Process; halted during Ring-Tilt Transfer!)
+        if (!isHeliosRingTilted && s.params.rpm > 0.5) {
           const waferW = wR - wL;
           const midX = 0.5 * (wL + wR);
           ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
@@ -4525,11 +4528,15 @@
           }
         }
 
-        // 5a. Stationary Transparent Quartz Support Stack beneath Thin SiC Guide Ring / HotShield™
-        //     (v100 — US6752625B1 Fig. 1 & Fig. 4 Parts 30/31/32 + Mattson Helios OEM Quartz BOM):
-        //       * Quartz Fulcrum Base / Support Feet (PN 58500059 / 31) seated squarely on Lower Quartz Wall (7) upper surface
-        //       * Stationary Horizontal Quartz Ring Basement (PN 58600071 / 30, r = 166..179 mm), spaced 4 mm clear of rotating Wafer Tray (22)
-        //       * Slender Vertical Quartz Segment Rest Nails / Pins (PN 58500023 / 32, r = 172.5 mm) cradling thin SiC segments at minimal contact
+        // 5a & 5b. Real Mattson Helios® XP Upper-Left Tilt Cylinder → Seesaw (Fulcrum 58500059) → Quartz Support (58600071)
+        //          → 6×60° Thin SiC Guide Ring (15/16) Mechanism (v101 fab-verified kinematics):
+        //            * UPPER-LEFT EXTERNAL (outside Left Door 14): Pneumatic Tilt Cylinder pushes DOWN (▼) on the outer end
+        //              of the Seesaw lever (Lever Deflection 58600080)
+        //            * MIDDLE FULCRUM (Door aperture, PN 58500059): First-class lever pivot so downward cylinder stroke
+        //              swings the inner Seesaw arm UP (▲), lifting the Left side of the Quartz Support (58600071) + Nails
+        //              (58500023) + 6×60° Thin SiC Guide Ring (15/16) around the Right rear Bearing (58500029)!
+        //            * TRANSFER CLEARANCE: Left Quartz Support & Guide Ring rise cleanly above the wafer/pin plane so the
+        //              Robot carrying the 780 µm wafer enters UNDERNEATH the Quartz Support and places it onto the 3× sharp pins!
         const hsL0 = r.x + g.iHsOutL * cellW;
         const hsLipInL = r.x + ((Number.isFinite(g.iHsLipInL) ? g.iHsLipInL : (g.iWaferL + 6)) + 1) * cellW;
         const hsLipInR = r.x + (Number.isFinite(g.iHsLipInR) ? g.iHsLipInR : (g.iWaferR - 6)) * cellW;
@@ -4547,137 +4554,350 @@
         const rbInL = Number.isFinite(g.iRingBaseInL) ? (r.x + (g.iRingBaseInL + 1) * cellW) : this.physToCanvas(g.xCenter - 0.166, 0).cx;
         const rbInR = Number.isFinite(g.iRingBaseInR) ? (r.x + g.iRingBaseInR * cellW) : this.physToCanvas(g.xCenter + 0.166, 0).cx;
         const rbOutR = Number.isFinite(g.iRingBaseOutR) ? (r.x + (g.iRingBaseOutR + 1) * cellW) : this.physToCanvas(g.xCenter + 0.179, 0).cx;
-        const rbTopY = Number.isFinite(g.jRingBaseTop) ? (r.y + (s.ny - 1 - g.jRingBaseTop) * cellH) : trayTopY;
-        const rbBotY = Number.isFinite(g.jRingBaseBot) ? (r.y + (s.ny - g.jRingBaseBot) * cellH) : (trayTopY + trayH);
-        const rbH = Math.max(4.2, rbBotY - rbTopY);
+        const rbTopY = Number.isFinite(g.jRingBaseTop) ? (r.y + (s.ny - 1 - g.jRingBaseTop) * cellH) : (wBotY + 2.0);
+        const rbBotY = Number.isFinite(g.jRingBaseBot) ? (r.y + (s.ny - g.jRingBaseBot) * cellH) : (rbTopY + 5.0);
+        const rbH = Math.max(4.0, rbBotY - rbTopY);
+        const rbBottomEdgeY = rbTopY + rbH;
         const segNailPcrM = ((g.geomMm && g.geomMm.segmentRestNailPcrMm) || 172.5) * 1e-3;
         const nailLx = this.physToCanvas(g.xCenter - segNailPcrM, 0).cx;
         const nailRx = this.physToCanvas(g.xCenter + segNailPcrM, 0).cx;
 
-        ctx.save();
-        const drawHeliosQuartzSupportSide = (bL, bR, nailCx) => {
-          const bW = Math.max(6.0, bR - bL);
-          const fulcW = Math.min(bW * 0.62, 6.2);
-          const fulcTopW = fulcW * 0.52;
-          const fulcH = Math.max(3.0, qTop - (rbTopY + rbH));
+        // Rear Right Bearing pivot coordinate & single-side clockwise tilt angle (+tiltRad lifts Left Quartz Support ABOVE wTopY!)
+        const pivX = nailRx;
+        const pivY = rbBottomEdgeY;
+        const linerClearBotY = linerTopY + linerH;
+        const availUpPx = Math.max(13.0, (hsThinTopY - linerClearBotY) - 4.5);
+        // Ensure Left Quartz Support underside lifts strictly above wafer top surface (wTopY) for clear under-support robot entry!
+        const minLiftAboveWafer = Math.max(13.5, (rbBottomEdgeY - wTopY) + 7.5);
+        const leftLiftPx = isHeliosRingTilted ? Math.min(availUpPx * 0.80, Math.max(minLiftAboveWafer, 16.0)) : 0;
+        const tiltRad = isHeliosRingTilted ? Math.atan2(leftLiftPx, Math.max(40, pivX - nailLx)) : 0;
+        const cosT = Math.cos(tiltRad);
+        const sinT = Math.sin(tiltRad);
+        const rotPt = (px, py) => ({
+          x: pivX + (px - pivX) * cosT - (py - pivY) * sinT,
+          y: pivY + (px - pivX) * sinT + (py - pivY) * cosT
+        });
+        const leftTrayContactPt = rotPt(nailLx, rbBottomEdgeY);
+        const liftedLeftHsTopPt = rotPt(0.5 * (hsL0 + hsLipInL), hsThinTopY);
+        const liftedLeftTrayBotPt = rotPt(rbInL, rbBottomEdgeY);
+        const liftedRightHsTopPt = rotPt(0.5 * (hsLipInR + hsR1), hsThinTopY);
 
-          // (31 / PN 58500059) Quartz Fulcrum Base / Support Foot seated squarely on Lower Quartz Wall (7) upper surface
+        // 5a-1. RIGHT SIDE (3 o'clock, opposite Door): Rear Quartz Support Column + Bearing Si Pivot (PN 58500029)
+        ctx.save();
+        {
+          const bWR = Math.max(6.0, rbOutR - rbInR);
+          const fulcW = Math.min(bWR * 0.62, 6.2);
+          const fulcTopW = fulcW * 0.52;
           ctx.beginPath();
-          ctx.moveTo(nailCx - fulcW * 0.58, qTop);
-          ctx.lineTo(nailCx - fulcW * 0.58, qTop - 1.8);
-          ctx.lineTo(nailCx - fulcTopW * 0.5, rbTopY + rbH);
-          ctx.lineTo(nailCx + fulcTopW * 0.5, rbTopY + rbH);
-          ctx.lineTo(nailCx + fulcW * 0.58, qTop - 1.8);
-          ctx.lineTo(nailCx + fulcW * 0.58, qTop);
+          ctx.moveTo(pivX - fulcW * 0.58, qTop);
+          ctx.lineTo(pivX - fulcW * 0.58, qTop - 2.0);
+          ctx.lineTo(pivX - fulcTopW * 0.5, pivY);
+          ctx.lineTo(pivX + fulcTopW * 0.5, pivY);
+          ctx.lineTo(pivX + fulcW * 0.58, qTop - 2.0);
+          ctx.lineTo(pivX + fulcW * 0.58, qTop);
           ctx.closePath();
-          const fGrad = ctx.createLinearGradient(nailCx - fulcW * 0.6, 0, nailCx + fulcW * 0.6, 0);
+          const fGrad = ctx.createLinearGradient(pivX - fulcW * 0.6, 0, pivX + fulcW * 0.6, 0);
           fGrad.addColorStop(0.0, 'rgba(147, 197, 253, 0.80)');
           fGrad.addColorStop(0.48, 'rgba(240, 249, 255, 0.94)');
           fGrad.addColorStop(1.0, 'rgba(125, 211, 252, 0.78)');
           ctx.fillStyle = fGrad;
           ctx.fill();
           ctx.strokeStyle = '#0369a1';
-          ctx.lineWidth = 0.85;
+          ctx.lineWidth = 0.9;
           ctx.stroke();
 
-          // Subtle fulcrum pivot bead (PN 58500029) at Ring Basement underside contact
-          if (fulcH >= 4.0) {
-            ctx.fillStyle = '#e0f2fe';
-            ctx.strokeStyle = '#0c4a6e';
-            ctx.lineWidth = 0.7;
+          // Rear Bearing Si Pivot Pin ◎ (PN 58500029)
+          ctx.fillStyle = '#0c4a6e';
+          ctx.beginPath();
+          ctx.arc(pivX, pivY + 0.4, 2.55, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = isHeliosRingTilted ? '#fef08a' : '#e0f2fe';
+          ctx.beginPath();
+          ctx.arc(pivX, pivY + 0.4, 1.35, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // 5a-2. UPPER-LEFT EXTERNAL TILT CYLINDER + SEESAW LEVER (58600080) + MIDDLE FULCRUM (58500059)
+        //       Exact first-class lever: External upper Tilt Cylinder pushes DOWN (▼) on left outer end of Seesaw
+        //       -> Seesaw pivots CCW around Middle Fulcrum (58500059) at Door aperture
+        //       -> Inner right end of Seesaw swings UP (▲) to lift Left Quartz Support (58600071) & SiC Guide Ring!
+        {
+          // Middle Fulcrum (58500059) sits right at the Left Door aperture boundary (between outer cylinder & inner quartz support)
+          const fulcX = chamL + 2.5;
+          const fulcY = rbBottomEdgeY + 2.2;
+          const innerTipX = leftTrayContactPt.x;
+          const innerTipY = leftTrayContactPt.y + 1.0;
+          const dxIn = Math.max(8.0, innerTipX - fulcX);
+          const dyIn = innerTipY - fulcY; // negative when lifted UP!
+          const seesawAng = Math.atan2(dyIn, dxIn);
+
+          // Outer arm extends left outside the chamber wall directly under the Upper-Left External Tilt Cylinder
+          const outerArmLen = Math.max(13.0, Math.min(20.0, (chamL - (this.svLeftMostX || (chamL - 42))) * 0.42));
+          const outerTipX = fulcX - Math.cos(seesawAng) * outerArmLen;
+          const outerTipY = fulcY - Math.sin(seesawAng) * outerArmLen; // moves DOWN (+y) when inner tip lifts UP (-y)!
+
+          // Middle Fulcrum Base (PN 58500059 — Quartz Fulcrum Base / Door Aperture Bearing)
+          const fBaseH = Math.max(5.5, Math.min(11.0, qTop - fulcY));
+          ctx.beginPath();
+          ctx.moveTo(fulcX - 4.4, fulcY + fBaseH);
+          ctx.lineTo(fulcX, fulcY);
+          ctx.lineTo(fulcX + 4.4, fulcY + fBaseH);
+          ctx.closePath();
+          ctx.fillStyle = isHeliosRingTilted ? '#fef3c7' : '#bae6fd';
+          ctx.fill();
+          ctx.strokeStyle = isHeliosRingTilted ? '#b45309' : '#0369a1';
+          ctx.lineWidth = 0.95;
+          ctx.stroke();
+
+          // Seesaw Lever Beam (PN 58600080 — Lever Deflection / SeeSaw) spanning continuously from outerTip -> fulc -> innerTip
+          ctx.save();
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
+          ctx.lineWidth = 4.6;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(outerTipX, outerTipY);
+          ctx.lineTo(innerTipX, innerTipY);
+          ctx.stroke();
+
+          ctx.strokeStyle = isHeliosRingTilted ? '#d97706' : '#0284c7';
+          ctx.lineWidth = 2.8;
+          ctx.beginPath();
+          ctx.moveTo(outerTipX, outerTipY);
+          ctx.lineTo(innerTipX, innerTipY);
+          ctx.stroke();
+
+          ctx.strokeStyle = isHeliosRingTilted ? '#fef08a' : '#e0f2fe';
+          ctx.lineWidth = 0.95;
+          ctx.beginPath();
+          ctx.moveTo(outerTipX, outerTipY);
+          ctx.lineTo(innerTipX, innerTipY);
+          ctx.stroke();
+          ctx.restore();
+
+          // Middle Fulcrum Pivot Pin ◎ (PN 58500059)
+          ctx.fillStyle = isHeliosRingTilted ? '#92400e' : '#0c4a6e';
+          ctx.beginPath();
+          ctx.arc(fulcX, fulcY, 2.75, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = isHeliosRingTilted ? '#fef08a' : '#e0f2fe';
+          ctx.beginPath();
+          ctx.arc(fulcX, fulcY, 1.35, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Inner Seesaw lift roller / pad contacting Left Quartz Support (58600071) underside
+          ctx.fillStyle = isHeliosRingTilted ? '#f59e0b' : '#cbd5e1';
+          ctx.strokeStyle = isHeliosRingTilted ? '#78350f' : '#0369a1';
+          ctx.lineWidth = 0.85;
+          ctx.beginPath();
+          ctx.arc(innerTipX, innerTipY, 2.0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+
+          // Outer Seesaw push-pad directly beneath Upper-Left Tilt Cylinder piston rod
+          ctx.fillStyle = isHeliosRingTilted ? '#f59e0b' : '#94a3b8';
+          ctx.strokeStyle = isHeliosRingTilted ? '#78350f' : '#1e293b';
+          ctx.lineWidth = 0.85;
+          ctx.beginPath();
+          ctx.arc(outerTipX, outerTipY, 2.0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+
+          // UPPER-LEFT EXTERNAL TILT CYLINDER (裝在左側門端上方，向下壓驅動 Seesaw 外側端!)
+          const cylCx = outerTipX;
+          const cylW = 9.2;
+          const cylH = 16.0;
+          const cylBotY = Math.min(uQzRect.qyBot + 4.0, Math.max(uQzRect.qyTop - 4.0, linerClearBotY - 12.0));
+          const cylTopY = cylBotY - cylH;
+
+          // Pneumatic Cylinder Barrel (metallic steel housing with mounting flange & top air-inlet port)
+          const cGrad = ctx.createLinearGradient(cylCx - cylW * 0.5, 0, cylCx + cylW * 0.5, 0);
+          if (isHeliosRingTilted) {
+            cGrad.addColorStop(0.0, '#b45309');
+            cGrad.addColorStop(0.45, '#fde68a');
+            cGrad.addColorStop(1.0, '#92400e');
+          } else {
+            cGrad.addColorStop(0.0, '#475569');
+            cGrad.addColorStop(0.45, '#e2e8f0');
+            cGrad.addColorStop(1.0, '#334155');
+          }
+          ctx.fillStyle = cGrad;
+          ctx.strokeStyle = isHeliosRingTilted ? '#78350f' : '#0f172a';
+          ctx.lineWidth = 0.95;
+          this.roundRect(ctx, cylCx - cylW * 0.5, cylTopY, cylW, cylH, 1.5);
+          ctx.fill();
+          ctx.stroke();
+
+          // Cylinder top air fitting & lower mounting flange
+          ctx.fillStyle = isHeliosRingTilted ? '#f59e0b' : '#64748b';
+          ctx.fillRect(cylCx - 2.2, cylTopY - 3.0, 4.4, 3.0);
+          ctx.strokeRect(cylCx - 2.2, cylTopY - 3.0, 4.4, 3.0);
+          ctx.fillRect(cylCx - cylW * 0.65, cylBotY - 2.2, cylW * 1.30, 2.6);
+          ctx.strokeRect(cylCx - cylW * 0.65, cylBotY - 2.2, cylW * 1.30, 2.6);
+
+          // Downward Piston Push-Rod from Tilt Cylinder bottom straight down to Seesaw outer end (outerTipX, outerTipY)
+          const rodW = 2.6;
+          const rodTop = cylBotY + 0.4;
+          const rodBot = Math.max(rodTop + 2.0, outerTipY - 1.5);
+          const rodGrad = ctx.createLinearGradient(cylCx - rodW * 0.5, 0, cylCx + rodW * 0.5, 0);
+          if (isHeliosRingTilted) {
+            rodGrad.addColorStop(0.0, '#d97706');
+            rodGrad.addColorStop(0.5, '#fef08a');
+            rodGrad.addColorStop(1.0, '#b45309');
+          } else {
+            rodGrad.addColorStop(0.0, '#64748b');
+            rodGrad.addColorStop(0.5, '#f8fafc');
+            rodGrad.addColorStop(1.0, '#475569');
+          }
+          ctx.fillStyle = rodGrad;
+          ctx.strokeStyle = isHeliosRingTilted ? '#92400e' : '#1e293b';
+          ctx.lineWidth = 0.8;
+          ctx.fillRect(cylCx - rodW * 0.5, rodTop, rodW, rodBot - rodTop);
+          ctx.strokeRect(cylCx - rodW * 0.5, rodTop, rodW, rodBot - rodTop);
+
+          // Clear directional motion arrows:
+          //   - Downward push arrow ▼ beside Tilt Cylinder rod when Tilted (Cylinder pushes DOWN!)
+          //   - Upward lift arrow ▲ beside Seesaw inner end when Tilted (Inner end lifts UP!)
+          if (isHeliosRingTilted) {
+            const dnX = cylCx - cylW * 0.65 - 2.6;
+            const dnY0 = rodTop + 2.0;
+            const dnY1 = Math.min(rodBot - 1.0, rodTop + 14.0);
+            ctx.strokeStyle = '#d97706';
+            ctx.lineWidth = 1.4;
             ctx.beginPath();
-            ctx.arc(nailCx, rbTopY + rbH + 1.2, 1.35, 0, Math.PI * 2);
-            ctx.fill();
+            ctx.moveTo(dnX, dnY0);
+            ctx.lineTo(dnX, dnY1 - 2.5);
             ctx.stroke();
+            ctx.fillStyle = '#d97706';
+            ctx.beginPath();
+            ctx.moveTo(dnX, dnY1);
+            ctx.lineTo(dnX - 2.6, dnY1 - 4.4);
+            ctx.lineTo(dnX + 2.6, dnY1 - 4.4);
+            ctx.closePath();
+            ctx.fill();
+
+            const upX = innerTipX + 5.0;
+            const upY0 = rbBottomEdgeY + 2.0;
+            const upY1 = innerTipY + 2.0;
+            if (upY0 > upY1 + 5.0) {
+              ctx.strokeStyle = '#d97706';
+              ctx.lineWidth = 1.35;
+              ctx.beginPath();
+              ctx.moveTo(upX, upY0);
+              ctx.lineTo(upX, upY1 + 2.5);
+              ctx.stroke();
+              ctx.fillStyle = '#d97706';
+              ctx.beginPath();
+              ctx.moveTo(upX, upY1);
+              ctx.lineTo(upX - 2.4, upY1 + 4.2);
+              ctx.lineTo(upX + 2.4, upY1 + 4.2);
+              ctx.closePath();
+              ctx.fill();
+            }
           }
 
-          // (30 / PN 58600071) Stationary Horizontal Quartz Ring Basement (spaced 4 mm radially outside rotating Wafer Tray 22)
+          this.heliosCylCx = cylCx;
+          this.heliosCylTopY = cylTopY;
+          this.heliosFulcX = fulcX;
+          this.heliosFulcY = fulcY;
+          this.heliosSeesawOuterX = outerTipX;
+          this.heliosSeesawOuterY = outerTipY;
+        }
+        ctx.restore();
+
+        // 5b. Rigidly Tilted Assembly: Quartz Support / Ring-Tilt Tray (58600071 / 30) + Segment Rest Nails (58500023 / 32)
+        //     + 6×60° Thin SiC Guide Ring (15/16) pivoting around Rear Right Bearing (pivX, pivY) when lifted by Seesaw!
+        ctx.save();
+        if (isHeliosRingTilted) {
+          ctx.translate(pivX, pivY);
+          ctx.rotate(tiltRad);
+          ctx.translate(-pivX, -pivY);
+
+          // Subtle dashed chord linking Left & Right tilted sections so the rigid tilting Ring-Tilt plane reads immediately
+          ctx.save();
+          ctx.setLineDash([4, 3]);
+          ctx.strokeStyle = 'rgba(217, 119, 6, 0.42)';
+          ctx.lineWidth = 0.95;
+          ctx.beginPath();
+          ctx.moveTo(hsLipInL, hsThinTopY + hsThinH * 0.5);
+          ctx.lineTo(hsLipInR, hsThinTopY + hsThinH * 0.5);
+          ctx.stroke();
+          ctx.strokeStyle = 'rgba(3, 105, 161, 0.30)';
+          ctx.lineWidth = 0.85;
+          ctx.beginPath();
+          ctx.moveTo(rbInL, rbTopY + rbH * 0.5);
+          ctx.lineTo(rbInR, rbTopY + rbH * 0.5);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.restore();
+        }
+
+        const drawTiltingRingTrayAndNail = (bL, bR, nailCx) => {
+          const bW = Math.max(6.0, bR - bL);
+          // (30 / PN 58600071) Quartz Support / Ring-Tilt Tray carrying the Guide Ring
           const rbGrad = ctx.createLinearGradient(0, rbTopY, 0, rbTopY + rbH);
-          rbGrad.addColorStop(0.0, 'rgba(186, 230, 253, 0.76)');
-          rbGrad.addColorStop(0.48, 'rgba(240, 249, 255, 0.88)');
-          rbGrad.addColorStop(1.0, 'rgba(125, 211, 252, 0.74)');
+          rbGrad.addColorStop(0.0, isHeliosRingTilted ? 'rgba(254, 243, 199, 0.90)' : 'rgba(186, 230, 253, 0.80)');
+          rbGrad.addColorStop(0.48, 'rgba(240, 249, 255, 0.94)');
+          rbGrad.addColorStop(1.0, isHeliosRingTilted ? 'rgba(252, 211, 77, 0.82)' : 'rgba(125, 211, 252, 0.78)');
           ctx.fillStyle = rbGrad;
           this.roundRect(ctx, bL, rbTopY, bW, rbH, 1.3);
           ctx.fill();
-          ctx.strokeStyle = '#0369a1';
+          ctx.strokeStyle = isHeliosRingTilted ? '#b45309' : '#0369a1';
           ctx.lineWidth = 1.0;
           ctx.stroke();
 
-          // Crisp glass specular highlight on top face of Quartz Ring Basement (30)
-          ctx.strokeStyle = 'rgba(255, 255, 255, 0.84)';
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.86)';
           ctx.lineWidth = 0.75;
           ctx.beginPath();
           ctx.moveTo(bL + 1.4, rbTopY + 0.9);
           ctx.lineTo(bR - 1.4, rbTopY + 0.9);
           ctx.stroke();
 
-          // (32 / PN 58500023) Slender Vertical Quartz Segment Rest Nail rising from Ring Basement (30) to thin SiC Guide Ring underside
-          // Mounting collar on Ring Basement top
-          ctx.fillStyle = 'rgba(186, 230, 253, 0.94)';
-          ctx.strokeStyle = '#0369a1';
-          ctx.lineWidth = 0.8;
-          ctx.fillRect(nailCx - 2.6, rbTopY - 1.6, 5.2, 1.8);
-          ctx.strokeRect(nailCx - 2.6, rbTopY - 1.6, 5.2, 1.8);
-
-          // Slender tapered transparent quartz nail shaft contacting SiC Guide Ring underside at minimal-contact point
+          // (32 / PN 58500023) Quartz Segment Rest Nail rising from Quartz Support (58600071) to SiC Guide Ring underside
+          const nailH = Math.max(2.0, rbTopY - hsThinBotY);
           const nailBaseHalf = 1.65;
-          const nailTipHalf = 0.75;
+          const nailTipHalf = 0.80;
           ctx.beginPath();
           ctx.moveTo(nailCx - nailTipHalf, hsThinBotY + 0.1);
           ctx.lineTo(nailCx + nailTipHalf, hsThinBotY + 0.1);
-          ctx.lineTo(nailCx + nailBaseHalf, rbTopY - 1.4);
-          ctx.lineTo(nailCx - nailBaseHalf, rbTopY - 1.4);
+          ctx.lineTo(nailCx + nailBaseHalf, rbTopY + 0.1);
+          ctx.lineTo(nailCx - nailBaseHalf, rbTopY + 0.1);
           ctx.closePath();
           const nGrad = ctx.createLinearGradient(nailCx - nailBaseHalf, 0, nailCx + nailBaseHalf, 0);
-          nGrad.addColorStop(0.0, 'rgba(147, 197, 253, 0.85)');
-          nGrad.addColorStop(0.45, 'rgba(248, 250, 252, 0.96)');
-          nGrad.addColorStop(1.0, 'rgba(56, 189, 248, 0.82)');
+          nGrad.addColorStop(0.0, 'rgba(147, 197, 253, 0.88)');
+          nGrad.addColorStop(0.45, 'rgba(248, 250, 252, 0.98)');
+          nGrad.addColorStop(1.0, 'rgba(56, 189, 248, 0.84)');
           ctx.fillStyle = nGrad;
           ctx.fill();
-          ctx.strokeStyle = '#0369a1';
-          ctx.lineWidth = 0.85;
+          ctx.strokeStyle = isHeliosRingTilted ? '#b45309' : '#0369a1';
+          ctx.lineWidth = 0.8;
           ctx.stroke();
-
-          // Tiny crisp quartz contact highlight directly under thin SiC Guide Ring
-          ctx.fillStyle = '#ffffff';
-          ctx.beginPath();
-          ctx.arc(nailCx, hsThinBotY + 0.7, 1.0, 0, Math.PI * 2);
-          ctx.fill();
+          if (nailH >= 2.5) {
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.arc(nailCx, hsThinBotY + 0.7, 0.95, 0, Math.PI * 2);
+            ctx.fill();
+          }
         };
-        drawHeliosQuartzSupportSide(rbOutL, rbInL, nailLx);
-        drawHeliosQuartzSupportSide(rbInR, rbOutR, nailRx);
-        ctx.restore();
+        drawTiltingRingTrayAndNail(rbOutL, rbInL, nailLx);
+        drawTiltingRingTrayAndNail(rbInR, rbOutR, nailRx);
 
-        this.heliosRbInR = rbInR;
-        this.heliosRbOutR = rbOutR;
-        this.heliosRbTopY = rbTopY;
-        this.heliosRbBotY = rbTopY + rbH;
-        this.heliosNailRx = nailRx;
-
-        // 5b. 6-Segment Thin SiC Guide Ring / HotShield™ (US6752625B1 Fig. 1 & Fig. 4 — Parts 15/16):
-        //     - Wafer-scale thin SiC plate (~0.8 mm) cradled cleanly by Quartz Segment Rest Nails (58500023 / 32)
-        //     - Inner edge overhangs the 780 µm wafer outer perimeter across a crisp <1 mm non-contact micro-gap
-        ctx.save();
+        // 6-Segment Thin SiC Guide Ring / HotShield™ (US6752625B1 — Parts 15/16) riding rigidly on the Quartz Support
         const hsGrad = ctx.createLinearGradient(0, hsThinTopY, 0, hsThinTopY + hsThinH);
-        hsGrad.addColorStop(0.0, '#fdba74');
+        hsGrad.addColorStop(0.0, isHeliosRingTilted ? '#fde68a' : '#fdba74');
         hsGrad.addColorStop(0.42, '#fb923c');
         hsGrad.addColorStop(0.76, '#ea580c');
         hsGrad.addColorStop(1.0, '#9a3412');
         ctx.fillStyle = hsGrad;
-        ctx.strokeStyle = '#431407';
-        ctx.lineWidth = 0.9;
+        ctx.strokeStyle = isHeliosRingTilted ? '#7c2d12' : '#431407';
+        ctx.lineWidth = isHeliosRingTilted ? 1.05 : 0.9;
         ctx.lineJoin = 'miter';
 
-        // Left thin SiC segment cross-section
         ctx.fillRect(hsL0, hsThinTopY, Math.max(4, hsLipInL - hsL0), hsThinH);
         ctx.strokeRect(hsL0, hsThinTopY, Math.max(4, hsLipInL - hsL0), hsThinH);
-
-        // Right thin SiC segment cross-section
         ctx.fillRect(hsLipInR, hsThinTopY, Math.max(4, hsR1 - hsLipInR), hsThinH);
         ctx.strokeRect(hsLipInR, hsThinTopY, Math.max(4, hsR1 - hsLipInR), hsThinH);
 
-        // Subtle bright top-surface highlight for crisp legibility on narrow split canvases
-        ctx.strokeStyle = 'rgba(255, 247, 237, 0.78)';
+        ctx.strokeStyle = 'rgba(255, 247, 237, 0.85)';
         ctx.lineWidth = 0.75;
         ctx.beginPath();
         ctx.moveTo(hsL0 + 0.8, hsThinTopY + 0.7);
@@ -4686,6 +4906,87 @@
         ctx.lineTo(hsR1 - 0.8, hsThinTopY + 0.7);
         ctx.stroke();
         ctx.restore();
+
+        // 5c. When Single-Side Tilted (Transfer): Emerald Robot Transfer Path passing UNDERNEATH the lifted Left Quartz Support
+        //     (58600071) & SiC Guide Ring, entering from Left Door (14) straight onto the 3× sharp quartz pins!
+        if (isHeliosRingTilted) {
+          ctx.save();
+          const underSupY = Math.min(wTopY - 1.5, liftedLeftTrayBotPt.y + 4.5);
+          const corrY = 0.5 * (underSupY + wTopY);
+          const corrX0 = chamL - 6.0;
+          const pinLx = pinXs[0] || (wL + 46);
+          const corrX1 = Math.max(wL + 24, pinLx);
+
+          // Soft emerald transfer clearance band strictly UNDERNEATH the lifted Left Quartz Support down to wafer/pin plane
+          const bandTop = Math.min(wTopY - 3.0, liftedLeftTrayBotPt.y + 1.2);
+          const bandBot = wTopY - 0.5;
+          if (bandBot > bandTop + 1.5) {
+            ctx.fillStyle = 'rgba(16, 185, 129, 0.16)';
+            ctx.fillRect(chamL + 1, bandTop, Math.max(24, (hsLipInL + 18) - chamL), bandBot - bandTop);
+          }
+
+          // Double-headed emerald Robot Transfer arrow (⇄) passing underneath lifted Quartz Support to Pin
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
+          ctx.lineWidth = 3.2;
+          ctx.beginPath();
+          ctx.moveTo(corrX0 + 3, corrY);
+          ctx.lineTo(corrX1 - 3, corrY);
+          ctx.stroke();
+          ctx.strokeStyle = '#059669';
+          ctx.lineWidth = 1.65;
+          ctx.beginPath();
+          ctx.moveTo(corrX0 + 3, corrY);
+          ctx.lineTo(corrX1 - 3, corrY);
+          ctx.stroke();
+          ctx.fillStyle = '#059669';
+          ctx.beginPath();
+          ctx.moveTo(corrX0, corrY);
+          ctx.lineTo(corrX0 + 5.2, corrY - 2.8);
+          ctx.lineTo(corrX0 + 5.2, corrY + 2.8);
+          ctx.closePath();
+          ctx.fill();
+          ctx.beginPath();
+          ctx.moveTo(corrX1, corrY);
+          ctx.lineTo(corrX1 - 5.2, corrY - 2.8);
+          ctx.lineTo(corrX1 - 5.2, corrY + 2.8);
+          ctx.closePath();
+          ctx.fill();
+
+          // Compact emerald clearance badge cleanly beside the arrow, strictly clear of lifted SiC Ring & Liner Plate
+          const corrTxt = (chamR - chamL) >= 420 ? '⇄ Robot 從支撐件下方進片放於 Pin' : '⇄ 支撐件下方進片放 Pin';
+          ctx.font = '700 6.5px "Helvetica Neue", "Inter", "PingFang TC", sans-serif';
+          const ctw = ctx.measureText(corrTxt).width + 6;
+          const cth = 11.0;
+          const cbx = Math.min(0.5 * (chamL + chamR) - ctw * 0.30, hsLipInL + 8);
+          const cby = Math.max(linerClearBotY + 3.0, Math.min(wTopY - cth - 2.5, corrY - cth * 0.5));
+          ctx.fillStyle = 'rgba(236, 253, 245, 0.96)';
+          ctx.strokeStyle = '#059669';
+          ctx.lineWidth = 0.85;
+          this.roundRect(ctx, cbx, cby, ctw, cth, 2.0);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#047857';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(corrTxt, cbx + ctw * 0.5, cby + cth * 0.5 + 0.3);
+          ctx.restore();
+        }
+
+        this.heliosTiltRaised = isHeliosRingTilted;
+        this.heliosPivX = pivX;
+        this.heliosPivY = pivY;
+        this.heliosLeftLiftX = leftTrayContactPt.x;
+        this.heliosLeftLiftY = leftTrayContactPt.y;
+        this.heliosRbOutL = rbOutL;
+        this.heliosRbInL = rbInL;
+        this.heliosRbInR = rbInR;
+        this.heliosRbOutR = rbOutR;
+        this.heliosRbTopY = rbTopY;
+        this.heliosRbBotY = rbBottomEdgeY;
+        this.heliosNailLx = nailLx;
+        this.heliosNailRx = nailRx;
+        this.heliosLiftedLeftHsTopY = liftedLeftHsTopPt.y;
+        this.heliosLiftedRightHsTopY = liftedRightHsTopPt.y;
 
         // 6. Ripple™ Pyrometer Optical Viewpipe (rising cleanly through lower reflector shell into the gap
         //    between two adjacent lower circular lamps) + Dual Sightlines originating from the viewpipe tip
@@ -8569,6 +8870,43 @@
         const rippleT = hel ? Math.round(hel.rippleCompTempC) : Math.round(s.params.waferTempC);
         const effP = Number.isFinite(s.metrics.actualPressureTorr) ? s.metrics.actualPressureTorr : s.params.pressureTorr;
 
+        const isHelTiltedAnn = !!(this.heliosTiltRaised || s.ringTiltRaised);
+        // Amber Single-Side Ring-Tilt Transfer status pill in top header gap (strictly clear of Fig. 1(a) and metadata pill)
+        if (isHelTiltedAnn) {
+          ctx.save();
+          ctx.font = '700 8.0px "Helvetica Neue", "Inter", "PingFang TC", sans-serif';
+          const availTopGap = pillX - 130;
+          const fullBadgeTxt = '▲ Tilt Cylinder 下壓 → Seesaw (Fulcrum 58500059) 頂起左側石英支撐件 · 支撐件下方進片放 Pin';
+          const medBadgeTxt = '▲ Tilt Cylinder 下壓 → Seesaw 頂起左側 · 下方進片放 Pin';
+          const tinyBadgeTxt = '▲ Tilt Cylinder → Seesaw ↑';
+          let badgeTxt = fullBadgeTxt;
+          let bw = ctx.measureText(badgeTxt).width + 12;
+          if (availTopGap < bw + 8) {
+            badgeTxt = medBadgeTxt;
+            bw = ctx.measureText(badgeTxt).width + 10;
+          }
+          if (availTopGap < bw + 8) {
+            badgeTxt = tinyBadgeTxt;
+            bw = ctx.measureText(badgeTxt).width + 10;
+          }
+          if (availTopGap >= bw + 4) {
+            const bh = 17;
+            const bx = Math.round(130 + Math.max(3, (availTopGap - bw) * 0.5));
+            const by = 5;
+            ctx.fillStyle = 'rgba(255, 251, 235, 0.96)';
+            ctx.strokeStyle = '#d97706';
+            ctx.lineWidth = 1.2;
+            this.roundRect(ctx, bx, by, bw, bh, 2.5);
+            ctx.fill();
+            ctx.stroke();
+            ctx.fillStyle = '#b45309';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(badgeTxt, bx + bw * 0.5, by + bh * 0.5 + 0.5);
+          }
+          ctx.restore();
+        }
+
         // Top: Upper Linear Halogen Lamps (18) + Cooled Reflector + DTEC Top %
         const topShellY = this.upperLidTopY || (r.y - 10);
         ctx.textAlign = 'center';
@@ -8711,7 +9049,9 @@
 
           // Upper-right open channel: 6-Segment Thin SiC Guide Ring / HotShield™
           const linerBotRefY = typeof this.heliosLinerBotY === 'number' ? this.heliosLinerBotY : (uQzY + 22);
-          const hsTopRefY = this.heliosHsLipTopY;
+          const hsTopRefY = (isHelTiltedAnn && typeof this.heliosLiftedRightHsTopY === 'number')
+            ? this.heliosLiftedRightHsTopY
+            : this.heliosHsLipTopY;
           const hsTagY = Math.max(linerBotRefY + 13.5, Math.min(hsTopRefY - 9.5, 0.5 * (linerBotRefY + 9.0 + hsTopRefY)));
           const hsTargetX = 0.5 * ((this.heliosHsLipInR || (this.heliosHsR1 - 12)) + this.heliosHsR1);
           const hsMaxRightX = Math.min(r.x + r.w - 14, (typeof this.heliosCollarR0 === 'number' ? (this.heliosCollarR0 + 6) : (r.x + r.w - 16)));
@@ -8721,20 +9061,102 @@
           const hsPillTxt = (hsMaxRightX - xChamPx) >= (ctx.measureText(hsFullTxt).width + 44) ? hsFullTxt : hsShortTxt;
           drawHeliosCalloutPill(hsPillTxt, hsMaxRightX, hsTagY, hsTargetX, hsTopRefY, '#c2410c', '#9a3412', '700 6.7px "Helvetica Neue", "Inter", sans-serif');
 
-          // Lower-right open space: Stationary Quartz Support Stack (Segment Rest Nail 58500023 / Ring Basement 58600071 / Fulcrum 58500059)
-          if (typeof this.heliosRbInR === 'number' && typeof this.heliosRbTopY === 'number' && typeof this.heliosNailRx === 'number') {
-            const supFullTxt = '石英釘(32) / Ring Basement(30) / Fulcrum(31)';
-            const supShortTxt = '石英釘 / Ring Basement (30/31/32)';
-            const supTinyTxt = '石英釘/環座(30/31/32)';
+          // Lower-right open space: Rear Bearing Si Pivot (58500029) & Quartz Support (58600071)
+          if (typeof this.heliosRbInR === 'number' && typeof this.heliosRbTopY === 'number' && typeof this.heliosPivX === 'number') {
+            const supFullTxt = '石英支撐件(58600071) / 後支點(58500029)';
+            const supShortTxt = '石英支撐件 / 後支點(29)';
+            const supTinyTxt = '後支點(29)';
             ctx.font = '700 6.4px "Helvetica Neue", "Inter", sans-serif';
             const pyroClearX = (typeof this.heliosPyroX === 'number' ? this.heliosPyroX : (chamMidX + 26)) + 8;
-            const supRightX = Math.max(pyroClearX + 68, this.heliosRbInR - 6);
+            const supRightX = Math.max(pyroClearX + 66, this.heliosRbInR - 6);
             const availSupW = supRightX - pyroClearX;
             const supTxt = availSupW >= ctx.measureText(supFullTxt).width + 6
               ? supFullTxt
               : (availSupW >= ctx.measureText(supShortTxt).width + 6 ? supShortTxt : supTinyTxt);
-            const supY = Math.max((this.heliosWaferBotY || (r.y + 40)) + 8.5, this.heliosRbTopY - 9.0);
-            drawHeliosCalloutPill(supTxt, supRightX, supY, this.heliosNailRx - 1.0, 0.5 * (this.heliosHsBodyBotY + this.heliosRbTopY), '#0369a1', '#075985', '700 6.4px "Helvetica Neue", "Inter", sans-serif');
+            const supY = Math.max((this.heliosWaferBotY || (r.y + 40)) + 8.5, (this.heliosTrayTopY || (r.y + 52)) - 8.5);
+            drawHeliosCalloutPill(supTxt, supRightX, supY, this.heliosPivX - 2.0, this.heliosPivY, '#0369a1', '#075985', '700 6.4px "Helvetica Neue", "Inter", sans-serif');
+          }
+
+          // Left-upper external Tilt Cylinder callout positioned strictly ABOVE Door-side Exh (14) (zero overlap!)
+          if (typeof this.heliosCylCx === 'number' && typeof this.heliosCylTopY === 'number') {
+            const cylCol = isHelTiltedAnn ? '#b45309' : '#334155';
+            const cylBg = isHelTiltedAnn ? 'rgba(255, 251, 235, 0.96)' : 'rgba(255, 255, 255, 0.94)';
+            const cylTxt = isHelTiltedAnn ? 'Tilt Cylinder ▼ 下壓' : 'Tilt Cylinder (門端上方)';
+            ctx.font = '700 6.4px "Helvetica Neue", "Inter", sans-serif';
+            const ctw = ctx.measureText(cylTxt).width;
+            const exhTopRefY = this.heliosLeftExhTopY || (r.y + r.h * 0.28);
+            const cRightX = Math.max(ctw + 8, this.heliosCylCx - 10);
+            const cMidY = Math.max(38, Math.min(this.heliosCylTopY - 8.0, exhTopRefY - 24.5));
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.94)';
+            ctx.lineWidth = 2.4;
+            ctx.beginPath();
+            ctx.moveTo(cRightX + 2.5, cMidY + 1.5);
+            ctx.lineTo(this.heliosCylCx - 4.0, this.heliosCylTopY + 5.0);
+            ctx.stroke();
+            ctx.strokeStyle = cylCol;
+            ctx.lineWidth = 0.95;
+            ctx.beginPath();
+            ctx.moveTo(cRightX + 2.5, cMidY + 1.5);
+            ctx.lineTo(this.heliosCylCx - 4.0, this.heliosCylTopY + 5.0);
+            ctx.stroke();
+            ctx.fillStyle = cylCol;
+            ctx.beginPath();
+            ctx.arc(this.heliosCylCx - 4.0, this.heliosCylTopY + 5.0, 1.5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = cylBg;
+            ctx.strokeStyle = cylCol;
+            ctx.lineWidth = 0.85;
+            ctx.fillRect(cRightX - ctw - 2.6, cMidY - 5.4, ctw + 5.2, 10.8);
+            ctx.strokeRect(cRightX - ctw - 2.6, cMidY - 5.4, ctw + 5.2, 10.8);
+            ctx.textAlign = 'right';
+            ctx.textBaseline = 'middle';
+            ctx.fillStyle = cylCol;
+            ctx.fillText(cylTxt, cRightX, cMidY + 0.2);
+          }
+
+          if (typeof this.heliosFulcX === 'number' && typeof this.heliosFulcY === 'number') {
+            const lTiltStroke = isHelTiltedAnn ? '#b45309' : '#0284c7';
+            const lTiltText = isHelTiltedAnn ? '#92400e' : '#0369a1';
+            const lTiltBg = isHelTiltedAnn ? 'rgba(255, 251, 235, 0.96)' : 'rgba(255, 255, 255, 0.93)';
+            const lFullTxt = isHelTiltedAnn ? 'Seesaw ↑ (Fulcrum 58500059)' : 'Seesaw / Fulcrum (58500059)';
+            const lTinyTxt = isHelTiltedAnn ? 'Seesaw ↑ (58500059)' : 'Seesaw (58500059)';
+            ctx.font = '700 6.3px "Helvetica Neue", "Inter", sans-serif';
+            const trayLblLeftGuard = this.physToCanvas(g.xCenter - 0.088, 0).cx;
+            const lBoxLeft = this.heliosRbInL + 4;
+            const availLeftW = trayLblLeftGuard - lBoxLeft;
+            const lTxt = availLeftW >= ctx.measureText(lFullTxt).width + 6 ? lFullTxt : lTinyTxt;
+            const ltw = ctx.measureText(lTxt).width;
+            const lBoxH = 11.2;
+            const lBoxY = Math.max((this.heliosWaferBotY || (r.y + 40)) + 8.5, (this.heliosTrayTopY || (r.y + 52)) - 8.5);
+            const tX = this.heliosFulcX + 2.0;
+            const tY = this.heliosFulcY;
+
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.94)';
+            ctx.lineWidth = 2.6;
+            ctx.beginPath();
+            ctx.moveTo(lBoxLeft - 2.5, lBoxY);
+            ctx.lineTo(tX, tY);
+            ctx.stroke();
+            ctx.strokeStyle = lTiltStroke;
+            ctx.lineWidth = 1.0;
+            ctx.beginPath();
+            ctx.moveTo(lBoxLeft - 2.5, lBoxY);
+            ctx.lineTo(tX, tY);
+            ctx.stroke();
+            ctx.fillStyle = lTiltStroke;
+            ctx.beginPath();
+            ctx.arc(tX, tY, 1.6, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = lTiltBg;
+            ctx.strokeStyle = lTiltStroke;
+            ctx.lineWidth = 0.85;
+            ctx.fillRect(lBoxLeft - 2.5, lBoxY - lBoxH * 0.5, ltw + 5.2, lBoxH);
+            ctx.strokeRect(lBoxLeft - 2.5, lBoxY - lBoxH * 0.5, ltw + 5.2, lBoxH);
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'middle';
+            ctx.fillStyle = lTiltText;
+            ctx.fillText(lTxt, lBoxLeft, lBoxY + 0.2);
           }
           ctx.restore();
         }
@@ -8784,7 +9206,7 @@
         const helLegItems = [
           { lines: ['300mm 晶圓 (780µm)'], fill: '#f59e0b', stroke: '#1e293b' },
           { lines: ['6×60° 薄型 SiC', 'Guide Ring / HotShield™'], fill: '#ea580c', stroke: '#431407' },
-          { lines: ['石英釘/環座 (30/31/32)'], fill: '#bae6fd', stroke: '#0369a1' },
+          { lines: ['Ring-Tilt 托盤/支點'], fill: '#bae6fd', stroke: '#0369a1' },
           { lines: ['分氣板 / Collar (36/38)'], fill: '#c4b5fd', stroke: '#5b21b6' },
           { lines: ['折彎 TGF Tube (40)'], fill: '#7dd3fc', stroke: '#0284c7' },
           { lines: ['側進氣板 (26/60/61)'], fill: '#dbeafe', stroke: '#1d4ed8' },
@@ -8851,15 +9273,17 @@
         ctx.fillStyle = '#9a3412';
         ctx.font = '700 7.7px "Helvetica Neue", "Inter", sans-serif';
         ctx.fillText(
-          `Lower Lamps (19) (DTEC 下 ${botPct}%) · 上下單層平行 · 中心盲孔軸承座 (32) · ${Math.round(s.params.rpm)} RPM · WO2009109896A1 / US6752625B1`,
+          `Lower Lamps (19) (DTEC 下 ${botPct}%) · 上下單層平行 · 中心盲孔軸承座 (32) · ${isHelTiltedAnn ? '0 RPM (傳片停止)' : `${Math.round(s.params.rpm)} RPM`} · WO2009109896A1 / US6752625B1`,
           chamMidX,
           botY1,
           maxCapW
         );
-        ctx.fillStyle = '#1e40af';
+        ctx.fillStyle = isHelTiltedAnn ? '#b45309' : '#1e40af';
         ctx.font = '600 7.2px "SF Mono", "JetBrains Mono", monospace';
         ctx.fillText(
-          `Ripple™ (${rippleT}°C · MBC) · 780µm 晶圓 · SiC 環坐落於靜止石英支撐釘 (58500023) ＋ Ring Basement (58600071) ＋ Fulcrum (58500059)`,
+          isHelTiltedAnn
+            ? '▲ 左側門端上方 Tilt Cylinder 下壓 → Seesaw 繞 Fulcrum (58500059) 頂起石英支撐件 · Robot 從支撐件下方進片放於 Pin 上'
+            : `Ripple™ (${rippleT}°C · MBC) · 780µm 晶圓 · 左側門端上方 Tilt Cylinder → Seesaw (Fulcrum 58500059) → 石英支撐件(58600071)＋SiC Guide Ring`,
           chamMidX,
           botY2,
           maxCapW

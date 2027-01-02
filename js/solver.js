@@ -189,7 +189,7 @@
       }
       if (this.params.chamberId === 'vulcan_300') this.params.lowerPurgeSlm = 0;
       this.params.slitValveType = C.normalizeSlitValveType(this.params.slitValveType, initCh.slitValveType);
-      this.params.liftPinsRaised = !!(initCh.hasLiftPins && this.params.liftPinsRaised);
+      this.params.liftPinsRaised = !!((initCh.hasLiftPins || initCh.hasRingTilt) && this.params.liftPinsRaised);
       if (this.params.thermalModel) delete this.params.thermalModel;
       if (this.params.dsaThermalModel) delete this.params.dsaThermalModel;
       if (this.params.pyraThermalModel) delete this.params.pyraThermalModel;
@@ -705,12 +705,22 @@
     }
 
     /**
-     * Query structured Lift Pins configuration and live state for external inspection & verification.
+     * External getter indicating whether Mattson Helios® XP single-side Guide Ring Tilt (Ring-Tilt) is currently lifted for wafer transfer.
+     */
+    get ringTiltRaised() {
+      const ch = this.getChamber();
+      return !!(ch && ch.hasRingTilt && this.params.liftPinsRaised);
+    }
+
+    /**
+     * Query structured Lift Pins & Guide Ring Tilt configuration and live state for external inspection & verification.
      */
     getLiftPinState() {
       const ch = this.getChamber();
       const supported = !!(ch && ch.hasLiftPins);
+      const hasRingTilt = !!(ch && ch.hasRingTilt);
       const raised = supported && !!this.params.liftPinsRaised;
+      const ringTiltRaised = hasRingTilt && !!this.params.liftPinsRaised;
       const count = supported ? (ch.liftPinCount || 3) : 0;
       const pcrMm = supported ? (ch.liftPinPcrMm !== undefined ? ch.liftPinPcrMm : 95.0) : 0;
       const diaMm = supported ? (ch.liftPinDiaMm !== undefined ? ch.liftPinDiaMm : 3.2) : 0;
@@ -722,9 +732,11 @@
       return {
         supported,
         hasLiftPins: supported,
+        hasRingTilt,
+        ringTiltRaised,
         raised,
         liftPinsRaised: raised,
-        mode: raised ? 'raised' : 'retracted',
+        mode: (raised || ringTiltRaised) ? 'raised' : 'retracted',
         count,
         liftPinCount: count,
         pcrMm,
@@ -738,7 +750,7 @@
         shadowPinCount: hasShadowRing ? (ch.shadowPinCount || 3) : 0,
         shadowPinPcrMm: hasShadowRing ? (ch.shadowPinPcrMm || 158.0) : 0,
         shadowPinAnglesDeg: hasShadowRing && Array.isArray(ch.shadowPinAnglesDeg) ? ch.shadowPinAnglesDeg.slice() : [],
-        rotationStopped: raised
+        rotationStopped: raised || ringTiltRaised
       };
     }
 
@@ -1530,17 +1542,19 @@
           }
         }
 
-        // 6b. Stationary Horizontal Quartz Ring Basement (PN 58600071 / US6752625B1 part 30, 0 RPM):
-        //     Spaced strictly outside rotating Wafer Tray (4 mm clearance) so rotating tray never contacts stationary ring basement;
-        //     discrete Quartz Segment Rest Nails (58500023 / 32) & Fulcrum Base feet (58500059 / 31) leave horizontal fluid paths open.
+        // 6b. Tilting Quartz Support / Ring Basement (PN 58600071 / US6752625B1 part 30, 0 RPM):
+        //     Positioned directly below 6×60° Thin SiC Guide Ring (jWaferBotH - 4 .. jWaferBotH - 2) and spaced 4 mm radially
+        //     outside rotating Wafer Tray (22) with open flow above & below. Driven on Left (Door side) by external upper
+        //     Tilt Cylinder pushing DOWN on Seesaw lever pivoting around Middle Fulcrum (58500059) so Left side lifts high
+        //     enough for the Robot carrying the 780 µm wafer to enter underneath the Quartz Support onto the 3× sharp pins!
         const ringBaseInCells = Math.max(trayRadCells + 4, Math.round(((gMm.ringBasementInRadMm || 166.0) * 1e-3) / this.dx));
         const ringBaseOutCells = Math.min(halfChamCells - 16, Math.max(ringBaseInCells + 8, Math.round(((gMm.ringBasementOutRadMm || 179.0) * 1e-3) / this.dx)));
         const iRingBaseInL = iMidL - ringBaseInCells;
         const iRingBaseOutL = Math.max(iChamL + 12, iMidL - ringBaseOutCells + 1);
         const iRingBaseInR = iMidR + ringBaseInCells;
         const iRingBaseOutR = Math.min(nx - 13, iMidR + ringBaseOutCells - 1);
-        const jRingBaseBot = jTrayBot;
-        const jRingBaseTop = jTrayTop;
+        const jRingBaseBot = Math.max(jTrayTop + 3, jWaferBotH - 4);
+        const jRingBaseTop = Math.min(jHsThinBot - 2, jRingBaseBot + 2);
         for (let j = jRingBaseBot; j <= jRingBaseTop; j++) {
           for (let i = iRingBaseOutL; i <= iRingBaseInL; i++) {
             this.cellType[this.idx(i, j)] = CELL_HELIOS_RING_BASEMENT;
@@ -3938,8 +3952,8 @@
         this.params.dtecTopRatio = Number.isFinite(rawDtec) ? Math.max(0.30, Math.min(0.70, rawDtec)) : 0.50;
       }
 
-      // Lift Pins state normalization (visual & state-only; reset to Process state on chamber switch without explicit override)
-      if (!ch.hasLiftPins) {
+      // Lift Pins / Ring-Tilt state normalization (visual & state-only; reset to Process state on chamber switch without explicit override)
+      if (!ch.hasLiftPins && !ch.hasRingTilt) {
         this.params.liftPinsRaised = false;
       } else if (prevChamber !== this.params.chamberId && newParams.liftPinsRaised === undefined) {
         this.params.liftPinsRaised = false;
@@ -4099,7 +4113,8 @@
       const ny = this.ny;
       const dx = this.dx;
       const xCenter = this.xCenter;
-      const omega = (2 * Math.PI * Math.max(0, this.params.rpm || 0)) / 60.0;
+      const effRpm = this.ringTiltRaised ? 0 : Math.max(0, this.params.rpm || 0);
+      const omega = (2 * Math.PI * effRpm) / 60.0;
 
       for (let j = 0; j < ny; j++) {
         const rowBase = j * nx;
@@ -4441,7 +4456,8 @@
       //     旋轉固體表面（Wafer / Uni Ring / Edge Ring / Support Ring / Support Cyl / Rotor）
       //     施加無滑移邊界 u_theta = omega * r；靜止壁面與進氣口施加 u_theta = 0。
       // -----------------------------------------------------------------------
-      const omegaRot = (2 * Math.PI * Math.max(0, p.rpm || 0)) / 60.0;
+      const effRpmStep = this.ringTiltRaised ? 0 : Math.max(0, p.rpm || 0);
+      const omegaRot = (2 * Math.PI * effRpmStep) / 60.0;
       const RwM = (this.getChamber().waferDiaMm * 0.5) * 1e-3;
       let hasSwirl = omegaRot > 1e-6;
       if (!hasSwirl) {
@@ -6036,7 +6052,7 @@
         '中心旋轉軸心 (Wafer Tray Central Shaft · 32, Ø~10 mm)',
         '腔體內部無流動結構區 (Rotor Cover 內側 / Edge Ring 下方至腔底)',
         'SiC 邊緣遮蔽環 (SiC Shadow Ring / Energy Blocker 226 · 覆蓋晶圓外緣 3 mm · US7923280B2)',
-        '靜止透明石英環底座 (Quartz Ring Basement 30 · PN 58600071 · 托載石英支撐釘 58500023 與 SiC Guide Ring)'
+        '可單邊傾斜石英環托盤 (Quartz Ring-Tilt Tray / Ring Basement 30 · PN 58600071 · 右側 Fulcrum 支點 ＋ 左側門端單邊升降 22/27)'
       ];
       const uc = 0.5 * (this.u[this.uIdx(i, j)] + this.u[this.uIdx(i + 1, j)]);
       const vc = 0.5 * (this.v[this.vIdx(i, j)] + this.v[this.vIdx(i, j + 1)]);

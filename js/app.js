@@ -1211,22 +1211,28 @@
     if (el.waferTempGroup) el.waferTempGroup.classList.toggle('hidden', isDsa || isFla || isLsa);
     if (el.rpmGroup) el.rpmGroup.classList.toggle('hidden', isDsa || isPyra || isFla || isLsa);
     const hasLiftPins = !!(ch && ch.hasLiftPins && !isHelios && !isFla && !isLsa);
-    if (el.liftPinsGroup) el.liftPinsGroup.classList.toggle('hidden', !hasLiftPins);
-    if (hasLiftPins) {
+    const hasRingTilt = !!(ch && isHelios && ch.hasRingTilt);
+    const showTransferCtrl = hasLiftPins || hasRingTilt;
+    if (el.liftPinsGroup) el.liftPinsGroup.classList.toggle('hidden', !showTransferCtrl);
+    if (showTransferCtrl) {
       const lpState = typeof solver.getLiftPinState === 'function'
         ? solver.getLiftPinState()
-        : { supported: true, raised: !!p.liftPinsRaised, count: ch.liftPinCount || 3, pcrMm: ch.liftPinPcrMm || 95 };
-      const isRaised = !!lpState.raised;
+        : { supported: hasLiftPins, hasRingTilt, raised: !!p.liftPinsRaised, ringTiltRaised: hasRingTilt && !!p.liftPinsRaised, count: ch.liftPinCount || 3, pcrMm: ch.liftPinPcrMm || 95 };
+      const isRaised = hasRingTilt ? !!lpState.ringTiltRaised : !!lpState.raised;
       if (el.btnLiftPinsRetract) {
+        el.btnLiftPinsRetract.textContent = hasRingTilt ? '水平 (Process)' : '縮回 (Process)';
         el.btnLiftPinsRetract.classList.toggle('active', !isRaised);
         el.btnLiftPinsRetract.setAttribute('aria-pressed', String(!isRaised));
       }
       if (el.btnLiftPinsRaise) {
+        el.btnLiftPinsRaise.textContent = hasRingTilt ? '單邊抬起 (Transfer)' : '頂起 (Load/Unload)';
         el.btnLiftPinsRaise.classList.toggle('active', isRaised);
         el.btnLiftPinsRaise.setAttribute('aria-pressed', String(isRaised));
       }
       if (el.liftPinsStatusBadge) {
-        el.liftPinsStatusBadge.textContent = isRaised ? '頂起 Transfer' : '縮回 Process';
+        el.liftPinsStatusBadge.textContent = hasRingTilt
+          ? (isRaised ? '單邊抬起 Tilt ↑' : '水平製程 0°')
+          : (isRaised ? '頂起 Transfer' : '縮回 Process');
         el.liftPinsStatusBadge.className = isRaised ? 'tag tag-warn' : 'tag tag-blue';
       }
       if (el.liftPinsInfoLine) {
@@ -1234,7 +1240,11 @@
         const cntDisp = lpState.count || 3;
         el.liftPinsInfoLine.classList.toggle('warn', isRaised);
         el.liftPinsInfoLine.classList.remove('off');
-        if (isDsa) {
+        if (hasRingTilt) {
+          el.liftPinsInfoLine.textContent = isRaised
+            ? '單邊抬起 (Ring-Tilt ↑) · 左側門端上移帶動 Guide Ring 傾斜讓位 · 旋轉停止 · Wafer 進出不撞環'
+            : '水平製程 (0°) · 右側 Fulcrum 支點 (58500059/29) ＋ 左側門端單邊升降機構 (22/27) 歸位';
+        } else if (isDsa) {
           el.liftPinsInfoLine.textContent = isRaised
             ? 'Chuck Vac: OFF · Shadow Pins(232) 先頂起 SiC Shadow Ring(高位) ＋ Lift Pins(230) 頂起晶圓'
             : `Chuck Vac: ON · 3× Wafer Lift Pins(r=${pcrDisp}mm) + 3× Shadow Pins(r=158mm) 縮回 · SiC Shadow Ring 就位`;
@@ -1258,12 +1268,16 @@
         if (pinLabel.dataset.defaultTitle === undefined) pinLabel.dataset.defaultTitle = pinLabel.title;
         pinLabel.textContent = fixedVulcanPins
           ? '固定式石英頂針'
-          : (isDsa ? '頂針 / Shadow Ring 升降' : '頂針狀態 Lift Pins');
+          : (hasRingTilt
+            ? 'Guide Ring 傾斜 (Ring-Tilt)'
+            : (isDsa ? '頂針 / Shadow Ring 升降' : '頂針狀態 Lift Pins'));
         pinLabel.title = fixedVulcanPins
           ? '固定式石英頂針立於下石英窗上方，晶圓交接靠旋轉支撐總成／磁浮轉子升降完成'
-          : (isDsa
-            ? 'US7923280B2 兩段式傳片：較長 Shadow Pins (232) 先頂起 SiC Shadow Ring 至高位，Wafer Lift Pins (230) 再頂起晶圓供 Robot 取放'
-            : pinLabel.dataset.defaultTitle);
+          : (hasRingTilt
+            ? 'Mattson Helios® XP 單邊上下傾斜機構：右側為 Quartz Fulcrum 支點 (58500059/29)，左側門端單邊上下移動帶動 6×60° Guide Ring 傾斜讓位，使 Wafer 傳進傳出不撞環'
+            : (isDsa
+              ? 'US7923280B2 兩段式傳片：較長 Shadow Pins (232) 先頂起 SiC Shadow Ring 至高位，Wafer Lift Pins (230) 再頂起晶圓供 Robot 取放'
+              : pinLabel.dataset.defaultTitle));
       }
       if (el.liftPinsToggle) el.liftPinsToggle.classList.toggle('hidden', fixedVulcanPins);
       if (fixedVulcanPins) {
@@ -2915,10 +2929,10 @@
     setCustomParam({ rpm: v });
   });
 
-  // Event Listeners — Lift Pins State Toggle (Process Retracted / Load-Unload Raised; Radiance, Producer Pyra & Astra DSA two-stage Shadow+Wafer lift)
+  // Event Listeners — Lift Pins / Ring-Tilt State Toggle (Radiance, Pyra, Astra DSA two-stage lift & Mattson Helios single-side Ring-Tilt)
   function setLiftPinsRaised(raised) {
     const ch = solver.getChamber();
-    const nextRaised = !!(ch && ch.id !== 'vulcan_300' && ch.hasLiftPins && raised);
+    const nextRaised = !!(ch && ch.id !== 'vulcan_300' && (ch.hasLiftPins || ch.hasRingTilt) && raised);
     if (isPyraChamber(ch) && pyraThermalModel) {
       pyraThermalModel.setChuckVacClamped(!nextRaised);
     }
@@ -3640,8 +3654,13 @@
         const o2Disp = m.o2MeanPpm < 10 ? m.o2MeanPpm.toFixed(2) : Math.round(m.o2MeanPpm).toString();
         el.heliosKpiO2.textContent = `O₂ ${o2Disp} ppm (< 1 ppm 規格)`;
       }
-      if (el.heliosKpiRpm) el.heliosKpiRpm.textContent = `${Math.round(p.rpm)} RPM`;
-      if (el.heliosKpiSupport) el.heliosKpiSupport.textContent = `中心軸承 Tray (22/32) · 200–1300°C`;
+      const helTilted = !!solver.ringTiltRaised;
+      if (el.heliosKpiRpm) el.heliosKpiRpm.textContent = helTilted ? '0 RPM' : `${Math.round(p.rpm)} RPM`;
+      if (el.heliosKpiSupport) {
+        el.heliosKpiSupport.textContent = helTilted
+          ? '傳片停止旋轉 · Tilt Cylinder 下壓 Seesaw ↑'
+          : '中心軸承 Tray (22/32) · 200–1300°C';
+      }
       if (el.heliosRippleInfo) {
         el.heliosRippleInfo.textContent = `Wafer+Lamp Pyro (安裝位置未揭露) · ${hel.rippleActiveComp ? 'Active' : '固定'} ε_eff ${hel.emissivityEff.toFixed(2)} · 誤差 ${hel.emissivityCompErrC >= 0 ? '+' : ''}${hel.emissivityCompErrC.toFixed(1)}°C · MBC`;
       }

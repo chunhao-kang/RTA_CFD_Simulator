@@ -465,7 +465,7 @@
       pressureTag: '常壓',
       image: 'assets/tools/mattson_helios.jpg',
       shortSpecs: ['300 mm', '雙面線性燈', '常壓 ATM', 'HotShield™', 'DTEC', 'Ripple™'],
-      summary: '上下單層同方向平行線性鹵素燈 (18/19) RTP、薄型石英反應腔、上方多孔石英分氣板 / Liner Plate (36) + 開口 Collar Ring (38) + 折彎壓扁 TGF Tube (40)、右側多層分區多孔側進氣板 (26/60/61)、下方 Lower Quartz (7) 上表面不貫穿中心盲孔軸承座承載 Wafer Tray (22/32) 與 3× 尖端石英針 (58500053) 托載 780 µm 晶圓，外圍 6 片各 60° 薄型 SiC Guide Ring / HotShield™ 坐落於靜止石英環片支撐釘 (58500023 / 32) ＋ Quartz Ring Basement (58600071 / 30) ＋ Quartz Fulcrum Base (58500059 / 31)、DTEC、Ripple™/MBC（WO2009109896A1 / US6752625B1）。',
+      summary: '上下單層同方向平行線性鹵素燈 (18/19) RTP、薄型石英反應腔、上方多孔石英分氣板 / Liner Plate (36) + 開口 Collar Ring (38) + 折彎壓扁 TGF Tube (40)、右側多層分區多孔側進氣板 (26/60/61)、下方 Lower Quartz (7) 上表面不貫穿中心盲孔軸承座承載 Wafer Tray (22/32) 與 3× 尖端石英針 (58500053) 托載 780 µm 晶圓；外圍 6 片各 60° 薄型 SiC Guide Ring / HotShield™ 擺放於石英支撐件 (58600071 ＋ 石英釘 58500023) 上方，由左側門端上方 Tilt Cylinder 下壓帶動 Seesaw 翹翹板 (58600080) 繞中間支點 Fulcrum (58500059) 將腔內側端翹起頂高左側支撐件，讓 Robot 載著晶圓從支撐件下方進入放於 Pin 上、DTEC、Ripple™/MBC（WO2009109896A1 / US6752625B1）。',
       chamberArch: 'mattson_helios',
       isAtmospheric: true,
       pressureRangeTorr: [740, 780],
@@ -496,9 +496,9 @@
       hotShieldGapMm: 0.8,           // 6 片各 60° 薄型 SiC Guide Ring / HotShield™ 底面與晶圓上表面之水平非接觸微間隙（US6752625B1，1 格開放流體）
       hotShieldLipOverlapMm: 7.0,    // 6 片各 60° 薄型 SiC Guide Ring / HotShield™ 內緣向內覆蓋晶圓最外緣之徑向重疊寬度
       hotShieldWidthMm: 26.0,        // 6 片各 60° 薄型 SiC Guide Ring / HotShield™ 自晶圓外緣向外延伸之徑向寬度（r = 143–176 mm，外半段坐落於靜止石英支撐釘與 Ring Basement 上）
-      ringBasementInRadMm: 166.0,    // 靜止透明石英環底座 Ring Basement (PN 58600071 / US6752625B1 件號 30) 內半徑（與 90 RPM 旋轉 Wafer Tray r=162 mm 保留 4 mm 徑向淨空）
-      ringBasementOutRadMm: 179.0,   // 靜止透明石英環底座 Ring Basement 外半徑（透過 Quartz Fulcrum Base PN 58500059 / 31 坐落於 Lower Quartz Wall 7 上表面）
-      segmentRestNailPcrMm: 172.5,   // 12× 靜止石英環片支撐釘 Nail, Quartz, Segment Rest (PN 58500023 / 32，每片 60° 環片 2 支) 分佈半徑
+      ringBasementInRadMm: 166.0,    // 可傾斜透明石英環托盤 Ring-Tilt Tray / Ring Basement (PN 58600071 / US6752625B1 件號 30) 內半徑（與 90 RPM 旋轉 Wafer Tray r=162 mm 保留 4 mm 徑向淨空）
+      ringBasementOutRadMm: 179.0,   // 可傾斜透明石英環托盤 Ring-Tilt Tray 外半徑（右側以 Quartz Fulcrum 58500059/58500029 為支點，左側門端由單邊升降機構 22/27 帶動上下傾斜讓位）
+      segmentRestNailPcrMm: 172.5,   // 12× 石英環片支撐釘 Nail, Quartz, Segment Rest (PN 58500023 / 32，每片 60° 環片 2 支，隨 Ring-Tilt 托盤同步傾斜) 分佈半徑
       sharpPinPcrMm: 105.0,          // 固定於旋轉 Wafer Tray 上之 3× 尖端 10° 石英晶圓支撐針 (PN 58500053 / 件號 29/30) 分佈半徑
       // 上方 TGF 總成（依實機確認之 WO2009109896A1 Fig. 1–3, 6 結構）
       heliosLinerRadMm: 178.0,       // 多孔石英分氣板 / Liner Plate (36) 外半徑（大於晶圓、近 HotShield 外緣，不觸及左右腔壁）
@@ -523,8 +523,10 @@
       pumpSpeedLps: 2.8,
       valveCmaxLps: 4.2,
       mwbcCoverThickMm: 0,
-      hasLiftPins: false,            // 公開資料未揭露 Helios XP 頂針數量與取放機構，故不套用 AMAT 三頂針升降
-      description: '300mm Mattson Helios® XP 雙面線性鹵素燈常壓 RTP（ATM 740–780 Torr、預設 760 Torr、O₂ < 1 ppm、200–1300°C、升溫 5–250 °C/s），依實機確認之 WO2009109896A1（Fig. 1–6）、US6752625B1（6×60° 分片薄型 SiC 環＋靜止石英支撐結構 30/31/32）與 Mattson Helios OEM 石英備品架構繪製：採薄型石英反應腔（上／下石英壁 6/7）與上下單層、同方向平行排列線性鹵素燈陣列（上燈 18 與下燈 19）；上方配置由開口環形 Collar Ring (38) 與多孔石英分氣板 / Liner Plate (36，中心多孔陣列 42/44＋外圈實心環緣 46) 圍成之上分配氣室，由右側引入經折彎壓扁成寬扁矩形出口之 TGF Tube (40/50/52/54) 偏心斜插進缺口 (48) 均壓後經孔陣垂直向下吹拂晶圓（約 18% 流量）；右側配置多層分區多孔石英主進氣板 (26/60/61，上中下分區 66/67/68，約 82% 流量) 水平掃過晶圓流向左側門端 (14) 常壓背壓控制排氣；下方採 Lower Quartz (7) 正中央上方不貫穿中心軸承盲孔／凹座，內置 Cage / Ball 軸承承載 Ø~10 mm Wafer Tray 中心軸心 (32) 旋轉，下石英壁底面保持完整氣密，以 90 RPM 帶動透明石英 Wafer Tray (22) 與 3× 尖端 10° 石英針 (PN 58500053 / 29/30) 托載 780 µm (0.78 mm) 300 mm 晶圓 (2)；外圍採 6 片各 60° 與晶圓同級厚度之薄型 SiC Guide Ring / HotShield™（r = 143–176 mm，內緣以 < 1 mm 非接觸微間隙覆蓋晶圓最外緣），坐落於靜止透明石英支撐總成——12× 石英環片支撐釘（Nail, Quartz, Segment Rest, PN 58500023 / 32）→ 靜止石英環底座（Ring Basement, PN 58600071 / 30，r = 166–179 mm，與旋轉托盤保留 4 mm 徑向淨空且上下皆保持開放流道）→ 3× 石英支點座（Quartz Fulcrum Base, PN 58500059 / 31，坐落於 Lower Quartz 7 上表面並支援傳片 Ring-Tilt 微傾讓位）；並以 DTEC（預設 50%/50%）與 Ripple™ Pyrometer（Wafer Pyro + Lamp Pyro，安裝位置未揭露）主動放射率補償／MBC 控溫。'
+      hasLiftPins: false,            // 不套用 AMAT 三頂針垂直升降晶圓；傳片採實機 Guide Ring 單邊傾斜機構 (hasRingTilt)
+      hasRingTilt: true,             // 實機 Guide Ring 單邊上下傾斜機構 (Ring-Tilt Tray 58600071 + 右側 Fulcrum 支點 58500059/58500029 + 左側門端單邊升降機構 22/27)，讓 Wafer 進出不撞環
+      ringTiltMaxDeg: 4.5,           // 傳片時單邊上移傾斜角示意（以右側 Fulcrum 為支點，左側門端上移讓出 Robot 傳片通道）
+      description: '300mm Mattson Helios® XP 雙面線性鹵素燈常壓 RTP（ATM 740–780 Torr、預設 760 Torr、O₂ < 1 ppm、200–1300°C、升溫 5–250 °C/s），依實機確認之 WO2009109896A1（Fig. 1–6）、US6752625B1（6×60° 分片薄型 SiC 環）與 Mattson Helios OEM 備品架構繪製：採薄型石英反應腔（上／下石英壁 6/7）與上下單層、同方向平行排列線性鹵素燈陣列（上燈 18 與下燈 19）；上方配置由開口環形 Collar Ring (38) 與多孔石英分氣板 / Liner Plate (36，中心多孔陣列 42/44＋外圈實心環緣 46) 圍成之上分配氣室，由右側引入經折彎壓扁成寬扁矩形出口之 TGF Tube (40/50/52/54) 偏心斜插進缺口 (48) 均壓後經孔陣垂直向下吹拂晶圓（約 18% 流量）；右側配置多層分區多孔石英主進氣板 (26/60/61，上中下分區 66/67/68，約 82% 流量) 水平掃過晶圓流向左側門端 (14) 常壓背壓控制排氣；下方採 Lower Quartz (7) 正中央上方不貫穿中心軸承盲孔／凹座，內置 Cage / Ball 軸承承載 Ø~10 mm Wafer Tray 中心軸心 (32) 旋轉，下石英壁底面保持完整氣密，以 90 RPM 帶動透明石英 Wafer Tray (22) 與 3× 尖端 10° 石英針 (PN 58500053 / 29/30) 托載 780 µm (0.78 mm) 300 mm 晶圓 (2)；外圍 6 片各 60° 薄型 SiC Guide Ring / HotShield™（r = 143–176 mm，製程時水平覆蓋晶圓最外緣且留 < 1 mm 非接觸微間隙）擺放於石英支撐件（Ring Basement / Ring-Tilt Tray, PN 58600071 ＋ 12× 石英支撐釘 PN 58500023，右側後支點 PN 58500029）上方；腔外左側門端上方裝有氣壓 Tilt Cylinder，傳片時由氣缸下壓帶動 Seesaw 翹翹板（Lever Deflection, PN 58600080）繞中間支點（Fulcrum, PN 58500059）將腔內側端翹起、頂高左側石英支撐件與 Guide Ring，讓 Robot 載著晶圓從支撐件下方進入並平放於 3× 石英針 (Pin) 上不撞環；並以 DTEC（預設 50%/50%）與 Ripple™ Pyrometer（Wafer Pyro + Lamp Pyro，安裝位置未揭露）主動放射率補償／MBC 控溫。'
     },
     screen_la3000_300: {
       id: 'screen_la3000_300',
@@ -1971,7 +1973,7 @@
       windowTempC: 60,
       rpm: 90,
       dtecTopRatio: 0.50,
-      note: 'Mattson Helios® XP 雙面尖峰退火（1050°C 零平頂尖峰、Soak = 0 s、峰溫下 50°C 有效峰寬 FWHM 約 1.2–1.5 s、760 Torr ATM、N₂、O₂ < 1 ppm、90 rpm、DTEC 50%/50%）：上下單層同方向平行線性鹵素燈（18/19）同步快速升溫（~220 °C/s）至單一尖峰隨即輻射衰減降溫，搭配 6 片各 60° 薄型 SiC Guide Ring / HotShield™（坐落於靜止石英環片支撐釘 58500023 ＋ Ring Basement 58600071 ＋ Fulcrum 58500059，US6752625B1）及 Ripple™ Pyrometer 主動放射率補償／MBC 達成高重複性 USJ 活化。'
+      note: 'Mattson Helios® XP 雙面尖峰退火（1050°C 零平頂尖峰、Soak = 0 s、峰溫下 50°C 有效峰寬 FWHM 約 1.2–1.5 s、760 Torr ATM、N₂、O₂ < 1 ppm、90 rpm、DTEC 50%/50%）：上下單層同方向平行線性鹵素燈（18/19）同步快速升溫（~220 °C/s）至單一尖峰隨即輻射衰減降溫，搭配 6×60° 薄型 SiC Guide Ring / HotShield™（具單邊上下傾斜 Ring-Tilt 讓位機構 58600071 / 58500059 / 58500029，傳片時避免撞環）及 Ripple™ Pyrometer 主動放射率補償／MBC 達成高重複性 USJ 活化。'
     },
     helios_nisi_lowt: {
       id: 'helios_nisi_lowt',
@@ -2011,7 +2013,7 @@
       windowTempC: 55,
       rpm: 90,
       dtecTopRatio: 0.50,
-      note: 'Mattson Helios® XP HKMG 高介電層均熱退火（950°C、760 Torr ATM、N₂、O₂ < 1 ppm、90 rpm、DTEC 50%/50%）：雙面平衡輻射加熱結合 6 片各 60° 薄型 SiC Guide Ring / HotShield™（坐落於靜止石英支撐釘 58500023 ＋ Ring Basement 58600071，US6752625B1）及晶圓旋轉勻場，在穩定均熱視窗內優化高介電層薄膜緻密化並抑制圖案負載效應。'
+      note: 'Mattson Helios® XP HKMG 高介電層均熱退火（950°C、760 Torr ATM、N₂、O₂ < 1 ppm、90 rpm、DTEC 50%/50%）：雙面平衡輻射加熱結合 6×60° 薄型 SiC Guide Ring / HotShield™（可單邊傾斜 Ring-Tilt 托盤 58600071 ＋ Fulcrum 支點 58500059/29）及晶圓旋轉勻場，在穩定均熱視窗內優化高介電層薄膜緻密化並抑制圖案負載效應。'
     },
     helios_uht_wafer: {
       id: 'helios_uht_wafer',
@@ -2031,7 +2033,7 @@
       windowTempC: 65,
       rpm: 120,
       dtecTopRatio: 0.50,
-      note: 'Mattson Helios® XP 超高溫晶圓基材退火（1250°C、760 Torr ATM、N₂、O₂ < 1 ppm、120 rpm、DTEC 50%/50%）：以上下單層同方向平行線性鹵素燈均勻供熱搭配 6 片各 60° 薄型 SiC Guide Ring / HotShield™（坐落於靜止石英支撐釘 58500023 ＋ Ring Basement 58600071，US6752625B1）邊緣輻射補償及 120 rpm 旋轉。注意：高溫使用 N₂ 時有表面氮化（Nitridation）與高溫熱應力滑移（Slip）風險；實務基材高溫退火常用 Ar／H₂。'
+      note: 'Mattson Helios® XP 超高溫晶圓基材退火（1250°C、760 Torr ATM、N₂、O₂ < 1 ppm、120 rpm、DTEC 50%/50%）：以上下單層同方向平行線性鹵素燈均勻供熱搭配 6×60° 薄型 SiC Guide Ring / HotShield™（具單邊上下傾斜 Ring-Tilt 讓位機構 58600071 / 58500059）邊緣輻射補償及 120 rpm 旋轉。注意：高溫使用 N₂ 時有表面氮化（Nitridation）與高溫熱應力滑移（Slip）風險；實務基材高溫退火常用 Ar／H₂。'
     },
 
     // --- SCREEN LA-3000-F 300mm XENON FLASH LAMP ANNEALER (FLA) PRESETS (ATM Low-O2 N2) ---
@@ -3083,7 +3085,7 @@
       soakWindow: [10.8, 10.8],
       coolStart: 10.8,
       objective: '於 Mattson Helios® XP 常壓薄型石英腔執行 1050°C 零平頂雙面尖峰退火（Soak = 0 s，峰溫下 50°C 有效峰寬 FWHM ~1.2 s），以 ~220 °C/s 快速升溫至單一尖峰隨即進入高溫快、低溫漸緩之輻射衰減降溫，藉由上下單層同方向平行線性鹵素燈 DTEC 50/50、Guide Ring / HotShield™ 與 Ripple™ 主動放射率補償／MBC 活化超淺接面並抑制熱擴散。',
-      flowRationale: '依實機確認之 WO2009109896A1（Fig. 1–6）、US6752625B1（6×60° 分片薄型 SiC 環）與 Mattson OEM 石英支撐結構：約 82% 常壓 N₂ 經右側多層分區多孔石英側進氣板 (26/60/61，分區 66/67/68) 水平掃過旋轉 780 µm 晶圓 (90 rpm) 與 6 片各 60° 薄型 SiC Guide Ring / HotShield™（由 12× 靜止石英環片支撐釘 58500023 ＋ Ring Basement 58600071 ＋ Fulcrum 58500059 托載，釘間與底座上下皆保持開放流道）上下流道，另約 18% 經折彎壓扁 TGF Tube (40) 注入上氣室均壓後經多孔石英分氣板 (36) 孔陣垂直向下吹拂晶圓，匯流至左側門端 (14) 常壓背壓控制排出。'
+      flowRationale: '依實機確認之 WO2009109896A1（Fig. 1–6）、US6752625B1（6×60° 分片薄型 SiC 環＋單邊傾斜讓位機構）與 Mattson OEM 結構：約 82% 常壓 N₂ 經右側多層分區多孔石英側進氣板 (26/60/61，分區 66/67/68) 水平掃過旋轉 780 µm 晶圓 (90 rpm) 與 6×60° 薄型 SiC Guide Ring / HotShield™（裝載於可單邊上下傾斜之 Ring-Tilt 托盤 58600071 ＋ 石英支撐釘 58500023，右側 Fulcrum 58500059/29 為支點、左側門端單邊升降機構 22/27 傳片時抬起讓位）上下流道，另約 18% 經折彎壓扁 TGF Tube (40) 注入上氣室均壓後經多孔石英分氣板 (36) 孔陣垂直向下吹拂晶圓，匯流至左側門端 (14) 常壓背壓控制排出。'
     },
     helios_nisi_lowt: {
       title: '超低溫 NiSi 矽化物退火 (Mattson Helios® XP)',
@@ -3144,7 +3146,7 @@
       ],
       soakWindow: [9.2, 19.2],
       coolStart: 19.2,
-      objective: '在 1250°C 超高溫區間執行基材修復與高溫均熱退火，藉由上下單層同方向平行線性鹵素燈等比輻射（DTEC 50/50）與 6 片各 60° 薄型 SiC Guide Ring / HotShield™（坐落於靜止石英支撐釘 58500023 ＋ Ring Basement 58600071，US6752625B1）減少軸向與徑向熱應力。風險註記：高溫使用 N₂ 時有表面氮化（Nitridation）與高溫熱應力滑移（Slip）風險；實務基材高溫退火常用 Ar／H₂。',
+      objective: '在 1250°C 超高溫區間執行基材修復與高溫均熱退火，藉由上下單層同方向平行線性鹵素燈等比輻射（DTEC 50/50）與 6×60° 薄型 SiC Guide Ring / HotShield™（可單邊傾斜 Ring-Tilt 讓位機構 58600071 / 58500059）減少軸向與徑向熱應力。風險註記：高溫使用 N₂ 時有表面氮化（Nitridation）與高溫熱應力滑移（Slip）風險；實務基材高溫退火常用 Ar／H₂。',
       flowRationale: '22 SLM 常壓氣流經右側多層分區多孔進氣板 (26/60/61) 與上方多孔石英分氣板 (36) 進入薄型石英腔並流向左側門端 (14) 常壓背壓控制排出，配合 120 rpm 較高轉速強化周向勻場，有效平抑 1250°C 超高溫常壓浮力效應。'
     },
     fla_usj_single: {
